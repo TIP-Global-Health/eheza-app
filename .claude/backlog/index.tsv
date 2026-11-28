@@ -654,6 +654,8 @@ B-653	3	READY	LOW		2594	74	Prenatal lab results (nurse): a hospital referral ans
 B-654	4	READY	LOW			75	E2E date helpers: "one month ago" is still this month on seven days a year, so the reporting spec's backdated encounters
 B-655	4	READY	LOW			75	HIV and Tuberculosis e2e: the Case Management follow-up check is skipped when the filter button is missing, so a vanishe
 B-656	3	READY	LOW		2601	78	NCD lab results: a hospital referral answer saved at lab results for one lab-found reason also completes the Referral ta
+B-657	4	READY	LOW			80	Completion report: a health centre (or site) with no completion data shows "PENDING 0 / 0" forever instead of an empty r
+B-658	4	READY	LOW			80	Statistical Queries › ANC and ANC Contacts: with a FROM date, a pregnancy's first visit, visit count and contacts ignore
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
