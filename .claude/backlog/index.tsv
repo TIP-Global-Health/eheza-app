@@ -656,6 +656,7 @@ B-655	4	READY	LOW			75	HIV and Tuberculosis e2e: the Case Management follow-up c
 B-656	3	READY	LOW		2601	78	NCD lab results: a hospital referral answer saved at lab results for one lab-found reason also completes the Referral ta
 B-657	4	READY	LOW			80	Completion report: a health centre (or site) with no completion data shows "PENDING 0 / 0" forever instead of an empty r
 B-658	4	READY	LOW			80	Statistical Queries › ANC and ANC Contacts: with a FROM date, a pregnancy's first visit, visit count and contacts ignore
+B-659	4	READY	LOW			81	Growth charts: on the two charts for children over 5 years, the year and quarter gridlines sit up to one month to the ri
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
