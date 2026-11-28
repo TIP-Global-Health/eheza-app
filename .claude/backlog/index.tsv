@@ -611,13 +611,13 @@ B-610	3	IMPLEMENTED	MED	2560	2565	58	Sync upload: a record saved while the uploa
 B-611	4	READY				58	Person upload: every character outside `a-z A-Z 0-9 _ space -` is silently deleted from first and second names ("Désiré"
 B-612	4	READY	LOW			B-608	Dashboard: diabetes or gestational diabetes found from a lab-history result is never counted in the prenatal diabetes fi
 B-613	4	READY	LOW			B-608	Prenatal (nurse): diabetes found from a lab-history result gives no diabetes health education at the visit it is reporte
-B-614	3	READY	LOW		2555	B-573	NCD lab-results phase: when both phases refer to the hospital, the lab-results Referral task reads done from the initial
+B-614	3	IMPLEMENTED	LOW	2596	2601	B-573	NCD lab-results phase: when both phases refer to the hospital, the lab-results Referral task reads done from the initial
 B-615	3	READY	LOW		2555	B-573	NCD initial phase: a pregnant woman with hypertension AND diabetes or renal complications is referred to ANC services on
 B-616	4	READY	LOW			B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
 B-617	4	CLOSED	LOW			B-584	Completion report immunisations: two doses of one vaccine entered with the same date lose the last dose, so the next dos
 B-618	4	READY	LOW			B-584	Completion report (NCD): a recurrent test due 6 or 12 months after one done on the 29th–31st may not be expected on the 
 B-619	4	READY	LOW			B-584	Completion report (Prenatal): a tetanus dose the app offers at once because the last dose was before this pregnancy is n
-B-620	4	READY	LOW			B-610	Photo measurements: a late-synced or edited OLDER photo measurement replaces the person's newer profile photo
+B-620	4	IMPLEMENTED	LOW	2597	2598	B-610	Photo measurements: a late-synced or edited OLDER photo measurement replaces the person's newer profile photo
 B-621	4	READY	LOW			B-610	Group-session photo pages: a sync stage held there keeps sending its request every tick (a finished general download, a 
 B-622	1	IMPLEMENTED	LOW	2566	2570	59	Prenatal lab history: a second result saved for the same earlier visit stores diabetes and the preeclampsia risk on that
 B-623	3	READY	MED-LOW			60	Translate: copied-neighbour label batch, second pass — six labels carry another entry's translation (Somali ×3, Kirundi 
@@ -653,6 +653,7 @@ B-652	3	READY	MED-LOW			QA-2594	Prenatal lab results (nurse): the hospital refer
 B-653	3	READY	LOW		2594	74	Prenatal lab results (nurse): a hospital referral answer saved at lab results for one diagnosis also completes the Refer
 B-654	4	READY	LOW			75	E2E date helpers: "one month ago" is still this month on seven days a year, so the reporting spec's backdated encounters
 B-655	4	READY	LOW			75	HIV and Tuberculosis e2e: the Case Management follow-up check is skipped when the filter button is missing, so a vanishe
+B-656	3	READY	LOW		2601	78	NCD lab results: a hospital referral answer saved at lab results for one lab-found reason also completes the Referral ta
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
