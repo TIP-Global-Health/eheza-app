@@ -111,12 +111,10 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
   }
 
   /**
-   * Build the binary container from a list of pre-resolved items.
+   * Build the container from resolved items.
    *
-   * Each item has a 'status' and, for ok items, '_bytes', 'mime', 'offset',
-   * 'length'. Bytes are stored on the item up-front so manifest offsets and
-   * the binary section can never disagree (no second I/O between manifest
-   * construction and binary emission).
+   * Ok items carry their bytes, mime, offset and length, so the manifest and
+   * the binary section always agree.
    *
    * @param array $items
    *   Items with statuses already determined.
@@ -142,16 +140,10 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
   }
 
   /**
-   * Resolve a styled-photo URL to its on-disk path, validating itok.
+   * Resolve a styled-photo URL to its derivative's path, validating itok.
    *
-   * Returns an array with one of four statuses:
-   *   - 'ok': ['status' => 'ok', 'path' => string, 'mime' => string]
-   *   - 'missing': ['status' => 'missing'] — URL is well-formed and itok is
-   *     valid, but the underlying source file no longer exists on disk.
-   *   - 'forbidden': ['status' => 'forbidden'] — itok is missing or wrong.
-   *   - 'error': ['status' => 'error'] — URL doesn't match the styled-image
-   *     pattern, references an unknown style, or derivative generation
-   *     failed despite the source existing.
+   * The status is ok (with path and mime), missing (source file gone),
+   * forbidden (missing or wrong itok) or error.
    *
    * @param string $url
    *   The styled-photo URL.
