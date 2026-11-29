@@ -224,7 +224,7 @@ resolveNurseVisitButtons currentDate encounters =
         -- An open visit enables only its own type, so an open antenatal visit
         -- keeps Postpartum disabled until the nurse ends it.
         postpartumVisitEnabled =
-            if isJust maybeActiveEncounterId then
+            if hasOpenVisit then
                 postpartumEncounterInProcess
 
             else
@@ -246,15 +246,18 @@ resolveNurseVisitButtons currentDate encounters =
         -- it is of type NurseEncounter.
         firstEncounterInProcess =
             (List.length encounters == 1)
-                && isJust maybeActiveEncounterId
+                && hasOpenVisit
                 && (lastEncounterType == Just NurseEncounter)
 
         -- Whether postpartum encounter for the person is in process.
         -- This is True when the current active encounter is of
         -- NursePostpartumEncounter type.
         postpartumEncounterInProcess =
-            isJust maybeActiveEncounterId
+            hasOpenVisit
                 && (lastEncounterType == Just NursePostpartumEncounter)
+
+        hasOpenVisit =
+            isJust maybeActiveEncounterId
     in
     { visitToResume = maybeActiveEncounterId
     , firstVisitEnabled = firstVisitEnabled

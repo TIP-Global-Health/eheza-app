@@ -209,9 +209,9 @@ viewActionsForNurse language currentDate selectedHealthCenter id maybeSessionId 
         buttons =
             resolveNurseVisitButtons currentDate encounters
 
-        -- An open visit is resumed. Otherwise, a new visit is created for the
-        -- prenatal session, or with a new session when there is none.
-        visitButtonAction visitToResume encounterType withoutSession =
+        -- An open visit is resumed. Otherwise a new visit is created for the
+        -- prenatal session; without one, a new session only when allowed.
+        visitButtonAction visitToResume encounterType mayCreateSession =
             Maybe.map navigateToEncounterAction visitToResume
                 |> Maybe.withDefault
                     (Maybe.map
@@ -219,19 +219,25 @@ viewActionsForNurse language currentDate selectedHealthCenter id maybeSessionId 
                             createNewEncounterMsg currentDate selectedHealthCenter sessionId encounterType DestinationEncounterPage
                         )
                         maybeSessionId
-                        |> Maybe.withDefault withoutSession
+                        |> Maybe.withDefault
+                            (if mayCreateSession then
+                                createNewSessionMsg currentDate selectedHealthCenter id encounterType
+
+                             else
+                                []
+                            )
                     )
     in
     [ viewButton language
-        (visitButtonAction buttons.visitToResume NurseEncounter (createNewSessionMsg currentDate selectedHealthCenter id NurseEncounter))
+        (visitButtonAction buttons.visitToResume NurseEncounter True)
         (Translate.IndividualEncounterFirstVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
         (not buttons.firstVisitEnabled)
     , viewButton language
-        (visitButtonAction buttons.visitToResume NurseEncounter [])
+        (visitButtonAction buttons.visitToResume NurseEncounter False)
         (Translate.IndividualEncounterSubsequentVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
         (not buttons.subsequentVisitEnabled)
     , viewButton language
-        (visitButtonAction buttons.postpartumVisitToResume NursePostpartumEncounter (createNewSessionMsg currentDate selectedHealthCenter id NursePostpartumEncounter))
+        (visitButtonAction buttons.postpartumVisitToResume NursePostpartumEncounter True)
         (Translate.PrenatalEncounterType NursePostpartumEncounter)
         (not buttons.postpartumVisitEnabled)
     ]
