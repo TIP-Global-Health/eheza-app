@@ -44,6 +44,9 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
     $public_path = $this->public_files_directory . '/files';
     file_prepare_directory($public_path, FILE_CREATE_DIRECTORY);
     variable_set('file_public_path', $public_path);
+    // Without clean URLs a styled URL is index.php?q=..., which sites never
+    // serve.
+    variable_set('clean_url', 1);
   }
 
   /**
@@ -131,6 +134,16 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
     $this->assertEqual($last_bytes, substr($parsed['binary'], $items[7]['offset'], $items[7]['length']), 'The last photo slices out by its offset and length.');
     $this->assertEqual('image/png', $items[0]['mime']);
     $this->assertEqual('image/jpeg', $items[7]['mime']);
+
+    // A request with no photos is rejected.
+    $handler->setRequest(['photos' => []]);
+    try {
+      $handler->bulkFetch();
+      $this->fail('A request with no photos is rejected.');
+    }
+    catch (\RestfulBadRequestException $e) {
+      $this->pass('A request with no photos is rejected.');
+    }
 
     // A request over the batch cap is rejected.
     $oversized = array_fill(0, HedleyRestfulBulkPhotos::MAX_BATCH + 1, $first_url);
