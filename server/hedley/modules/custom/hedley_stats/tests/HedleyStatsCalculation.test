@@ -726,8 +726,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       ],
     ];
 
+    // The group data covers the past six months, so one session falls in it.
     $attendance = 40;
-    $sessions = $this->createSessionsWithAttendance($attendance, $attendance);
+    $sessions = $this->createSessionsWithAttendance($attendance, $attendance, '-18 months', '-2 months');
 
     foreach ($sessions as $session) {
       if (empty($session['session_data'])) {
