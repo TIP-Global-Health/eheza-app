@@ -42,8 +42,12 @@ area to `↑ R<n>`.
 **The round cap does not apply at night.** The launcher keeps the dry-stop: it pauses itself after
 five rounds that add no item.
 
-**Scouts audit `develop`.** A scout worktree can start from `main`; name the `develop` commit in each
-brief and have the scout check it out first.
+**Bring the main tree up to date first.** Before picking units, run `git pull --ff-only` there.
+Scout worktrees start from its local HEAD, so a stale tree means stale scouts. A pull that fails
+blocks the round.
+
+**Scouts audit `develop`.** Name the `develop` commit in each brief and have the scout confirm its
+HEAD matches before reading.
 
 **Wait for every scout before the final answer.** The session ends with that answer, and a scout
 still running then is lost.
