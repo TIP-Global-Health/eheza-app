@@ -35,7 +35,8 @@ async function reloadOnRegistrationForm(page: Page) {
     if (await firstName.first().isVisible().catch(() => false)) return;
 
     if (await pinInput.isVisible().catch(() => false)) {
-      await signIn(page, '2345', 'Akanduga');
+      // A slow sign-in is retried by the next round's reload.
+      await signIn(page, '2345', 'Akanduga').catch(() => undefined);
       await page.goto(formUrl);
       continue;
     }

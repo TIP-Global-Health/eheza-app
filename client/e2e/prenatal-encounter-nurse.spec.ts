@@ -609,9 +609,9 @@ test.describe('Nurse: Prenatal Recurrent Encounter (Lab Results)', () => {
 test.describe('Nurse: Prenatal Healthy Start', () => {
   test.describe.configure({ timeout: 600000 });
 
-  // Rwanda runs with Healthy Start on, every other e2e test with it off. The
-  // flag lives in the shared database and is put back below; the device
-  // reads it when it pairs, in beforeEach.
+  // Rwanda runs with Healthy Start on. No other e2e test sets it, so on CI
+  // they all run with it off. The flag lives in the shared database and is
+  // put back below; the device reads it when it pairs, in beforeEach.
   //
   // Undefined until the flag has been read, so a failed read restores nothing
   // rather than writing a made-up value over it.
@@ -644,6 +644,10 @@ test.describe('Nurse: Prenatal Healthy Start', () => {
   }) => {
     const lmpDate = new Date();
     lmpDate.setDate(lmpDate.getDate() - 20 * 7);
+    // The first visit is backdated two weeks below, so the scan is dated then,
+    // at the 18 weeks the LMP gives that day.
+    const scanDate = new Date();
+    scanDate.setDate(scanDate.getDate() - 14);
     const ultrasound = page.locator('.icon-task-ultrasound');
 
     // First visit: Ultrasound is offered, and its record reaches the backend.
@@ -652,13 +656,14 @@ test.describe('Nurse: Prenatal Healthy Start', () => {
       encounterType: 'first',
     });
     await completePregnancyDating(page, lmpDate);
-    await completeUltrasound(page, 18);
+    await completeUltrasound(page, scanDate, 18);
     await completeExamination(page);
     await endPrenatalEncounter(page);
 
     await syncAndWait(page);
     const nodes = queryPrenatalNodes(fullName, ['prenatal_ultrasound', 'prenatal_nutrition']);
     expect(nodes.prenatal_ultrasound, 'the ultrasound reaches the backend').toBe(true);
+    expect(nodes.prenatal_nutrition, 'the weight reaches the backend').toBe(true);
 
     backdatePrenatalEncounter(fullName, 14);
     await syncAndWait(page);
@@ -672,13 +677,14 @@ test.describe('Nurse: Prenatal Healthy Start', () => {
     await completeExamination(page, { weight: '62' });
 
     // The weight-gain chart has a point per nurse visit with a weight. The
-    // Healthy Start chart has no yellow bands, unlike the standard one.
+    // Healthy Start chart has two red bands and no yellow; the standard one
+    // has four red and two yellow.
     const report = await openReport(page, 'prenatal');
     const weightGain = report.locator('.weight-gain-info');
     await expect(weightGain).toBeVisible();
     await expect(weightGain.locator('table')).toBeVisible();
     const chart = weightGain.locator('svg');
-    await expect(chart.locator('.green-area')).toHaveCount(2);
+    await expect(chart.locator('.red-area')).toHaveCount(2);
     await expect(chart.locator('.yellow-area')).toHaveCount(0);
     await expect(chart.locator('circle')).toHaveCount(2);
     await closeReport(page, 'prenatal');

@@ -149,17 +149,17 @@ export async function endPrenatalEncounter(page: Page) {
 
 /**
  * Complete the Ultrasound activity (Healthy Start only): a viable, single,
- * intrauterine pregnancy, scanned today at the given gestational age.
+ * intrauterine pregnancy, scanned on `scanDate` at the given gestational age.
  * Creates: prenatal_ultrasound
  */
-export async function completeUltrasound(page: Page, egaWeeks: number) {
+export async function completeUltrasound(page: Page, scanDate: Date, egaWeeks: number) {
   await openActivity(page, 'prenatal', 'ultrasound');
   const form = page.locator('.ui.form.ultrasound');
 
   await click(form.locator('.form-input.yes-no.viable label', { hasText: /^Yes$/ }), page);
   await click(form.locator('.form-input.yes-no.fetuses label', { hasText: 'Single' }), page);
   await click(form.locator('.form-input.yes-no.location label', { hasText: 'Normal (intrauterine)' }), page);
-  await setDate(page, new Date(), '.ui.form.ultrasound .form-input.date');
+  await setDate(page, scanDate, '.ui.form.ultrasound .form-input.date');
   await fillMeasurement(page, 'weeks', String(egaWeeks));
   await fillMeasurement(page, 'days', '0');
 

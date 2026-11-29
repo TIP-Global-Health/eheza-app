@@ -145,7 +145,8 @@ export async function signIn(page: Page, pin: string, location: string) {
   if (await selectLocation.isVisible().catch(() => false)) {
     await click(page.locator('button.ui.primary.button', { hasText: location }), page);
   }
-  await logoutButton.waitFor({ timeout: 30000 });
+  // Sign Out is on the location page too, so wait for the dashboard's cards.
+  await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
 }
 
 /**
