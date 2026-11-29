@@ -1,4 +1,4 @@
-module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, generateVillageStockManagementData, maxMonthGap, monthYearDiff, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
+module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, generateVillageStockManagementData, maxMonthGap, monthYearDiff, resolveVillageStockManagementData, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
@@ -9,6 +9,7 @@ import Backend.Village.Utils exposing (resolveVillageResidents)
 import Date
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
+import RemoteData exposing (RemoteData(..), WebData)
 import Utils.NominalDate exposing (sortByDate)
 
 
@@ -40,6 +41,22 @@ generateStockManagementData currentDate measurements =
             Dict.values measurements.stockUpdate
     in
     generateStockManagementDataFromDistributions currentDate allDistributions allStockUpdates
+
+
+{-| The village stock data to keep for the health centre. Data already
+calculated is kept; otherwise it is calculated once the measurements are loaded.
+-}
+resolveVillageStockManagementData : NominalDate -> HealthCenterId -> VillageId -> ModelIndexedDb -> WebData StockManagementData
+resolveVillageStockManagementData currentDate healthCenterId villageId db =
+    case Dict.get healthCenterId db.villageStockManagementData of
+        Just (Success data) ->
+            Success data
+
+        _ ->
+            Dict.get healthCenterId db.villageStockManagementMeasurements
+                |> Maybe.andThen RemoteData.toMaybe
+                |> Maybe.map (generateVillageStockManagementData currentDate villageId db >> Success)
+                |> Maybe.withDefault NotAsked
 
 
 generateVillageStockManagementData :
