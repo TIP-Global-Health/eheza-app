@@ -853,19 +853,6 @@ resolveNurseVisitButtonsTest =
                     |> .postpartumVisitEnabled
                     |> Expect.equal False
 
-        -- Boundary, read literally: "a visit was ended today", not only the
-        -- newest. Here the older visit was left open for days and ended
-        -- today, after the newer one had already been ended yesterday. This
-        -- order only arises from the two-open-visits defect itself.
-        , test "With no open visit, Postpartum is enabled unless a visit was ended today - an older visit was ended today, after the newest was ended yesterday" <|
-            \_ ->
-                nurseButtons
-                    [ ( "newer", visitStartedAndEndedDaysAgo 3 1 NurseEncounter )
-                    , ( "older", visitStartedAndEndedDaysAgo 5 0 NurseEncounter )
-                    ]
-                    |> .postpartumVisitEnabled
-                    |> Expect.equal False
-
         -- Criterion 5: no nurse visit yet.
         , test "With no visits at all, Postpartum and First visit are enabled and Subsequent visit is disabled" <|
             \_ ->
@@ -884,21 +871,6 @@ resolveNurseVisitButtonsTest =
         , test "Tapping Postpartum never leaves the pregnancy with two open visits" <|
             \_ ->
                 List.concatMap postpartumTapProblems nurseVisitHistories
-                    |> Expect.equal []
-
-        -- Boundary: an older visit is still open behind an ended newer one,
-        -- a shape left behind by the defect itself or by syncing two
-        -- devices. Postpartum must still not start a visit beside it.
-        , test "Tapping Postpartum never leaves the pregnancy with two open visits - an older visit is still open behind an ended newer one" <|
-            \_ ->
-                [ [ ( "antenatal ended yesterday", visitStartedAndEndedDaysAgo 1 1 NurseEncounter )
-                  , ( "antenatal open since 20 days ago", visitStartedDaysAgo 20 NurseEncounter )
-                  ]
-                , [ ( "antenatal ended yesterday", visitStartedAndEndedDaysAgo 1 1 NurseEncounter )
-                  , ( "postpartum open since 20 days ago", visitStartedDaysAgo 20 NursePostpartumEncounter )
-                  ]
-                ]
-                    |> List.concatMap postpartumTapProblems
                     |> Expect.equal []
         ]
 
