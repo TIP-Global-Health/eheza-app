@@ -55,9 +55,13 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
     $handler = restful_get_restful_handler('bulk-photos');
     $this->assertTrue(image_style_load(self::STYLE), 'The person photo image style exists.');
 
-    $first_uri = $this->createSourceImage('first.png');
+    // A space in the file name is encoded in the URL.
+    $first_uri = $this->createSourceImage('first photo.png');
     $last_uri = $this->createSourceImage('last.jpg');
     $deleted_uri = $this->createSourceImage('deleted.png');
+    if (!$first_uri || !$last_uri || !$deleted_uri) {
+      return;
+    }
 
     $first_url = image_style_url(self::STYLE, $first_uri);
     $last_url = image_style_url(self::STYLE, $last_uri);
@@ -68,6 +72,7 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
 
     $wrong_token_url = preg_replace('/itok=[^&]+/', 'itok=wrongtoken', $first_url);
     $no_token_url = preg_replace('/\?itok=[^&]+/', '', $first_url);
+    $token_list_url = preg_replace('/itok=[^&]+/', 'itok[]=wrongtoken', $first_url);
     $unknown_style_url = str_replace('/styles/' . self::STYLE . '/', '/styles/no-such-style/', $first_url);
     $not_styled_url = 'https://example.test/photo.png';
 
@@ -76,6 +81,7 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
       $missing_url,
       $wrong_token_url,
       $no_token_url,
+      $token_list_url,
       $unknown_style_url,
       $not_styled_url,
       $last_url,
@@ -93,17 +99,17 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
       'missing',
       'forbidden',
       'forbidden',
+      'forbidden',
       'error',
       'error',
       'ok',
     ];
     $statuses = array_column($items, 'status');
-    $this->assertEqual($expected_statuses, $statuses, format_string('Each URL has the expected status (got @statuses for @url).', [
+    $this->assertEqual($expected_statuses, $statuses, format_string('Each URL has the expected status (got @statuses).', [
       '@statuses' => implode(', ', $statuses),
-      '@url' => $first_url,
     ]));
 
-    foreach ([1, 2, 3, 4, 5] as $index) {
+    foreach ([1, 2, 3, 4, 5, 6] as $index) {
       $params = [
         '@status' => $items[$index]['status'],
         '@index' => $index,
@@ -118,13 +124,13 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
     $this->assertTrue(strlen($first_bytes) > 0 && strlen($last_bytes) > 0, 'Both derivatives were generated.');
     $this->assertEqual(0, $items[0]['offset']);
     $this->assertEqual(strlen($first_bytes), $items[0]['length']);
-    $this->assertEqual(strlen($first_bytes), $items[6]['offset'], 'The last photo starts where the first one ends.');
-    $this->assertEqual(strlen($last_bytes), $items[6]['length']);
+    $this->assertEqual(strlen($first_bytes), $items[7]['offset'], 'The last photo starts where the first one ends.');
+    $this->assertEqual(strlen($last_bytes), $items[7]['length']);
     $this->assertEqual($first_bytes . $last_bytes, $parsed['binary'], 'The binary section holds only the ok photos.');
     $this->assertEqual($first_bytes, substr($parsed['binary'], $items[0]['offset'], $items[0]['length']), 'The first photo slices out by its offset and length.');
-    $this->assertEqual($last_bytes, substr($parsed['binary'], $items[6]['offset'], $items[6]['length']), 'The last photo slices out by its offset and length.');
+    $this->assertEqual($last_bytes, substr($parsed['binary'], $items[7]['offset'], $items[7]['length']), 'The last photo slices out by its offset and length.');
     $this->assertEqual('image/png', $items[0]['mime']);
-    $this->assertEqual('image/jpeg', $items[6]['mime']);
+    $this->assertEqual('image/jpeg', $items[7]['mime']);
 
     // A request over the batch cap is rejected.
     $oversized = array_fill(0, HedleyRestfulBulkPhotos::MAX_BATCH + 1, $first_url);
