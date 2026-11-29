@@ -292,8 +292,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   /**
    * Stats-blob sync through the sync handler, with cache-hash invalidation.
    *
-   * Stops at the first missing stats payload, after failing on it, so the
-   * checks that read the payload never run on nothing.
+   * Stops at any missing stats payload, after failing on it, so the checks
+   * that read a payload never run on nothing.
    */
   protected function assertStatsSync() {
     $this->resetHealthCenter();
@@ -318,11 +318,18 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       'statistics' => TRUE,
     ];
 
+    // Runs the stats calculation the last request queued.
+    $process_queued_calculation = function () {
+      $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
+      if ($this->assertTrue($aq_item && $aq_item->status == ADVANCEDQUEUE_STATUS_QUEUED, 'A new stats calculation is queued.')) {
+        $this->processAqItem($aq_item);
+      }
+    };
+
     // Nothing is calculated yet, so the first request schedules the
     // calculation and returns no stats.
-    $results = $handler->get($health_center_uuid, $request);
-    $this->assertTrue(empty($results['batch']), 'No stats are returned before they are calculated.');
-    $this->processStatsCalculation();
+    $this->assertFalse($this->requestStats($handler, $health_center_uuid, $request), 'No stats are returned before they are calculated.');
+    $process_queued_calculation();
 
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
     if (!$this->assertTrue(is_array($stats), 'The calculated stats are returned.')) {
@@ -365,38 +372,33 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // A client already holding these stats sends their hash, and gets nothing.
     $hash = $stats['stats_cache_hash'];
     $request['stats_cache_hash'] = $hash;
-    $results = $handler->get($health_center_uuid, $request);
-    $this->assertTrue(empty($results['batch']), 'Stats the client already holds are not sent again.');
+    $this->assertFalse($this->requestStats($handler, $health_center_uuid, $request), 'Stats the client already holds are not sent again.');
 
     // A client holding older stats, or none, gets the current ones.
     $request['stats_cache_hash'] = 'some-old-cache';
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
-    $this->assertEqual($hash, $stats['stats_cache_hash'], 'A client with older stats gets the current ones.');
+    if (!$this->assertTrue(is_array($stats) && $stats['stats_cache_hash'] == $hash, 'A client with older stats gets the current ones.')) {
+      return;
+    }
 
     unset($request['stats_cache_hash']);
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
-    $this->assertEqual($hash, $stats['stats_cache_hash'], 'A client with no stats gets the current ones.');
+    if (!$this->assertTrue(is_array($stats) && $stats['stats_cache_hash'] == $hash, 'A client with no stats gets the current ones.')) {
+      return;
+    }
 
-    // A data change schedules a new calculation. The hash is made from the
-    // time, so wait a second for the new one to differ.
+    // Saving content schedules a new calculation the same way. The hash is
+    // made from the time, so wait a second for the new one to differ.
     sleep(1);
     hedley_stats_schedule_statistics_calculation_for_health_center($this->healthCenterId);
-    $this->processStatsCalculation();
+    $process_queued_calculation();
 
     $request['stats_cache_hash'] = $hash;
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
-    $this->assertTrue(is_array($stats), 'After a recalculation, a client with the earlier stats gets the new ones.');
-    $this->assertNotEqual($hash, $stats['stats_cache_hash'], 'The new stats carry a new hash.');
-  }
-
-  /**
-   * Run the queued stats calculation for the current health center.
-   */
-  protected function processStatsCalculation() {
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    if ($this->assertTrue($aq_item, 'The stats calculation is queued.')) {
-      $this->processAqItem($aq_item);
+    if (!$this->assertTrue(is_array($stats), 'After a recalculation, a client with the earlier stats gets the new ones.')) {
+      return;
     }
+    $this->assertNotEqual($hash, $stats['stats_cache_hash'], 'The new stats carry a new hash.');
   }
 
   /**
@@ -883,12 +885,6 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
             'value' => date('Y-m-d', $date),
             'value2' => date('Y-m-d', $date),
           ],
-        ],
-      ],
-      // The mother has no health center to take the shards from.
-      'field_shards' => [
-        LANGUAGE_NONE => [
-          ['target_id' => $this->healthCenterId],
         ],
       ],
     ];
