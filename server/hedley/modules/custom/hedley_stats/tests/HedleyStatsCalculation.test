@@ -331,15 +331,15 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
 
     $this->assertEqual($stats['type'], 'statistics');
     $this->assertEqual($stats['uuid'], $health_center_uuid);
-    $this->assertFalse(empty($stats['stats_cache_hash']));
-    $this->assertFalse(empty($stats['case_management']));
-    $this->assertFalse(empty($stats['children_beneficiaries']));
-    $this->assertFalse(empty($stats['total_encounters']));
-    $this->assertFalse(empty($stats['nutrition_group_data']));
-    $this->assertFalse(empty($stats['nutrition_individual_data']));
-    $this->assertFalse(empty($stats['ncd_data']));
-    $this->assertFalse(empty($stats['prenatal_data']));
-    $this->assertFalse(empty($stats['acute_illness_data']));
+    $this->assertFalse(empty($stats['stats_cache_hash']), 'The stats hold stats_cache_hash.');
+    $this->assertFalse(empty($stats['case_management']), 'The stats hold case_management.');
+    $this->assertFalse(empty($stats['children_beneficiaries']), 'The stats hold children_beneficiaries.');
+    $this->assertFalse(empty($stats['total_encounters']), 'The stats hold total_encounters.');
+    $this->assertFalse(empty($stats['nutrition_group_data']), 'The stats hold nutrition_group_data.');
+    $this->assertFalse(empty($stats['nutrition_individual_data']), 'The stats hold nutrition_individual_data.');
+    $this->assertFalse(empty($stats['ncd_data']), 'The stats hold ncd_data.');
+    $this->assertFalse(empty($stats['prenatal_data']), 'The stats hold prenatal_data.');
+    $this->assertFalse(empty($stats['acute_illness_data']), 'The stats hold acute_illness_data.');
 
     // One encounter recorded a temperature of 38.5 alongside a reading below
     // the fever threshold, the other five days of fever alongside a report of
@@ -359,8 +359,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $ncd_encounter = reset($stats['ncd_data'][0]['encounters']);
     $this->assertTrue(in_array($ncd_encounter['hiv_test_result'], ['positive', 'negative']));
     $this->assertTrue(in_array($ncd_encounter['hiv_test_execution_note'], ['test-performed', 'test-performed-today']));
-    $this->assertFalse(empty($stats['child_scoreboard_data']));
-    $this->assertFalse(empty($stats['spv_data']));
+    $this->assertFalse(empty($stats['child_scoreboard_data']), 'The stats hold child_scoreboard_data.');
+    $this->assertFalse(empty($stats['spv_data']), 'The stats hold spv_data.');
 
     // A client already holding these stats sends their hash, and gets nothing.
     $hash = $stats['stats_cache_hash'];
@@ -415,6 +415,24 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function requestStats($handler, $health_center_uuid, array $request) {
     $results = $handler->get($health_center_uuid, $request);
     return empty($results['batch']) ? FALSE : end($results['batch']);
+  }
+
+  /**
+   * Give persons the current health center as their shard.
+   *
+   * The person helpers set the health center after creating the person, so
+   * no shard is assigned. Participants, encounters and measurements take
+   * their shards from the person, and the stats count only those.
+   *
+   * @param int[] $person_ids
+   *   The person node IDs.
+   */
+  protected function shardToHealthCenter(array $person_ids) {
+    foreach ($person_ids as $person_id) {
+      $wrapper = entity_metadata_wrapper('node', $person_id);
+      $wrapper->field_shards->set([$this->healthCenterId]);
+      $wrapper->save();
+    }
   }
 
   /**
@@ -649,6 +667,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime($timestamp);
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'nutrition');
 
     $encounter = (object) [
@@ -735,6 +754,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function createNcdEncounterData() {
     $date = strtotime('-1 month');
     $mother_id = $this->createMother($this->clinicId);
+    $this->shardToHealthCenter([$mother_id]);
     $participant = $this->createIndividualParticipant($mother_id, $date, 'ncd');
 
     $encounter = (object) [
@@ -780,6 +800,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-2 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'acute-illness');
 
     $encounter = (object) [
@@ -844,6 +865,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function createPrenatalEncounterData() {
     $date = strtotime('-1 week');
     $mother_id = $this->createMother($this->clinicId);
+    $this->shardToHealthCenter([$mother_id]);
     $participant = $this->createIndividualParticipant($mother_id, $date, 'antenatal');
 
     $encounter = (object) [
@@ -889,6 +911,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-3 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'child-scoreboard');
 
     $encounter = (object) [
@@ -922,6 +945,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-4 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'well-child');
 
     $encounter = (object) [
