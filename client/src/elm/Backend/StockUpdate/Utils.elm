@@ -43,9 +43,9 @@ generateStockManagementData currentDate measurements =
     generateStockManagementDataFromDistributions currentDate allDistributions allStockUpdates
 
 
-{-| The village stock data to keep for the health centre. Data already
-calculated is kept; otherwise it is calculated once both the measurements and
-the village residents are loaded, as only residents' distributions count.
+{-| Village stock data for the health centre: kept once calculated, otherwise
+calculated when the measurements and village residents have both loaded.
+A failed residents query shows as the error.
 -}
 resolveVillageStockManagementData : NominalDate -> HealthCenterId -> VillageId -> ModelIndexedDb -> WebData StockManagementData
 resolveVillageStockManagementData currentDate healthCenterId villageId db =
@@ -54,20 +54,18 @@ resolveVillageStockManagementData currentDate healthCenterId villageId db =
             Success data
 
         _ ->
-            let
-                residentsLoaded =
-                    Dict.get villageId db.peopleInVillage
-                        |> Maybe.map RemoteData.isSuccess
-                        |> Maybe.withDefault False
-            in
-            if residentsLoaded then
-                Dict.get healthCenterId db.villageStockManagementMeasurements
-                    |> Maybe.andThen RemoteData.toMaybe
-                    |> Maybe.map (generateVillageStockManagementData currentDate villageId db >> Success)
-                    |> Maybe.withDefault NotAsked
+            case Dict.get villageId db.peopleInVillage of
+                Just (Success _) ->
+                    Dict.get healthCenterId db.villageStockManagementMeasurements
+                        |> Maybe.andThen RemoteData.toMaybe
+                        |> Maybe.map (generateVillageStockManagementData currentDate villageId db >> Success)
+                        |> Maybe.withDefault NotAsked
 
-            else
-                NotAsked
+                Just (Failure error) ->
+                    Failure error
+
+                _ ->
+                    NotAsked
 
 
 generateVillageStockManagementData :
