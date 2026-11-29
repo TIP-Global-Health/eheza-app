@@ -83,7 +83,11 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
       'error',
       'ok',
     ];
-    $this->assertEqual($expected_statuses, array_column($items, 'status'), 'Each URL has the expected status.');
+    $statuses = array_column($items, 'status');
+    $this->assertEqual($expected_statuses, $statuses, format_string('Each URL has the expected status (got @statuses for @url).', [
+      '@statuses' => implode(', ', $statuses),
+      '@url' => $first_url,
+    ]));
 
     foreach ([1, 2, 3, 4, 5] as $index) {
       $params = [
