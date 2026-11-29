@@ -1,4 +1,4 @@
-module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, generateVillageStockManagementData, maxMonthGap, monthYearDiff, resolveVillageStockManagementData, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
+module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, maxMonthGap, monthYearDiff, resolveVillageStockManagementData, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
