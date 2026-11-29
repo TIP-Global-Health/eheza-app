@@ -221,21 +221,25 @@ resolveNurseVisitButtons currentDate encounters =
             List.isEmpty encounters
                 || firstEncounterInProcess
 
+        -- An open visit enables only its own type, so an open antenatal visit
+        -- keeps Postpartum disabled until the nurse ends it.
         postpartumVisitEnabled =
-            postpartumEncounterInProcess
-                || (Maybe.map
-                        (\encounterType ->
-                            -- Last encounter is not a postpartum encounter,
-                            -- and there's no encounter that was completed today.
-                            (encounterType /= NursePostpartumEncounter)
-                                && not encounterWasCompletedToday
-                        )
-                        lastEncounterType
-                        |> Maybe.withDefault
-                            -- When there're no encounters, we allow to
-                            --  postpartum encounter.
-                            True
-                   )
+            if isJust maybeActiveEncounterId then
+                postpartumEncounterInProcess
+
+            else
+                Maybe.map
+                    (\encounterType ->
+                        -- Last encounter is not a postpartum encounter,
+                        -- and there's no encounter that was completed today.
+                        (encounterType /= NursePostpartumEncounter)
+                            && not encounterWasCompletedToday
+                    )
+                    lastEncounterType
+                    |> Maybe.withDefault
+                        -- When there're no encounters, we allow to
+                        --  postpartum encounter.
+                        True
 
         -- Whether the first prenatal encounter for the person is in process.
         -- This is True when there's only one encounter, it's active, and
