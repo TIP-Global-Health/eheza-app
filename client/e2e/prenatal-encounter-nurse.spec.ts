@@ -4,6 +4,7 @@ import { click, setupDevice } from './helpers/auth';
 import { verifyCaseManagementEntry } from './helpers/case-management';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
+import { readFeatureFlag, setFeatureFlag } from './helpers/features';
 import { clickSubTaskTab, openActivity, syncAndWait, queryPregnancyEdd, queryPrenatalLmp, queryPrenatalDiagnoses, WAIT } from './helpers/common';
 import {
   createAdultFemaleAndStartEncounter,
@@ -11,6 +12,7 @@ import {
   endPrenatalEncounter,
   navigateToParticipantPage,
   completePregnancyDating,
+  completeUltrasound,
   completeHistory,
   completeExamination,
   completeFamilyPlanning,
@@ -33,6 +35,7 @@ import {
   completePostpartumTreatmentReview,
   completePregnancyOutcome,
   backdatePrenatalEncounter,
+  reloadAndSignIn,
   queryPrenatalNodes,
   navigateToCaseManagement,
   openRecurrentEncounterFromCaseManagement,
@@ -374,25 +377,8 @@ test.describe('Nurse: Prenatal Initial → Subsequent → Postpartum', () => {
     await syncAndWait(page);
     backdatePrenatalEncounter(fullName, 14);
     await syncAndWait(page);
-    // Reload to force Elm model to reinitialize with the backdated data.
-    await page.reload();
-    await Promise.race([
-      page.locator('input[name="pincode"]').waitFor({ timeout: 30000 }),
-      page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
-    ]);
-    if (await page.locator('input[name="pincode"]').isVisible().catch(() => false)) {
-      await page.locator('input[name="pincode"]').fill('1234');
-      await page.getByRole('button', { name: 'Sign In' }).click();
-      await Promise.race([
-        page.locator('p.select-location').waitFor({ timeout: 30000 }),
-        page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
-      ]);
-      if (await page.locator('p.select-location').isVisible().catch(() => false)) {
-        await page.locator('button.ui.primary.button', { hasText: 'Nyange Health Center' }).click();
-      }
-    }
-    await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
-    await syncAndWait(page);
+    // Reload so the app reads the backdated encounter.
+    await reloadAndSignIn(page, '1234', 'Nyange Health Center');
 
     // =====================================================================
     // PHASE 2: Subsequent Encounter
@@ -415,25 +401,8 @@ test.describe('Nurse: Prenatal Initial → Subsequent → Postpartum', () => {
     await syncAndWait(page);
     backdatePrenatalEncounter(fullName, 7);
     await syncAndWait(page);
-    // Reload to force Elm model to reinitialize with the backdated data.
-    await page.reload();
-    await Promise.race([
-      page.locator('input[name="pincode"]').waitFor({ timeout: 30000 }),
-      page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
-    ]);
-    if (await page.locator('input[name="pincode"]').isVisible().catch(() => false)) {
-      await page.locator('input[name="pincode"]').fill('1234');
-      await page.getByRole('button', { name: 'Sign In' }).click();
-      await Promise.race([
-        page.locator('p.select-location').waitFor({ timeout: 30000 }),
-        page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
-      ]);
-      if (await page.locator('p.select-location').isVisible().catch(() => false)) {
-        await page.locator('button.ui.primary.button', { hasText: 'Nyange Health Center' }).click();
-      }
-    }
-    await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
-    await syncAndWait(page);
+    // Reload so the app reads the backdated encounter.
+    await reloadAndSignIn(page, '1234', 'Nyange Health Center');
 
     // =====================================================================
     // PHASE 3: Postpartum Encounter
@@ -635,5 +604,84 @@ test.describe('Nurse: Prenatal Recurrent Encounter (Lab Results)', () => {
     // prescription is offered in a phase that is already over.
     expect(diagnoses, 'discordant partnership should be recorded for the recurrent phase').toContain('partner-hiv-recurrent');
     expect(diagnoses, 'discordant partnership should NOT be recorded for the initial phase').not.toContain('partner-hiv');
+  });
+});
+
+test.describe('Nurse: Prenatal Healthy Start', () => {
+  test.describe.configure({ timeout: 600000 });
+
+  // Rwanda runs with Healthy Start on, every other e2e test with it off. The
+  // flag lives in the shared database and is put back below; the device
+  // reads it when it pairs, in beforeEach.
+  //
+  // Undefined until the flag has been read, so a failed read restores nothing
+  // rather than writing a made-up value over it.
+  let healthyStartFeature: string | null | undefined;
+
+  test.beforeAll(() => {
+    healthyStartFeature = readFeatureFlag('healthy_start');
+    setFeatureFlag('healthy_start', '1');
+  });
+
+  test.afterAll(() => {
+    if (healthyStartFeature !== undefined) {
+      setFeatureFlag('healthy_start', healthyStartFeature);
+    }
+  });
+
+  if (process.env.RECORD) {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(installCursorScript());
+    });
+  }
+
+  test.beforeEach(async ({ page }) => {
+    resetDevice();
+    await setupDevice(page, '1234', 'Nyange Health Center');
+  });
+
+  test('Ultrasound is offered at the first visit only, and the progress report shows the Healthy Start weight-gain chart', async ({
+    page,
+  }) => {
+    const lmpDate = new Date();
+    lmpDate.setDate(lmpDate.getDate() - 20 * 7);
+    const ultrasound = page.locator('.icon-task-ultrasound');
+
+    // First visit: Ultrasound is offered, and its record reaches the backend.
+    const { fullName } = await createAdultFemaleAndStartEncounter(page, {
+      isChw: false,
+      encounterType: 'first',
+    });
+    await completePregnancyDating(page, lmpDate);
+    await completeUltrasound(page, 18);
+    await completeExamination(page);
+    await endPrenatalEncounter(page);
+
+    await syncAndWait(page);
+    const nodes = queryPrenatalNodes(fullName, ['prenatal_ultrasound', 'prenatal_nutrition']);
+    expect(nodes.prenatal_ultrasound, 'the ultrasound reaches the backend').toBe(true);
+
+    backdatePrenatalEncounter(fullName, 14);
+    await syncAndWait(page);
+    await reloadAndSignIn(page, '1234', 'Nyange Health Center');
+
+    // Later visit: an ultrasound was recorded, so it is not offered again.
+    await navigateToParticipantPage(page, fullName);
+    await startPrenatalEncounter(page, 'subsequent');
+    await page.locator('.icon-task-danger-signs').waitFor({ timeout: 10000 });
+    await expect(ultrasound, 'Ultrasound is not offered once recorded').toHaveCount(0);
+    await completeExamination(page, { weight: '62' });
+
+    // The weight-gain chart has a point per nurse visit with a weight. The
+    // Healthy Start chart has no yellow bands, unlike the standard one.
+    const report = await openReport(page, 'prenatal');
+    const weightGain = report.locator('.weight-gain-info');
+    await expect(weightGain).toBeVisible();
+    await expect(weightGain.locator('table')).toBeVisible();
+    const chart = weightGain.locator('svg');
+    await expect(chart.locator('.green-area')).toHaveCount(2);
+    await expect(chart.locator('.yellow-area')).toHaveCount(0);
+    await expect(chart.locator('circle')).toHaveCount(2);
+    await closeReport(page, 'prenatal');
   });
 });

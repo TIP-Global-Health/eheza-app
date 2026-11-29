@@ -22,6 +22,7 @@ import {
   selectByLabel,
   selectCheckbox,
   setDate,
+  syncAndWait,
   WAIT,
 } from './common';
 
@@ -145,6 +146,51 @@ export async function endPrenatalEncounter(page: Page) {
 
   // Wait for navigation away (may go to participant page or dashboard).
   await page.waitForTimeout(WAIT.heavyOperation);
+}
+
+/**
+ * Reload the app, sign in again if it asks, and sync. Used after
+ * backdating, so the app reads the changed encounter.
+ */
+export async function reloadAndSignIn(page: Page, pin: string, location: string) {
+  const pinInput = page.locator('input[name="pincode"]');
+  await page.reload();
+  await Promise.race([
+    pinInput.waitFor({ timeout: 30000 }),
+    page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
+  ]);
+  if (await pinInput.isVisible().catch(() => false)) {
+    await pinInput.fill(pin);
+    await page.getByRole('button', { name: 'Sign In' }).click();
+    await Promise.race([
+      page.locator('p.select-location').waitFor({ timeout: 30000 }),
+      page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
+    ]);
+    if (await page.locator('p.select-location').isVisible().catch(() => false)) {
+      await page.locator('button.ui.primary.button', { hasText: location }).click();
+    }
+  }
+  await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
+  await syncAndWait(page);
+}
+
+/**
+ * Complete the Ultrasound activity (Healthy Start only): a viable, single,
+ * intrauterine pregnancy, scanned today at the given gestational age.
+ * Creates: prenatal_ultrasound
+ */
+export async function completeUltrasound(page: Page, egaWeeks: number) {
+  await openActivity(page, 'prenatal', 'ultrasound');
+  const form = page.locator('.ui.form.ultrasound');
+
+  await click(form.locator('.form-input.yes-no.viable label', { hasText: /^Yes$/ }), page);
+  await click(form.locator('.form-input.yes-no.fetuses label', { hasText: 'Single' }), page);
+  await click(form.locator('.form-input.yes-no.location label', { hasText: 'Normal (intrauterine)' }), page);
+  await setDate(page, new Date(), '.ui.form.ultrasound .form-input.date');
+  await fillMeasurement(page, 'weeks', String(egaWeeks));
+  await fillMeasurement(page, 'days', '0');
+
+  await saveActivity(page, 'prenatal');
 }
 
 /**
@@ -499,6 +545,7 @@ export async function completeExamination(
   options?: {
     isPostpartum?: boolean;
     vitals?: { sys?: string; dia?: string };
+    weight?: string;
     // Type a MUAC in the wrong unit first, and check the nurse is told.
     checkRanges?: boolean;
   },
@@ -526,7 +573,8 @@ export async function completeExamination(
   if (await heightInput.isVisible()) {
     await heightInput.fill('160');
   }
-  await fillMeasurement(page, 'weight', '60');
+  const weight = options?.weight ?? '60';
+  await fillMeasurement(page, 'weight', weight);
 
   if (options?.checkRanges) {
     // All three are asked for behind one button, so the others have to hold a
@@ -542,7 +590,7 @@ export async function completeExamination(
     }
 
     await refusesOutOfRange(page, 'weight', '850', 'weight-out-of-range');
-    await fillMeasurement(page, 'weight', '60');
+    await fillMeasurement(page, 'weight', weight);
 
     await refusesOutOfRange(page, 'muac', '125', 'muac-out-of-range');
   }
@@ -2415,5 +2463,6 @@ export function queryPrenatalNodes(
     'prenatal_breastfeeding',
     'prenatal_speciality_care',
     'prenatal_photo',
+    'prenatal_ultrasound',
   ], expectedTypes);
 }

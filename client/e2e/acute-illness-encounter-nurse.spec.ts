@@ -1,4 +1,5 @@
 import { openReport, closeReport } from './helpers/progress-report';
+import { readFeatureFlag, setFeatureFlag } from './helpers/features';
 import { test, expect } from '@playwright/test';
 import { setupDevice } from './helpers/auth';
 import { installCursorScript } from './helpers/cursor';
@@ -21,8 +22,6 @@ import {
   completeDangerSigns,
   completeOngoingTreatment,
   editMedicationDistributionAnswer,
-  readTuberculosisManagementFeature,
-  setTuberculosisManagementFeature,
 } from './helpers/acute-illness';
 
 test.describe('Nurse: Acute Illness Initial + Subsequent Encounter — Malaria Uncomplicated', () => {
@@ -506,13 +505,13 @@ test.describe('Nurse: Acute Illness Initial Encounter — COVID-19 with a cough 
   let tuberculosisFeature: string | null | undefined;
 
   test.beforeAll(() => {
-    tuberculosisFeature = readTuberculosisManagementFeature();
-    setTuberculosisManagementFeature('0');
+    tuberculosisFeature = readFeatureFlag('tuberculosis_management');
+    setFeatureFlag('tuberculosis_management', '0');
   });
 
   test.afterAll(() => {
     if (tuberculosisFeature !== undefined) {
-      setTuberculosisManagementFeature(tuberculosisFeature);
+      setFeatureFlag('tuberculosis_management', tuberculosisFeature);
     }
   });
 
