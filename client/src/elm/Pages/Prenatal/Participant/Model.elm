@@ -32,9 +32,9 @@ type alias ChwVisitButtons =
     }
 
 
-{-| State of the three nurse visit buttons. Enabled First Visit and Subsequent
-Visit open `visitToResume` when there is one. Enabled Postpartum opens
-`postpartumVisitToResume`, or starts a new postpartum visit when it is `Nothing`.
+{-| State of the three nurse visit buttons. First Visit and Subsequent Visit
+open `visitToResume` when set; Postpartum opens `postpartumVisitToResume`, or
+starts a new visit when it is `Nothing`.
 -}
 type alias NurseVisitButtons =
     { visitToResume : Maybe PrenatalEncounterId
