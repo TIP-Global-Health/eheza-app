@@ -148,13 +148,14 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
   /**
    * Resolve a styled-photo URL to its on-disk path, validating itok.
    *
-   * Returns an array with one of three statuses:
+   * Returns an array with one of four statuses:
    *   - 'ok': ['status' => 'ok', 'path' => string, 'mime' => string]
    *   - 'missing': ['status' => 'missing'] — URL is well-formed and itok is
    *     valid, but the underlying source file no longer exists on disk.
+   *   - 'forbidden': ['status' => 'forbidden'] — itok is missing or wrong.
    *   - 'error': ['status' => 'error'] — URL doesn't match the styled-image
-   *     pattern, references an unknown style, has a missing/wrong itok, or
-   *     derivative generation failed despite the source existing.
+   *     pattern, references an unknown style, or derivative generation
+   *     failed despite the source existing.
    *
    * @param string $url
    *   The styled-photo URL.
@@ -190,7 +191,7 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
     $source_uri = $scheme . '://' . $source_relative;
     $expected = image_style_path_token($style_name, $source_uri);
     if (!$itok || !hash_equals($expected, $itok)) {
-      return ['status' => 'error'];
+      return ['status' => 'forbidden'];
     }
 
     // URL + itok valid. Source file existence determines missing vs error.
