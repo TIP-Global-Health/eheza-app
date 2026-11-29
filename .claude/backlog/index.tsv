@@ -658,7 +658,7 @@ B-657	4	READY	LOW			80	Completion report: a health centre (or site) with no comp
 B-658	4	READY	LOW			80	Statistical Queries › ANC and ANC Contacts: with a FROM date, a pregnancy's first visit, visit count and contacts ignore
 B-659	4	READY	LOW			81	Growth charts: on the two charts for children over 5 years, the year and quarter gridlines sit up to one month to the ri
 B-660	4	READY	LOW			B-300	Stock Management (CHW village): Aheza given to a person registered in, or moved into, the village after its residents li
-B-661	4	UNKNOWN	LOW			B-300	Stock Management (CHW village): stored figures are keyed by health centre only, so another village of the same health ce
+B-661	4	CLOSED	LOW			B-300	Stock Management (CHW village): stored figures are keyed by health centre only, so another village of the same health ce
 B-662	4	READY	LOW			B-300	Stock Management (CHW village): residents come from a range query capped at 5000 people, so Aheza given to anyone past t
 B-663	4	READY	LOW			B-300	Stock Management (CHW village): the Issued calculation checks every Aheza row against the residents list with `List.memb
 B-664	4	READY	LOW			B-226	Prenatal participant page: visits started the same day have no defined order, so 'the newest visit' that decides the but
