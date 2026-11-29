@@ -2,9 +2,9 @@ import { execSync } from 'child_process';
 import { drushEnv } from './device';
 
 /**
- * Site feature flags, as listed by hedley_admin_get_available_features().
- * A device reads them from the sync response, so pair the device after
- * changing one.
+ * The site feature flags e2e tests switch; the full list is in
+ * hedley_admin_get_available_features(). A device reads them from the sync
+ * response, so pair the device after changing one.
  */
 export type Feature =
   | 'healthy_start'
@@ -32,12 +32,10 @@ export function readFeatureFlag(feature: Feature): string | null {
   if (value === null) {
     return null;
   }
-  // A flag set as a boolean reads back as true/false, and both are truthy
-  // once written back as a string, so answer in the 1/0 the flags are set with.
-  if (typeof value === 'boolean') {
-    return value ? '1' : '0';
-  }
-  return String(value);
+  // Answer in the 1/0 the flags are set with, reading the stored value the
+  // way PHP's variable_get() callers do, so a restore never writes anything
+  // else back.
+  return [false, 0, '', '0'].includes(value) ? '0' : '1';
 }
 
 /**

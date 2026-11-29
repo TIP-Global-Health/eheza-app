@@ -7,7 +7,7 @@ import {
 } from './helpers/case-management';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
-import { syncAndWait } from './helpers/common';
+import { reloadAndSignIn, syncAndWait } from './helpers/common';
 import {
   createAdultFemaleAndStartEncounter,
   startPrenatalEncounter,
@@ -20,7 +20,6 @@ import {
   completeBirthPlan,
   completeNextSteps,
   backdatePrenatalEncounter,
-  reloadAndSignIn,
   queryPrenatalNodes,
 } from './helpers/prenatal';
 

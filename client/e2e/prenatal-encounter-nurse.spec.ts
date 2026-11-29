@@ -5,7 +5,7 @@ import { verifyCaseManagementEntry } from './helpers/case-management';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
 import { readFeatureFlag, setFeatureFlag } from './helpers/features';
-import { clickSubTaskTab, openActivity, syncAndWait, queryPregnancyEdd, queryPrenatalLmp, queryPrenatalDiagnoses, WAIT } from './helpers/common';
+import { clickSubTaskTab, openActivity, reloadAndSignIn, syncAndWait, queryPregnancyEdd, queryPrenatalLmp, queryPrenatalDiagnoses, WAIT } from './helpers/common';
 import {
   createAdultFemaleAndStartEncounter,
   startPrenatalEncounter,
@@ -35,7 +35,6 @@ import {
   completePostpartumTreatmentReview,
   completePregnancyOutcome,
   backdatePrenatalEncounter,
-  reloadAndSignIn,
   queryPrenatalNodes,
   navigateToCaseManagement,
   openRecurrentEncounterFromCaseManagement,
@@ -640,7 +639,7 @@ test.describe('Nurse: Prenatal Healthy Start', () => {
     await setupDevice(page, '1234', 'Nyange Health Center');
   });
 
-  test('Ultrasound is offered at the first visit only, and the progress report shows the Healthy Start weight-gain chart', async ({
+  test('Ultrasound is offered until one is recorded, and the progress report shows the Healthy Start weight-gain chart', async ({
     page,
   }) => {
     const lmpDate = new Date();
