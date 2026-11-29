@@ -223,7 +223,7 @@ B-222	4	IMPLEMENTED	LOW	2268	2269	23	Person edit: a failed PATCH is recorded as 
 B-223	4	READY	LOW			23	Backend/Update revision minors ×2: (a) `PrenatalFefolRevision`/`PrenatalAspirinRevision` ignore `deleted`; (b) removing 
 B-224	4	READY	LOW			23	NCD progress report: the pregnancy-test row is hidden on every follow-up encounter, so an earlier pregnancy result becom
 B-225	4	READY	LOW			24	Sync report-state: the "only save when changed" guard never passes, so every sync cycle rewrites the device user twice
-B-226	3	READY	MED			24	Prenatal participant page (nurse): "Postpartum" opens a second encounter while an antenatal encounter is still open, orp
+B-226	3	IMPLEMENTED	MED	2606	2611	24	Prenatal participant page (nurse): "Postpartum" opens a second encounter while an antenatal encounter is still open, orp
 B-227	3	IMPLEMENTED	MED	2227	2229	24	Prenatal lab results: the Blood Smear row never shows a result, so a malaria diagnosis made by smear has no lab-results 
 B-228	4	IMPLEMENTED	LOW	2599	2602	24	Acute illness: closing an illness never sets the participant's `dateConcluded`, so Case Management keeps showing the con
 B-229	4	READY	LOW			24	Trace contact: an edit issued while the contact is not in the cache is dropped silently with the request stuck at `Loadi
@@ -245,7 +245,7 @@ B-244	2	IMPLEMENTED		2151	2152	25	✅ IMPLEMENTED 2026-08-26 (issue #2151, PR #2
 B-245	3	IMPLEMENTED	MED-HIGH	2258	2259	25	Statistical Queries: 15 prenatal diagnoses are missing from the report mapping, so encounters carrying only those are co
 B-246	3	READY	MED			25	Completion report: its query filters on publication status instead of the soft-delete flag, so encounters an administrat
 B-247	3	IMPLEMENTED	MED-HIGH			25	Nutrition report: the Elm half throws away edema on well-child encounters, so the same child is SAM at district scope an
-B-248	4	READY	MED			25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
+B-248	4	IMPLEMENTED	MED	2608	2612	25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
 B-249	3	READY	MED			25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
 B-250	3	READY	MED			25	Dashboard stats: soft-deleted people still appear in case management, beneficiaries and attendance, so a merged-away dup
 B-251	3	READY	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
@@ -297,7 +297,7 @@ B-296	3	READY	MED-LOW			27	Group sessions: a child enrolled under TWO adults is 
 B-297	4	READY	LOW			27	Group sessions: nothing has closed a session since mid-2023 — the close flow was removed but the closed-session guard re
 B-298	4	IMPLEMENTED	MED-LOW	2487	2491	27	Group measurement forms: the save button's double-submission guard and error indication are dead
 B-299	3	IMPLEMENTED	MED-LOW	2186	2187	27	Stock Management (CHW village): a saved stock update never reaches the village view in-session — the revision path updat
-B-300	4	READY	MED-LOW			27	Stock Management (CHW village): the monthly data is computed as soon as measurements load, without waiting for the villa
+B-300	4	IMPLEMENTED	MED-LOW	2607	2610	27	Stock Management (CHW village): the monthly data is computed as soon as measurements load, without waiting for the villa
 B-301	4	IMPLEMENTED	LOW	2427	2432	27	Stock Management: the oldest history row opens month details at gap 12 while the clamp is 11, and the back arrow then pa
 B-302	4	READY	LOW			27	Stock Management (CHW village): the computed data cache is keyed by health center but holds one village's figures — a CH
 B-303	3	IMPLEMENTED	MED	2181	2183	27	Translate: clinical-content translation errors batch — wrong dosage, wrong instruction, collapsed screening options, wro
@@ -657,6 +657,11 @@ B-656	3	READY	LOW		2601	78	NCD lab results: a hospital referral answer saved at 
 B-657	4	READY	LOW			80	Completion report: a health centre (or site) with no completion data shows "PENDING 0 / 0" forever instead of an empty r
 B-658	4	READY	LOW			80	Statistical Queries › ANC and ANC Contacts: with a FROM date, a pregnancy's first visit, visit count and contacts ignore
 B-659	4	READY	LOW			81	Growth charts: on the two charts for children over 5 years, the year and quarter gridlines sit up to one month to the ri
+B-660	4	READY	LOW			B-300	Stock Management (CHW village): Aheza given to a person registered in, or moved into, the village after its residents li
+B-661	4	READY	LOW			B-300	Stock Management (CHW village): stored figures are keyed by health centre only, so another village of the same health ce
+B-662	4	READY	LOW			B-300	Stock Management (CHW village): residents come from a range query capped at 5000 people, so Aheza given to anyone past t
+B-663	4	READY	LOW			B-300	Stock Management (CHW village): the Issued calculation checks every Aheza row against the residents list with `List.memb
+B-664	4	READY	LOW			B-226	Prenatal participant page: visits started the same day have no defined order, so 'the newest visit' that decides the but
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
