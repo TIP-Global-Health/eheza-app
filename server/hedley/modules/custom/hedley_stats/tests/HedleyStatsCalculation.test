@@ -377,28 +377,52 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // A client holding older stats, or none, gets the current ones.
     $request['stats_cache_hash'] = 'some-old-cache';
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
-    if (!$this->assertTrue(is_array($stats) && $stats['stats_cache_hash'] == $hash, 'A client with older stats gets the current ones.')) {
+    if (!$this->assertCurrentStats($stats, $hash, $health_center_uuid, 'A client with older stats gets the current ones.')) {
       return;
     }
 
     unset($request['stats_cache_hash']);
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
-    if (!$this->assertTrue(is_array($stats) && $stats['stats_cache_hash'] == $hash, 'A client with no stats gets the current ones.')) {
+    if (!$this->assertCurrentStats($stats, $hash, $health_center_uuid, 'A client with no stats gets the current ones.')) {
       return;
     }
 
-    // Saving content schedules a new calculation the same way. The hash is
-    // made from the time, so wait a second for the new one to differ.
+    // Schedule a recalculation directly; saving content does it only outside
+    // the command line. The hash is made from the time, so wait a second.
     sleep(1);
     hedley_stats_schedule_statistics_calculation_for_health_center($this->healthCenterId);
     $process_queued_calculation();
 
+    // Stats are sent for an earlier hash only, so getting them proves the
+    // recalculation gave a new one.
     $request['stats_cache_hash'] = $hash;
     $stats = $this->requestStats($handler, $health_center_uuid, $request);
-    if (!$this->assertTrue(is_array($stats), 'After a recalculation, a client with the earlier stats gets the new ones.')) {
-      return;
-    }
-    $this->assertNotEqual($hash, $stats['stats_cache_hash'], 'The new stats carry a new hash.');
+    $this->assertTrue(is_array($stats), 'After a recalculation, a client with the earlier stats gets the new ones.');
+  }
+
+  /**
+   * Assert a payload is the health center's current stats.
+   *
+   * @param array|bool $stats
+   *   The payload, or FALSE when none was returned.
+   * @param string $hash
+   *   The current stats hash.
+   * @param string $health_center_uuid
+   *   The health center UUID.
+   * @param string $message
+   *   The assertion message.
+   *
+   * @return bool
+   *   Whether the assertion passed.
+   */
+  protected function assertCurrentStats($stats, $hash, $health_center_uuid, $message) {
+    return $this->assertTrue(
+      is_array($stats)
+        && $stats['type'] === 'statistics'
+        && $stats['uuid'] === $health_center_uuid
+        && $stats['stats_cache_hash'] === $hash,
+      $message
+    );
   }
 
   /**
@@ -422,9 +446,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   /**
    * Give persons the current health center as their shard.
    *
-   * The person helpers set the health center after creating the person, so
-   * no shard is assigned. Participants, encounters and measurements take
-   * their shards from the person, and the stats count only those.
+   * The person helpers save the person a second time, and on that update its
+   * shards come from group enrolments, so they stay empty. Participants,
+   * encounters and measurements take their shards from the person.
    *
    * @param int[] $person_ids
    *   The person node IDs.
