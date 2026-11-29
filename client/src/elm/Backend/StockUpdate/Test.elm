@@ -529,8 +529,8 @@ villageStockManagementTest =
                 , forMonth february .issued >> expectFigure "Issued Feb 2026" 2
                 ]
 
-        -- The literal failure of the issue: figures are shown, and a month in
-        -- which residents received Aheza reads Issued 0.
+        -- True when figures are shown and a month in which residents received
+        -- Aheza reads Issued 0.
         showsZeroIssuedForAhezaMonth : WebData StockManagementData -> Bool
         showsZeroIssuedForAhezaMonth data =
             List.any

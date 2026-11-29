@@ -45,7 +45,7 @@ generateStockManagementData currentDate measurements =
 
 {-| Village stock data for the health centre: kept once calculated, otherwise
 calculated when the measurements and village residents have both loaded.
-A failed residents query shows as the error.
+A failed query shows as the error.
 -}
 resolveVillageStockManagementData : NominalDate -> HealthCenterId -> VillageId -> ModelIndexedDb -> WebData StockManagementData
 resolveVillageStockManagementData currentDate healthCenterId villageId db =
@@ -56,10 +56,15 @@ resolveVillageStockManagementData currentDate healthCenterId villageId db =
         _ ->
             case Dict.get villageId db.peopleInVillage of
                 Just (Success _) ->
-                    Dict.get healthCenterId db.villageStockManagementMeasurements
-                        |> Maybe.andThen RemoteData.toMaybe
-                        |> Maybe.map (generateVillageStockManagementData currentDate villageId db >> Success)
-                        |> Maybe.withDefault NotAsked
+                    case Dict.get healthCenterId db.villageStockManagementMeasurements of
+                        Just (Success measurements) ->
+                            Success (generateVillageStockManagementData currentDate villageId db measurements)
+
+                        Just (Failure error) ->
+                            Failure error
+
+                        _ ->
+                            NotAsked
 
                 Just (Failure error) ->
                     Failure error
