@@ -842,11 +842,11 @@ resolveNurseVisitButtonsTest =
                 nurseButtons (( "third", visitEndedDaysAgo 0 NurseEncounter ) :: earlierNurseVisits)
                     |> .postpartumVisitEnabled
                     |> Expect.equal False
-        , test "With no open visit, Postpartum is enabled unless a visit was ended today - an antenatal visit started on an earlier day and ended today" <|
+        , test "With no open visit, Postpartum is enabled unless the last visit started and ended today - an antenatal visit started on an earlier day and ended today does not block it" <|
             \_ ->
                 nurseButtons (( "third", visitStartedAndEndedDaysAgo 3 0 NurseEncounter ) :: earlierNurseVisits)
                     |> .postpartumVisitEnabled
-                    |> Expect.equal False
+                    |> Expect.equal True
         , test "With no open visit, Postpartum is enabled unless a visit was ended today - a postpartum visit started on an earlier day and ended today" <|
             \_ ->
                 nurseButtons (( "postpartum", visitStartedAndEndedDaysAgo 3 0 NursePostpartumEncounter ) :: earlierNurseVisits)

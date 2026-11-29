@@ -201,7 +201,7 @@ newest first.
 resolveNurseVisitButtons : NominalDate -> List ( PrenatalEncounterId, PrenatalEncounter ) -> NurseVisitButtons
 resolveNurseVisitButtons currentDate encounters =
     let
-        ( maybeActiveEncounterId, lastEncounterType, encounterWasCompletedToday ) =
+        ( ( maybeActiveEncounterId, lastEncounterType ), ( encounterWasCompletedToday, visitDoneToday ) ) =
             List.head encounters
                 |> Maybe.map
                     (\( encounterId, encounter ) ->
@@ -212,10 +212,15 @@ resolveNurseVisitButtons currentDate encounters =
 
                                 else
                                     Just encounterId
+
+                            completedToday =
+                                encounter.endDate == Just currentDate
                         in
-                        ( activeEncounterId, Just encounter.encounterType, encounter.endDate == Just currentDate )
+                        ( ( activeEncounterId, Just encounter.encounterType )
+                        , ( completedToday, completedToday && encounter.startDate == currentDate )
+                        )
                     )
-                |> Maybe.withDefault ( Nothing, Nothing, False )
+                |> Maybe.withDefault ( ( Nothing, Nothing ), ( False, False ) )
 
         firstVisitEnabled =
             List.isEmpty encounters
@@ -230,10 +235,11 @@ resolveNurseVisitButtons currentDate encounters =
             else
                 Maybe.map
                     (\encounterType ->
-                        -- Last encounter is not a postpartum encounter,
-                        -- and there's no encounter that was completed today.
+                        -- Last encounter is not a postpartum encounter, nor a visit
+                        -- started and ended today. Ending an older open visit today
+                        -- does not block it.
                         (encounterType /= NursePostpartumEncounter)
-                            && not encounterWasCompletedToday
+                            && not visitDoneToday
                     )
                     lastEncounterType
                     |> Maybe.withDefault
