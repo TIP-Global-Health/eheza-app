@@ -1,4 +1,4 @@
-module Pages.Prenatal.Participant.Utils exposing (isPregnancyActive, pregnancyConcludedInTodaysPostpartumVisit, resolveChwVisitButtons, resolveShownPregnancy)
+module Pages.Prenatal.Participant.Utils exposing (isPregnancyActive, pregnancyConcludedInTodaysPostpartumVisit, resolveChwVisitButtons, resolveNurseVisitButtons, resolveShownPregnancy)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (..)
@@ -9,7 +9,7 @@ import Date
 import Gizra.NominalDate exposing (NominalDate, diffDays)
 import List.Extra
 import Maybe.Extra exposing (isJust, isNothing)
-import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, ShownPregnancy)
+import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, NurseVisitButtons, ShownPregnancy)
 import Restful.Endpoint exposing (fromEntityUuid)
 
 
@@ -192,4 +192,79 @@ resolveChwVisitButtons currentDate encounters =
     , subsequentVisitType = subsequentVisitType
     , subsequentVisitEnabled = encounterTypeButtonActive subsequentVisitType
     , postpartumVisitEnabled = encounterTypeButtonActive ChwPostpartumEncounter
+    }
+
+
+{-| State of the three nurse visit buttons, from the pregnancy's nurse visits,
+newest first.
+-}
+resolveNurseVisitButtons : NominalDate -> List ( PrenatalEncounterId, PrenatalEncounter ) -> NurseVisitButtons
+resolveNurseVisitButtons currentDate encounters =
+    let
+        ( maybeActiveEncounterId, lastEncounterType, encounterWasCompletedToday ) =
+            List.head encounters
+                |> Maybe.map
+                    (\( encounterId, encounter ) ->
+                        let
+                            activeEncounterId =
+                                if isJust encounter.endDate then
+                                    Nothing
+
+                                else
+                                    Just encounterId
+                        in
+                        ( activeEncounterId, Just encounter.encounterType, encounter.endDate == Just currentDate )
+                    )
+                |> Maybe.withDefault ( Nothing, Nothing, False )
+
+        firstVisitEnabled =
+            List.isEmpty encounters
+                || firstEncounterInProcess
+
+        postpartumVisitEnabled =
+            postpartumEncounterInProcess
+                || (Maybe.map
+                        (\encounterType ->
+                            -- Last encounter is not a postpartum encounter,
+                            -- and there's no encounter that was completed today.
+                            (encounterType /= NursePostpartumEncounter)
+                                && not encounterWasCompletedToday
+                        )
+                        lastEncounterType
+                        |> Maybe.withDefault
+                            -- When there're no encounters, we allow to
+                            --  postpartum encounter.
+                            True
+                   )
+
+        -- Whether the first prenatal encounter for the person is in process.
+        -- This is True when there's only one encounter, it's active, and
+        -- it is of type NurseEncounter.
+        firstEncounterInProcess =
+            (List.length encounters == 1)
+                && isJust maybeActiveEncounterId
+                && (lastEncounterType == Just NurseEncounter)
+
+        -- Whether postpartum encounter for the person is in process.
+        -- This is True when the current active encounter is of
+        -- NursePostpartumEncounter type.
+        postpartumEncounterInProcess =
+            isJust maybeActiveEncounterId
+                && (lastEncounterType == Just NursePostpartumEncounter)
+    in
+    { visitToResume = maybeActiveEncounterId
+    , firstVisitEnabled = firstVisitEnabled
+    , subsequentVisitEnabled =
+        not
+            (firstVisitEnabled
+                || postpartumEncounterInProcess
+                || encounterWasCompletedToday
+            )
+    , postpartumVisitEnabled = postpartumVisitEnabled
+    , postpartumVisitToResume =
+        if postpartumEncounterInProcess then
+            maybeActiveEncounterId
+
+        else
+            Nothing
     }
