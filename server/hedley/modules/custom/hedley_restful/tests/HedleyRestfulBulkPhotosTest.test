@@ -33,6 +33,20 @@ class HedleyRestfulBulkPhotosTest extends HedleyWebTestBase {
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp();
+
+    // A site's styled photos are served from .../files/styles/..., the shape
+    // the endpoint expects, so the test's public files live in a "files"
+    // directory too.
+    $public_path = $this->public_files_directory . '/files';
+    file_prepare_directory($public_path, FILE_CREATE_DIRECTORY);
+    variable_set('file_public_path', $public_path);
+  }
+
+  /**
    * Bulk photo fetch, from the requested URLs to the container.
    *
    * One method, since each test method pays for a full site install.
