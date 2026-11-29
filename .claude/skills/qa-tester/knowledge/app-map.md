@@ -504,6 +504,13 @@ flag simply does not appear.
   gets the `.open-pregnancy-popup` warning; its "No - document pregnancy outcome" works only once
   a visit has ended.
 - The prenatal participant page shows no name: only "Select Antenatal Visit", the three visit buttons and Record Pregnancy Outcome.
+  Each button is `div.ui.primary.button` with its text in `.button-label`; `disabled` is only a class, and the click handler stays attached, so prove
+  "a tap does nothing" with `page.mouse.click` at the button's centre, not a forced click.
+- Nurse buttons since #2611 (`resolveNurseVisitButtons`): an open visit enables only its own type, so an open antenatal visit keeps Postpartum off (develop: on, and its tap
+  starts a second open visit). A visit started earlier and ended today leaves Postpartum on; started and ended today, all three off. An ended postpartum visit leaves only Subsequent on.
+- Visit-date fixtures for this page need no activities: start the visit, leave, upload, set the newest encounter's `field_scheduled_date` (`value` only keeps it open), sync twice, reload.
+  The device row is `prenatal_encounter` with `prenatal_encounter_type`, `individual_participant` and `scheduled_date`. A woman built on develop reads the same on a fresh device with the PR build,
+  so one fixture serves both builds. Eight women, dates and readings took about four minutes.
   The CHW's labels read FIRST ANTENATAL VISIT / SUBSEQUENT ANTENATAL ENCOUNTER / POSTPARTUM. A CHW visit without nurse visits opens behind
   a "has not yet been seen at the health center" notice (OK).
 - CHW buttons with a visit left open on an earlier day: an open postpartum visit is reopened by Postpartum on any day (since #2540), First

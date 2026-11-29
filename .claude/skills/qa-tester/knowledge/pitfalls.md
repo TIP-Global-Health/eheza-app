@@ -1187,3 +1187,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a reload helper waited 20 s for the Well Child encounter page after a reload on the Birth History form, and the hold script stopped half-way (PR #2603).
 - **Wrong conclusion:** a reload returns to the encounter page.
 - **Rule:** the same pit. After a reload, wait for the encounter page or the activity page, and press the activity's `.link-back` when it is the activity.
+
+## Calling `completePregnancyDating` without a date
+
+- **Symptom:** the first fixture command failed with "Cannot read properties of undefined (reading 'getUTCFullYear')", leaving the date picker open on the Pregnancy Dating form (PR #2611).
+- **Wrong conclusion:** none; the visit already existed, so the fixture was resumed after a reload.
+- **Rule:** the helper's second argument, the LMP `Date`, is required. Read a helper's signature before its first call, as SKILL.md says; `new Date(Date.now() - 140 * 864e5)` gives 20 weeks.
+
+## A preparation caption that speaks for fixtures it did not record
+
+- **Symptom:** the posted caption said tests 3, 4, 7 and 8 start from a visit with Pregnancy Dating saved; only the recorded woman's visit had it (PR #2611, caption patched).
+- **Wrong conclusion:** fixtures of one shape were all built by the recorded steps.
+- **Rule:** the same pit as "A \"not covered\" line that states behaviour nobody ran". When one preparation video stands for several women, say what the others skipped.
