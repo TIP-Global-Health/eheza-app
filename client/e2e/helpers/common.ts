@@ -1,7 +1,7 @@
 import { execSync } from 'child_process';
 
 import { Page, expect } from '@playwright/test';
-import { click } from './auth';
+import { click, signIn } from './auth';
 import { drushEnv } from './device';
 
 // ---------------------------------------------------------------------------
@@ -1248,4 +1248,22 @@ export async function uploadTestPhoto(page: Page) {
 
   // Wait for the dropzone to process the upload.
   await page.waitForTimeout(WAIT.pageNavigation);
+}
+
+/**
+ * Reload the app, sign in again if it asks, and sync. Used after
+ * backdating, so the app reads the changed encounter.
+ */
+export async function reloadAndSignIn(page: Page, pin: string, location: string) {
+  const pinInput = page.locator('input[name="pincode"]');
+  await page.reload();
+  await Promise.race([
+    pinInput.waitFor({ timeout: 30000 }),
+    page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
+  ]);
+  if (await pinInput.isVisible().catch(() => false)) {
+    await signIn(page, pin, location);
+  }
+  await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
+  await syncAndWait(page);
 }

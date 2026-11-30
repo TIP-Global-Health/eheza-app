@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { click, setupDevice } from './helpers/auth';
+import { setupDevice, signIn } from './helpers/auth';
 import { syncAndWait } from './helpers/common';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
@@ -35,16 +35,8 @@ async function reloadOnRegistrationForm(page: Page) {
     if (await firstName.first().isVisible().catch(() => false)) return;
 
     if (await pinInput.isVisible().catch(() => false)) {
-      await pinInput.fill('2345');
-      await click(page.getByRole('button', { name: 'Sign In' }), page);
-      const selectLocation = page.locator('p.select-location');
-      await Promise.race([
-        selectLocation.waitFor({ timeout: 30000 }),
-        page.locator('button.ui.button.logout').waitFor({ timeout: 30000 }),
-      ]).catch(() => undefined);
-      if (await selectLocation.isVisible().catch(() => false)) {
-        await click(page.locator('button.ui.primary.button', { hasText: 'Akanduga' }), page);
-      }
+      // A slow sign-in is retried by the next round's reload.
+      await signIn(page, '2345', 'Akanduga').catch(() => undefined);
       await page.goto(formUrl);
       continue;
     }

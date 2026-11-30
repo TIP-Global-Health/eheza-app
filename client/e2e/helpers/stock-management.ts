@@ -2,6 +2,7 @@ import { Page } from '@playwright/test';
 import { execSync } from 'child_process';
 import { click } from './auth';
 import { drushEnv } from './device';
+import { setFeatureFlag } from './features';
 import { WAIT, setDate } from './common';
 
 /**
@@ -227,30 +228,18 @@ export async function completeCorrectEntry(
  * Ensure the HC-level stock management feature flag is enabled.
  * Required before a nurse can see the "Stock Management" card on the
  * dashboard. Mirrors `ensureNCDAFeatureEnabled` in `reports.ts`.
- *
- * Note: execSync with a hardcoded command — no user input involved.
  */
 export function ensureStockManagementHCFeatureEnabled() {
-  const { drushCmd, cwd } = drushEnv();
-  execSync(
-    `${drushCmd} vset hedley_admin_feature_stock_management_hc_enabled 1`,
-    { cwd, timeout: 15000, encoding: 'utf-8', stdio: 'pipe' },
-  );
+  setFeatureFlag('stock_management_hc', '1');
 }
 
 /**
  * Ensure the village-level stock management feature flag is enabled.
  * Required before a CHW can see the "Stock Management" card on the
  * dashboard. Mirrors `ensureNCDAFeatureEnabled` in `reports.ts`.
- *
- * Note: execSync with a hardcoded command — no user input involved.
  */
 export function ensureStockManagementVillageFeatureEnabled() {
-  const { drushCmd, cwd } = drushEnv();
-  execSync(
-    `${drushCmd} vset hedley_admin_feature_stock_management_village_enabled 1`,
-    { cwd, timeout: 15000, encoding: 'utf-8', stdio: 'pipe' },
-  );
+  setFeatureFlag('stock_management_village', '1');
 }
 
 // ---------------------------------------------------------------------------

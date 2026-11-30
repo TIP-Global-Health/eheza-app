@@ -148,6 +148,25 @@ export async function endPrenatalEncounter(page: Page) {
 }
 
 /**
+ * Complete the Ultrasound activity (Healthy Start only): a viable, single,
+ * intrauterine pregnancy, scanned on `scanDate` at the given gestational age.
+ * Creates: prenatal_ultrasound
+ */
+export async function completeUltrasound(page: Page, scanDate: Date, egaWeeks: number) {
+  await openActivity(page, 'prenatal', 'ultrasound');
+  const form = page.locator('.ui.form.ultrasound');
+
+  await click(form.locator('.form-input.yes-no.viable label', { hasText: /^Yes$/ }), page);
+  await click(form.locator('.form-input.yes-no.fetuses label', { hasText: 'Single' }), page);
+  await click(form.locator('.form-input.yes-no.location label', { hasText: 'Normal (intrauterine)' }), page);
+  await setDate(page, scanDate, '.ui.form.ultrasound .form-input.date');
+  await fillMeasurement(page, 'weeks', String(egaWeeks));
+  await fillMeasurement(page, 'days', '0');
+
+  await saveActivity(page, 'prenatal');
+}
+
+/**
  * Navigate to the participant page for a given person.
  * Works from the dashboard or encounter page.
  * Navigates: Dashboard → Clinical → Individual Assessment → Antenatal Care
@@ -499,6 +518,7 @@ export async function completeExamination(
   options?: {
     isPostpartum?: boolean;
     vitals?: { sys?: string; dia?: string };
+    weight?: string;
     // Type a MUAC in the wrong unit first, and check the nurse is told.
     checkRanges?: boolean;
   },
@@ -526,7 +546,8 @@ export async function completeExamination(
   if (await heightInput.isVisible()) {
     await heightInput.fill('160');
   }
-  await fillMeasurement(page, 'weight', '60');
+  const weight = options?.weight ?? '60';
+  await fillMeasurement(page, 'weight', weight);
 
   if (options?.checkRanges) {
     // All three are asked for behind one button, so the others have to hold a
@@ -542,7 +563,7 @@ export async function completeExamination(
     }
 
     await refusesOutOfRange(page, 'weight', '850', 'weight-out-of-range');
-    await fillMeasurement(page, 'weight', '60');
+    await fillMeasurement(page, 'weight', weight);
 
     await refusesOutOfRange(page, 'muac', '125', 'muac-out-of-range');
   }
@@ -2415,5 +2436,6 @@ export function queryPrenatalNodes(
     'prenatal_breastfeeding',
     'prenatal_speciality_care',
     'prenatal_photo',
+    'prenatal_ultrasound',
   ], expectedTypes);
 }
