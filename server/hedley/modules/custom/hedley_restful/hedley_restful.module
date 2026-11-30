@@ -478,9 +478,6 @@ function hedley_restful_person_photo_after_delete($person_fid, array $deleted, a
  *
  * @param int $measurement_id
  *   The node ID of the deleted photo measurement.
- *
- * @throws \Exception
- *   If there was an error saving the person entity.
  */
 function hedley_restful_reselect_person_photo($measurement_id) {
   $wrapper = entity_metadata_wrapper('node', $measurement_id);
@@ -489,7 +486,21 @@ function hedley_restful_reselect_person_photo($measurement_id) {
     return;
   }
 
-  $measurements = hedley_restful_person_photo_measurements($person_wrapper->getIdentifier());
+  // Deleting a person deletes its measurements from inside the person's save.
+  // The stored value is read, as the loaded person can be the copy from
+  // before that save.
+  $person_id = $person_wrapper->getIdentifier();
+  $person_deleted = db_select('field_data_field_deleted', 'fd')
+    ->fields('fd', ['field_deleted_value'])
+    ->condition('fd.entity_type', 'node')
+    ->condition('fd.entity_id', $person_id)
+    ->execute()
+    ->fetchField();
+  if (!empty($person_deleted)) {
+    return;
+  }
+
+  $measurements = hedley_restful_person_photo_measurements($person_id);
   if (empty($measurements[$measurement_id])) {
     return;
   }
@@ -503,14 +514,17 @@ function hedley_restful_reselect_person_photo($measurement_id) {
     return;
   }
 
+  // A failed person save is logged, so the measurement's deletion still goes
+  // through.
   try {
     $person_wrapper->field_photo->set($fid === NULL ? NULL : ['fid' => $fid]);
     $person_wrapper->save();
   }
   catch (Exception $exception) {
-    watchdog('error', $exception->getMessage());
-
-    throw $exception;
+    watchdog('hedley_restful', 'Person @nid photo was not chosen again: @message', [
+      '@nid' => $person_id,
+      '@message' => $exception->getMessage(),
+    ], WATCHDOG_ERROR);
   }
 }
 
@@ -518,8 +532,8 @@ function hedley_restful_reselect_person_photo($measurement_id) {
  * Implements hook_node_update().
  *
  * A deleted photo measurement may have set the person's photo, so the photo
- * is chosen again. This covers deletions from devices and the duplicate
- * clean-up alike.
+ * is chosen again. This covers deletions from devices and from the
+ * delete-duplicate-measurements.php clean-up.
  */
 function hedley_restful_node_update($node) {
   if (!in_array($node->type, HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES) || empty($node->original)) {
