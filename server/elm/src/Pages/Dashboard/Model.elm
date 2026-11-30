@@ -6,6 +6,7 @@ module Pages.Dashboard.Model exposing
     , Filter
     , FilterKey(..)
     , FilterOption(..)
+    , Implementation(..)
     , Kpi
     , KpiSeries
     , KpiUnit(..)
@@ -75,7 +76,9 @@ type DashboardLabel
     | MedianGaAtFirstAnc
     | MonthByMonthDetail
     | NoActiveAlerts
+    | NotImplementedBadge
     | OpenMonthByMonthDetailFor
+    | PartlyImplementedBadge
     | Performance
     | PostpartumHemorrhageRate
     | PregnanciesFirstTrimester
@@ -156,8 +159,18 @@ type alias Figures =
     , kpis : List Kpi
     , coverage : List Coverage
     , alerts : List DashboardLabel
+    , alertsImplementation : Implementation
     , series : Kpi -> KpiSeries
     }
+
+
+{-| How far a figure is built. A figure not built, or built only in part,
+shows a badge saying so.
+-}
+type Implementation
+    = Implemented
+    | NotImplemented
+    | PartlyImplemented
 
 
 {-| An indicator block: current value, programme target and, shown on the
@@ -172,6 +185,7 @@ type alias Kpi =
     , target : String
     , average : Maybe Float
     , delta : Maybe Float
+    , implementation : Implementation
     }
 
 
@@ -197,6 +211,7 @@ type alias KpiSeries =
 type alias Tile =
     { label : DashboardLabel
     , value : String
+    , implementation : Implementation
     }
 
 
@@ -207,6 +222,7 @@ type alias Coverage =
     { emphasis : DashboardLabel
     , label : DashboardLabel
     , pct : Maybe Float
+    , implementation : Implementation
     }
 
 

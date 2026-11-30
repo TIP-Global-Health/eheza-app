@@ -27,6 +27,7 @@ import Pages.Dashboard.Model
         , Filter
         , FilterKey(..)
         , FilterOption(..)
+        , Implementation(..)
         , Kpi
         , KpiSeries
         , KpiUnit(..)
@@ -149,7 +150,7 @@ viewFigures language currentDate data dashboard model =
                     [ viewLeftColumn language dashboard period figures.kpis figures.coverage
                     , div []
                         [ viewTrendsPanel language dashboard years figures.kpis figures.series model
-                        , viewAlertsPanel language figures.alerts
+                        , viewAlertsPanel language figures.alertsImplementation figures.alerts
                         ]
                     ]
                 ]
@@ -334,8 +335,10 @@ viewTile language tile =
     div [ class "flex flex-col overflow-hidden rounded ring-1 ring-slate-200" ]
         [ div [ class "flex min-h-[3.25rem] items-center justify-center bg-accent px-2 py-1.5 text-center text-[11px] font-bold leading-tight text-white" ]
             [ text <| translateLabel language tile.label ]
-        , div [ class "bg-white py-1 text-center text-xl font-extrabold text-accent" ]
-            [ text tile.value ]
+        , div [ class "flex flex-1 flex-col items-center gap-1 bg-white py-1 text-center text-xl font-extrabold text-accent" ]
+            [ text tile.value
+            , viewImplementationBadge language tile.implementation
+            ]
         ]
 
 
@@ -375,6 +378,7 @@ viewKpiBlock language dashboard period kpi =
         , class "flex w-full flex-col rounded-lg border border-slate-200 p-3 text-left transition hover:border-accent hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         ]
         [ h2 [ class "min-h-[2.5rem] text-sm font-bold leading-tight text-slate-800" ] [ text kpiLabel ]
+        , viewImplementationBadge language kpi.implementation
         , div [ class "mt-2 flex items-stretch gap-3 border-t border-slate-100 pt-2" ]
             [ div [ class "flex flex-col" ]
                 [ span [ class "text-3xl font-extrabold leading-none text-accent" ] [ text (formatValue language kpi.unit kpi.current) ]
@@ -446,6 +450,7 @@ viewCoverageBar language coverage =
         [ p [ class "mb-1 text-sm" ]
             [ span [ class "font-bold text-accent" ] [ text emphasis ]
             , span [ class "ml-1 font-semibold text-slate-800" ] [ text coverageLabel ]
+            , span [ class "ml-2" ] [ viewImplementationBadge language coverage.implementation ]
             ]
         , div
             [ class "relative flex h-6 w-full items-center overflow-hidden rounded bg-bar-track"
@@ -665,13 +670,14 @@ viewLegendItem series =
         ]
 
 
-viewAlertsPanel : Language -> List DashboardLabel -> Html Msg
-viewAlertsPanel language alerts =
+viewAlertsPanel : Language -> Implementation -> List DashboardLabel -> Html Msg
+viewAlertsPanel language implementation alerts =
     div [ class "mt-6 overflow-hidden rounded-lg border border-slate-200" ]
         [ h2 [ class "bg-accent px-3 py-2 text-lg font-bold text-white" ]
             [ text <| translateLabel language CriticalAlerts ]
-        , div [ class "bg-white p-3" ]
-            [ if List.isEmpty alerts then
+        , div [ class "flex flex-col items-start gap-2 bg-white p-3" ]
+            [ viewImplementationBadge language implementation
+            , if List.isEmpty alerts then
                 p [ class "text-sm text-slate-600" ] [ text <| translateLabel language NoActiveAlerts ]
 
               else
@@ -686,6 +692,27 @@ viewAlert language alert =
         [ span [ class "inline-block h-3.5 w-3.5 shrink-0 rounded-full bg-alert", attribute "aria-hidden" "true" ] []
         , span [ class "text-base text-slate-800" ] [ text <| translateLabel language alert ]
         ]
+
+
+{-| A badge on a figure not built yet, or built only in part, so the
+dashboard shows what is still to do. A built figure has none.
+-}
+viewImplementationBadge : Language -> Implementation -> Html Msg
+viewImplementationBadge language implementation =
+    let
+        badge colours label =
+            span [ class ("inline-block w-fit rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 " ++ colours) ]
+                [ text <| translateLabel language label ]
+    in
+    case implementation of
+        Implemented ->
+            emptyNode
+
+        NotImplemented ->
+            badge "bg-amber-100 text-amber-800 ring-amber-300" NotImplementedBadge
+
+        PartlyImplemented ->
+            badge "bg-sky-100 text-sky-800 ring-sky-300" PartlyImplementedBadge
 
 
 

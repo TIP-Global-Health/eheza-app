@@ -24,6 +24,7 @@ import Pages.Dashboard.Model
         ( Coverage
         , DashboardLabel(..)
         , Figures
+        , Implementation(..)
         , Kpi
         , KpiSeries
         , KpiUnit(..)
@@ -51,6 +52,7 @@ type alias Indicator =
     , target : String
     , targetValue : Maybe Float
     , value : Span -> List PregnancyRecord -> Maybe Float
+    , implementation : Implementation
     }
 
 
@@ -88,10 +90,11 @@ facilityFigures currentDate firstCohortDate records site period =
         blocks =
             indicatorFigures currentDate span (previousSpan period span) siteRecords averageOf facilityIndicators
     in
-    { tiles = tiles currentDate span (Tile TotalDeliveriesInstitutional) (.deliveryLocation >> (==) (Just FacilityDelivery)) siteRecords
+    { tiles = tiles currentDate span TotalDeliveriesInstitutional (.deliveryLocation >> (==) (Just FacilityDelivery)) siteRecords
     , kpis = blocks.kpis
     , coverage = coverage span siteRecords
     , alerts = facilityAlerts
+    , alertsImplementation = NotImplemented
     , series = blocks.series
     }
 
@@ -119,7 +122,7 @@ programFigures currentDate firstCohortDate records period =
             else
                 Nothing
     in
-    { tiles = tiles currentDate span (Tile TotalDeliveriesProgram) isBirth records
+    { tiles = tiles currentDate span TotalDeliveriesProgram isBirth records
     , kpis = blocks.kpis
     , coverage = coverage span records
     , alerts =
@@ -127,6 +130,7 @@ programFigures currentDate firstCohortDate records period =
             [ alert AlertSitesWithDelayedBirthWeightRecording delayedBirthWeightThreshold
             , alert AlertSitesWithPretermRate pretermThreshold
             ]
+    , alertsImplementation = Implemented
     , series = blocks.series
     }
 
@@ -156,6 +160,7 @@ indicatorFigures currentDate span previous records averageOf indicators =
             , target = indicator.target
             , average = averageOf indicator span
             , delta = Maybe.map2 (-) current (indicator.value previous records)
+            , implementation = indicator.implementation
             }
 
         series kpi =
@@ -272,8 +277,8 @@ inSpan span =
 {-| The summary tiles. `isDelivery` picks the pregnancies concluded in the
 span that the deliveries tile counts.
 -}
-tiles : NominalDate -> Span -> (String -> Tile) -> (PregnancyRecord -> Bool) -> List PregnancyRecord -> List Tile
-tiles currentDate span deliveriesTile isDelivery records =
+tiles : NominalDate -> Span -> DashboardLabel -> (PregnancyRecord -> Bool) -> List PregnancyRecord -> List Tile
+tiles currentDate span deliveriesLabel isDelivery records =
     let
         -- Gestational age today of the pregnancies still in care: not
         -- concluded, and under 42 weeks.
@@ -303,15 +308,15 @@ tiles currentDate span deliveriesTile isDelivery records =
         count =
             String.fromInt
     in
-    [ Tile WomenCurrentlyInAncCare (count (List.length inCare))
-    , Tile PregnanciesFirstTrimester (count (countInCare (\days -> days < firstTrimesterEndDays)))
-    , Tile PregnanciesSecondTrimester (count (countInCare (\days -> days >= firstTrimesterEndDays && days < secondTrimesterEndDays)))
-    , Tile PregnanciesThirdTrimester (count (countInCare (\days -> days >= secondTrimesterEndDays)))
-    , Tile AncMissRate notDefined
-    , deliveriesTile (count deliveries)
-    , Tile TotalChildrenOnRoutineCare (count childrenOnRoutineCare)
-    , Tile GraduatedMotherChildPairs notDefined
-    , Tile LostToFollowUp notDefined
+    [ Tile WomenCurrentlyInAncCare (count (List.length inCare)) Implemented
+    , Tile PregnanciesFirstTrimester (count (countInCare (\days -> days < firstTrimesterEndDays))) Implemented
+    , Tile PregnanciesSecondTrimester (count (countInCare (\days -> days >= firstTrimesterEndDays && days < secondTrimesterEndDays))) Implemented
+    , Tile PregnanciesThirdTrimester (count (countInCare (\days -> days >= secondTrimesterEndDays))) Implemented
+    , Tile AncMissRate notDefined NotImplemented
+    , Tile deliveriesLabel (count deliveries) Implemented
+    , Tile TotalChildrenOnRoutineCare (count childrenOnRoutineCare) Implemented
+    , Tile GraduatedMotherChildPairs notDefined NotImplemented
+    , Tile LostToFollowUp notDefined NotImplemented
     ]
 
 
@@ -334,6 +339,7 @@ facilityIndicators =
       , target = "80%"
       , targetValue = Just 80
       , value = earlyBookingRate
+      , implementation = Implemented
       }
     , { id = "median-ga"
       , label = MedianGaAtFirstAnc
@@ -345,6 +351,7 @@ facilityIndicators =
                 List.filter (bookedIn span)
                     >> List.filterMap (firstAntenatalAgeDays >> Maybe.map (\days -> toFloat days / 7))
                     >> median
+      , implementation = Implemented
       }
     , { id = "ultrasound"
       , label = EarlyUltrasoundCoverage
@@ -352,6 +359,7 @@ facilityIndicators =
       , target = "85%"
       , targetValue = Just 85
       , value = earlyUltrasoundRate
+      , implementation = Implemented
       }
     , { id = "high-risk"
       , label = HighRiskPregnancyRate
@@ -359,6 +367,7 @@ facilityIndicators =
       , target = "< 15%"
       , targetValue = Just 15
       , value = \span -> List.filter (seenIn span) >> rate .highRisk
+      , implementation = Implemented
       }
     , { id = "pph"
       , label = PostpartumHemorrhageRate
@@ -366,6 +375,7 @@ facilityIndicators =
       , target = "< 5%"
       , targetValue = Just 5
       , value = \_ _ -> Nothing
+      , implementation = NotImplemented
       }
     , { id = "complete-anc"
       , label = CompleteAncAttendanceRate
@@ -376,6 +386,7 @@ facilityIndicators =
             \span ->
                 List.filter (concludedIn span)
                     >> rate (antenatalVisits >> List.length >> (\visits -> visits >= 8))
+      , implementation = Implemented
       }
     ]
 
@@ -387,21 +398,22 @@ target yet.
 programIndicators : List Indicator
 programIndicators =
     let
-        indicator id label threshold =
+        indicator id label implementation threshold =
             { id = id
             , label = label
             , unit = UnitPercent
             , target = notDefined
             , targetValue = Nothing
             , value = \span -> siteRates threshold span >> rate threshold.crosses
+            , implementation = implementation
             }
     in
-    [ indicator "anc-cov80" EarlyAncCoverageFirstTrimester { rate = earlyBookingRate, crosses = \value -> value >= 80 }
-    , indicator "ultrasound-p" EarlyUltrasoundCoverageSites { rate = earlyUltrasoundRate, crosses = \value -> value >= 85 }
-    , indicator "inadequate-gwg" SitesWithInadequateGwg { rate = inadequateGwgRate, crosses = \value -> value > 10 }
-    , indicator "delayed-bw" SitesWithDelayedBirthWeightRecording delayedBirthWeightThreshold
-    , indicator "preterm-sga" SitesWithElevatedPretermOrSgaBirths pretermThreshold
-    , indicator "poor-growth" SitesWithPoorChildGrowthOutcomes { rate = \_ _ -> Nothing, crosses = always False }
+    [ indicator "anc-cov80" EarlyAncCoverageFirstTrimester Implemented { rate = earlyBookingRate, crosses = \value -> value >= 80 }
+    , indicator "ultrasound-p" EarlyUltrasoundCoverageSites Implemented { rate = earlyUltrasoundRate, crosses = \value -> value >= 85 }
+    , indicator "inadequate-gwg" SitesWithInadequateGwg Implemented { rate = inadequateGwgRate, crosses = \value -> value > 10 }
+    , indicator "delayed-bw" SitesWithDelayedBirthWeightRecording Implemented delayedBirthWeightThreshold
+    , indicator "preterm-sga" SitesWithElevatedPretermOrSgaBirths PartlyImplemented pretermThreshold
+    , indicator "poor-growth" SitesWithPoorChildGrowthOutcomes NotImplemented { rate = \_ _ -> Nothing, crosses = always False }
     ]
 
 
@@ -498,9 +510,9 @@ coverage span records =
         seen =
             List.filter (seenIn span) records
     in
-    [ Coverage Aspirin ProphylaxisCoverage (List.filter .preEclampsiaRisk seen |> rate (received IndicatorAspirin))
-    , Coverage Calcium ProphylaxisCoverage (rate (received IndicatorCalcium) seen)
-    , Coverage Sqlns SupplementCoverage Nothing
+    [ Coverage Aspirin ProphylaxisCoverage (List.filter .preEclampsiaRisk seen |> rate (received IndicatorAspirin)) Implemented
+    , Coverage Calcium ProphylaxisCoverage (rate (received IndicatorCalcium) seen) Implemented
+    , Coverage Sqlns SupplementCoverage Nothing NotImplemented
     ]
 
 

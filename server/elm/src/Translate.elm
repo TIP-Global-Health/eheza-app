@@ -4281,8 +4281,22 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.NotImplementedBadge ->
+            { english = "Not implemented yet"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.OpenMonthByMonthDetailFor ->
             { english = "Open month-by-month detail for"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        Dashboard.PartlyImplementedBadge ->
+            { english = "Partly implemented"
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

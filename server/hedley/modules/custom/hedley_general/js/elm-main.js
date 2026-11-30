@@ -15529,8 +15529,12 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			return {somali: $elm$core$Maybe$Nothing, english: 'month-by-month detail', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'NoActiveAlerts':
 			return {somali: $elm$core$Maybe$Nothing, english: 'No active alerts.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'NotImplementedBadge':
+			return {somali: $elm$core$Maybe$Nothing, english: 'Not implemented yet', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'OpenMonthByMonthDetailFor':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Open month-by-month detail for', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'PartlyImplementedBadge':
+			return {somali: $elm$core$Maybe$Nothing, english: 'Partly implemented', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'Performance':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Perf.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'PostpartumHemorrhageRate':
@@ -46187,6 +46191,33 @@ var $author$project$Pages$Dashboard$View$viewBanner = F4(
 						]))
 				]));
 	});
+var $author$project$Pages$Dashboard$Model$NotImplementedBadge = {$: 'NotImplementedBadge'};
+var $author$project$Pages$Dashboard$Model$PartlyImplementedBadge = {$: 'PartlyImplementedBadge'};
+var $author$project$Pages$Dashboard$View$viewImplementationBadge = F2(
+	function (language, implementation) {
+		var badge = F2(
+			function (colours, label) {
+				return A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('inline-block w-fit rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ' + colours)
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text(
+							A2($author$project$Pages$Dashboard$View$translateLabel, language, label))
+						]));
+			});
+		switch (implementation.$) {
+			case 'Implemented':
+				return $author$project$Gizra$Html$emptyNode;
+			case 'NotImplemented':
+				return A2(badge, 'bg-amber-100 text-amber-800 ring-amber-300', $author$project$Pages$Dashboard$Model$NotImplementedBadge);
+			default:
+				return A2(badge, 'bg-sky-100 text-sky-800 ring-sky-300', $author$project$Pages$Dashboard$Model$PartlyImplementedBadge);
+		}
+	});
 var $author$project$Pages$Dashboard$View$viewTile = F2(
 	function (language, tile) {
 		return A2(
@@ -46212,11 +46243,12 @@ var $author$project$Pages$Dashboard$View$viewTile = F2(
 					$elm$html$Html$div,
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('bg-white py-1 text-center text-xl font-extrabold text-accent')
+							$elm$html$Html$Attributes$class('flex flex-1 flex-col items-center gap-1 bg-white py-1 text-center text-xl font-extrabold text-accent')
 						]),
 					_List_fromArray(
 						[
-							$elm$html$Html$text(tile.value)
+							$elm$html$Html$text(tile.value),
+							A2($author$project$Pages$Dashboard$View$viewImplementationBadge, language, tile.implementation)
 						]))
 				]));
 	});
@@ -46845,10 +46877,6 @@ var $author$project$Pages$Dashboard$View$viewFilterRow = F4(
 var $author$project$Gizra$NominalDate$formatYYYYMMDD = function (date) {
 	return A2($justinmimbs$date$Date$format, 'yyyy-MM-dd', date);
 };
-var $author$project$Pages$Dashboard$Model$Tile = F2(
-	function (label, value) {
-		return {label: label, value: value};
-	});
 var $elm_community$list_extra$List$Extra$count = function (predicate) {
 	return A2(
 		$elm$core$List$foldl,
@@ -46858,6 +46886,10 @@ var $elm_community$list_extra$List$Extra$count = function (predicate) {
 			}),
 		0);
 };
+var $author$project$Pages$Dashboard$Model$Tile = F3(
+	function (label, value, implementation) {
+		return {label: label, value: value, implementation: implementation};
+	});
 var $elm_community$maybe_extra$Maybe$Extra$filter = F2(
 	function (f, m) {
 		var _v0 = A2($elm$core$Maybe$map, f, m);
@@ -46872,6 +46904,7 @@ var $author$project$Pages$Dashboard$Figures$inSpan = function (span) {
 };
 var $author$project$Pages$Dashboard$Figures$notDefined = '—';
 var $author$project$Pages$Dashboard$Model$AncMissRate = {$: 'AncMissRate'};
+var $author$project$Pages$Dashboard$Model$Implemented = {$: 'Implemented'};
 var $author$project$Pages$Dashboard$Figures$concludedIn = function (span) {
 	return A2(
 		$elm$core$Basics$composeR,
@@ -46884,6 +46917,7 @@ var $author$project$Pages$Dashboard$Figures$concludedIn = function (span) {
 			$author$project$Pages$Dashboard$Figures$inSpan(span)));
 };
 var $author$project$Pages$Dashboard$Model$LostToFollowUp = {$: 'LostToFollowUp'};
+var $author$project$Pages$Dashboard$Model$NotImplemented = {$: 'NotImplemented'};
 var $author$project$Pages$Dashboard$Figures$gestationalAgeDays = F2(
 	function (record, date) {
 		return A2(
@@ -46902,7 +46936,7 @@ var $author$project$Pages$Dashboard$Model$PregnanciesThirdTrimester = {$: 'Pregn
 var $author$project$Pages$Dashboard$Model$PregnanciesSecondTrimester = {$: 'PregnanciesSecondTrimester'};
 var $author$project$Pages$Dashboard$Model$TotalChildrenOnRoutineCare = {$: 'TotalChildrenOnRoutineCare'};
 var $author$project$Pages$Dashboard$Figures$tiles = F5(
-	function (currentDate, span, deliveriesTile, isDelivery, records) {
+	function (currentDate, span, deliveriesLabel, isDelivery, records) {
 		var childrenOnRoutineCare = A2(
 			$elm_community$list_extra$List$Extra$count,
 			function (record) {
@@ -46942,44 +46976,52 @@ var $author$project$Pages$Dashboard$Figures$tiles = F5(
 		var count = $elm$core$String$fromInt;
 		return _List_fromArray(
 			[
-				A2(
+				A3(
 				$author$project$Pages$Dashboard$Model$Tile,
 				$author$project$Pages$Dashboard$Model$WomenCurrentlyInAncCare,
 				count(
-					$elm$core$List$length(inCare))),
-				A2(
+					$elm$core$List$length(inCare)),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A3(
 				$author$project$Pages$Dashboard$Model$Tile,
 				$author$project$Pages$Dashboard$Model$PregnanciesFirstTrimester,
 				count(
 					countInCare(
 						function (days) {
 							return _Utils_cmp(days, $author$project$Pages$Dashboard$Figures$firstTrimesterEndDays) < 0;
-						}))),
-				A2(
+						})),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A3(
 				$author$project$Pages$Dashboard$Model$Tile,
 				$author$project$Pages$Dashboard$Model$PregnanciesSecondTrimester,
 				count(
 					countInCare(
 						function (days) {
 							return (_Utils_cmp(days, $author$project$Pages$Dashboard$Figures$firstTrimesterEndDays) > -1) && (_Utils_cmp(days, $author$project$Pages$Dashboard$Figures$secondTrimesterEndDays) < 0);
-						}))),
-				A2(
+						})),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A3(
 				$author$project$Pages$Dashboard$Model$Tile,
 				$author$project$Pages$Dashboard$Model$PregnanciesThirdTrimester,
 				count(
 					countInCare(
 						function (days) {
 							return _Utils_cmp(days, $author$project$Pages$Dashboard$Figures$secondTrimesterEndDays) > -1;
-						}))),
-				A2($author$project$Pages$Dashboard$Model$Tile, $author$project$Pages$Dashboard$Model$AncMissRate, $author$project$Pages$Dashboard$Figures$notDefined),
-				deliveriesTile(
-				count(deliveries)),
-				A2(
+						})),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A3($author$project$Pages$Dashboard$Model$Tile, $author$project$Pages$Dashboard$Model$AncMissRate, $author$project$Pages$Dashboard$Figures$notDefined, $author$project$Pages$Dashboard$Model$NotImplemented),
+				A3(
+				$author$project$Pages$Dashboard$Model$Tile,
+				deliveriesLabel,
+				count(deliveries),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A3(
 				$author$project$Pages$Dashboard$Model$Tile,
 				$author$project$Pages$Dashboard$Model$TotalChildrenOnRoutineCare,
-				count(childrenOnRoutineCare)),
-				A2($author$project$Pages$Dashboard$Model$Tile, $author$project$Pages$Dashboard$Model$GraduatedMotherChildPairs, $author$project$Pages$Dashboard$Figures$notDefined),
-				A2($author$project$Pages$Dashboard$Model$Tile, $author$project$Pages$Dashboard$Model$LostToFollowUp, $author$project$Pages$Dashboard$Figures$notDefined)
+				count(childrenOnRoutineCare),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A3($author$project$Pages$Dashboard$Model$Tile, $author$project$Pages$Dashboard$Model$GraduatedMotherChildPairs, $author$project$Pages$Dashboard$Figures$notDefined, $author$project$Pages$Dashboard$Model$NotImplemented),
+				A3($author$project$Pages$Dashboard$Model$Tile, $author$project$Pages$Dashboard$Model$LostToFollowUp, $author$project$Pages$Dashboard$Figures$notDefined, $author$project$Pages$Dashboard$Model$NotImplemented)
 			]);
 	});
 var $author$project$Pages$Dashboard$Figures$isBirth = A2(
@@ -47020,9 +47062,9 @@ var $author$project$Pages$Dashboard$Figures$seenIn = function (span) {
 };
 var $author$project$Pages$Dashboard$Model$Aspirin = {$: 'Aspirin'};
 var $author$project$Pages$Dashboard$Model$Calcium = {$: 'Calcium'};
-var $author$project$Pages$Dashboard$Model$Coverage = F3(
-	function (emphasis, label, pct) {
-		return {pct: pct, label: label, emphasis: emphasis};
+var $author$project$Pages$Dashboard$Model$Coverage = F4(
+	function (emphasis, label, pct, implementation) {
+		return {pct: pct, label: label, emphasis: emphasis, implementation: implementation};
 	});
 var $author$project$Pages$Dashboard$Figures$received = function (indicator) {
 	return A2(
@@ -47048,7 +47090,7 @@ var $author$project$Pages$Dashboard$Figures$coverage = F2(
 			records);
 		return _List_fromArray(
 			[
-				A3(
+				A4(
 				$author$project$Pages$Dashboard$Model$Coverage,
 				$author$project$Pages$Dashboard$Model$Aspirin,
 				$author$project$Pages$Dashboard$Model$ProphylaxisCoverage,
@@ -47060,16 +47102,18 @@ var $author$project$Pages$Dashboard$Figures$coverage = F2(
 						function ($) {
 							return $.preEclampsiaRisk;
 						},
-						seen))),
-				A3(
+						seen)),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A4(
 				$author$project$Pages$Dashboard$Model$Coverage,
 				$author$project$Pages$Dashboard$Model$Calcium,
 				$author$project$Pages$Dashboard$Model$ProphylaxisCoverage,
 				A2(
 					$author$project$Pages$Dashboard$Figures$rate,
 					$author$project$Pages$Dashboard$Figures$received($author$project$Backend$Dashboard$Model$IndicatorCalcium),
-					seen)),
-				A3($author$project$Pages$Dashboard$Model$Coverage, $author$project$Pages$Dashboard$Model$Sqlns, $author$project$Pages$Dashboard$Model$SupplementCoverage, $elm$core$Maybe$Nothing)
+					seen),
+				$author$project$Pages$Dashboard$Model$Implemented),
+				A4($author$project$Pages$Dashboard$Model$Coverage, $author$project$Pages$Dashboard$Model$Sqlns, $author$project$Pages$Dashboard$Model$SupplementCoverage, $elm$core$Maybe$Nothing, $author$project$Pages$Dashboard$Model$NotImplemented)
 			]);
 	});
 var $elm$core$Dict$values = function (dict) {
@@ -47254,7 +47298,8 @@ var $author$project$Pages$Dashboard$Figures$indicatorFigures = F6(
 				label: indicator.label,
 				target: indicator.target,
 				average: A2(averageOf, indicator, span),
-				current: current
+				current: current,
+				implementation: indicator.implementation
 			};
 		};
 		return {
@@ -47338,6 +47383,7 @@ var $author$project$Pages$Dashboard$Figures$earlyBookingRate = function (span) {
 						return _Utils_cmp(days, $author$project$Pages$Dashboard$Figures$firstTrimesterEndDays) < 0;
 					}))));
 };
+var $author$project$Pages$Dashboard$Model$PartlyImplemented = {$: 'PartlyImplemented'};
 var $author$project$Pages$Dashboard$Figures$inadequateGwgRate = function (span) {
 	return A2(
 		$elm$core$Basics$composeR,
@@ -47446,8 +47492,8 @@ var $author$project$Pages$Dashboard$Model$SitesWithPoorChildGrowthOutcomes = {$:
 var $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths = {$: 'SitesWithElevatedPretermOrSgaBirths'};
 var $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording = {$: 'SitesWithDelayedBirthWeightRecording'};
 var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
-	var indicator = F3(
-		function (id, label, threshold) {
+	var indicator = F4(
+		function (id, label, implementation, threshold) {
 			return {
 				id: id,
 				unit: $author$project$Pages$Dashboard$Model$UnitPercent,
@@ -47459,47 +47505,52 @@ var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
 						$author$project$Pages$Dashboard$Figures$rate(threshold.crosses));
 				},
 				target: $author$project$Pages$Dashboard$Figures$notDefined,
-				targetValue: $elm$core$Maybe$Nothing
+				targetValue: $elm$core$Maybe$Nothing,
+				implementation: implementation
 			};
 		});
 	return _List_fromArray(
 		[
-			A3(
+			A4(
 			indicator,
 			'anc-cov80',
 			$author$project$Pages$Dashboard$Model$EarlyAncCoverageFirstTrimester,
+			$author$project$Pages$Dashboard$Model$Implemented,
 			{
 				rate: $author$project$Pages$Dashboard$Figures$earlyBookingRate,
 				crosses: function (value) {
 					return value >= 80;
 				}
 			}),
-			A3(
+			A4(
 			indicator,
 			'ultrasound-p',
 			$author$project$Pages$Dashboard$Model$EarlyUltrasoundCoverageSites,
+			$author$project$Pages$Dashboard$Model$Implemented,
 			{
 				rate: $author$project$Pages$Dashboard$Figures$earlyUltrasoundRate,
 				crosses: function (value) {
 					return value >= 85;
 				}
 			}),
-			A3(
+			A4(
 			indicator,
 			'inadequate-gwg',
 			$author$project$Pages$Dashboard$Model$SitesWithInadequateGwg,
+			$author$project$Pages$Dashboard$Model$Implemented,
 			{
 				rate: $author$project$Pages$Dashboard$Figures$inadequateGwgRate,
 				crosses: function (value) {
 					return value > 10;
 				}
 			}),
-			A3(indicator, 'delayed-bw', $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording, $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold),
-			A3(indicator, 'preterm-sga', $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths, $author$project$Pages$Dashboard$Figures$pretermThreshold),
-			A3(
+			A4(indicator, 'delayed-bw', $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording, $author$project$Pages$Dashboard$Model$Implemented, $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold),
+			A4(indicator, 'preterm-sga', $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths, $author$project$Pages$Dashboard$Model$PartlyImplemented, $author$project$Pages$Dashboard$Figures$pretermThreshold),
+			A4(
 			indicator,
 			'poor-growth',
 			$author$project$Pages$Dashboard$Model$SitesWithPoorChildGrowthOutcomes,
+			$author$project$Pages$Dashboard$Model$NotImplemented,
 			{
 				rate: F2(
 					function (_v0, _v1) {
@@ -47541,13 +47592,7 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 			$author$project$Pages$Dashboard$Figures$programIndicators);
 		return {
 			kpis: blocks.kpis,
-			tiles: A5(
-				$author$project$Pages$Dashboard$Figures$tiles,
-				currentDate,
-				span,
-				$author$project$Pages$Dashboard$Model$Tile($author$project$Pages$Dashboard$Model$TotalDeliveriesProgram),
-				$author$project$Pages$Dashboard$Figures$isBirth,
-				records),
+			tiles: A5($author$project$Pages$Dashboard$Figures$tiles, currentDate, span, $author$project$Pages$Dashboard$Model$TotalDeliveriesProgram, $author$project$Pages$Dashboard$Figures$isBirth, records),
 			alerts: A2(
 				$elm$core$List$filterMap,
 				$elm$core$Basics$identity,
@@ -47557,7 +47602,8 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 						A2(alert, $author$project$Pages$Dashboard$Model$AlertSitesWithPretermRate, $author$project$Pages$Dashboard$Figures$pretermThreshold)
 					])),
 			series: blocks.series,
-			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, records)
+			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, records),
+			alertsImplementation: $author$project$Pages$Dashboard$Model$Implemented
 		};
 	});
 var $author$project$Pages$Dashboard$Model$OpenDrill = function (a) {
@@ -47704,6 +47750,7 @@ var $author$project$Pages$Dashboard$View$viewKpiBlock = F4(
 						[
 							$elm$html$Html$text(kpiLabel)
 						])),
+					A2($author$project$Pages$Dashboard$View$viewImplementationBadge, language, kpi.implementation),
 					A2(
 					$elm$html$Html$div,
 					_List_fromArray(
@@ -47807,6 +47854,16 @@ var $author$project$Pages$Dashboard$View$viewCoverageBar = F2(
 							_List_fromArray(
 								[
 									$elm$html$Html$text(coverageLabel)
+								])),
+							A2(
+							$elm$html$Html$span,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('ml-2')
+								]),
+							_List_fromArray(
+								[
+									A2($author$project$Pages$Dashboard$View$viewImplementationBadge, language, coverage.implementation)
 								]))
 						])),
 					A2(
@@ -47934,7 +47991,8 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 		label: $author$project$Pages$Dashboard$Model$EarlyAncBookingRate,
 		value: $author$project$Pages$Dashboard$Figures$earlyBookingRate,
 		target: '80%',
-		targetValue: $elm$core$Maybe$Just(80)
+		targetValue: $elm$core$Maybe$Just(80),
+		implementation: $author$project$Pages$Dashboard$Model$Implemented
 	},
 		{
 		id: 'median-ga',
@@ -47958,7 +48016,8 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 					$author$project$Pages$Dashboard$Figures$median));
 		},
 		target: '≤ 12 wk',
-		targetValue: $elm$core$Maybe$Just(12)
+		targetValue: $elm$core$Maybe$Just(12),
+		implementation: $author$project$Pages$Dashboard$Model$Implemented
 	},
 		{
 		id: 'ultrasound',
@@ -47966,7 +48025,8 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 		label: $author$project$Pages$Dashboard$Model$EarlyUltrasoundCoverage,
 		value: $author$project$Pages$Dashboard$Figures$earlyUltrasoundRate,
 		target: '85%',
-		targetValue: $elm$core$Maybe$Just(85)
+		targetValue: $elm$core$Maybe$Just(85),
+		implementation: $author$project$Pages$Dashboard$Model$Implemented
 	},
 		{
 		id: 'high-risk',
@@ -47983,7 +48043,8 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 					}));
 		},
 		target: '< 15%',
-		targetValue: $elm$core$Maybe$Just(15)
+		targetValue: $elm$core$Maybe$Just(15),
+		implementation: $author$project$Pages$Dashboard$Model$Implemented
 	},
 		{
 		id: 'pph',
@@ -47994,7 +48055,8 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 				return $elm$core$Maybe$Nothing;
 			}),
 		target: '< 5%',
-		targetValue: $elm$core$Maybe$Just(5)
+		targetValue: $elm$core$Maybe$Just(5),
+		implementation: $author$project$Pages$Dashboard$Model$NotImplemented
 	},
 		{
 		id: 'complete-anc',
@@ -48017,7 +48079,8 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 							}))));
 		},
 		target: '70%',
-		targetValue: $elm$core$Maybe$Just(70)
+		targetValue: $elm$core$Maybe$Just(70),
+		implementation: $author$project$Pages$Dashboard$Model$Implemented
 	}
 	]);
 var $author$project$Pages$Dashboard$Model$TotalDeliveriesInstitutional = {$: 'TotalDeliveriesInstitutional'};
@@ -48064,7 +48127,7 @@ var $author$project$Pages$Dashboard$Figures$facilityFigures = F5(
 				$author$project$Pages$Dashboard$Figures$tiles,
 				currentDate,
 				span,
-				$author$project$Pages$Dashboard$Model$Tile($author$project$Pages$Dashboard$Model$TotalDeliveriesInstitutional),
+				$author$project$Pages$Dashboard$Model$TotalDeliveriesInstitutional,
 				A2(
 					$elm$core$Basics$composeR,
 					function ($) {
@@ -48075,7 +48138,8 @@ var $author$project$Pages$Dashboard$Figures$facilityFigures = F5(
 				siteRecords),
 			alerts: $author$project$Pages$Dashboard$Figures$facilityAlerts,
 			series: blocks.series,
-			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, siteRecords)
+			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, siteRecords),
+			alertsImplementation: $author$project$Pages$Dashboard$Model$NotImplemented
 		};
 	});
 var $author$project$Pages$Dashboard$Model$ProgramLevel = {$: 'ProgramLevel'};
@@ -48126,8 +48190,8 @@ var $author$project$Pages$Dashboard$View$viewAlert = F2(
 	});
 var $author$project$Pages$Dashboard$Model$CriticalAlerts = {$: 'CriticalAlerts'};
 var $author$project$Pages$Dashboard$Model$NoActiveAlerts = {$: 'NoActiveAlerts'};
-var $author$project$Pages$Dashboard$View$viewAlertsPanel = F2(
-	function (language, alerts) {
+var $author$project$Pages$Dashboard$View$viewAlertsPanel = F3(
+	function (language, implementation, alerts) {
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -48151,10 +48215,11 @@ var $author$project$Pages$Dashboard$View$viewAlertsPanel = F2(
 					$elm$html$Html$div,
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('bg-white p-3')
+							$elm$html$Html$Attributes$class('flex flex-col items-start gap-2 bg-white p-3')
 						]),
 					_List_fromArray(
 						[
+							A2($author$project$Pages$Dashboard$View$viewImplementationBadge, language, implementation),
 							$elm$core$List$isEmpty(alerts) ? A2(
 							$elm$html$Html$p,
 							_List_fromArray(
@@ -49036,7 +49101,7 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 											_List_fromArray(
 												[
 													A6($author$project$Pages$Dashboard$View$viewTrendsPanel, language, dashboard, years, figures.kpis, figures.series, model),
-													A2($author$project$Pages$Dashboard$View$viewAlertsPanel, language, figures.alerts)
+													A3($author$project$Pages$Dashboard$View$viewAlertsPanel, language, figures.alertsImplementation, figures.alerts)
 												]))
 										]))
 								]))
