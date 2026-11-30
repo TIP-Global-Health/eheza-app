@@ -1,4 +1,4 @@
-module Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, Model, Msg(..), ShownPregnancy, emptyModel)
+module Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, Model, Msg(..), NurseVisitButtons, ShownPregnancy, emptyModel)
 
 import Backend.Entities exposing (..)
 import Backend.Model
@@ -29,6 +29,19 @@ type alias ChwVisitButtons =
     , subsequentVisitType : PrenatalEncounterType
     , subsequentVisitEnabled : Bool
     , postpartumVisitEnabled : Bool
+    }
+
+
+{-| State of the three nurse visit buttons. First Visit and Subsequent Visit
+open `visitToResume` when set; Postpartum opens `postpartumVisitToResume`, or
+starts a new visit when it is `Nothing`.
+-}
+type alias NurseVisitButtons =
+    { visitToResume : Maybe PrenatalEncounterId
+    , firstVisitEnabled : Bool
+    , subsequentVisitEnabled : Bool
+    , postpartumVisitEnabled : Bool
+    , postpartumVisitToResume : Maybe PrenatalEncounterId
     }
 
 

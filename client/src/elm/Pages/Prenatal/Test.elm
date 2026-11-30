@@ -22,8 +22,8 @@ import Pages.Prenatal.Activity.Types exposing (NextStepsTask(..))
 import Pages.Prenatal.Activity.Utils exposing (generatePrenatalDiagnosesForNurse, resolveNextStepsTasks)
 import Pages.Prenatal.Encounter.Utils exposing (generateObstetricalDiagnosisAlertData)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
-import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons)
-import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive, pregnancyConcludedInTodaysPostpartumVisit, resolveChwVisitButtons, resolveShownPregnancy)
+import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, NurseVisitButtons)
+import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive, pregnancyConcludedInTodaysPostpartumVisit, resolveChwVisitButtons, resolveNurseVisitButtons, resolveShownPregnancy)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.Utils exposing (marginalBloodPressureCondition, vitalsRecheckAllowed)
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
@@ -354,9 +354,6 @@ resolveShownPregnancyTest =
 -- antenatal buttons stay disabled. A postpartum visit opened today, or one
 -- already ended, keeps today's behaviour, and so does an antenatal visit left
 -- open on an earlier day.
---
--- The nurse's buttons are built in the view from the nurse's visits and do
--- not go through resolveChwVisitButtons, so they are not covered here.
 
 
 {-| The CHW buttons for the given visits, newest first, keyed by visit id.
@@ -546,6 +543,335 @@ resolveChwVisitButtonsTest =
                         , subsequentVisitEnabled = False
                         , postpartumVisitEnabled = True
                         }
+        ]
+
+
+
+-- NURSE VISIT BUTTONS
+--
+-- On the woman's Antenatal page a nurse sees three buttons: First visit,
+-- Subsequent visit and Postpartum. First visit and Subsequent visit open
+-- `visitToResume` when there is one; Postpartum opens
+-- `postpartumVisitToResume`, or starts a new postpartum visit when that is
+-- `Nothing`. The input is the pregnancy's nurse visits, newest first. Visit
+-- ids below name the visit, so a test can tell which visit a button opens.
+--
+-- The defect: while an antenatal visit is still open (today, or left open on
+-- an earlier day), Postpartum starts a second visit beside it. Once that
+-- postpartum visit exists the antenatal buttons are disabled, and the open
+-- antenatal visit can never be reached again. The expected behaviour follows
+-- the CHW page: while a visit is open, only that visit can be opened.
+--
+-- Whether a visit was ended today is carried in the visit's end date, so a
+-- visit started on an earlier day and ended today is covered separately from
+-- one started and ended today.
+
+
+{-| The nurse buttons for the given visits, newest first, keyed by visit id.
+-}
+nurseButtons : List ( String, PrenatalEncounter ) -> NurseVisitButtons
+nurseButtons =
+    List.map (Tuple.mapFirst toEntityUuid) >> resolveNurseVisitButtons currentDate
+
+
+{-| What nurse Postpartum does: whether it is enabled, and which visit it opens
+(`Nothing` means it starts a new postpartum visit).
+-}
+nursePostpartumButton : NurseVisitButtons -> ( Bool, Maybe String )
+nursePostpartumButton buttons =
+    ( buttons.postpartumVisitEnabled, Maybe.map fromEntityUuid buttons.postpartumVisitToResume )
+
+
+{-| Whether First visit is enabled, and which visit it opens.
+-}
+nurseFirstVisitButton : NurseVisitButtons -> ( Bool, Maybe String )
+nurseFirstVisitButton buttons =
+    ( buttons.firstVisitEnabled, Maybe.map fromEntityUuid buttons.visitToResume )
+
+
+{-| Whether Subsequent visit is enabled, and which visit it opens.
+-}
+nurseSubsequentVisitButton : NurseVisitButtons -> ( Bool, Maybe String )
+nurseSubsequentVisitButton buttons =
+    ( buttons.subsequentVisitEnabled, Maybe.map fromEntityUuid buttons.visitToResume )
+
+
+{-| Postpartum, then whether First visit and Subsequent visit are enabled.
+-}
+nursePostpartumAndAntenatalButtons : NurseVisitButtons -> ( ( Bool, Maybe String ), ( Bool, Bool ) )
+nursePostpartumAndAntenatalButtons buttons =
+    ( nursePostpartumButton buttons, ( buttons.firstVisitEnabled, buttons.subsequentVisitEnabled ) )
+
+
+{-| Two completed nurse antenatal visits, older than any visit put before them.
+-}
+earlierNurseVisits : List ( String, PrenatalEncounter )
+earlierNurseVisits =
+    [ ( "second", visitEndedDaysAgo 40 NurseEncounter )
+    , ( "first", visitEndedDaysAgo 80 NurseEncounter )
+    ]
+
+
+{-| What goes wrong when Postpartum is tapped for these visits, if anything:
+a new postpartum visit started while another visit is open, or a visit
+reopened that is not an open postpartum visit of this pregnancy.
+-}
+postpartumTapProblems : List ( String, PrenatalEncounter ) -> List String
+postpartumTapProblems visits =
+    let
+        buttons =
+            nurseButtons visits
+    in
+    if not buttons.postpartumVisitEnabled then
+        []
+
+    else
+        let
+            openVisits =
+                List.filter (\( _, visit ) -> visit.endDate == Nothing) visits
+
+            shape =
+                "[" ++ String.join ", " (List.map Tuple.first visits) ++ "]"
+        in
+        case Maybe.map fromEntityUuid buttons.postpartumVisitToResume of
+            Nothing ->
+                if List.isEmpty openVisits then
+                    []
+
+                else
+                    [ shape ++ ": Postpartum starts a new visit while " ++ String.join ", " (List.map Tuple.first openVisits) ++ " is open" ]
+
+            Just resumedId ->
+                if List.any (\( id, visit ) -> id == resumedId && visit.encounterType == NursePostpartumEncounter) openVisits then
+                    []
+
+                else
+                    [ shape ++ ": Postpartum opens " ++ resumedId ++ ", which is not an open postpartum visit" ]
+
+
+{-| Every one or two visit history in which only the newest visit may be open.
+The ids describe the visit, so a failure names the shape that broke.
+-}
+nurseVisitHistories : List (List ( String, PrenatalEncounter ))
+nurseVisitHistories =
+    let
+        visitTypes =
+            [ ( "antenatal", NurseEncounter ), ( "postpartum", NursePostpartumEncounter ) ]
+
+        newestStates =
+            [ ( "open since today", visitStartedDaysAgo 0 )
+            , ( "open since 3 days ago", visitStartedDaysAgo 3 )
+            , ( "started and ended today", visitEndedDaysAgo 0 )
+            , ( "started 3 days ago, ended today", visitStartedAndEndedDaysAgo 3 0 )
+            , ( "ended 3 days ago", visitEndedDaysAgo 3 )
+            ]
+
+        olderStates =
+            [ ( "ended 20 days ago", visitEndedDaysAgo 20 )
+            , ( "started 20 days ago, ended today", visitStartedAndEndedDaysAgo 20 0 )
+            ]
+
+        visitsIn states =
+            List.concatMap
+                (\( typeLabel, encounterType ) ->
+                    List.map (\( stateLabel, toVisit ) -> ( typeLabel ++ " " ++ stateLabel, toVisit encounterType )) states
+                )
+                visitTypes
+
+        newest =
+            visitsIn newestStates
+    in
+    List.map List.singleton newest
+        ++ List.concatMap (\newer -> List.map (\older -> [ newer, older ]) (visitsIn olderStates)) newest
+
+
+resolveNurseVisitButtonsTest : Test
+resolveNurseVisitButtonsTest =
+    describe "resolveNurseVisitButtons"
+        [ -- Criterion 1: an open antenatal visit disables Postpartum, whether
+          -- it was started today or on an earlier day, and whatever came
+          -- before it.
+          test "While an antenatal visit is open (started today or on an earlier day, not ended), the nurse's Postpartum button is disabled - the only visit, started today" <|
+            \_ ->
+                nurseButtons [ ( "antenatal", visitStartedDaysAgo 0 NurseEncounter ) ]
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+        , test "While an antenatal visit is open (started today or on an earlier day, not ended), the nurse's Postpartum button is disabled - the only visit, started on an earlier day" <|
+            \_ ->
+                nurseButtons [ ( "antenatal", visitStartedDaysAgo 3 NurseEncounter ) ]
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+        , test "While an antenatal visit is open (started today or on an earlier day, not ended), the nurse's Postpartum button is disabled - after completed visits, started today" <|
+            \_ ->
+                nurseButtons (( "antenatal", visitStartedDaysAgo 0 NurseEncounter ) :: earlierNurseVisits)
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+        , test "While an antenatal visit is open (started today or on an earlier day, not ended), the nurse's Postpartum button is disabled - after completed visits, started 30 days ago" <|
+            \_ ->
+                nurseButtons (( "antenatal", visitStartedDaysAgo 30 NurseEncounter ) :: earlierNurseVisits)
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+
+        -- Boundary: an earlier postpartum visit, already ended, is not a
+        -- reason to let Postpartum start a second visit beside the open
+        -- antenatal one.
+        , test "While an antenatal visit is open, Postpartum is disabled - after an ended postpartum visit" <|
+            \_ ->
+                nurseButtons
+                    (( "antenatal", visitStartedDaysAgo 2 NurseEncounter )
+                        :: ( "earlier-postpartum", visitEndedDaysAgo 20 NursePostpartumEncounter )
+                        :: earlierNurseVisits
+                    )
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+
+        -- Boundary: an older visit ended today does not change that the
+        -- newest antenatal visit is open.
+        , test "While an antenatal visit is open, Postpartum is disabled - an older visit was ended today" <|
+            \_ ->
+                nurseButtons
+                    [ ( "antenatal", visitStartedDaysAgo 0 NurseEncounter )
+                    , ( "first", visitStartedAndEndedDaysAgo 5 0 NurseEncounter )
+                    ]
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+
+        -- Criterion 2: the open antenatal visit stays reachable. As the only
+        -- visit it is the first visit; after other visits it is a
+        -- subsequent one.
+        , test "In that state the open antenatal visit can still be reached: First visit opens it when it is the pregnancy's only visit - started today" <|
+            \_ ->
+                nurseButtons [ ( "antenatal", visitStartedDaysAgo 0 NurseEncounter ) ]
+                    |> nurseFirstVisitButton
+                    |> Expect.equal ( True, Just "antenatal" )
+        , test "In that state the open antenatal visit can still be reached: First visit opens it when it is the pregnancy's only visit - started on an earlier day" <|
+            \_ ->
+                nurseButtons [ ( "antenatal", visitStartedDaysAgo 3 NurseEncounter ) ]
+                    |> nurseFirstVisitButton
+                    |> Expect.equal ( True, Just "antenatal" )
+        , test "In that state the open antenatal visit can still be reached: Subsequent visit opens it otherwise - started today" <|
+            \_ ->
+                nurseButtons (( "antenatal", visitStartedDaysAgo 0 NurseEncounter ) :: earlierNurseVisits)
+                    |> nurseSubsequentVisitButton
+                    |> Expect.equal ( True, Just "antenatal" )
+        , test "In that state the open antenatal visit can still be reached: Subsequent visit opens it otherwise - started 30 days ago" <|
+            \_ ->
+                nurseButtons (( "antenatal", visitStartedDaysAgo 30 NurseEncounter ) :: earlierNurseVisits)
+                    |> nurseSubsequentVisitButton
+                    |> Expect.equal ( True, Just "antenatal" )
+        , test "In that state the open antenatal visit can still be reached: Subsequent visit opens it otherwise - after a single ended postpartum visit" <|
+            \_ ->
+                nurseButtons
+                    [ ( "antenatal", visitStartedDaysAgo 2 NurseEncounter )
+                    , ( "earlier-postpartum", visitEndedDaysAgo 20 NursePostpartumEncounter )
+                    ]
+                    |> nurseSubsequentVisitButton
+                    |> Expect.equal ( True, Just "antenatal" )
+        , test "In that state the open antenatal visit can still be reached: Subsequent visit opens it otherwise - an older visit was ended today" <|
+            \_ ->
+                nurseButtons
+                    [ ( "antenatal", visitStartedDaysAgo 0 NurseEncounter )
+                    , ( "first", visitStartedAndEndedDaysAgo 5 0 NurseEncounter )
+                    ]
+                    |> nurseSubsequentVisitButton
+                    |> Expect.equal ( True, Just "antenatal" )
+
+        -- Criterion 3: an open postpartum visit is reopened by Postpartum,
+        -- and both antenatal buttons are disabled.
+        , test "While a postpartum visit is open, Postpartum is enabled and opens that visit; First visit and Subsequent visit are disabled - the only visit, started today" <|
+            \_ ->
+                nurseButtons [ ( "postpartum", visitStartedDaysAgo 0 NursePostpartumEncounter ) ]
+                    |> nursePostpartumAndAntenatalButtons
+                    |> Expect.equal ( ( True, Just "postpartum" ), ( False, False ) )
+        , test "While a postpartum visit is open, Postpartum is enabled and opens that visit; First visit and Subsequent visit are disabled - the only visit, started on an earlier day" <|
+            \_ ->
+                nurseButtons [ ( "postpartum", visitStartedDaysAgo 3 NursePostpartumEncounter ) ]
+                    |> nursePostpartumAndAntenatalButtons
+                    |> Expect.equal ( ( True, Just "postpartum" ), ( False, False ) )
+        , test "While a postpartum visit is open, Postpartum is enabled and opens that visit; First visit and Subsequent visit are disabled - after completed visits, started today" <|
+            \_ ->
+                nurseButtons (( "postpartum", visitStartedDaysAgo 0 NursePostpartumEncounter ) :: earlierNurseVisits)
+                    |> nursePostpartumAndAntenatalButtons
+                    |> Expect.equal ( ( True, Just "postpartum" ), ( False, False ) )
+        , test "While a postpartum visit is open, Postpartum is enabled and opens that visit; First visit and Subsequent visit are disabled - after completed visits, started 30 days ago" <|
+            \_ ->
+                nurseButtons (( "postpartum", visitStartedDaysAgo 30 NursePostpartumEncounter ) :: earlierNurseVisits)
+                    |> nursePostpartumAndAntenatalButtons
+                    |> Expect.equal ( ( True, Just "postpartum" ), ( False, False ) )
+
+        -- Boundary: an antenatal visit ended today does not stop Postpartum
+        -- reopening the postpartum visit that is open after it.
+        , test "While a postpartum visit is open, Postpartum opens it - an older antenatal visit was ended today" <|
+            \_ ->
+                nurseButtons
+                    [ ( "postpartum", visitStartedDaysAgo 0 NursePostpartumEncounter )
+                    , ( "second", visitStartedAndEndedDaysAgo 3 0 NurseEncounter )
+                    ]
+                    |> nursePostpartumAndAntenatalButtons
+                    |> Expect.equal ( ( True, Just "postpartum" ), ( False, False ) )
+
+        -- Criterion 4: no open visit. Postpartum starts a new visit unless
+        -- the last visit was a postpartum one or a visit was ended today.
+        , test "With no open visit, Postpartum is enabled - the last visit was an antenatal visit ended yesterday" <|
+            \_ ->
+                nurseButtons (( "third", visitEndedDaysAgo 1 NurseEncounter ) :: earlierNurseVisits)
+                    |> nursePostpartumButton
+                    |> Expect.equal ( True, Nothing )
+        , test "With no open visit, Postpartum is enabled - the last visit was an antenatal visit started 10 days ago and ended 3 days ago" <|
+            \_ ->
+                nurseButtons (( "third", visitStartedAndEndedDaysAgo 10 3 NurseEncounter ) :: earlierNurseVisits)
+                    |> nursePostpartumButton
+                    |> Expect.equal ( True, Nothing )
+        , test "With no open visit, Postpartum is enabled - the only visit was an antenatal visit ended on an earlier day" <|
+            \_ ->
+                nurseButtons [ ( "first", visitEndedDaysAgo 3 NurseEncounter ) ]
+                    |> nursePostpartumButton
+                    |> Expect.equal ( True, Nothing )
+        , test "With no open visit, Postpartum is enabled unless the last visit was a postpartum visit - ended on an earlier day" <|
+            \_ ->
+                nurseButtons (( "postpartum", visitEndedDaysAgo 3 NursePostpartumEncounter ) :: earlierNurseVisits)
+                    |> nursePostpartumButton
+                    |> Expect.equal ( False, Nothing )
+        , test "With no open visit, Postpartum is enabled unless the last visit was a postpartum visit - the only visit, ended on an earlier day" <|
+            \_ ->
+                nurseButtons [ ( "postpartum", visitStartedAndEndedDaysAgo 5 2 NursePostpartumEncounter ) ]
+                    |> nursePostpartumButton
+                    |> Expect.equal ( False, Nothing )
+        , test "With no open visit, Postpartum is enabled unless a visit was ended today - an antenatal visit started and ended today" <|
+            \_ ->
+                nurseButtons (( "third", visitEndedDaysAgo 0 NurseEncounter ) :: earlierNurseVisits)
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+        , test "With no open visit, Postpartum is enabled unless the last visit started and ended today - an antenatal visit started on an earlier day and ended today does not block it" <|
+            \_ ->
+                nurseButtons (( "third", visitStartedAndEndedDaysAgo 3 0 NurseEncounter ) :: earlierNurseVisits)
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal True
+        , test "With no open visit, Postpartum is enabled unless a visit was ended today - a postpartum visit started on an earlier day and ended today" <|
+            \_ ->
+                nurseButtons (( "postpartum", visitStartedAndEndedDaysAgo 3 0 NursePostpartumEncounter ) :: earlierNurseVisits)
+                    |> .postpartumVisitEnabled
+                    |> Expect.equal False
+
+        -- Criterion 5: no nurse visit yet.
+        , test "With no visits at all, Postpartum and First visit are enabled and Subsequent visit is disabled" <|
+            \_ ->
+                nurseButtons []
+                    |> Expect.equal
+                        { visitToResume = Nothing
+                        , firstVisitEnabled = True
+                        , subsequentVisitEnabled = False
+                        , postpartumVisitEnabled = True
+                        , postpartumVisitToResume = Nothing
+                        }
+
+        -- Criterion 6: over every one or two visit history in which only the
+        -- newest visit may be open, Postpartum either is disabled, reopens an
+        -- open postpartum visit, or starts a new visit when none is open.
+        , test "Tapping Postpartum never leaves the pregnancy with two open visits" <|
+            \_ ->
+                List.concatMap postpartumTapProblems nurseVisitHistories
+                    |> Expect.equal []
         ]
 
 
@@ -1491,6 +1817,7 @@ all =
         , marginalBloodPressureConditionTest
         , pregnancyConcludedInTodaysPostpartumVisitTest
         , resolveChwVisitButtonsTest
+        , resolveNurseVisitButtonsTest
         , resolveShownPregnancyTest
         , vitalsRecheckTest
         ]
