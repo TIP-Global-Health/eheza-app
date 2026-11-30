@@ -26,6 +26,16 @@ const HEDLEY_RESTFUL_ALL_DEVICES = [
 ];
 
 /**
+ * Photo measurement types whose photo can become the person's photo.
+ */
+const HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES = [
+  'family_nutrition_photo',
+  'nutrition_photo',
+  'photo',
+  'well_child_photo',
+];
+
+/**
  * Nodes that are uploaded, but not synced to devices.
  */
 const HEDLEY_RESTFUL_FOR_UPLOAD = [
@@ -384,27 +394,50 @@ function hedley_restful_copy_photo_to_person($measurement_id) {
  *   TRUE when the person's photo should be set from this measurement.
  */
 function hedley_restful_photo_becomes_person_photo(array $measurement, array $others) {
-  $usable = function (array $photo) {
-    return !empty($photo['has_photo']) && empty($photo['deleted']);
-  };
-
-  if (!$usable($measurement)) {
+  if (!hedley_restful_photo_usable($measurement)) {
     return FALSE;
   }
 
   foreach ($others as $other) {
-    if (!$usable($other)) {
-      continue;
-    }
-
-    // A later date wins; on the same date, the one uploaded last.
-    $order = strcmp((string) $other['date'], (string) $measurement['date']);
-    if ($order > 0 || ($order == 0 && $other['nid'] > $measurement['nid'])) {
+    if (hedley_restful_photo_usable($other) && hedley_restful_photo_newer($other, $measurement)) {
       return FALSE;
     }
   }
 
   return TRUE;
+}
+
+/**
+ * Tells whether a photo measurement has a photo and is not deleted.
+ *
+ * @param array $photo
+ *   A photo measurement, in the shape
+ *   hedley_restful_photo_becomes_person_photo() takes.
+ *
+ * @return bool
+ *   TRUE when its photo can be the person's photo.
+ */
+function hedley_restful_photo_usable(array $photo) {
+  return !empty($photo['has_photo']) && empty($photo['deleted']);
+}
+
+/**
+ * Tells whether one photo measurement is newer than another.
+ *
+ * A later date is newer; on the same date, the one uploaded last.
+ *
+ * @param array $photo
+ *   A photo measurement, in the shape
+ *   hedley_restful_photo_becomes_person_photo() takes.
+ * @param array $other
+ *   The photo measurement to compare with.
+ *
+ * @return bool
+ *   TRUE when $photo is newer than $other.
+ */
+function hedley_restful_photo_newer(array $photo, array $other) {
+  $order = strcmp((string) $photo['date'], (string) $other['date']);
+  return $order > 0 || ($order == 0 && $photo['nid'] > $other['nid']);
 }
 
 /**
@@ -425,7 +458,79 @@ function hedley_restful_photo_becomes_person_photo(array $measurement, array $ot
  *   person's new photo, or NULL to clear it.
  */
 function hedley_restful_person_photo_after_delete($person_fid, array $deleted, array $others) {
-  return FALSE;
+  // A photo set on the person form, or by another measurement, stays.
+  if (empty($person_fid) || empty($deleted['fid']) || (int) $deleted['fid'] !== (int) $person_fid) {
+    return FALSE;
+  }
+
+  $newest = NULL;
+  foreach ($others as $other) {
+    if (hedley_restful_photo_usable($other) && !empty($other['fid']) && ($newest === NULL || hedley_restful_photo_newer($other, $newest))) {
+      $newest = $other;
+    }
+  }
+
+  return $newest === NULL ? NULL : (int) $newest['fid'];
+}
+
+/**
+ * Chooses the person's photo again after a photo measurement is deleted.
+ *
+ * @param int $measurement_id
+ *   The node ID of the deleted photo measurement.
+ *
+ * @throws \Exception
+ *   If there was an error saving the person entity.
+ */
+function hedley_restful_reselect_person_photo($measurement_id) {
+  $wrapper = entity_metadata_wrapper('node', $measurement_id);
+  $person_wrapper = $wrapper->field_person;
+  if (empty($person_wrapper->value())) {
+    return;
+  }
+
+  $measurements = hedley_restful_person_photo_measurements($person_wrapper->getIdentifier());
+  if (empty($measurements[$measurement_id])) {
+    return;
+  }
+
+  $deleted = $measurements[$measurement_id];
+  unset($measurements[$measurement_id]);
+  $person_photo = $person_wrapper->field_photo->value();
+  $person_fid = empty($person_photo['fid']) ? NULL : $person_photo['fid'];
+  $fid = hedley_restful_person_photo_after_delete($person_fid, $deleted, array_values($measurements));
+  if ($fid === FALSE) {
+    return;
+  }
+
+  try {
+    $person_wrapper->field_photo->set($fid === NULL ? NULL : ['fid' => $fid]);
+    $person_wrapper->save();
+  }
+  catch (Exception $exception) {
+    watchdog('error', $exception->getMessage());
+
+    throw $exception;
+  }
+}
+
+/**
+ * Implements hook_node_update().
+ *
+ * A deleted photo measurement may have set the person's photo, so the photo
+ * is chosen again. This covers deletions from devices and the duplicate
+ * clean-up alike.
+ */
+function hedley_restful_node_update($node) {
+  if (!in_array($node->type, HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES) || empty($node->original)) {
+    return;
+  }
+
+  $deleted = !empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
+  $was_deleted = !empty($node->original->field_deleted[LANGUAGE_NONE][0]['value']);
+  if ($deleted && !$was_deleted) {
+    hedley_restful_reselect_person_photo($node->nid);
+  }
 }
 
 /**
@@ -450,12 +555,7 @@ function hedley_restful_person_photo_measurements($person_id) {
   $query->addField('ph', 'field_photo_fid', 'fid');
   $query->condition('fp.entity_type', 'node');
   $query->condition('fp.field_person_target_id', $person_id);
-  $query->condition('n.type', [
-    'family_nutrition_photo',
-    'nutrition_photo',
-    'photo',
-    'well_child_photo',
-  ], 'IN');
+  $query->condition('n.type', HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES, 'IN');
 
   $measurements = [];
   foreach ($query->execute() as $row) {
