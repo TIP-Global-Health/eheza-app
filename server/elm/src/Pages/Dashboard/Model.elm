@@ -26,6 +26,7 @@ the one on screen.
 
 import AssocList as Dict exposing (Dict)
 import Backend.Components.Model exposing (HealthCenterData)
+import Backend.Dashboard.Model exposing (CatchmentArea)
 
 
 {-| Facility covers a single intervention site; Program aggregates across all
@@ -132,13 +133,13 @@ type alias Filter =
     }
 
 
-{-| One entry of a filter dropdown: "All", a health center, a district name, or
-a span of time.
+{-| One entry of a filter dropdown: "All", a catchment area, a health center,
+or a span of time.
 -}
 type FilterOption
     = OptionAll
+    | OptionCatchmentArea CatchmentArea
     | OptionHealthCenter HealthCenterData
-    | OptionName String
     | OptionPeriod TimePeriod
 
 

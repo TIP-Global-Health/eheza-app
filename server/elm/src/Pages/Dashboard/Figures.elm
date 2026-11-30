@@ -99,8 +99,9 @@ facilityFigures currentDate firstCohortDate records site period =
     }
 
 
-{-| The Program dashboard covers every site's records. Its alerts count the
-sites over a threshold in the Time filter's span.
+{-| The Program dashboard covers the records the Location and Intervention Site
+filters select. Its alerts count the sites over a threshold in the Time filter's
+span.
 -}
 programFigures : NominalDate -> Maybe NominalDate -> List PregnancyRecord -> TimePeriod -> Figures
 programFigures currentDate firstCohortDate records period =

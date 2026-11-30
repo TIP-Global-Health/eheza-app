@@ -2,11 +2,10 @@ module Pages.Dashboard.Update exposing (update)
 
 import App.Model exposing (PagesReturn)
 import App.Ports
-import AssocList as Dict
 import Browser.Dom
 import Error.Utils exposing (noError)
 import Pages.Dashboard.Model exposing (Model, Msg(..), Screen(..))
-import Pages.Dashboard.Utils exposing (drillDialogId, kpiBlockId)
+import Pages.Dashboard.Utils exposing (drillDialogId, kpiBlockId, selectFilter)
 import Task
 
 
@@ -66,7 +65,7 @@ update msg model =
 
         SetFilter key value ->
             PagesReturn
-                { model | selectedFilters = Dict.insert key value model.selectedFilters }
+                { model | selectedFilters = selectFilter key value model.selectedFilters }
                 Cmd.none
                 noError
                 []

@@ -4,7 +4,8 @@ import Backend.Components.Decoder exposing (decodeMenuData)
 import Backend.Components.Model exposing (SyncResponse)
 import Backend.Dashboard.Model
     exposing
-        ( ChildRecord
+        ( CatchmentArea
+        , ChildRecord
         , DashboardData
         , DeliveryLocation(..)
         , PregnancyOutcome(..)
@@ -22,9 +23,18 @@ decodeDashboardData : Decoder DashboardData
 decodeDashboardData =
     succeed DashboardData
         |> optional "first_cohort_date" (nullable decodeYYYYMMDD) Nothing
+        |> optional "catchment_areas" (list decodeCatchmentArea) []
         |> custom decodeMenuData
         |> hardcoded []
         |> hardcoded Nothing
+
+
+decodeCatchmentArea : Decoder CatchmentArea
+decodeCatchmentArea =
+    succeed CatchmentArea
+        |> required "id" decodeInt
+        |> required "name" string
+        |> required "health_centers" (list decodeInt)
 
 
 decodeSyncResponse : Decoder (SyncResponse PregnancyRecord)

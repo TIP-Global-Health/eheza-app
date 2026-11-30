@@ -6659,6 +6659,30 @@ var $author$project$Pages$Dashboard$Utils$kpiBlockId = function (kpi) {
 var $author$project$Pages$Dashboard$Model$DrillScreen = function (a) {
 	return {$: 'DrillScreen', a: a};
 };
+var $author$project$Pages$Dashboard$Model$FilterSite = {$: 'FilterSite'};
+var $author$project$Pages$Dashboard$Utils$inLocation = F2(
+	function (location, healthCenter) {
+		if (location.$ === 'OptionCatchmentArea') {
+			var area = location.a;
+			return A2($elm$core$List$member, healthCenter, area.healthCenters);
+		} else {
+			return true;
+		}
+	});
+var $author$project$Pages$Dashboard$Utils$selectFilter = F3(
+	function (key, option, selectedFilters) {
+		var withOption = A3($pzp1997$assoc_list$AssocList$insert, key, option, selectedFilters);
+		var _v0 = _Utils_Tuple2(
+			key,
+			A2($pzp1997$assoc_list$AssocList$get, $author$project$Pages$Dashboard$Model$FilterSite, selectedFilters));
+		if (((_v0.a.$ === 'FilterLocation') && (_v0.b.$ === 'Just')) && (_v0.b.a.$ === 'OptionHealthCenter')) {
+			var _v1 = _v0.a;
+			var healthCenter = _v0.b.a.a;
+			return A2($author$project$Pages$Dashboard$Utils$inLocation, option, healthCenter.id) ? withOption : A2($pzp1997$assoc_list$AssocList$remove, $author$project$Pages$Dashboard$Model$FilterSite, withOption);
+		} else {
+			return withOption;
+		}
+	});
 var $author$project$Pages$Dashboard$Utils$drillDialogId = 'dashboard-drill-down';
 var $author$project$Pages$Dashboard$Model$DashboardScreen = {$: 'DashboardScreen'};
 var $author$project$Pages$Dashboard$Update$update = F2(
@@ -6743,7 +6767,7 @@ var $author$project$Pages$Dashboard$Update$update = F2(
 					_Utils_update(
 						model,
 						{
-							selectedFilters: A3($pzp1997$assoc_list$AssocList$insert, key, value, model.selectedFilters)
+							selectedFilters: A3($author$project$Pages$Dashboard$Utils$selectFilter, key, value, model.selectedFilters)
 						}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Error$Utils$noError,
@@ -10560,9 +10584,9 @@ var $author$project$Backend$Dashboard$Decoder$decodePregnancyRecord = function (
 											$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PregnancyRecord)))))))))));
 }();
 var $author$project$Backend$Dashboard$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Dashboard$Decoder$decodePregnancyRecord);
-var $author$project$Backend$Dashboard$Model$DashboardData = F4(
-	function (firstCohortDate, menu, records, remainingForDownload) {
-		return {menu: menu, records: records, firstCohortDate: firstCohortDate, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Dashboard$Model$DashboardData = F5(
+	function (firstCohortDate, catchmentAreas, menu, records, remainingForDownload) {
+		return {menu: menu, records: records, catchmentAreas: catchmentAreas, firstCohortDate: firstCohortDate, remainingForDownload: remainingForDownload};
 	});
 var $elm$json$Json$Decode$maybe = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
@@ -10618,6 +10642,23 @@ var $author$project$Backend$Components$Decoder$decodeMenuData = A4(
 			'site',
 			$author$project$Backend$Decoder$decodeSite,
 			$elm$json$Json$Decode$succeed($author$project$Backend$Components$Model$MenuData))));
+var $author$project$Backend$Dashboard$Model$CatchmentArea = F3(
+	function (id, name, healthCenters) {
+		return {id: id, name: name, healthCenters: healthCenters};
+	});
+var $author$project$Backend$Dashboard$Decoder$decodeCatchmentArea = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'health_centers',
+	$elm$json$Json$Decode$list($author$project$Gizra$Json$decodeInt),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+		'name',
+		$elm$json$Json$Decode$string,
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'id',
+			$author$project$Gizra$Json$decodeInt,
+			$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$CatchmentArea))));
 var $author$project$Backend$Dashboard$Decoder$decodeDashboardData = A2(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 	$elm$core$Maybe$Nothing,
@@ -10629,10 +10670,15 @@ var $author$project$Backend$Dashboard$Decoder$decodeDashboardData = A2(
 			$author$project$Backend$Components$Decoder$decodeMenuData,
 			A4(
 				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
-				'first_cohort_date',
-				$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
-				$elm$core$Maybe$Nothing,
-				$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$DashboardData)))));
+				'catchment_areas',
+				$elm$json$Json$Decode$list($author$project$Backend$Dashboard$Decoder$decodeCatchmentArea),
+				_List_Nil,
+				A4(
+					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
+					'first_cohort_date',
+					$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
+					$elm$core$Maybe$Nothing,
+					$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$DashboardData))))));
 var $author$project$Backend$Dashboard$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -45843,7 +45889,7 @@ var $elm_community$list_extra$List$Extra$find = F2(
 			}
 		}
 	});
-var $author$project$Pages$Dashboard$Model$FilterSite = {$: 'FilterSite'};
+var $author$project$Pages$Dashboard$Model$OptionAll = {$: 'OptionAll'};
 var $author$project$Pages$Dashboard$Model$FilterTime = {$: 'FilterTime'};
 var $author$project$Pages$Dashboard$Utils$drillYears = F2(
 	function (currentDate, firstCohortDate) {
@@ -45861,17 +45907,10 @@ var $author$project$Pages$Dashboard$Utils$drillYears = F2(
 		return $elm$core$List$reverse(
 			A2($elm$core$List$range, firstYear, currentYear));
 	});
-var $elm$core$List$sort = function (xs) {
-	return A2($elm$core$List$sortBy, $elm$core$Basics$identity, xs);
-};
 var $author$project$Pages$Dashboard$Model$Filter = F3(
 	function (key, options, selected) {
 		return {key: key, options: options, selected: selected};
 	});
-var $author$project$Pages$Dashboard$Model$OptionAll = {$: 'OptionAll'};
-var $author$project$Pages$Dashboard$Model$OptionName = function (a) {
-	return {$: 'OptionName', a: a};
-};
 var $author$project$Pages$Dashboard$Model$PeriodWeek = {$: 'PeriodWeek'};
 var $author$project$Pages$Dashboard$Model$PeriodYear = {$: 'PeriodYear'};
 var $author$project$Pages$Dashboard$Model$PeriodMonth = {$: 'PeriodMonth'};
@@ -45883,12 +45922,32 @@ var $author$project$Pages$Dashboard$Model$FilterLocation = {$: 'FilterLocation'}
 var $author$project$Pages$Dashboard$Model$OptionHealthCenter = function (a) {
 	return {$: 'OptionHealthCenter', a: a};
 };
-var $author$project$Pages$Dashboard$Utils$filtersFor = F3(
-	function (dashboard, site, healthCenters) {
-		var siteOptions = A2(
-			$elm$core$List$map,
-			$author$project$Pages$Dashboard$Model$OptionHealthCenter,
-			$author$project$Pages$Components$Utils$healthCentersByName(healthCenters));
+var $author$project$Pages$Dashboard$Model$OptionCatchmentArea = function (a) {
+	return {$: 'OptionCatchmentArea', a: a};
+};
+var $author$project$Pages$Dashboard$Utils$selectedFilterValue = F2(
+	function (model, filter) {
+		return A2(
+			$elm$core$Maybe$withDefault,
+			filter.selected,
+			A2($pzp1997$assoc_list$AssocList$get, filter.key, model.selectedFilters));
+	});
+var $author$project$Pages$Dashboard$Utils$filtersFor = F4(
+	function (dashboard, catchmentAreas, healthCenters, model) {
+		var siteOptions = function (inSite) {
+			return A2(
+				$elm$core$List$map,
+				$author$project$Pages$Dashboard$Model$OptionHealthCenter,
+				A2(
+					$elm$core$List$filter,
+					A2(
+						$elm$core$Basics$composeR,
+						function ($) {
+							return $.id;
+						},
+						inSite),
+					$author$project$Pages$Components$Utils$healthCentersByName(healthCenters)));
+		};
 		var timeFilter = A3(
 			$author$project$Pages$Dashboard$Model$Filter,
 			$author$project$Pages$Dashboard$Model$FilterTime,
@@ -45899,41 +45958,67 @@ var $author$project$Pages$Dashboard$Utils$filtersFor = F3(
 					[$author$project$Pages$Dashboard$Model$PeriodWeek, $author$project$Pages$Dashboard$Model$PeriodMonth, $author$project$Pages$Dashboard$Model$PeriodQuarter, $author$project$Pages$Dashboard$Model$PeriodYear])),
 			$author$project$Pages$Dashboard$Model$OptionPeriod($author$project$Pages$Dashboard$Model$PeriodMonth));
 		if (dashboard.$ === 'Facility') {
+			var options = siteOptions(
+				$elm$core$Basics$always(true));
 			return _List_fromArray(
 				[
 					A3(
 					$author$project$Pages$Dashboard$Model$Filter,
 					$author$project$Pages$Dashboard$Model$FilterSite,
-					siteOptions,
+					options,
 					A2(
 						$elm$core$Maybe$withDefault,
 						$author$project$Pages$Dashboard$Model$OptionAll,
-						$elm$core$List$head(siteOptions))),
+						$elm$core$List$head(options))),
 					timeFilter
 				]);
 		} else {
-			var districtOptions = A2(
+			var handedIds = A2(
 				$elm$core$List$map,
-				$author$project$Pages$Dashboard$Model$OptionName,
-				$elm$core$List$sort(
+				function ($) {
+					return $.id;
+				},
+				healthCenters);
+			var areaOptions = A2(
+				$elm$core$List$map,
+				$author$project$Pages$Dashboard$Model$OptionCatchmentArea,
+				A2(
+					$elm$core$List$sortBy,
 					A2(
-						$elm$core$List$map,
+						$elm$core$Basics$composeR,
 						function ($) {
 							return $.name;
 						},
-						$pzp1997$assoc_list$AssocList$values(
-							$author$project$Utils$GeoLocation$getGeoDistricts(site)))));
+						$elm$core$String$toLower),
+					A2(
+						$elm$core$List$filter,
+						A2(
+							$elm$core$Basics$composeR,
+							function ($) {
+								return $.healthCenters;
+							},
+							$elm$core$List$any(
+								function (id) {
+									return A2($elm$core$List$member, id, handedIds);
+								})),
+						catchmentAreas)));
+			var locationFilter = A3(
+				$author$project$Pages$Dashboard$Model$Filter,
+				$author$project$Pages$Dashboard$Model$FilterLocation,
+				A2($elm$core$List$cons, $author$project$Pages$Dashboard$Model$OptionAll, areaOptions),
+				$author$project$Pages$Dashboard$Model$OptionAll);
 			return _List_fromArray(
 				[
-					A3(
-					$author$project$Pages$Dashboard$Model$Filter,
-					$author$project$Pages$Dashboard$Model$FilterLocation,
-					A2($elm$core$List$cons, $author$project$Pages$Dashboard$Model$OptionAll, districtOptions),
-					$author$project$Pages$Dashboard$Model$OptionAll),
+					locationFilter,
 					A3(
 					$author$project$Pages$Dashboard$Model$Filter,
 					$author$project$Pages$Dashboard$Model$FilterSite,
-					A2($elm$core$List$cons, $author$project$Pages$Dashboard$Model$OptionAll, siteOptions),
+					A2(
+						$elm$core$List$cons,
+						$author$project$Pages$Dashboard$Model$OptionAll,
+						siteOptions(
+							$author$project$Pages$Dashboard$Utils$inLocation(
+								A2($author$project$Pages$Dashboard$Utils$selectedFilterValue, model, locationFilter)))),
 					$author$project$Pages$Dashboard$Model$OptionAll),
 					timeFilter
 				]);
@@ -46719,12 +46804,12 @@ var $author$project$Pages$Dashboard$Utils$filterOptionLabel = F2(
 		switch (option.$) {
 			case 'OptionAll':
 				return A2($author$project$Translate$translate, language, $author$project$Translate$All);
+			case 'OptionCatchmentArea':
+				var area = option.a;
+				return area.name;
 			case 'OptionHealthCenter':
 				var healthCenter = option.a;
 				return healthCenter.name;
-			case 'OptionName':
-				var name = option.a;
-				return name;
 			default:
 				var period = option.a;
 				return A2(
@@ -46748,12 +46833,12 @@ var $author$project$Pages$Dashboard$Utils$filterOptionValue = function (option) 
 	switch (option.$) {
 		case 'OptionAll':
 			return 'all';
+		case 'OptionCatchmentArea':
+			var area = option.a;
+			return 'catchment-area-' + $elm$core$String$fromInt(area.id);
 		case 'OptionHealthCenter':
 			var healthCenter = option.a;
 			return 'health-center-' + $elm$core$String$fromInt(healthCenter.id);
-		case 'OptionName':
-			var name = option.a;
-			return 'name-' + name;
 		default:
 			var period = option.a;
 			switch (period.$) {
@@ -46768,13 +46853,6 @@ var $author$project$Pages$Dashboard$Utils$filterOptionValue = function (option) 
 			}
 	}
 };
-var $author$project$Pages$Dashboard$Utils$selectedFilterValue = F2(
-	function (model, filter) {
-		return A2(
-			$elm$core$Maybe$withDefault,
-			filter.selected,
-			A2($pzp1997$assoc_list$AssocList$get, filter.key, model.selectedFilters));
-	});
 var $author$project$Pages$Dashboard$View$viewFilterControl = F4(
 	function (language, dashboard, model, filter) {
 		var selectedOption = A2($author$project$Pages$Dashboard$Utils$selectedFilterValue, model, filter);
@@ -47606,6 +47684,24 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 			alertsImplementation: $author$project$Pages$Dashboard$Model$Implemented
 		};
 	});
+var $author$project$Pages$Dashboard$Utils$programRecords = F2(
+	function (location, site) {
+		var counted = function (healthCenter) {
+			if (site.$ === 'OptionHealthCenter') {
+				var selected = site.a;
+				return _Utils_eq(healthCenter, selected.id);
+			} else {
+				return A2($author$project$Pages$Dashboard$Utils$inLocation, location, healthCenter);
+			}
+		};
+		return $elm$core$List$filter(
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.healthCenter;
+				},
+				counted));
+	});
 var $author$project$Pages$Dashboard$Model$OpenDrill = function (a) {
 	return {$: 'OpenDrill', a: a};
 };
@@ -47961,6 +48057,9 @@ var $author$project$Pages$Dashboard$Figures$facilityAlerts = _List_fromArray(
 		$author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight(3),
 		$author$project$Pages$Dashboard$Model$AlertPretermRateExceeded
 	]);
+var $elm$core$List$sort = function (xs) {
+	return A2($elm$core$List$sortBy, $elm$core$Basics$identity, xs);
+};
 var $author$project$Pages$Dashboard$Figures$median = function (values) {
 	var sorted = $elm$core$List$sort(values);
 	var middle = ($elm$core$List$length(sorted) / 2) | 0;
@@ -48980,7 +49079,7 @@ var $author$project$Pages$Dashboard$View$behindDrillDownAttributes = function (s
 };
 var $author$project$Pages$Dashboard$View$viewFigures = F5(
 	function (language, currentDate, data, dashboard, model) {
-		var filters = A3($author$project$Pages$Dashboard$Utils$filtersFor, dashboard, data.menu.site, data.menu.healthCenters);
+		var filters = A4($author$project$Pages$Dashboard$Utils$filtersFor, dashboard, data.catchmentAreas, data.menu.healthCenters, model);
 		var selectedOption = function (key) {
 			return A2(
 				$elm$core$Maybe$map,
@@ -49041,7 +49140,22 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 				}();
 				return A5($author$project$Pages$Dashboard$Figures$facilityFigures, currentDate, data.firstCohortDate, data.records, site, period);
 			} else {
-				return A4($author$project$Pages$Dashboard$Figures$programFigures, currentDate, data.firstCohortDate, data.records, period);
+				var selectedOrAll = function (key) {
+					return A2(
+						$elm$core$Maybe$withDefault,
+						$author$project$Pages$Dashboard$Model$OptionAll,
+						selectedOption(key));
+				};
+				return A4(
+					$author$project$Pages$Dashboard$Figures$programFigures,
+					currentDate,
+					data.firstCohortDate,
+					A3(
+						$author$project$Pages$Dashboard$Utils$programRecords,
+						selectedOrAll($author$project$Pages$Dashboard$Model$FilterLocation),
+						selectedOrAll($author$project$Pages$Dashboard$Model$FilterSite),
+						data.records),
+					period);
 			}
 		}();
 		var years = A2($author$project$Pages$Dashboard$Utils$drillYears, currentDate, data.firstCohortDate);

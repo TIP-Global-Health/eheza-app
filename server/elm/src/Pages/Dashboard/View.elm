@@ -52,6 +52,7 @@ import Pages.Dashboard.Utils
         , kpiBlockId
         , kpiById
         , monthLabels
+        , programRecords
         , selectedFilterValue
         , yearSelLabel
         )
@@ -83,7 +84,7 @@ viewFigures : Language -> NominalDate -> DashboardData -> Dashboard -> Model -> 
 viewFigures language currentDate data dashboard model =
     let
         filters =
-            filtersFor dashboard data.menu.site data.menu.healthCenters
+            filtersFor dashboard data.catchmentAreas data.menu.healthCenters model
 
         selectedOption key =
             List.Extra.find (\filter -> filter.key == key) filters
@@ -132,7 +133,15 @@ viewFigures language currentDate data dashboard model =
                     facilityFigures currentDate data.firstCohortDate data.records site period
 
                 Program ->
-                    programFigures currentDate data.firstCohortDate data.records period
+                    let
+                        selectedOrAll key =
+                            selectedOption key
+                                |> Maybe.withDefault OptionAll
+                    in
+                    programFigures currentDate
+                        data.firstCohortDate
+                        (programRecords (selectedOrAll FilterLocation) (selectedOrAll FilterSite) data.records)
+                        period
     in
     div [ class "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6" ]
         [ div

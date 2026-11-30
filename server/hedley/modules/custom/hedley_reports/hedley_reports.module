@@ -348,7 +348,42 @@ function hedley_reports_dashboard_facility_callback() {
  *   The HTML markup for the Elm application.
  */
 function hedley_reports_dashboard_program_callback() {
-  return hedley_reports_dashboard_callback('dashboard-program');
+  return hedley_reports_dashboard_callback('dashboard-program', [
+    'catchment_areas' => hedley_reports_get_catchment_areas(),
+  ]);
+}
+
+/**
+ * Lists the catchment areas, each with the health centers assigned to it.
+ *
+ * @return array
+ *   Arrays with 'id', 'name', and 'health_centers' (node IDs), one per area
+ *   holding a health center.
+ */
+function hedley_reports_get_catchment_areas() {
+  $query = db_select('field_data_field_catchment_area', 'assignment');
+  $query->innerJoin('node', 'area', 'area.nid = assignment.field_catchment_area_target_id');
+  $query->addField('area', 'nid', 'area_id');
+  $query->addField('area', 'title', 'area_name');
+  $query->addField('assignment', 'entity_id', 'health_center_id');
+  $query
+    ->condition('assignment.entity_type', 'node')
+    ->condition('assignment.bundle', 'health_center')
+    ->condition('assignment.deleted', 0);
+
+  $areas = [];
+  foreach ($query->execute() as $row) {
+    if (empty($areas[$row->area_id])) {
+      $areas[$row->area_id] = [
+        'id' => (int) $row->area_id,
+        'name' => $row->area_name,
+        'health_centers' => [],
+      ];
+    }
+    $areas[$row->area_id]['health_centers'][] = (int) $row->health_center_id;
+  }
+
+  return array_values($areas);
 }
 
 /**
@@ -356,17 +391,19 @@ function hedley_reports_dashboard_program_callback() {
  *
  * @param string $page
  *   The page identifier used to build the Elm app.
+ * @param array $extra_data
+ *   Further values this dashboard needs, keyed by name.
  *
  * @return string
  *   The HTML markup for the Elm application.
  */
-function hedley_reports_dashboard_callback($page) {
+function hedley_reports_dashboard_callback($page, array $extra_data = []) {
   // A YYYY-MM-DD date, or NULL while the setting is empty.
   $first_cohort_date = variable_get('hedley_admin_healthy_start_first_cohort_date', '');
 
   return hedley_reports_callback_menu_by_page($page, [
     'first_cohort_date' => empty($first_cohort_date) ? NULL : $first_cohort_date,
-  ]);
+  ] + $extra_data);
 }
 
 /**

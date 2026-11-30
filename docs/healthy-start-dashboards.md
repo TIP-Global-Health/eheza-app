@@ -173,10 +173,14 @@ stay empty. Targets are placeholders.
 
 ## How the Program dashboard counts
 
-The same file works the Program figures out from every site's records. The Location and
-Intervention Site filters do not apply yet; health centres carry no district.
+The same file works the Program figures out from the filtered records. Location lists the
+catchment areas that hold a health centre; picking one keeps only its health centres.
 
-The summary tiles, coverage bars and Time filter count as on the Facility dashboard, over all sites.
+Intervention Site lists the selected area's health centres. Picking one counts that site alone; a
+new Location clears a site outside the area.
+
+The summary tiles, coverage bars and Time filter count as on the Facility dashboard, over the
+selected sites.
 Total Deliveries (Program) counts births, live or stillborn, wherever they happened.
 
 Each block is the percentage of sites over its threshold. Only sites with a rate in the period
@@ -193,6 +197,9 @@ count: with 3 such sites and 1 over, the block reads 33%.
 
 The alerts name how many sites are over the delayed birth weight and the preterm thresholds in
 the period.
+
+The blocks and alerts count only the selected sites: with one site selected, a block reads 0% or
+100%, or a dash.
 
 The blocks show no inter-site average, and no target: none is set yet for the share of sites.
 
