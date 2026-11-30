@@ -128,6 +128,7 @@ import Pages.Prenatal.Activity.Types exposing (WarningPopupType(..))
 import Pages.Prenatal.Activity.Utils
 import Pages.Prenatal.Encounter.Model
 import Pages.Prenatal.Encounter.Utils
+import Pages.Prenatal.Model exposing (PrenatalEncounterPhase(..))
 import Pages.Prenatal.RecurrentActivity.Model
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
@@ -2162,6 +2163,19 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                     in
                     ( newModel, extraMsgs )
 
+                -- Messages for a part of the visit that a revision completed,
+                -- by the part the active page shows.
+                generatePrenatalPhaseCompletedMsgs newModel encounterId_ =
+                    case Pages.Prenatal.Utils.prenatalPhaseOnPage encounterId_ activePage of
+                        Just PrenatalEncounterPhaseInitial ->
+                            generatePrenatalInitialPhaseCompletedMsgs currentDate site features newModel encounterId_
+
+                        Just PrenatalEncounterPhaseRecurrent ->
+                            generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
+
+                        Nothing ->
+                            []
+
                 processRevisionAndUpdatePrenatalLabsResults encounterId test executionNote resultsAdded =
                     let
                         ( newModel, _ ) =
@@ -2186,14 +2200,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                                 generatePrenatalLabsTestAddedMsgs currentDate newModel test executionNote encounterId_
 
                                         possibleEndEncounterMsgs =
-                                            if atPrenatalRecurrentPhase activePage then
-                                                generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
-
-                                            else if atPrenatalInitialPhase activePage then
-                                                generatePrenatalInitialPhaseCompletedMsgs currentDate site features newModel encounterId_
-
-                                            else
-                                                []
+                                            generatePrenatalPhaseCompletedMsgs newModel encounterId_
                                     in
                                     labsResultsMsgs ++ possibleEndEncounterMsgs
                                 )
@@ -2255,14 +2262,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                                             encounterId_
 
                                                 possibleEndEncounterMsgs =
-                                                    if atPrenatalRecurrentPhase activePage then
-                                                        generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
-
-                                                    else if atPrenatalInitialPhase activePage then
-                                                        generatePrenatalInitialPhaseCompletedMsgs currentDate site features newModel encounterId_
-
-                                                    else
-                                                        []
+                                                    generatePrenatalPhaseCompletedMsgs newModel encounterId_
                                             in
                                             labsResultsMsgs ++ possibleEndEncounterMsgs
                                         )
@@ -2279,21 +2279,20 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                     let
                         ( newModel, _ ) =
                             List.foldl (handleRevision currentDate healthCenterId villageId) ( model, False ) revisions
-                    in
-                    if not <| atPrenatalRecurrentPhase activePage then
-                        ( newModel, [] )
 
-                    else
-                        let
-                            extraMsgs =
-                                Maybe.map
-                                    (\encounterId_ ->
+                        extraMsgs =
+                            Maybe.map
+                                (\encounterId_ ->
+                                    if Pages.Prenatal.Utils.prenatalPhaseOnPage encounterId_ activePage == Just PrenatalEncounterPhaseRecurrent then
                                         generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
-                                    )
-                                    encounterId
-                                    |> Maybe.withDefault []
-                        in
-                        ( newModel, extraMsgs )
+
+                                    else
+                                        []
+                                )
+                                encounterId
+                                |> Maybe.withDefault []
+                    in
+                    ( newModel, extraMsgs )
 
                 processRevisionAndUpdateNCDLabsResults encounterId test executionNote resultsAdded =
                     let
@@ -9109,32 +9108,6 @@ generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech after id =
                         Nothing
                 )
             |> Maybe.withDefault []
-
-
-atPrenatalInitialPhase : Page -> Bool
-atPrenatalInitialPhase activePage =
-    case activePage of
-        UserPage (PrenatalEncounterPage _) ->
-            True
-
-        UserPage (PrenatalActivityPage _ _) ->
-            True
-
-        _ ->
-            False
-
-
-atPrenatalRecurrentPhase : Page -> Bool
-atPrenatalRecurrentPhase activePage =
-    case activePage of
-        UserPage (PrenatalRecurrentEncounterPage _) ->
-            True
-
-        UserPage (PrenatalRecurrentActivityPage _ _) ->
-            True
-
-        _ ->
-            False
 
 
 savePrenatalLabsResultsMsg :
