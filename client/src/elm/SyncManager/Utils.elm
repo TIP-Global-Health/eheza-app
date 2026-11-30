@@ -154,14 +154,8 @@ determineSyncStatus activePage model =
     let
         syncCycleOn =
             model.syncCycle == SyncManager.Model.SyncCycleOn
-
-        photoPage =
-            isPhotoPage activePage
-
-        holdOnPhotoPage =
-            syncHeldOnPage activePage model
     in
-    if syncCycleOn && not holdOnPhotoPage then
+    if syncCycleOn && not (syncHeldOnPage activePage model) then
         let
             syncStatus =
                 model.syncStatus
@@ -176,7 +170,7 @@ determineSyncStatus activePage model =
             -- the WhatsApp reports or the downloads. They run in the next cycle,
             -- after the photos.
             restOnPhotoPage nextStatus =
-                if photoPage then
+                if isPhotoPage activePage then
                     SyncIdle
 
                 else
