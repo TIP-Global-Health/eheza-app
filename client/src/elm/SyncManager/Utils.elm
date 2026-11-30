@@ -119,31 +119,37 @@ isPhotoPage activePage =
             False
 
 
-{-| Whether the active page holds the sync stage. Uploads after photos are not
-held: a held record upload would keep sending records whose photos are not up.
+{-| Whether the active page holds the sync stage. An idle sync counts as held, so
+no new cycle starts there.
 -}
 syncHeldOnPage : Page -> Model -> Bool
 syncHeldOnPage activePage model =
-    isPhotoPage activePage
-        && (case model.syncStatus of
-                SyncReportIncident _ ->
-                    False
+    isPhotoPage activePage && heldOnPhotoPage model.syncStatus
 
-                SyncUploadAuthority _ ->
-                    False
 
-                SyncUploadGeneral _ ->
-                    False
+{-| Uploads after photos are not held on a photo page: a held record upload would
+keep sending records whose photos are not up.
+-}
+heldOnPhotoPage : SyncStatus -> Bool
+heldOnPhotoPage syncStatus =
+    case syncStatus of
+        SyncReportIncident _ ->
+            False
 
-                SyncUploadScreenshot _ _ ->
-                    False
+        SyncUploadAuthority _ ->
+            False
 
-                SyncUploadWhatsApp _ ->
-                    False
+        SyncUploadGeneral _ ->
+            False
 
-                _ ->
-                    True
-           )
+        SyncUploadScreenshot _ _ ->
+            False
+
+        SyncUploadWhatsApp _ ->
+            False
+
+        _ ->
+            True
 
 
 {-| Decide on the Sync status. Either keep the existing one, or set the next one,
@@ -154,8 +160,11 @@ determineSyncStatus activePage model =
     let
         syncCycleOn =
             model.syncCycle == SyncManager.Model.SyncCycleOn
+
+        photoPage =
+            isPhotoPage activePage
     in
-    if syncCycleOn && not (syncHeldOnPage activePage model) then
+    if syncCycleOn && not (photoPage && heldOnPhotoPage model.syncStatus) then
         let
             syncStatus =
                 model.syncStatus
@@ -168,9 +177,9 @@ determineSyncStatus activePage model =
 
             -- On a photo page, sync rests instead of starting the record upload,
             -- the WhatsApp reports or the downloads. They run in the next cycle,
-            -- after the photos.
+            -- once the nurse leaves the page.
             restOnPhotoPage nextStatus =
-                if isPhotoPage activePage then
+                if photoPage then
                     SyncIdle
 
                 else

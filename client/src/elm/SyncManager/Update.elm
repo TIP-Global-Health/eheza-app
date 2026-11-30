@@ -547,8 +547,8 @@ update currentTime activePage dbVersion device msg model =
 
         BackendFetchMain ->
             let
-                -- On a photo page a held stage sends nothing new. A request
-                -- already sent finishes, and the stage resumes once the page is left.
+                -- On a photo page a held stage sends nothing new; a request already
+                -- sent finishes. An idle tick still runs, and stays idle there.
                 stageHeld =
                     case model.syncStatus of
                         SyncIdle ->
