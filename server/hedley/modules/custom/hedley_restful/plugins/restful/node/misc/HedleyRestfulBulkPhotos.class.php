@@ -111,16 +111,10 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
   }
 
   /**
-   * Build the binary container from a list of pre-resolved items.
+   * Build the container from resolved items.
    *
-   * Public so simpletests can exercise the container-assembly logic
-   * without going through itok validation / image-style derivative
-   * generation (those depend on Drupal infrastructure that's awkward
-   * to exercise from a fresh test database). Each item has a 'status'
-   * and, for ok items, '_bytes', 'mime', 'offset', 'length'. Bytes are
-   * stored on the item up-front so manifest offsets and the binary
-   * section can never disagree (no second I/O between manifest
-   * construction and binary emission).
+   * Ok items carry their bytes, mime, offset and length, so the manifest and
+   * the binary section always agree.
    *
    * @param array $items
    *   Items with statuses already determined.
@@ -128,7 +122,7 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
    * @return string
    *   The container: 8-byte length prefix + manifest JSON + binaries.
    */
-  public function assembleFromItems(array $items) {
+  protected function assembleFromItems(array $items) {
     $manifest_items = [];
     foreach ($items as $item) {
       unset($item['_bytes']);
@@ -146,15 +140,10 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
   }
 
   /**
-   * Resolve a styled-photo URL to its on-disk path, validating itok.
+   * Resolve a styled-photo URL to its derivative's path, validating itok.
    *
-   * Returns an array with one of three statuses:
-   *   - 'ok': ['status' => 'ok', 'path' => string, 'mime' => string]
-   *   - 'missing': ['status' => 'missing'] — URL is well-formed and itok is
-   *     valid, but the underlying source file no longer exists on disk.
-   *   - 'error': ['status' => 'error'] — URL doesn't match the styled-image
-   *     pattern, references an unknown style, has a missing/wrong itok, or
-   *     derivative generation failed despite the source existing.
+   * The status is ok (with path and mime), missing (source file gone),
+   * forbidden (missing or wrong itok) or error.
    *
    * @param string $url
    *   The styled-photo URL.
@@ -175,7 +164,8 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
     }
     $style_name = $m[1];
     $scheme = $m[2];
-    $source_relative = $m[3];
+    // The URL path is encoded, while the token is made from the file URI.
+    $source_relative = rawurldecode($m[3]);
 
     $style = image_style_load($style_name);
     if (!$style) {
@@ -189,8 +179,8 @@ class HedleyRestfulBulkPhotos extends \RestfulBase implements \RestfulDataProvid
     $itok = isset($query['itok']) ? $query['itok'] : '';
     $source_uri = $scheme . '://' . $source_relative;
     $expected = image_style_path_token($style_name, $source_uri);
-    if (!$itok || !hash_equals($expected, $itok)) {
-      return ['status' => 'error'];
+    if (!$itok || !is_string($itok) || !hash_equals($expected, $itok)) {
+      return ['status' => 'forbidden'];
     }
 
     // URL + itok valid. Source file existence determines missing vs error.
