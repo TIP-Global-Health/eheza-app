@@ -1,4 +1,4 @@
-module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, generateVillageStockManagementData, maxMonthGap, monthYearDiff, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
+module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, maxMonthGap, monthYearDiff, resolveVillageStockManagementData, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
@@ -9,6 +9,7 @@ import Backend.Village.Utils exposing (resolveVillageResidents)
 import Date
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
+import RemoteData exposing (RemoteData(..), WebData)
 import Utils.NominalDate exposing (sortByDate)
 
 
@@ -40,6 +41,36 @@ generateStockManagementData currentDate measurements =
             Dict.values measurements.stockUpdate
     in
     generateStockManagementDataFromDistributions currentDate allDistributions allStockUpdates
+
+
+{-| Village stock data for the health centre: kept once calculated, otherwise
+calculated when the measurements and village residents have both loaded.
+A failed query shows as the error.
+-}
+resolveVillageStockManagementData : NominalDate -> HealthCenterId -> VillageId -> ModelIndexedDb -> WebData StockManagementData
+resolveVillageStockManagementData currentDate healthCenterId villageId db =
+    case Dict.get healthCenterId db.villageStockManagementData of
+        Just (Success data) ->
+            Success data
+
+        _ ->
+            case Dict.get villageId db.peopleInVillage of
+                Just (Success _) ->
+                    case Dict.get healthCenterId db.villageStockManagementMeasurements of
+                        Just (Success measurements) ->
+                            Success (generateVillageStockManagementData currentDate villageId db measurements)
+
+                        Just (Failure error) ->
+                            Failure error
+
+                        _ ->
+                            NotAsked
+
+                Just (Failure error) ->
+                    Failure error
+
+                _ ->
+                    NotAsked
 
 
 generateVillageStockManagementData :
