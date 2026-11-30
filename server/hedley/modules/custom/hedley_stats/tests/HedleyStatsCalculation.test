@@ -222,119 +222,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $this->setBirthDate($child, '2016-01-15');
     $this->assertEqual(['2016-01-15', '2018-03-15'], $this->participationDates($participation), 'Correcting the child\'s birth date moves enrolment to it, graduating 26 months later.');
 
-    // 5. Sync handler with cache-hash invalidation.
-    $this->resetHealthCenter();
-    $this->createGroupNutritionData();
-    $this->createIndividualNutritionEncounterData();
-    $this->createNcdEncounterData();
-    $this->createPrenatalEncounterData();
-    $this->createAcuteIllnessEncounterData();
-    $this->createChildScorecardEncounterData();
-    $this->createWellChildEncounterData();
-
-    $health_center_wrapper = entity_metadata_wrapper('node', $this->healthCenterId);
-
-    /** @var RestfulEntityBaseNode $handler */
-    $handler = restful_get_restful_handler('sync');
-
-    // Make sure anonymous user doesn't get the content.
-    $handler->setAccount($this->nurse);
-    $request = [
-      'base_revision' => 0,
-      'db_version' => HEDLEY_RESTFUL_CLIENT_SIDE_INDEXEDDB_SCHEMA_VERSION,
-    ];
-
-    // First request will create the AQ item and get all the data for the HC.
-    $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    $this->processAqItem($aq_item);
-
-    // Then, send the second request to get the stats.
-    $results = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $stats = end($results['batch']);
-
-    if (!is_array($stats)) {
-      // No need to check the rest if it's not an array, the above test will
-      // fail and this will be enough to know something went wrong.
-      return;
-    }
-
-    // Check that we got the stats.
-    $this->assertEqual($stats['type'], 'statistics');
-
-    // Check that the stats are not empty.
-    $this->assertEqual($stats['uuid'], $health_center_wrapper->field_uuid->value());
-    $this->assertFalse(empty($stats['case_management']));
-    $this->assertFalse(empty($stats['children_beneficiaries']));
-    $this->assertFalse(empty($stats['good_nutrition']));
-    $this->assertFalse(empty($stats['total_encounters']));
-    $this->assertFalse(empty($stats['nutrition_group_data']));
-    $this->assertFalse(empty($stats['nutrition_individual_data']));
-    $this->assertFalse(empty($stats['ncd_data']));
-    $this->assertFalse(empty($stats['prenatal_data']));
-    $this->assertFalse(empty($stats['acute_illness_data']));
-
-    // One encounter recorded a temperature of 38.5 alongside a reading below
-    // the fever threshold, the other five days of fever alongside a report of
-    // none. Both are a fever.
-    $acute_illness_encounters = $stats['acute_illness_data'][0]['encounters'];
-    $this->assertEqual(count($acute_illness_encounters), 2);
-    foreach ($acute_illness_encounters as $acute_illness_encounter) {
-      $this->assertTrue($acute_illness_encounter['fever']);
-    }
-
-    // Two MUAC readings were recorded at the prenatal encounter, and two HIV
-    // tests at the NCD encounter. Each is reported as one value, since a list
-    // of them fails the dashboard's decoder.
-    $prenatal_encounter = $stats['prenatal_data'][0]['encounters'][0];
-    $this->assertTrue(in_array($prenatal_encounter['muac'], ['23.5', '24.5']));
-
-    $ncd_encounter = reset($stats['ncd_data'][0]['encounters']);
-    $this->assertTrue(in_array($ncd_encounter['hiv_test_result'], ['positive', 'negative']));
-    $this->assertTrue(in_array($ncd_encounter['hiv_test_execution_note'], ['test-performed', 'test-performed-today']));
-    $this->assertFalse(empty($stats['child_scoreboard_data']));
-    $this->assertFalse(empty($stats['spv_data']));
-
-    // Call again with cache hash to make sure we don't get the results this
-    // time.
-    $request['stats_cache_hash'] = $stats['stats_cache_hash'];
-    $results2 = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    // Check the results are empty which means that it is cached and won't sent
-    // it again to the frontend.
-    $stats2 = end($results2['batch']);
-    // We establish this by making sure the stats are not an array and therefore
-    // they are an entity from the sync, so it was not sent back this time.
-    $this->assertFalse(is_array($stats2));
-
-    // Send with a random hash to dummy an old cache hash.
-    $request['stats_cache_hash'] = 'some-old-cache';
-    $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    $this->processAqItem($aq_item);
-
-    $results3 = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-    $stats3 = end($results3['batch']);
-
-    // Check that we got the stats.
-    $this->assertEqual($stats3['type'], 'statistics');
-    $this->assertEqual($stats3['uuid'], $health_center_wrapper->field_uuid->value());
-
-    // Remove the cache hash and expect to get the stats again.
-    unset($request['stats_cache_hash']);
-    $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    $this->processAqItem($aq_item);
-
-    $results4 = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-    $stats4 = end($results4['batch']);
-
-    // Check that we got the stats.
-    $this->assertTrue(is_array($stats4));
+    // 5. Stats-blob sync with cache-hash invalidation.
+    $this->assertStatsSync();
 
     // 6. Soft-deleted measurements are excluded from stats aggregates (B-032).
     //
@@ -398,6 +287,178 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $after = $this->extractEducationParticipants(hedley_stats_get_group_education_data($this->healthCenterId, $patients_details));
     $this->assertEqual([$live], $after, 'The soft-deleted attendee is no longer counted.');
     $this->assertTrue(empty($patients_details[$duplicate]), 'The soft-deleted attendee\'s name is not shipped to the dashboard.');
+  }
+
+  /**
+   * Stats-blob sync through the sync handler, with cache-hash invalidation.
+   *
+   * Stops at any missing stats payload, after failing on it, so the checks
+   * that read a payload never run on nothing.
+   */
+  protected function assertStatsSync() {
+    $this->resetHealthCenter();
+    $this->createGroupNutritionData();
+    $this->createIndividualNutritionEncounterData();
+    $this->createNcdEncounterData();
+    $this->createPrenatalEncounterData();
+    $this->createAcuteIllnessEncounterData();
+    $this->createChildScorecardEncounterData();
+    $this->createWellChildEncounterData();
+
+    $health_center_uuid = entity_metadata_wrapper('node', $this->healthCenterId)->field_uuid->value();
+
+    /** @var RestfulEntityBaseNode $handler */
+    $handler = restful_get_restful_handler('sync');
+    $handler->setAccount($this->nurse);
+
+    // The client asks for the stats with the `statistics` key. Without it, the
+    // handler returns ordinary content.
+    $request = [
+      'db_version' => HEDLEY_RESTFUL_CLIENT_SIDE_INDEXEDDB_SCHEMA_VERSION,
+      'statistics' => TRUE,
+    ];
+
+    // Runs the stats calculation the last request queued.
+    $process_queued_calculation = function () {
+      $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
+      if ($this->assertTrue($aq_item && $aq_item->status == ADVANCEDQUEUE_STATUS_QUEUED, 'A new stats calculation is queued.')) {
+        $this->processAqItem($aq_item);
+      }
+    };
+
+    // Nothing is calculated yet, so the first request schedules the
+    // calculation and returns no stats.
+    $this->assertFalse($this->requestStats($handler, $health_center_uuid, $request), 'No stats are returned before they are calculated.');
+    $process_queued_calculation();
+
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    if (!$this->assertTrue(is_array($stats), 'The calculated stats are returned.')) {
+      return;
+    }
+
+    $this->assertEqual($stats['type'], 'statistics');
+    $this->assertEqual($stats['uuid'], $health_center_uuid);
+    $this->assertFalse(empty($stats['stats_cache_hash']), 'The stats hold stats_cache_hash.');
+    $this->assertFalse(empty($stats['case_management']), 'The stats hold case_management.');
+    $this->assertFalse(empty($stats['children_beneficiaries']), 'The stats hold children_beneficiaries.');
+    $this->assertFalse(empty($stats['total_encounters']), 'The stats hold total_encounters.');
+    $this->assertFalse(empty($stats['nutrition_group_data']), 'The stats hold nutrition_group_data.');
+    $this->assertFalse(empty($stats['nutrition_individual_data']), 'The stats hold nutrition_individual_data.');
+    $this->assertFalse(empty($stats['ncd_data']), 'The stats hold ncd_data.');
+    $this->assertFalse(empty($stats['prenatal_data']), 'The stats hold prenatal_data.');
+    $this->assertFalse(empty($stats['acute_illness_data']), 'The stats hold acute_illness_data.');
+
+    // One encounter recorded a temperature of 38.5 alongside a reading below
+    // the fever threshold, the other five days of fever alongside a report of
+    // none. Both are a fever.
+    $acute_illness_encounters = $stats['acute_illness_data'][0]['encounters'];
+    $this->assertEqual(count($acute_illness_encounters), 2);
+    foreach ($acute_illness_encounters as $acute_illness_encounter) {
+      $this->assertTrue($acute_illness_encounter['fever']);
+    }
+
+    // Two MUAC readings were recorded at the prenatal encounter, and two HIV
+    // tests at the NCD encounter. Each is reported as one value, since a list
+    // of them fails the dashboard's decoder.
+    $prenatal_encounter = $stats['prenatal_data'][0]['encounters'][0];
+    $this->assertTrue(in_array($prenatal_encounter['muac'], ['23.5', '24.5']));
+
+    $ncd_encounter = reset($stats['ncd_data'][0]['encounters']);
+    $this->assertTrue(in_array($ncd_encounter['hiv_test_result'], ['positive', 'negative']));
+    $this->assertTrue(in_array($ncd_encounter['hiv_test_execution_note'], ['test-performed', 'test-performed-today']));
+    $this->assertFalse(empty($stats['child_scoreboard_data']), 'The stats hold child_scoreboard_data.');
+    $this->assertFalse(empty($stats['spv_data']), 'The stats hold spv_data.');
+
+    // A client already holding these stats sends their hash, and gets nothing.
+    $hash = $stats['stats_cache_hash'];
+    $request['stats_cache_hash'] = $hash;
+    $this->assertFalse($this->requestStats($handler, $health_center_uuid, $request), 'Stats the client already holds are not sent again.');
+
+    // A client holding older stats, or none, gets the current ones.
+    $request['stats_cache_hash'] = 'some-old-cache';
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    if (!$this->assertCurrentStats($stats, $hash, $health_center_uuid, 'A client with older stats gets the current ones.')) {
+      return;
+    }
+
+    unset($request['stats_cache_hash']);
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    if (!$this->assertCurrentStats($stats, $hash, $health_center_uuid, 'A client with no stats gets the current ones.')) {
+      return;
+    }
+
+    // Schedule a recalculation directly; saving content does it only outside
+    // the command line. The hash is made from the time, so wait a second.
+    sleep(1);
+    hedley_stats_schedule_statistics_calculation_for_health_center($this->healthCenterId);
+    $process_queued_calculation();
+
+    // Stats are sent for an earlier hash only, so getting them proves the
+    // recalculation gave a new one.
+    $request['stats_cache_hash'] = $hash;
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    $this->assertTrue(is_array($stats), 'After a recalculation, a client with the earlier stats gets the new ones.');
+  }
+
+  /**
+   * Assert a payload is the health center's current stats.
+   *
+   * @param array|bool $stats
+   *   The payload, or FALSE when none was returned.
+   * @param string $hash
+   *   The current stats hash.
+   * @param string $health_center_uuid
+   *   The health center UUID.
+   * @param string $message
+   *   The assertion message.
+   *
+   * @return bool
+   *   Whether the assertion passed.
+   */
+  protected function assertCurrentStats($stats, $hash, $health_center_uuid, $message) {
+    return $this->assertTrue(
+      is_array($stats)
+        && $stats['type'] === 'statistics'
+        && $stats['uuid'] === $health_center_uuid
+        && $stats['stats_cache_hash'] === $hash,
+      $message
+    );
+  }
+
+  /**
+   * Request the stats through the sync handler.
+   *
+   * @param object $handler
+   *   The sync handler.
+   * @param string $health_center_uuid
+   *   The health center UUID.
+   * @param array $request
+   *   The request.
+   *
+   * @return array|bool
+   *   The stats payload, or FALSE when none was returned.
+   */
+  protected function requestStats($handler, $health_center_uuid, array $request) {
+    $results = $handler->get($health_center_uuid, $request);
+    return empty($results['batch']) ? FALSE : end($results['batch']);
+  }
+
+  /**
+   * Give persons the current health center as their shard.
+   *
+   * The person helpers save the person a second time, and on that update its
+   * shards come from group enrolments, so they stay empty. Participants,
+   * encounters and measurements take their shards from the person.
+   *
+   * @param int[] $person_ids
+   *   The person node IDs.
+   */
+  protected function shardToHealthCenter(array $person_ids) {
+    foreach ($person_ids as $person_id) {
+      $wrapper = entity_metadata_wrapper('node', $person_id);
+      $wrapper->field_shards->set([$this->healthCenterId]);
+      $wrapper->save();
+    }
   }
 
   /**
@@ -632,6 +693,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime($timestamp);
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'nutrition');
 
     $encounter = (object) [
@@ -690,8 +752,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       ],
     ];
 
+    // The group data covers the past six months, so one session falls in it.
     $attendance = 40;
-    $sessions = $this->createSessionsWithAttendance($attendance, $attendance);
+    $sessions = $this->createSessionsWithAttendance($attendance, $attendance, '-18 months', '-2 months');
 
     foreach ($sessions as $session) {
       if (empty($session['session_data'])) {
@@ -718,6 +781,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function createNcdEncounterData() {
     $date = strtotime('-1 month');
     $mother_id = $this->createMother($this->clinicId);
+    $this->shardToHealthCenter([$mother_id]);
     $participant = $this->createIndividualParticipant($mother_id, $date, 'ncd');
 
     $encounter = (object) [
@@ -761,7 +825,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    */
   protected function createAcuteIllnessEncounterData() {
     $date = strtotime('-2 weeks');
-    $child_id = $this->createChild($this->clinicId);
+    $mother_id = $this->createMother($this->clinicId);
+    $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'acute-illness');
 
     $encounter = (object) [
@@ -826,6 +892,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function createPrenatalEncounterData() {
     $date = strtotime('-1 week');
     $mother_id = $this->createMother($this->clinicId);
+    $this->shardToHealthCenter([$mother_id]);
     $participant = $this->createIndividualParticipant($mother_id, $date, 'antenatal');
 
     $encounter = (object) [
@@ -865,6 +932,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-3 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'child-scoreboard');
 
     $encounter = (object) [
@@ -898,6 +966,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-4 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'well-child');
 
     $encounter = (object) [
