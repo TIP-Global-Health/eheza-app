@@ -3455,26 +3455,38 @@ referralFormWithDefault form saved =
                     resolveFromHCSignsValue sign =
                         Maybe.map (EverySet.member sign) value.sendToHCSigns
 
-                    resolveFromFacilitySignsValue sign =
-                        Maybe.map (EverySet.member sign) value.referToFacilitySigns
+                    -- A place's questions are filled only when the record
+                    -- answered that place. Otherwise a place never asked
+                    -- about would open as No.
+                    resolveFromFacilitySignsValue facility sign =
+                        if facilityAnswered facility then
+                            Maybe.map (EverySet.member sign) value.referToFacilitySigns
+
+                        else
+                            Nothing
+
+                    facilityAnswered =
+                        Backend.Measurement.Utils.referralToFacilityCompleted
+                            (Maybe.withDefault EverySet.empty value.referToFacilitySigns)
+                            value.facilityNonReferralReasons
                 in
                 { handReferralForm = or form.handReferralForm (resolveFromHCSignsValue HandReferrerForm)
                 , referToHealthCenter = or form.referToHealthCenter (resolveFromHCSignsValue ReferToHealthCenter)
                 , accompanyToHealthCenter = or form.accompanyToHealthCenter (resolveFromHCSignsValue PrenatalAccompanyToHC)
                 , reasonForNotSendingToHC = or form.reasonForNotSendingToHC value.reasonForNotSendingToHC
-                , referToHospital = or form.referToHospital (resolveFromFacilitySignsValue ReferToHospital)
-                , referralFormHospital = or form.referralFormHospital (resolveFromFacilitySignsValue ReferralFormHospital)
-                , referToMentalHealthSpecialist = or form.referToMentalHealthSpecialist (resolveFromFacilitySignsValue ReferToMentalHealthSpecialist)
-                , referralFormMentalHealthSpecialist = or form.referralFormMentalHealthSpecialist (resolveFromFacilitySignsValue ReferralFormMentalHealthSpecialist)
-                , accompanyToMentalHealthSpecialist = or form.accompanyToMentalHealthSpecialist (resolveFromFacilitySignsValue AccompanyToMentalHealthSpecialist)
-                , referToARVProgram = or form.referToARVProgram (resolveFromFacilitySignsValue ReferToARVProgram)
-                , referralFormARVProgram = or form.referralFormARVProgram (resolveFromFacilitySignsValue ReferralFormARVProgram)
-                , accompanyToARVProgram = or form.accompanyToARVProgram (resolveFromFacilitySignsValue AccompanyToARVProgram)
-                , referToNCDProgram = or form.referToNCDProgram (resolveFromFacilitySignsValue ReferToNCDProgram)
-                , referralFormNCDProgram = or form.referralFormNCDProgram (resolveFromFacilitySignsValue ReferralFormNCDProgram)
-                , accompanyToNCDProgram = or form.accompanyToNCDProgram (resolveFromFacilitySignsValue AccompanyToNCDProgram)
-                , referToUltrasound = or form.referToUltrasound (resolveFromFacilitySignsValue ReferToUltrasound)
-                , referralFormUltrasound = or form.referralFormUltrasound (resolveFromFacilitySignsValue ReferralFormUltrasound)
+                , referToHospital = or form.referToHospital (resolveFromFacilitySignsValue FacilityHospital ReferToHospital)
+                , referralFormHospital = or form.referralFormHospital (resolveFromFacilitySignsValue FacilityHospital ReferralFormHospital)
+                , referToMentalHealthSpecialist = or form.referToMentalHealthSpecialist (resolveFromFacilitySignsValue FacilityMentalHealthSpecialist ReferToMentalHealthSpecialist)
+                , referralFormMentalHealthSpecialist = or form.referralFormMentalHealthSpecialist (resolveFromFacilitySignsValue FacilityMentalHealthSpecialist ReferralFormMentalHealthSpecialist)
+                , accompanyToMentalHealthSpecialist = or form.accompanyToMentalHealthSpecialist (resolveFromFacilitySignsValue FacilityMentalHealthSpecialist AccompanyToMentalHealthSpecialist)
+                , referToARVProgram = or form.referToARVProgram (resolveFromFacilitySignsValue FacilityARVProgram ReferToARVProgram)
+                , referralFormARVProgram = or form.referralFormARVProgram (resolveFromFacilitySignsValue FacilityARVProgram ReferralFormARVProgram)
+                , accompanyToARVProgram = or form.accompanyToARVProgram (resolveFromFacilitySignsValue FacilityARVProgram AccompanyToARVProgram)
+                , referToNCDProgram = or form.referToNCDProgram (resolveFromFacilitySignsValue FacilityNCDProgram ReferToNCDProgram)
+                , referralFormNCDProgram = or form.referralFormNCDProgram (resolveFromFacilitySignsValue FacilityNCDProgram ReferralFormNCDProgram)
+                , accompanyToNCDProgram = or form.accompanyToNCDProgram (resolveFromFacilitySignsValue FacilityNCDProgram AccompanyToNCDProgram)
+                , referToUltrasound = or form.referToUltrasound (resolveFromFacilitySignsValue FacilityUltrasound ReferToUltrasound)
+                , referralFormUltrasound = or form.referralFormUltrasound (resolveFromFacilitySignsValue FacilityUltrasound ReferralFormUltrasound)
                 , facilityNonReferralReasons = or form.facilityNonReferralReasons value.facilityNonReferralReasons
                 }
             )
