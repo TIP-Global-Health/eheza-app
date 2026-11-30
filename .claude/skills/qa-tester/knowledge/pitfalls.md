@@ -1217,3 +1217,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a recorded 186 s preparation visit was moved to the background although the call's timeout was set to 590 s.
 - **Wrong conclusion:** a longer `timeout` keeps a call in the foreground.
 - **Rule:** the same pit as "A long chain of driver commands in one Bash call". A full first antenatal visit recorded takes about 190 s: start it with `run_in_background`, and keep the upload step in a separate call.
+
+## `qa.fill` on a `.form-input` wrapper
+
+- **Symptom:** `qa.fill('.form-input.measurement.hemoglobin-count', '12')` failed at once: "Element is not an <input>" (PR #2620, develop control).
+- **Wrong conclusion:** none; but `qa.state().fields` lists the wrapper's class, which reads like the input's.
+- **Rule:** measurement fields are a `div.form-input` around the input. Fill `.form-input.measurement.<name> input`.
+
+## Calling a row "fix" before develop has shown the defect on that path
+
+- **Symptom:** a row for an earlier visit's result arriving by download was planned as a fix row; develop left the page alone (PR #2620).
+- **Wrong conclusion:** every route into the changed handler shows the issue's defect.
+- **Rule:** name a row's kind after its develop control. When develop already behaves, the row is a hold row, and the report says so.
+
+## Planning an "urgent result" row from a backlog note
+
+- **Symptom:** Hemoglobin 6 entered from labs history raised no prompt and no Next Steps on either build; it only stored `severe-anemia` (PR #2620).
+- **Wrong conclusion:** any diagnosing result exercises the urgent-prompt path a backlog item describes.
+- **Rule:** find which result brings the prompt on develop before promising the row; otherwise list the path as not reached.

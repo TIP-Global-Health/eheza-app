@@ -378,6 +378,13 @@ flag simply does not appear.
   Blood sugar is not offered at the visit diabetes was reported to, but is offered again at the next visit.
   Since #2551 a diabetic result at a later visit (point of care, or Lab Results the same day) adds no new diabetes and no Referral once diabetes was reported to an earlier visit.
   The same-day Lab Results route then returns to the recurrent page, whose To Do shows a greyed Malaria Prevention on every build.
+- The labs history result page is `#prenatal-labs-history/<today's visit>/<earlier visit>/<test>`; Hemoglobin's input is `.form-input.measurement.hemoglobin-count input`.
+  Since #2620 its Save stays on today's Laboratory; before, a finished earlier visit's progress report opened. Hemoglobin 6 stores `severe-anemia` on the earlier visit, with no prompt.
+- A first visit counts as finished only when every To Do card is saved, with Healthy Start also Ultrasound, Malaria Prevention and Photo (`openActivity(page, 'prenatal', 'photo')`,
+  wait, `uploadTestPhoto`, `saveActivity`). Then any re-saved Vitals or lab tab opens its progress report. At 16 weeks the chain ran in ~100 s, 185 s recorded.
+- Malaria Prevention not saved at the visit is a card on the lab results page (`.icon-task-malaria`, one yes/no). Lab results end, and the report opens, only once it is saved too;
+  a vitals recheck saved last opens the report as well. A light first visit with 145/95 lists "Vitals Recheck" in ANC Labs.
+- A measurement downloaded while a visit page is open does not move the nurse to another page, on develop too.
 - Lab history's "Have you updated all results…?" Yes completes the History task even while entries are still pending. The earlier visit's ANC Labs entry then stays open, and its Lab Results still lists the reported test's tab.
 - A progress report lists the reported diagnosis ("… as a result of entering lab results from past encounter") and each earlier visit's own stored diagnoses ("Diabetes on 01/11/2026 - no treatment recorded"), so it shows what an earlier visit stored.
 - A Pregnancy Dating save sends two requests together: the LMP (POST, PATCH when corrected) and a PATCH of the
