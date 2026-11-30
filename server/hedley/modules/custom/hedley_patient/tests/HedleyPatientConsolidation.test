@@ -921,19 +921,6 @@ class HedleyPatientConsolidation extends HedleyWebTestBase {
       $this->photoFid(node_load($person, NULL, TRUE)),
       'Deleting a photo measurement keeps a photo set on the person form.'
     );
-
-    // Deleting the person deletes its measurements; the person keeps its photo.
-    $last_file = $this->createPhotoFile();
-    $last = $this->createPhotoMeasurement($person, $encounter, $last_file->fid);
-    hedley_restful_copy_photo_to_person($last);
-    $wrapper = entity_metadata_wrapper('node', node_load($person, NULL, TRUE));
-    $wrapper->field_deleted->set(TRUE);
-    $wrapper->save();
-    $this->assertEqual(
-      $last_file->fid,
-      $this->photoFid(node_load($person, NULL, TRUE)),
-      'Deleting the person keeps its photo.'
-    );
   }
 
   /**

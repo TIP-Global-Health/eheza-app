@@ -350,20 +350,13 @@ function hedley_restful_copy_photo_to_person($measurement_id) {
     return;
   }
 
-  $person_wrapper = $wrapper->field_person;
-  if (empty($person_wrapper->value())) {
+  $split = hedley_restful_person_photo_split($wrapper);
+  if (empty($split)) {
     return;
   }
 
-  $measurements = hedley_restful_person_photo_measurements($person_wrapper->getIdentifier());
-  if (empty($measurements[$measurement_id])) {
-    watchdog('hedley_restful', 'Photo measurement @nid is not of a bundle the person photo copy reads.', ['@nid' => $measurement_id], WATCHDOG_WARNING);
-    return;
-  }
-
-  $measurement = $measurements[$measurement_id];
-  unset($measurements[$measurement_id]);
-  if (!hedley_restful_photo_becomes_person_photo($measurement, array_values($measurements))) {
+  list($person_wrapper, $measurement, $others) = $split;
+  if (!hedley_restful_photo_becomes_person_photo($measurement, $others)) {
     return;
   }
 
@@ -474,42 +467,50 @@ function hedley_restful_person_photo_after_delete($person_fid, array $deleted, a
 }
 
 /**
- * Chooses the person's photo again after a photo measurement is deleted.
+ * Splits a photo measurement from its person's other photo measurements.
  *
- * @param int $measurement_id
- *   The node ID of the deleted photo measurement.
+ * @param object $wrapper
+ *   The photo measurement's entity metadata wrapper.
+ *
+ * @return array|null
+ *   The person's wrapper, the measurement and the person's other photo
+ *   measurements, in the shape hedley_restful_photo_becomes_person_photo()
+ *   takes. NULL when the measurement has no person or is not listed.
  */
-function hedley_restful_reselect_person_photo($measurement_id) {
-  $wrapper = entity_metadata_wrapper('node', $measurement_id);
+function hedley_restful_person_photo_split($wrapper) {
   $person_wrapper = $wrapper->field_person;
   if (empty($person_wrapper->value())) {
+    return NULL;
+  }
+
+  $nid = $wrapper->getIdentifier();
+  $measurements = hedley_restful_person_photo_measurements($person_wrapper->getIdentifier());
+  if (empty($measurements[$nid])) {
+    watchdog('hedley_restful', 'Photo measurement @nid is not of a bundle the person photo copy reads.', ['@nid' => $nid], WATCHDOG_WARNING);
+    return NULL;
+  }
+
+  $measurement = $measurements[$nid];
+  unset($measurements[$nid]);
+  return [$person_wrapper, $measurement, array_values($measurements)];
+}
+
+/**
+ * Chooses the person's photo again after a photo measurement is deleted.
+ *
+ * @param object $node
+ *   The deleted photo measurement, as just saved.
+ */
+function hedley_restful_reselect_person_photo($node) {
+  $split = hedley_restful_person_photo_split(entity_metadata_wrapper('node', $node));
+  if (empty($split)) {
     return;
   }
 
-  // Deleting a person deletes its measurements from inside the person's save.
-  // The stored value is read, as the loaded person can be the copy from
-  // before that save.
-  $person_id = $person_wrapper->getIdentifier();
-  $person_deleted = db_select('field_data_field_deleted', 'fd')
-    ->fields('fd', ['field_deleted_value'])
-    ->condition('fd.entity_type', 'node')
-    ->condition('fd.entity_id', $person_id)
-    ->execute()
-    ->fetchField();
-  if (!empty($person_deleted)) {
-    return;
-  }
-
-  $measurements = hedley_restful_person_photo_measurements($person_id);
-  if (empty($measurements[$measurement_id])) {
-    return;
-  }
-
-  $deleted = $measurements[$measurement_id];
-  unset($measurements[$measurement_id]);
+  list($person_wrapper, $deleted, $others) = $split;
   $person_photo = $person_wrapper->field_photo->value();
   $person_fid = empty($person_photo['fid']) ? NULL : $person_photo['fid'];
-  $fid = hedley_restful_person_photo_after_delete($person_fid, $deleted, array_values($measurements));
+  $fid = hedley_restful_person_photo_after_delete($person_fid, $deleted, $others);
   if ($fid === FALSE) {
     return;
   }
@@ -522,7 +523,7 @@ function hedley_restful_reselect_person_photo($measurement_id) {
   }
   catch (Exception $exception) {
     watchdog('hedley_restful', 'Person @nid photo was not chosen again: @message', [
-      '@nid' => $person_id,
+      '@nid' => $person_wrapper->getIdentifier(),
       '@message' => $exception->getMessage(),
     ], WATCHDOG_ERROR);
   }
@@ -543,7 +544,7 @@ function hedley_restful_node_update($node) {
   $deleted = !empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
   $was_deleted = !empty($node->original->field_deleted[LANGUAGE_NONE][0]['value']);
   if ($deleted && !$was_deleted) {
-    hedley_restful_reselect_person_photo($node->nid);
+    hedley_restful_reselect_person_photo($node);
   }
 }
 
