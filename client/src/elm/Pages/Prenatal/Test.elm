@@ -10,22 +10,23 @@ import Backend.IndividualEncounterParticipant.Model
         , PregnancyOutcome(..)
         )
 import Backend.Measurement.Model exposing (CSectionScar(..), FetalPresentation(..), HeightInCm(..), LaboratoryTest(..), ObstetricalExamValue, PrenatalMeasurements, emptyPrenatalMeasurements)
-import Backend.PrenatalActivity.Model exposing (HighSeverityAlert(..), ObstetricalDiagnosis(..), PrenatalRecurrentActivity(..))
+import Backend.PrenatalActivity.Model exposing (HighSeverityAlert(..), ObstetricalDiagnosis(..), PrenatalActivity(..), PrenatalRecurrentActivity(..))
 import Backend.PrenatalActivity.Utils exposing (generateHighSeverityAlertData)
-import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter, PrenatalEncounterType(..), emptyPrenatalEncounter)
+import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter, PrenatalEncounterType(..), PrenatalProgressReportInitiator(..), emptyPrenatalEncounter)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Date
 import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
+import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Types exposing (NextStepsTask(..))
 import Pages.Prenatal.Activity.Utils exposing (generatePrenatalDiagnosesForNurse, resolveNextStepsTasks)
 import Pages.Prenatal.Encounter.Utils exposing (generateObstetricalDiagnosisAlertData)
-import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
+import Pages.Prenatal.Model exposing (AssembledData, PrenatalEncounterPhase(..), PreviousEncounterData)
 import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, NurseVisitButtons)
 import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive, pregnancyConcludedInTodaysPostpartumVisit, resolveChwVisitButtons, resolveNurseVisitButtons, resolveShownPregnancy)
 import Pages.Prenatal.RecurrentActivity.Utils
-import Pages.Prenatal.Utils exposing (marginalBloodPressureCondition, vitalsRecheckAllowed)
+import Pages.Prenatal.Utils exposing (marginalBloodPressureCondition, prenatalPhaseOnPage, vitalsRecheckAllowed)
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
 import TestFixtures
@@ -1809,6 +1810,136 @@ nurseVisitPresentationTest =
         ]
 
 
+{-| prenatalPhaseOnPage answers "which part of THIS visit does the page show?"
+for the visit a just-saved result belongs to. The app checks that part for
+completion, and opens the visit's progress report when it is complete, only
+when the answer is `Just`. So `Nothing` means "never open a progress report
+for this result".
+
+Scenario behind the defect: at today's antenatal visit, Laboratory > "Complete
+previous tests" saves the result of a test sent at an earlier visit. The
+result is stored on the EARLIER visit, and the app has already returned the
+nurse to today's Laboratory page when the revision arrives. The page shows
+today's visit, not the earlier one, so the answer for the earlier visit must
+be `Nothing`. A visit's own pages keep their answer.
+
+Criteria about stored data (the earlier visit's end date, where the result is
+stored, today's visit staying open with its activities) are not reachable
+from this function and are not tested here.
+
+-}
+prenatalPhaseOnPageTest : Test
+prenatalPhaseOnPageTest =
+    let
+        todaysVisitId =
+            toEntityUuid "todays-visit"
+
+        earlierVisitId =
+            toEntityUuid "earlier-visit"
+    in
+    describe "prenatalPhaseOnPage"
+        [ describe "After saving an earlier visit's result from today's Laboratory, the nurse stays on today's visit"
+            [ -- The page "Complete previous tests" returns to right after Save.
+              test "After saving an earlier visit's result from today's Laboratory, the earlier visit's progress report does not open" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalActivityPage todaysVisitId Laboratory))
+                        |> Expect.equal Nothing
+
+            -- The revision can also arrive before the redirect, while the
+            -- nurse is still on the labs history page of today's visit.
+            , test "An earlier visit's result arriving on today's Complete previous tests page does not open a progress report" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalLabsHistoryPage todaysVisitId earlierVisitId TestHemoglobin))
+                        |> Expect.equal Nothing
+
+            -- The nurse may have left Laboratory for today's activity list.
+            , test "An earlier visit's result arriving on today's activity list does not open a progress report" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalEncounterPage todaysVisitId))
+                        |> Expect.equal Nothing
+            ]
+        , describe "On a visit's own pages, a result that leaves nothing to do in that part of the visit still opens that visit's progress report"
+            [ test "At the exam: a visit's own activity list checks the exam" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalEncounterPage todaysVisitId))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+
+            -- Saving today's own lab entry on today's Laboratory page.
+            , test "At the exam: a visit's own Laboratory activity checks the exam" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalActivityPage todaysVisitId Laboratory))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+            , test "At the exam: a visit's own Examination activity checks the exam" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalActivityPage todaysVisitId Examination))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+
+            -- Opening an earlier visit's own pages (not from today's
+            -- Laboratory) still checks that earlier visit.
+            , test "At the exam: an earlier visit's own activity page checks that visit's exam" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalActivityPage earlierVisitId NextSteps))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+            , test "At lab results: a visit's own lab results list checks lab results" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentEncounterPage earlierVisitId))
+                        |> Expect.equal (Just PrenatalEncounterPhaseRecurrent)
+            , test "At lab results: a visit's own Lab Results activity checks lab results" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentActivityPage earlierVisitId LabResults))
+                        |> Expect.equal (Just PrenatalEncounterPhaseRecurrent)
+            , test "At lab results: a visit's own recurrent Next Steps activity checks lab results" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentActivityPage earlierVisitId RecurrentNextSteps))
+                        |> Expect.equal (Just PrenatalEncounterPhaseRecurrent)
+            ]
+        , describe "A result for another visit that arrives while the nurse is on a visit's pages never opens a progress report"
+            [ test "On another visit's activity list" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalEncounterPage todaysVisitId))
+                        |> Expect.equal Nothing
+            , test "On another visit's Examination activity" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalActivityPage todaysVisitId Examination))
+                        |> Expect.equal Nothing
+
+            -- The other direction: a result for today's visit arriving while
+            -- the nurse is on the earlier visit's pages.
+            , test "Today's result on the earlier visit's activity page" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalActivityPage earlierVisitId Laboratory))
+                        |> Expect.equal Nothing
+            , test "On another visit's lab results list" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalRecurrentEncounterPage earlierVisitId))
+                        |> Expect.equal Nothing
+            , test "On another visit's Lab Results activity" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalRecurrentActivityPage earlierVisitId LabResults))
+                        |> Expect.equal Nothing
+            , test "On another visit's recurrent Next Steps activity" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentActivityPage todaysVisitId RecurrentNextSteps))
+                        |> Expect.equal Nothing
+            ]
+        , describe "Pages that show no part of a visit never open a progress report"
+            [ -- The progress report page itself, for the same visit.
+              test "The visit's own progress report page" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (ClinicalProgressReportPage (InitiatorEncounterPage earlierVisitId) earlierVisitId))
+                        |> Expect.equal Nothing
+            , test "The PIN page" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId PinCodePage
+                        |> Expect.equal Nothing
+            , test "The clinical page" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage ClinicalPage)
+                        |> Expect.equal Nothing
+            ]
+        ]
+
+
 all : Test
 all =
     describe "Prenatal tests"
@@ -1816,6 +1947,7 @@ all =
         , isPregnancyActiveTest
         , marginalBloodPressureConditionTest
         , pregnancyConcludedInTodaysPostpartumVisitTest
+        , prenatalPhaseOnPageTest
         , resolveChwVisitButtonsTest
         , resolveNurseVisitButtonsTest
         , resolveShownPregnancyTest
