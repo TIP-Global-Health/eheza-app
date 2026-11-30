@@ -408,6 +408,27 @@ function hedley_restful_photo_becomes_person_photo(array $measurement, array $ot
 }
 
 /**
+ * Decides the person's photo after one of their photo measurements is deleted.
+ *
+ * Measurements take the shape hedley_restful_photo_becomes_person_photo()
+ * takes, plus 'fid' (the photo's file ID, or NULL).
+ *
+ * @param int|null $person_fid
+ *   The file ID of the person's photo, or NULL when the person has none.
+ * @param array $deleted
+ *   The photo measurement just deleted.
+ * @param array $others
+ *   The person's other photo measurements, without the one above.
+ *
+ * @return int|null|false
+ *   FALSE leaves the person's photo unchanged. Otherwise the file ID of the
+ *   person's new photo, or NULL to clear it.
+ */
+function hedley_restful_person_photo_after_delete($person_fid, array $deleted, array $others) {
+  return FALSE;
+}
+
+/**
  * Loads a person's photo measurements of every photo bundle.
  *
  * @param int $person_id
@@ -443,6 +464,7 @@ function hedley_restful_person_photo_measurements($person_id) {
       'date' => substr((string) $row->date_measured, 0, 10),
       'deleted' => !empty($row->deleted),
       'has_photo' => !empty($row->fid),
+      'fid' => empty($row->fid) ? NULL : (int) $row->fid,
     ];
   }
 
