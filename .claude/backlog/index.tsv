@@ -572,7 +572,7 @@ B-571	4	IMPLEMENTED	LOW	2503	2507	53	Completion report (Well Child): the server 
 B-572	4	READY	LOW			53	HIV encounter: the Prescribed Medication form cannot be saved without at least one antiretroviral, so a positive patient
 B-573	4	IMPLEMENTED	LOW	2553	2555	53	NCD initial phase: the Referral task counts as done when ANY referral record exists, so a hospital referral saved first 
 B-574	3	IMPLEMENTED	MED	2536	2540	54	Prenatal (CHW): a postpartum visit left unfinished on an earlier day locks the woman's Antenatal page — First, Subsequen
-B-575	4	READY	LOW			54	Prenatal labs history: saving an EARLIER visit's pending lab result from today's Laboratory page can throw the nurse ont
+B-575	4	IMPLEMENTED	LOW	2618	2620	54	Prenatal labs history: saving an EARLIER visit's pending lab result from today's Laboratory page can throw the nurse ont
 B-576	1	IMPLEMENTED	MED-HIGH			54	Prenatal: severe preeclampsia confirmed by a urine protein result that arrives LATER (dipstick sent to the lab) is filed
 B-577	1	IMPLEMENTED	MED-HIGH	2508	2509	54	Prenatal: "high risk of preeclampsia" found in the recurrent phase (hypertension after the blood-pressure recheck, or di
 B-578	1	PARKED	MED-HIGH			54	Prenatal: a pregnancy whose FIRST nurse encounter was ended without an LMP can never be dated at a later nurse visit, so
@@ -618,7 +618,7 @@ B-617	4	CLOSED	LOW			B-584	Completion report immunisations: two doses of one vac
 B-618	4	READY	LOW			B-584	Completion report (NCD): a recurrent test due 6 or 12 months after one done on the 29th–31st may not be expected on the 
 B-619	4	READY	LOW			B-584	Completion report (Prenatal): a tetanus dose the app offers at once because the last dose was before this pregnancy is n
 B-620	4	IMPLEMENTED	LOW	2597	2598	B-610	Photo measurements: a late-synced or edited OLDER photo measurement replaces the person's newer profile photo
-B-621	4	READY	LOW			B-610	Group-session photo pages: a sync stage held there keeps sending its request every tick (a finished general download, a 
+B-621	4	IMPLEMENTED	LOW	2617	2621	B-610	Group-session photo pages: a sync stage held there keeps sending its request every tick (a finished general download, a 
 B-622	1	IMPLEMENTED	LOW	2566	2570	59	Prenatal lab history: a second result saved for the same earlier visit stores diabetes and the preeclampsia risk on that
 B-623	3	READY	MED-LOW			60	Translate: copied-neighbour label batch, second pass — six labels carry another entry's translation (Somali ×3, Kirundi 
 B-624	4	READY	LOW			60	Prenatal Outside Care medication list: Coartem dosage says 7 days and folic acid says 3x a day, against every other text
@@ -649,7 +649,7 @@ B-648	4	READY	LOW		2598	B-620	Person photo: an older visit photo synced late sti
 B-649	4	READY	LOW		2598	B-620	Person photo: deleting the photo measurement that set the person's photo leaves the deleted photo as the person's photo
 B-650	4	READY	LOW		2601	B-614	NCD referral: changing a saved "not referred" hospital answer to Yes keeps the old reason in the record
 B-651	4	READY	LOW			QA-2585	WhatsApp progress report: the sent image loses the no-photo baby icon, and sometimes the Lato font, because the screensh
-B-652	3	READY	MED-LOW			QA-2594	Prenatal lab results (nurse): the hospital referral question opens with No already chosen when the exam's Referral answe
+B-652	3	IMPLEMENTED	MED-LOW	2616	2619	QA-2594	Prenatal lab results (nurse): the hospital referral question opens with No already chosen when the exam's Referral answe
 B-653	3	READY	LOW		2594	74	Prenatal lab results (nurse): a hospital referral answer saved at lab results for one diagnosis also completes the Refer
 B-654	4	READY	LOW			75	E2E date helpers: "one month ago" is still this month on seven days a year, so the reporting spec's backdated encounters
 B-655	4	READY	LOW			75	HIV and Tuberculosis e2e: the Case Management follow-up check is skipped when the filter button is missing, so a vanishe
