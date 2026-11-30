@@ -1247,3 +1247,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a general download held in flight came back empty: an `entity_metadata_wrapper` save of a nurse with no changed field left `vid` and `base_revision` as they were (PR #2621, develop control).
 - **Wrong conclusion:** the reply was not saved on the device.
 - **Rule:** a wrapper save makes a revision only when a field changes. To give a general node a new revision, `node_load`, set `$node->revision = TRUE`, `node_save`; print the `vid` and check it moved.
+
+## Taking `syncAndWait`'s page for Device Status
+
+- **Symptom:** a read of Nyange's "Remaining for Upload" straight after `h.common.syncAndWait` timed out on `.health-center` (PR #2623).
+- **Wrong conclusion:** the sync page is still open after the helper.
+- **Rule:** the helper ends with `page.goBack()`. To read the counters, press `span.sync-icon` yourself, poll `.sync-status` until Success with both counters 0, and stay on the page.
+
+## Probing a device route the server does not accept
+
+- **Symptom:** a `PATCH {deleted: true}` sent to `/sw/nodes/photo/<uuid>` was queued, marked the local record deleted, and never uploaded; Device Status still read "Remaining for Upload: 0" (PR #2623).
+- **Wrong conclusion:** a hand-queued change shows what "a deletion from a device" does.
+- **Rule:** the tablet has no screen that deletes a measurement, and `HedleyRestfulSync` lists `deleted` among the fields it ignores. Read the upload handler before planning a device row; remove a hand-made `shardChanges` row and restore the `shards` record before going on.
+
+## Expecting the uploaded photo to keep its file name
+
+- **Symptom:** images dropped as `NUT.jpg`, `WC.jpg` reached the server as `image-<digits>.jpg` (PR #2623).
+- **Wrong conclusion:** photos can be told apart on the server by the name given to the Dropzone.
+- **Rule:** tell them apart by fid: read the measurement's fid after each upload. Give each visit a different picture (ImageMagick `convert -size 400x500 xc:<colour> -annotate 0 <label>`) so the video shows which one the person holds.

@@ -116,7 +116,7 @@ flag simply does not appear.
   synced". `qa.freshDevice()` does this for Nyange.
 - The upload lane then idles (Sync Settings → Idle time, default 600 s; after an error it
   sleeps that long). "TRY SYNCING WITH BACKEND" on Device Status forces a round;
-  `h.common.syncAndWait(page)` presses the sync icon and waits for Success.
+  `h.common.syncAndWait(page)` presses the sync icon, waits for Success, and goes back to the page it came from.
 - Sync Settings sits behind Device Status's top-left "Sync Manager" link (`summary` "Sync
   Settings"). Idle time 5000 ms, saved there, goes to localStorage `syncSpeed` and makes general
   downloads land within seconds — the way to sync on the PIN and location screens, which have no sync icon.
@@ -255,6 +255,13 @@ flag simply does not appear.
   (`HedleyRestful*Photos`; prenatal does not). Re-read a person's photo fid after any photo activity before asserting on it.
   PR #2565 keeps the person's photo when the record arrives without an image, and logs "Photo measurement … was saved without a photo".
 - A person's photo history: `field_revision_field_photo` joined to `node_revision` by vid shows each revision's fid (empty = cleared).
+- A photo measurement is deleted on the server only: the Deleted box (`#edit-field-deleted-und`) on its admin edit form (`/node/<nid>/edit`, `#edit-submit`), or the nightly
+  `hedley_admin/scripts/delete-duplicate-measurements.php` (no options; it sweeps every local duplicate, keeps the highest vid, ~3 s). Neither needs super user mode.
+  The tablet has no delete screen, and the upload handler ignores `deleted`. Since #2623 such a deletion chooses the person's photo again, or clears it.
+- The person page (Participant Directory → forward arrow) shows the photo as `.registration-page.view img.photo-participant`, or `span.icon-participant` when there is none;
+  the device's person row holds its URL in `photo` (null when none). A changed photo shows after one sync.
+- A child can have a group session, a Nutrition and a Standard Pediatric Visit photo on one day: register mother and child in the session, then open each individual
+  encounter through its search. A duplicate measurement is built on the server: clone the node with a new `field_uuid` and file, then `hedley_restful_copy_photo_to_person($nid)`.
 - **GPS** (flag `gps_coordinates`, on locally): create and edit forms show a "GPS Info:" section.
   With a fix it reads "GPS Location: <lat> , <lng>" plus a Save GPS Location checkbox
   (`fieldset.gps-info input[type=checkbox]`); without one, only the heading. The registration
