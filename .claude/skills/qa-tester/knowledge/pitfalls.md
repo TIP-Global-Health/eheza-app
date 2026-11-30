@@ -1199,3 +1199,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the posted caption said tests 3, 4, 7 and 8 start from a visit with Pregnancy Dating saved; only the recorded woman's visit had it (PR #2611, caption patched).
 - **Wrong conclusion:** fixtures of one shape were all built by the recorded steps.
 - **Rule:** the same pit as "A \"not covered\" line that states behaviour nobody ran". When one preparation video stands for several women, say what the others skipped.
+
+## Reloading the app while a long visit is still uploading
+
+- **Symptom:** after a 30-record visit, `page.goto('/')` then `page.reload()` a second later; the server logged two successful uploads of 33 changes, then HTTP 500 "UUID … is already used on node" on every later upload (PR #2619, develop control).
+- **Wrong conclusion:** the build under test broke sync. The script's own double load sent the batch twice, and the server kept both copies.
+- **Rule:** before any `goto('/')` + `reload`, run `syncAndWait` and confirm Remaining for Upload: 0. If it happens, read the unsent save from `dbSync.shardChanges`, start a fresh device, and report the doubled nodes; they cannot be deleted without super user mode.
+
+## Evidence below the fold of a recorded form (met a third time)
+
+- **Symptom:** the first test 2 video on PR #2619 ended its scroll 250 px short of the newly asked ultrasound question; the fixture was registered and recorded again.
+- **Wrong conclusion:** none; the screenshot was looked at before the next row.
+- **Rule:** a two-place prenatal Referral needs about 1000 px of wheel to show the second question; one place needs about 420. Look at the develop control's screenshot to set the scroll before recording.
+
+## A foreground Bash call longer than three minutes (met again)
+
+- **Symptom:** a recorded 186 s preparation visit was moved to the background although the call's timeout was set to 590 s.
+- **Wrong conclusion:** a longer `timeout` keeps a call in the foreground.
+- **Rule:** the same pit as "A long chain of driver commands in one Bash call". A full first antenatal visit recorded takes about 190 s: start it with `run_in_background`, and keep the upload step in a separate call.

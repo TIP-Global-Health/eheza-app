@@ -55,6 +55,9 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   (`field_config_instance`), and `drush fr <module>.field_instance` then reported "already matches defaults". Restoring the files leaves the unused instance behind.
 - Re-pairing an already-paired device needs super user mode
   (`ddev drush vset hedley_super_user_mode 1`, back to 0 after).
+- `node_delete` on the server fails with "Content deletion is forbidden!" unless super user mode is on; hide a stray record with `field_deleted` 1 instead.
+- An app reload while an upload is in flight sends the batch again, and the server stores both: every record twice under one uuid. The next edit of one
+  answers HTTP 500 ("UUID … is already used on node"), and that device's uploads stop (seen once, PR #2619 run, 33 changes).
 
 ## Feature flags
 
@@ -485,7 +488,11 @@ flag simply does not appear.
   Preeclampsia; full chain without Mental Health ~60 s (210 s recorded). Next Steps: Referral (hospital, ultrasound) + Next ANC Visit, no Wait; the visit can stay open.
 - Lab results Referral fixture: send Hepatitis B + Hemoglobin to the lab, enter only Hepatitis B Positive: the ANC Labs entry stays open (Hemoglobin owed), so the recurrent
   page is reachable after a reload; its Next Steps is Referral (hospital only) behind a "tested positive for Hepatitis B" popup. A record holding only the ultrasound answer
-  opens that hospital question with No already chosen, no reason, 1/2 (develop and #2594).
+  opens that hospital question with No already chosen, no reason, 1/2 (develop and #2594); since #2619 it opens unanswered, 0/1.
+  The Hepatitis B save stays on Lab Results (next tab), so press back to the recurrent page for Next Steps.
+- Cheap Referral fixtures (~10 s): Dating (confident) + Danger Signs "Convulsions" opens Next Steps › Referral asking the hospital at once. Changing the dating to not
+  confident from Completed then adds the ultrasound question to the same form; Laboratory can still be sent to the lab on that visit for a lab results Referral.
+  After a Referral saved by hand, `completeNextSteps` saved Next ANC Visit and returned on the encounter page, with no Pause; ANC Labs lists the entry anyway.
 - Prenatal Next Steps › Referral: one `.form-input.yes-no.referral` per facility, hospital first, then `hand-referral-form` (Yes) or "Why not?"
   (No; Client refused first). Its Save has neither `active` nor `disabled` when pressable. With LMP not confident, eclampsia asks hospital and ultrasound.
 - A nurse postpartum visit for a woman with no visits: Examination (`completeExamination(page, { isPostpartum: true, vitals })`) runs straight
