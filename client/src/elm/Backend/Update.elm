@@ -8858,25 +8858,34 @@ generatePrenatalAssessmentMsgs currentDate language site features isChw isLabTec
                                         |> Backend.Model.MsgPrenatalEncounter id
                                         |> App.Model.MsgIndexedDb
 
-                                -- For urgent diagnoses, we show warning popup and
-                                -- navigate to Next Steps activity.
                                 initialEncounterMsgs =
                                     let
                                         urgentDiagnoses =
                                             List.filter
                                                 Pages.Prenatal.Encounter.Utils.diagnosisRequiresEmergencyReferral
                                                 addedDiagnoses
-                                    in
-                                    if isLabTech || List.isEmpty urgentDiagnoses then
-                                        []
 
-                                    else
-                                        [ Pages.Prenatal.Activity.Utils.resolveWarningPopupContentForUrgentDiagnoses
-                                            language
-                                            urgentDiagnoses
-                                            |> initialEncounterWarningPopupMsg
-                                        , initialEncounterNextStepsMsg
-                                        ]
+                                        additionalMsgs =
+                                            if isLabTech || List.isEmpty urgentDiagnoses then
+                                                []
+
+                                            else
+                                                -- View warning popup with instructions for Emergency
+                                                -- Referral and navigate to Next Steps activity.
+                                                [ Pages.Prenatal.Activity.Utils.resolveWarningPopupContentForUrgentDiagnoses
+                                                    language
+                                                    urgentDiagnoses
+                                                    |> initialEncounterWarningPopupMsg
+                                                , initialEncounterNextStepsMsg
+                                                ]
+                                    in
+                                    -- These messages are sent when diagnoses set has changed.
+                                    -- Therefore, in any case, we need to send command to update
+                                    -- diagnoses set.
+                                    updateDiagnosesMsg
+                                        :: -- For urgent diagnoses, we show warning popup and
+                                           -- navigate to Next Steps activity.
+                                           additionalMsgs
 
                                 recurrentEncounterMsgs =
                                     let
@@ -8884,50 +8893,50 @@ generatePrenatalAssessmentMsgs currentDate language site features isChw isLabTec
                                             List.filter
                                                 Pages.Prenatal.RecurrentActivity.Utils.diagnosisRequiresEmergencyReferral
                                                 addedDiagnoses
+
+                                        additionalMsgs =
+                                            if isLabTech || List.isEmpty urgentDiagnoses then
+                                                []
+
+                                            else
+                                                [ PrenatalRecurrentActivityPage id Backend.PrenatalActivity.Model.RecurrentNextSteps
+                                                    |> UserPage
+                                                    |> App.Model.SetActivePage
+                                                , Pages.Prenatal.Activity.Utils.resolveWarningPopupContentForUrgentDiagnoses
+                                                    language
+                                                    urgentDiagnoses
+                                                    |> recurrentEncounterWarningPopupMsg
+                                                ]
                                     in
-                                    if isLabTech || List.isEmpty urgentDiagnoses then
-                                        []
-
-                                    else
-                                        [ PrenatalRecurrentActivityPage id Backend.PrenatalActivity.Model.RecurrentNextSteps
-                                            |> UserPage
-                                            |> App.Model.SetActivePage
-                                        , Pages.Prenatal.Activity.Utils.resolveWarningPopupContentForUrgentDiagnoses
-                                            language
-                                            urgentDiagnoses
-                                            |> recurrentEncounterWarningPopupMsg
-                                        ]
-
-                                -- Only a page of this visit shows its popup and Next Steps.
-                                pageMsgs =
-                                    case Pages.Prenatal.Utils.prenatalPhaseOnPage id activePage of
-                                        Just PrenatalEncounterPhaseInitial ->
-                                            initialEncounterMsgs
-
-                                        Just PrenatalEncounterPhaseRecurrent ->
-                                            recurrentEncounterMsgs
-
-                                        Nothing ->
-                                            case activePage of
-                                                UserPage (ClinicalProgressReportPage (InitiatorEncounterPage pageEncounterId) _) ->
-                                                    if pageEncounterId == id then
-                                                        initialEncounterMsgs
-
-                                                    else
-                                                        []
-
-                                                UserPage (ClinicalProgressReportPage (InitiatorRecurrentEncounterPage pageEncounterId) _) ->
-                                                    if pageEncounterId == id then
-                                                        recurrentEncounterMsgs
-
-                                                    else
-                                                        []
-
-                                                _ ->
-                                                    []
+                                    -- These messages are sent when diagnoses set has changed.
+                                    -- Therefore, in any case, we need to send command to update
+                                    -- diagnoses set.
+                                    updateDiagnosesMsg
+                                        :: -- For urgent diagnoses, we show warning popup and
+                                           -- navigate to Next Steps activity.
+                                           additionalMsgs
                              in
-                             -- The changed diagnoses are stored on whichever page the revision arrives.
-                             updateDiagnosesMsg :: pageMsgs
+                             case activePage of
+                                UserPage (PrenatalEncounterPage _) ->
+                                    initialEncounterMsgs
+
+                                UserPage (PrenatalActivityPage _ _) ->
+                                    initialEncounterMsgs
+
+                                UserPage (ClinicalProgressReportPage (InitiatorEncounterPage _) _) ->
+                                    initialEncounterMsgs
+
+                                UserPage (PrenatalRecurrentEncounterPage _) ->
+                                    recurrentEncounterMsgs
+
+                                UserPage (PrenatalRecurrentActivityPage _ _) ->
+                                    recurrentEncounterMsgs
+
+                                UserPage (ClinicalProgressReportPage (InitiatorRecurrentEncounterPage _) _) ->
+                                    recurrentEncounterMsgs
+
+                                _ ->
+                                    []
                             )
 
             else
