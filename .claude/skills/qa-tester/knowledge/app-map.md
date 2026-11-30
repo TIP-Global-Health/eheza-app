@@ -152,7 +152,16 @@ flag simply does not appear.
   its record carries `"photo": <fid>`; a record sent before its file has no `photo` key.
 - A cycle's last request is the statistics GET (`stats_cache_hash=`); acting just after it lands between two cycles.
 - Group photo pages (a child's page, the bulk Photo page): sync is held there. Opened while sync is idle, nothing is sent during the visit;
-  leaving does not start a cycle, the next idle tick does (photos first). Opened while a health-centre download is in flight, the download is re-sent about 20 times a second (B-621).
+  leaving does not start a cycle, the next idle tick does (photos first). Opened while a download or photo upload is in flight, develop re-sent that stage's request about 20 times a second;
+  since #2621 the request in flight finishes, its reply is saved, and nothing more goes out until the nurse leaves, when the stage requests again.
+- Request kinds by URL: `GET /api/sync` general, `GET /api/sync/<hc uuid>` health centre, the same with `statistics=1` statistics, `POST /api/sync` a record upload (`changes[].type` in the body),
+  `POST /api/file-upload` a photo (a main-thread `fetch`; `route.fulfill({ status: 500 })` makes it fail as an upload error). `context.on('request')` logs them all.
+- Holding a request while a server change is made: hold it in one driver command, run drush from the shell, release in the next command; the held request has not reached the server yet,
+  so its reply carries the change. A person's `field_phone_number` shows on the `shards` row; `hedley_stats_calculate_stats_for_health_center(4)` gives the statistics request new data.
+- The device's `statistics` store is empty on a fresh pairing after new records reached the server, until the statistics are recalculated there.
+- Bulk Photo page: `.participant.card` per child (To Do / Completed tabs), one `#dropzone` form and `#save-form`; a saved photo shows as `.ui.full.segment.photo img`. Two photos taken there queue two
+  `authorityPhotoUploadChanges` rows; they upload one request each, then one record upload carries both `photo` records.
+- A fixed `div` appended to `document.documentElement` survives Elm's redraws and shows in the video: a way to put a live counter (requests sent) on screen.
 - A reload on a session child page or the bulk Photo page comes back on that page, nurse and CHW alike, with no PIN. Its start-up sync is refused there,
   so nothing syncs until the idle tick (10 min by default), even after leaving the page.
 - A server edit of a measurement (`entity_metadata_wrapper` save) reached an open encounter page

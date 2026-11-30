@@ -1235,3 +1235,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** Hemoglobin 6 entered from labs history raised no prompt and no Next Steps on either build; it only stored `severe-anemia` (PR #2620).
 - **Wrong conclusion:** any diagnosing result exercises the urgent-prompt path a backlog item describes.
 - **Rule:** find which result brings the prompt on develop before promising the row; otherwise list the path as not reached.
+
+## Comparing request counts of a recorded run with an unrecorded one
+
+- **Symptom:** a page that keeps syncing sent 8 / 8 / 7 requests in 20 s on develop and 7 / 7 / 6 with the PR (PR #2621, rows 10 and 11).
+- **Wrong conclusion:** the PR slows the cycle. The develop run was unrecorded; recorded with the same on-screen counter, develop also gave 7 / 7 / 6.
+- **Rule:** a hold row whose oracle is a request count runs both builds with the same recording and overlay settings. Compare the order of requests first; a count over a fixed window moves by one cycle.
+
+## A server "touch" that makes no new revision
+
+- **Symptom:** a general download held in flight came back empty: an `entity_metadata_wrapper` save of a nurse with no changed field left `vid` and `base_revision` as they were (PR #2621, develop control).
+- **Wrong conclusion:** the reply was not saved on the device.
+- **Rule:** a wrapper save makes a revision only when a field changes. To give a general node a new revision, `node_load`, set `$node->revision = TRUE`, `node_save`; print the `vid` and check it moved.
