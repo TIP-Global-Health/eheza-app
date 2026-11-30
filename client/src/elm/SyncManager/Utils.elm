@@ -1,4 +1,4 @@
-module SyncManager.Utils exposing (backendAuthorityEntityToRevision, backendGeneralEntityToRevision, determineDownloadPhotosStatus, determineSyncStatus, encodeBackendAuthorityEntity, encodeBackendGeneralEntity, getBackendAuthorityEntityIdentifier, getBackendGeneralEntityIdentifier, getDataToSendAuthority, getDataToSendGeneral, getDownloadPhotosSpeedForSubscriptions, getImageFromBackendAuthorityEntity, getSyncSpeedForSubscriptions, getSyncedHealthCenters, indexDbSaveErrorFromReason, isCurrentAuthorityRequest, isInDownloadLane, pageAllowsBackgroundRefresh, resolveIncidentDetailsMsg, siteFeaturesFromString, siteFromString, syncInfoAuthorityForPort, syncInfoAuthorityFromPort, syncInfoGeneralForPort, syncInfoGeneralFromPort, syncInfoStatusToString, updateGeoInfo)
+module SyncManager.Utils exposing (backendAuthorityEntityToRevision, backendGeneralEntityToRevision, determineDownloadPhotosStatus, determineSyncStatus, encodeBackendAuthorityEntity, encodeBackendGeneralEntity, getBackendAuthorityEntityIdentifier, getBackendGeneralEntityIdentifier, getDataToSendAuthority, getDataToSendGeneral, getDownloadPhotosSpeedForSubscriptions, getImageFromBackendAuthorityEntity, getSyncSpeedForSubscriptions, getSyncedHealthCenters, indexDbSaveErrorFromReason, isCurrentAuthorityRequest, isInDownloadLane, pageAllowsBackgroundRefresh, resolveIncidentDetailsMsg, siteFeaturesFromString, siteFromString, syncHeldOnPage, syncInfoAuthorityForPort, syncInfoAuthorityFromPort, syncInfoGeneralForPort, syncInfoGeneralFromPort, syncInfoStatusToString, updateGeoInfo)
 
 import Activity.Model exposing (Activity(..), ChildActivity(..))
 import Backend.AcuteIllnessEncounter.Encoder
@@ -101,6 +101,51 @@ isInDownloadLane lane status =
             False
 
 
+{-| Session pages where photos are taken. Sync is held there, except for the
+steps `syncHeldOnPage` lets finish, to protect Dropzone binding and file saving.
+-}
+isPhotoPage : Page -> Bool
+isPhotoPage activePage =
+    case activePage of
+        -- Activity page where pictures are taken in bulk.
+        UserPage (SessionPage _ (ActivityPage (ChildActivity ChildPicture))) ->
+            True
+
+        -- Participant page, where activities are taken for a child.
+        UserPage (SessionPage _ (ChildPage _)) ->
+            True
+
+        _ ->
+            False
+
+
+{-| Whether the active page holds the sync stage. Uploads after photos are not
+held: a held record upload would keep sending records whose photos are not up.
+-}
+syncHeldOnPage : Page -> Model -> Bool
+syncHeldOnPage activePage model =
+    isPhotoPage activePage
+        && (case model.syncStatus of
+                SyncReportIncident _ ->
+                    False
+
+                SyncUploadAuthority _ ->
+                    False
+
+                SyncUploadGeneral _ ->
+                    False
+
+                SyncUploadScreenshot _ _ ->
+                    False
+
+                SyncUploadWhatsApp _ ->
+                    False
+
+                _ ->
+                    True
+           )
+
+
 {-| Decide on the Sync status. Either keep the existing one, or set the next one,
 according to the order `SyncStatus` is defined.
 -}
@@ -110,46 +155,11 @@ determineSyncStatus activePage model =
         syncCycleOn =
             model.syncCycle == SyncManager.Model.SyncCycleOn
 
-        -- Session pages where photos are taken. Sync is held there, except
-        -- for the steps `holdOnPhotoPage` lets finish, to protect Dropzone
-        -- binding and file saving at local cache.
         photoPage =
-            case activePage of
-                -- Activity page where pictures are taken in bulk.
-                UserPage (SessionPage _ (ActivityPage (ChildActivity ChildPicture))) ->
-                    True
+            isPhotoPage activePage
 
-                -- Participant page, where activities are taken for a child.
-                UserPage (SessionPage _ (ChildPage _)) ->
-                    True
-
-                _ ->
-                    False
-
-        -- Uploads after photos, and an incident report, are not held there.
-        -- Held before the record upload, leaving the page would send records
-        -- whose photos have not gone up yet.
         holdOnPhotoPage =
-            photoPage
-                && (case model.syncStatus of
-                        SyncReportIncident _ ->
-                            False
-
-                        SyncUploadAuthority _ ->
-                            False
-
-                        SyncUploadGeneral _ ->
-                            False
-
-                        SyncUploadScreenshot _ _ ->
-                            False
-
-                        SyncUploadWhatsApp _ ->
-                            False
-
-                        _ ->
-                            True
-                   )
+            syncHeldOnPage activePage model
     in
     if syncCycleOn && not holdOnPhotoPage then
         let
