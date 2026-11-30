@@ -17,11 +17,11 @@ import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (..)
-import Maybe.Extra exposing (isJust, isNothing)
+import Maybe.Extra exposing (isJust)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Encounter.Utils exposing (generatePostCreateDestination, getPrenatalEncountersForParticipantDesc)
 import Pages.Prenatal.Participant.Model exposing (Model, Msg(..))
-import Pages.Prenatal.Participant.Utils exposing (resolveShownPregnancy)
+import Pages.Prenatal.Participant.Utils exposing (resolveChwVisitButtons, resolveNurseVisitButtons, resolveShownPregnancy)
 import RemoteData exposing (RemoteData(..))
 import Translate exposing (Language, TranslationId, translate)
 import Utils.Html exposing (viewModal)
@@ -206,122 +206,40 @@ viewActionsForNurse :
     -> List (Html Msg)
 viewActionsForNurse language currentDate selectedHealthCenter id maybeSessionId encounters =
     let
-        ( maybeActiveEncounterId, lastEncounterType, encounterWasCompletedToday ) =
-            List.head encounters
-                |> Maybe.map
-                    (\( encounterId, encounter ) ->
-                        let
-                            activeEncounterId =
-                                if isJust encounter.endDate then
-                                    Nothing
+        buttons =
+            resolveNurseVisitButtons currentDate encounters
 
-                                else
-                                    Just encounterId
-                        in
-                        ( activeEncounterId, Just encounter.encounterType, encounter.endDate == Just currentDate )
-                    )
-                |> Maybe.withDefault ( Nothing, Nothing, False )
-
-        firstEncounterButton =
-            viewButton language
-                firstEnconterButtonAction
-                (Translate.IndividualEncounterFirstVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
-                (not firstEncounterButtonEnabled)
-
-        subsequentEncounterButton =
-            let
-                subsequentEnconterButtonAction =
-                    Maybe.map navigateToEncounterAction maybeActiveEncounterId
-                        |> Maybe.withDefault
-                            (Maybe.map
-                                -- If prenatal session exists, create new encounter for it.
-                                (\sessionId ->
-                                    createNewEncounterMsg currentDate selectedHealthCenter sessionId NurseEncounter DestinationEncounterPage
-                                )
-                                maybeSessionId
-                                |> Maybe.withDefault []
-                            )
-
-                buttonDisabled =
-                    firstEncounterButtonEnabled
-                        || postpartumEncounterInProcess
-                        || encounterWasCompletedToday
-            in
-            viewButton language
-                subsequentEnconterButtonAction
-                (Translate.IndividualEncounterSubsequentVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
-                buttonDisabled
-
-        postpartumEncounterButton =
-            viewButton language
-                postpartumEncounterButtonAction
-                (Translate.PrenatalEncounterType NursePostpartumEncounter)
-                (not postpartumEncounterButtonEnabled)
-
-        firstEncounterButtonEnabled =
-            List.isEmpty encounters
-                || firstEncounterInProcess
-
-        firstEnconterButtonAction =
-            Maybe.map navigateToEncounterAction maybeActiveEncounterId
+        -- An open visit is resumed. Otherwise a new visit is created for the
+        -- prenatal session; without one, a new session only when allowed.
+        visitButtonAction visitToResume encounterType mayCreateSession =
+            Maybe.map navigateToEncounterAction visitToResume
                 |> Maybe.withDefault
                     (Maybe.map
-                        -- If prenatal session exists, create new encounter for it.
                         (\sessionId ->
-                            createNewEncounterMsg currentDate selectedHealthCenter sessionId NurseEncounter DestinationEncounterPage
+                            createNewEncounterMsg currentDate selectedHealthCenter sessionId encounterType DestinationEncounterPage
                         )
                         maybeSessionId
-                        |> Maybe.withDefault (createNewSessionMsg currentDate selectedHealthCenter id NurseEncounter)
-                    )
-
-        postpartumEncounterButtonEnabled =
-            postpartumEncounterInProcess
-                || (Maybe.map
-                        (\encounterType ->
-                            -- Last encounter is not a postpartum encounter,
-                            -- and there's no encounter that was completed today.
-                            (encounterType /= NursePostpartumEncounter)
-                                && not encounterWasCompletedToday
-                        )
-                        lastEncounterType
                         |> Maybe.withDefault
-                            -- When there're no encounters, we allow to
-                            --  postpartum encounter.
-                            True
-                   )
+                            (if mayCreateSession then
+                                createNewSessionMsg currentDate selectedHealthCenter id encounterType
 
-        postpartumEncounterButtonAction =
-            if postpartumEncounterInProcess then
-                Maybe.map navigateToEncounterAction maybeActiveEncounterId
-                    |> Maybe.withDefault []
-
-            else
-                Maybe.map
-                    -- If prenatal session exists, create new encounter for it.
-                    (\sessionId ->
-                        createNewEncounterMsg currentDate selectedHealthCenter sessionId NursePostpartumEncounter DestinationEncounterPage
+                             else
+                                []
+                            )
                     )
-                    maybeSessionId
-                    |> Maybe.withDefault (createNewSessionMsg currentDate selectedHealthCenter id NursePostpartumEncounter)
-
-        -- Whether the first prenatal encounter for the person is in process.
-        -- This is True when there's only one encounter, it's active, and
-        -- it is of type NurseEncounter.
-        firstEncounterInProcess =
-            (List.length encounters == 1)
-                && isJust maybeActiveEncounterId
-                && (Maybe.map ((==) NurseEncounter) lastEncounterType |> Maybe.withDefault False)
-
-        -- Whether postpartum encounter for the person is in process.
-        -- This is True when the current active encounter is of
-        -- NursePostpartumEncounter type.
-        postpartumEncounterInProcess =
-            isJust maybeActiveEncounterId
-                && (Maybe.map ((==) NursePostpartumEncounter) lastEncounterType |> Maybe.withDefault False)
     in
-    [ firstEncounterButton
-    , subsequentEncounterButton
-    , postpartumEncounterButton
+    [ viewButton language
+        (visitButtonAction buttons.visitToResume NurseEncounter True)
+        (Translate.IndividualEncounterFirstVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
+        (not buttons.firstVisitEnabled)
+    , viewButton language
+        (visitButtonAction buttons.visitToResume NurseEncounter False)
+        (Translate.IndividualEncounterSubsequentVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
+        (not buttons.subsequentVisitEnabled)
+    , viewButton language
+        (visitButtonAction buttons.postpartumVisitToResume NursePostpartumEncounter True)
+        (Translate.PrenatalEncounterType NursePostpartumEncounter)
+        (not buttons.postpartumVisitEnabled)
     ]
 
 
@@ -336,67 +254,11 @@ viewActionsForChw :
     -> List (Html Msg)
 viewActionsForChw language currentDate selectedHealthCenter id maybeSessionId encounters hasNurseEncounter =
     let
-        ( maybeActiveEncounterId, lastEncounterType, encounterWasCompletedToday ) =
-            encounters
-                |> List.head
-                |> Maybe.map
-                    (\( encounterId, encounter ) ->
-                        let
-                            activeEncounterId =
-                                if isJust encounter.endDate || encounter.startDate /= currentDate then
-                                    Nothing
-
-                                else
-                                    Just encounterId
-                        in
-                        ( activeEncounterId, Just encounter.encounterType, encounter.endDate == Just currentDate )
-                    )
-                |> Maybe.withDefault ( Nothing, Nothing, False )
-
-        -- Button for certain type is active when:
-        -- 1. There's an active encounter, and it's type matches button encounter type.
-        -- 2. No active encounter, and last completed encounter was of previous type.
-        --   For example, second encounter is active, if last completed encounter was first encounter.
-        encounterTypeButtonActive encounterType =
-            if isJust maybeActiveEncounterId then
-                lastEncounterType == Just encounterType
-
-            else
-                case encounterType of
-                    ChwFirstEncounter ->
-                        isNothing lastEncounterType
-
-                    ChwSecondEncounter ->
-                        lastEncounterType == Just ChwFirstEncounter && not encounterWasCompletedToday
-
-                    ChwThirdPlusEncounter ->
-                        -- There can be multiple 'ChwThird' encounters.
-                        (lastEncounterType == Just ChwSecondEncounter || lastEncounterType == Just ChwThirdPlusEncounter)
-                            && not encounterWasCompletedToday
-
-                    ChwPostpartumEncounter ->
-                        case lastEncounterType of
-                            Just lastEncounterType_ ->
-                                -- Last encounter is not a postpartum encounter,
-                                -- and there's no encounter that was completed today.
-                                (lastEncounterType_ /= ChwPostpartumEncounter)
-                                    && not encounterWasCompletedToday
-
-                            Nothing ->
-                                -- When there're no encounters, we allow to
-                                -- create postpartum encounter.
-                                True
-
-                    -- We should never get here, as we deal only with CHW encounters.
-                    NurseEncounter ->
-                        False
-
-                    -- We should never get here, as we deal only with CHW encounters.
-                    NursePostpartumEncounter ->
-                        False
+        buttons =
+            resolveChwVisitButtons currentDate encounters
 
         encounterTypeButtonAction encounterType =
-            maybeActiveEncounterId
+            buttons.visitToResume
                 -- If there's an active encounter, navigate to it.
                 |> Maybe.map navigateToEncounterAction
                 |> Maybe.withDefault
@@ -425,36 +287,19 @@ viewActionsForChw language currentDate selectedHealthCenter id maybeSessionId en
             viewButton language
                 (encounterTypeButtonAction ChwFirstEncounter)
                 (Translate.PrenatalEncounterType ChwFirstEncounter)
-                (not <| encounterTypeButtonActive ChwFirstEncounter)
+                (not buttons.firstVisitEnabled)
 
         createSubsequentEncounterButton =
             viewButton language
-                (encounterTypeButtonAction subsequentEncounterType)
+                (encounterTypeButtonAction buttons.subsequentVisitType)
                 (Translate.IndividualEncounterSubsequentVisit Backend.IndividualEncounterParticipant.Model.AntenatalEncounter)
-                (not <| encounterTypeButtonActive subsequentEncounterType)
-
-        -- Used for subsequent encounter button, which is responsible
-        -- to start / navigate to second or third encounters.
-        subsequentEncounterType =
-            case lastEncounterType of
-                Just ChwFirstEncounter ->
-                    ChwSecondEncounter
-
-                Just ChwSecondEncounter ->
-                    if isJust maybeActiveEncounterId then
-                        ChwSecondEncounter
-
-                    else
-                        ChwThirdPlusEncounter
-
-                _ ->
-                    ChwThirdPlusEncounter
+                (not buttons.subsequentVisitEnabled)
 
         createPostpartumEncounterButton =
             viewButton language
                 (encounterTypeButtonAction ChwPostpartumEncounter)
                 (Translate.PrenatalEncounterType ChwPostpartumEncounter)
-                (not <| encounterTypeButtonActive ChwPostpartumEncounter)
+                (not buttons.postpartumVisitEnabled)
     in
     [ createFirstEncounterButton
     , createSubsequentEncounterButton

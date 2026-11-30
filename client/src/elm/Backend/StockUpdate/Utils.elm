@@ -1,4 +1,4 @@
-module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, generateVillageStockManagementData, monthYearDiff, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
+module Backend.StockUpdate.Utils exposing (dateToMonthYear, generateStockManagementData, generateStockManagementDataFromDistributions, maxMonthGap, monthYearDiff, resolveVillageStockManagementData, stockCorrectionReasonFromString, stockCorrectionReasonToString, stockSupplierFromString, stockSupplierToString, stockUpdateTypeFromString, stockUpdateTypeToString)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
@@ -9,6 +9,7 @@ import Backend.Village.Utils exposing (resolveVillageResidents)
 import Date
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
+import RemoteData exposing (RemoteData(..), WebData)
 import Utils.NominalDate exposing (sortByDate)
 
 
@@ -40,6 +41,36 @@ generateStockManagementData currentDate measurements =
             Dict.values measurements.stockUpdate
     in
     generateStockManagementDataFromDistributions currentDate allDistributions allStockUpdates
+
+
+{-| Village stock data for the health centre: kept once calculated, otherwise
+calculated when the measurements and village residents have both loaded.
+A failed query shows as the error.
+-}
+resolveVillageStockManagementData : NominalDate -> HealthCenterId -> VillageId -> ModelIndexedDb -> WebData StockManagementData
+resolveVillageStockManagementData currentDate healthCenterId villageId db =
+    case Dict.get healthCenterId db.villageStockManagementData of
+        Just (Success data) ->
+            Success data
+
+        _ ->
+            case Dict.get villageId db.peopleInVillage of
+                Just (Success _) ->
+                    case Dict.get healthCenterId db.villageStockManagementMeasurements of
+                        Just (Success measurements) ->
+                            Success (generateVillageStockManagementData currentDate villageId db measurements)
+
+                        Just (Failure error) ->
+                            Failure error
+
+                        _ ->
+                            NotAsked
+
+                Just (Failure error) ->
+                    Failure error
+
+                _ ->
+                    NotAsked
 
 
 generateVillageStockManagementData :
@@ -80,6 +111,13 @@ generateVillageStockManagementData currentDate villageId db measurements =
     generateStockManagementDataFromDistributions currentDate allDistributions allStockUpdates
 
 
+{-| The stock data covers the current month and the 12 before it.
+-}
+maxMonthGap : Int
+maxMonthGap =
+    12
+
+
 generateStockManagementDataFromDistributions :
     NominalDate
     -> List DistributionEntry
@@ -88,7 +126,7 @@ generateStockManagementDataFromDistributions :
 generateStockManagementDataFromDistributions currentDate allDistributions allStockUpdates =
     let
         firstMonthForDisplay =
-            Date.add Date.Months -12 currentDate
+            Date.add Date.Months (-1 * maxMonthGap) currentDate
                 |> dateToMonthYear
 
         -- Stock Management feature is launched by initial setup is
@@ -114,7 +152,7 @@ generateStockManagementDataFromDistributions currentDate allDistributions allSto
         -- The current month (gap 0) is included so its own window can be looked
         -- up here; the window is always the 6 months before the month.
         distributionsByMonth =
-            List.range 0 18
+            List.range 0 (maxMonthGap + 6)
                 |> List.map
                     (\monthGap ->
                         let
@@ -206,7 +244,7 @@ generateStockManagementDataFromDistributions currentDate allDistributions allSto
             toFloat initialStockByStockUpdate - initialStockByDistributions
 
         receivedIssuedByMonthYear =
-            List.range 0 12
+            List.range 0 maxMonthGap
                 |> List.map
                     (\monthGap ->
                         let
