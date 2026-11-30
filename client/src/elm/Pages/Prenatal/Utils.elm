@@ -4956,22 +4956,31 @@ resolvePartnerHIVTestResult measurements =
         |> Maybe.withDefault TestIndeterminate
 
 
-{-| The part of a Prenatal visit the active page shows, if any.
+{-| The part of the given visit the active page shows. A page of another
+visit shows none, so a result saved for an earlier visit never acts on it.
 -}
 prenatalPhaseOnPage : PrenatalEncounterId -> Page -> Maybe PrenatalEncounterPhase
-prenatalPhaseOnPage _ activePage =
+prenatalPhaseOnPage encounterId activePage =
+    let
+        ofThisVisit pageEncounterId phase =
+            if pageEncounterId == encounterId then
+                Just phase
+
+            else
+                Nothing
+    in
     case activePage of
-        UserPage (PrenatalActivityPage _ _) ->
-            Just PrenatalEncounterPhaseInitial
+        UserPage (PrenatalActivityPage pageEncounterId _) ->
+            ofThisVisit pageEncounterId PrenatalEncounterPhaseInitial
 
-        UserPage (PrenatalEncounterPage _) ->
-            Just PrenatalEncounterPhaseInitial
+        UserPage (PrenatalEncounterPage pageEncounterId) ->
+            ofThisVisit pageEncounterId PrenatalEncounterPhaseInitial
 
-        UserPage (PrenatalRecurrentActivityPage _ _) ->
-            Just PrenatalEncounterPhaseRecurrent
+        UserPage (PrenatalRecurrentActivityPage pageEncounterId _) ->
+            ofThisVisit pageEncounterId PrenatalEncounterPhaseRecurrent
 
-        UserPage (PrenatalRecurrentEncounterPage _) ->
-            Just PrenatalEncounterPhaseRecurrent
+        UserPage (PrenatalRecurrentEncounterPage pageEncounterId) ->
+            ofThisVisit pageEncounterId PrenatalEncounterPhaseRecurrent
 
         _ ->
             Nothing
