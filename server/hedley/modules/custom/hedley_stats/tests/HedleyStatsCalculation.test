@@ -86,8 +86,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   5. Stats-blob sync with cache-hash invalidation.
    *   6. Soft-deleted measurements are excluded from stats aggregates (B-032).
    *   7. Soft-deleted persons are excluded from group education stats (B-033).
-   *   8. Persons marked deleted are left out of case management, beneficiaries,
-   *      session attendance and the patients details shipped with them.
+   *   8. Persons marked deleted are left out of case management, the Nutrition
+   *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
     // 1. Total encounters.
@@ -307,9 +307,13 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   - $motherless_child: live, measured at the group session; their own
    *     mother is marked deleted.
    *
-   * All three joined the group today and graduate today, and a session is held
-   * today that none of them attends. So each is listed as missing this month's
-   * session and as completing the program this month.
+   * The session attendance figures only look at periods the participation
+   * was already running in, and the participation counts as joined when it is
+   * created, which is now. So only the current month is looked at. All three
+   * graduate on its first day, and a session is held that day which none of
+   * them attends: each is listed as missing this month's session and as
+   * completing the program this month. Both dates come from the month the
+   * function computes, so this holds on any day, the 1st included.
    *
    * The statistics are calculated once with everyone live, then again after
    * the two deletions, and the second result is compared with the first.
@@ -350,19 +354,19 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       $motherless_child,
     ]);
 
-    $today = time();
+    $this_month = hedley_stats_get_range_for_period(HEDLEY_STATS_PERIOD_THIS_MONTH);
     $mothers_of_children = [
       $child => $mother,
       $deleted_child => $mother,
       $motherless_child => $deleted_mother,
     ];
     foreach ($mothers_of_children as $child_id => $mother_id) {
-      $this->createPMTCT($child_id, $mother_id, $this->clinicId, $today);
+      $this->createPMTCT($child_id, $mother_id, $this->clinicId, $this_month['start']);
     }
 
     $measured_on = strtotime('-40 days');
     $past_session = $this->createSession($this->clinicId, $measured_on);
-    $this->createSession($this->clinicId, $today);
+    $this->createSession($this->clinicId, $this_month['start']);
     foreach (array_keys($mothers_of_children) as $child_id) {
       $this->createWeight('weight', $past_session, $child_id, 8, $measured_on);
       $this->createHeight('height', $past_session, $child_id, 72, $measured_on);
@@ -402,6 +406,14 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       !empty($before['case_management']['fbf']) && !empty($before['case_management']['individual']),
       'Scenario: before deletion, the Case Management tables carry figures.'
     );
+    $this->assertTrue(
+      $this->personRows($before['nutrition_group_data'], $deleted_child) && $this->personRows($before['nutrition_individual_data'], $deleted_child),
+      'Scenario: before deletion, the child\'s readings are in the Nutrition pages\' group and individual data.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['nutrition_group_data'], $child) && $this->personRows($before['nutrition_individual_data'], $child),
+      'Scenario: before deletion, the live child\'s readings are in the Nutrition pages\' group and individual data.'
+    );
 
     $this->markDeletedOnPersonOnly($deleted_child);
     $this->markDeletedOnPersonOnly($deleted_mother);
@@ -429,6 +441,28 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
         $this->nutritionFiguresById($after['case_management'][$program_type]),
         format_string('The deleted person\'s measurements are not counted in the dashboard\'s nutrition figures (stunting, underweight, wasting, MUAC and nutrition signs) of the @type table.', ['@type' => $program_type])
       );
+    }
+
+    // The same holds for the Nutrition pages, built from the group sessions'
+    // and the individual encounters' readings: the deleted child's readings
+    // are gone, and the live children's are unchanged.
+    $nutrition_pages = [
+      'nutrition_group_data' => 'group',
+      'nutrition_individual_data' => 'individual',
+    ];
+    foreach ($nutrition_pages as $figure => $label) {
+      $this->assertEqual(
+        [],
+        $this->personRows($after[$figure], $deleted_child),
+        format_string('The deleted child\'s readings do not appear in the Nutrition pages\' @label data.', ['@label' => $label])
+      );
+      foreach ([$child, $motherless_child] as $person_id) {
+        $this->assertEqual(
+          $this->personRows($before[$figure], $person_id),
+          $this->personRows($after[$figure], $person_id),
+          format_string('A live child\'s readings (node @nid) are unchanged in the Nutrition pages\' @label data.', ['@nid' => $person_id, '@label' => $label])
+        );
+      }
     }
 
     // A deleted child is not counted among the group or individual
@@ -508,12 +542,14 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *
    * @return array
    *   Case management for the past year, group and individual beneficiaries,
-   *   the completed-program and missed-session lists, and the patients details
-   *   all of them filled in.
+   *   the completed-program and missed-session lists, the Nutrition pages'
+   *   group and individual data, and the patients details they filled in.
    */
   protected function calculateDashboardPersonStats() {
     hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_CASE_MANAGEMENT, $this->healthCenterId, HEDLEY_STATS_PERIOD_ONE_YEAR);
     hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_SESSION_ATTENDANCE, $this->healthCenterId);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA, $this->healthCenterId);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA, $this->healthCenterId);
 
     $patients_details = [];
     $case_management = hedley_stats_get_case_management_for_period($this->healthCenterId, $patients_details);
@@ -527,6 +563,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       'individual_beneficiaries' => $individual_beneficiaries,
       'completed_program' => $completed_program,
       'missed_session' => $missed_session,
+      'nutrition_group_data' => hedley_stats_get_nutrition_group_data($this->healthCenterId),
+      'nutrition_individual_data' => hedley_stats_get_nutrition_individual_data($this->healthCenterId),
       'patients_details' => $patients_details,
     ];
   }
