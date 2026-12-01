@@ -345,6 +345,9 @@ flag simply does not appear.
 - Since #2601 `ncd_referral` also holds `field_phase_recorded` (`initial` / `recurrent`), as the prenatal record does. The lab results Referral then opens the hospital question unanswered after a first-part hospital answer.
   The progress report's hypertension line reads that shared record, so after a lab results answer it shows that answer; the diabetes line never carries a referral phrase.
 - Lab results phase kept reachable: send blood sugar and creatinine to the lab, enter only the blood sugar. NCD Labs keeps the entry (creatinine owed), and Next Steps still appears.
+  `completeLaboratory(page, { performTests: true })` sends every test to the lab, which does the same; a recorded stage 3 first part then takes about 90 s.
+- Since #2631 a changed Referral answer (NCD, antenatal nurse, CHW Send to Health Center) keeps only its own follow-ups: Yes drops the place's reason, No drops "form handed"
+  and "accompanied", and "Why not?" opens unanswered. A develop-saved record holding `hospital` with a reason shows that reason ticked on develop when changed to No.
   Stage 2 (165/105) has no first-part Referral; a lab results 250 then asks the hospital. Fixture scripts: register, helpers, a lab filler, ~50 s per first part.
 - After the last lab result the NCD Labs entry closes, so the lab-results page cannot be reopened from Case Management;
   read its saved answers on the server or through the visit's own Next Steps.
@@ -381,9 +384,21 @@ flag simply does not appear.
   Send to Health Center, Health Education, Follow Up. A page keeps a form's dirty flags after its save, so reload before reopening a saved form to see what a later visit sees.
 - A saved activity is reopened from the encounter's Completed tab (`#completed-tab`), then
   its `.icon-task-<activity>` card.
-- NCD Medical History has five tabs: Co-Morbidities, Medication History, Social History
+- NCD Medical History (card `icon-task-history`, first visit only) has five tabs: Co-Morbidities, Medication History, Social History
   (`icon-social`), Family History, Outside Care. In Social History, alcohol Yes reveals
   `.form-input.number.beverages`, smoking Yes reveals `.form-input.number.cigarettes`.
+- **Outside Care** (`.ui.form.history.outside-care`): NCD first visit's last Medical History tab, a later NCD visit's own OUTSIDE CARE card (`icon-task-outside-care`),
+  and the only History tab of a later antenatal nurse visit. Questions `seen-at-another-facility` → `given-new-diagnosis` → diagnosis boxes, `planned-follow-up`,
+  and `given-medicine` once a ticked diagnosis has medicines (Malaria, hypertension, Syphilis, anemia, HIV). With medicine Yes, the first Save opens the medicine
+  list ("< Back" / "Save"; Malaria: Quinine, Coartem). Server `ncd_outside_care` / `prenatal_outside_care`: `field_outside_care_signs`,
+  `field_outside_care_medications` (`coartem`, `methyldopa-2`, `none`), `field_medical_conditions` / `field_prenatal_diagnoses`.
+- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Once such a record exists, a changed answer opens the questions below it as No, and the
+  medicine list counts as done with nothing ticked (1/1, Save on), on every build; a first-time form reads 0/1 with Save off.
+- Later-visit fixtures for Outside Care (~25 s each): antenatal — first visit with Pregnancy Dating only, upload, `backdatePrenatalEncounter(name, 14)`, sync twice,
+  reload, Subsequent Antenatal. NCD — start a visit, leave, upload, `backdateNCDEncounter(name)`, sync twice, reload, NCD Encounter starts the later visit.
+- The antenatal progress report lists an outside-care diagnosis as "Malaria - diagnosed by outside care, treated with Coartem, added to patient record on DD/MM/YYYY":
+  Malaria under `.medical-diagnosis`, Pregnancy-induced hypertension under `.obstetric-diagnosis`. Since #2631 it reads "no treatment administered" unless
+  the record says medicine was given.
 - Labs history: on a subsequent prenatal encounter, Laboratory shows only the History task
   while earlier labs are pending; each row's UPDATE opens `#prenatal-labs-history/...`.
 - Light prenatal lab fixture: Pregnancy Dating + Danger Signs + Laboratory is enough for diagnoses and an ANC Labs entry; the visit can stay open. `completeLaboratoryNurseForLab(page, { hivPointOfCareNegative: true, onlyTabs: ['Partner HIV', 'HIV'] })`,
@@ -1007,5 +1022,8 @@ flag simply does not appear.
 - A PR's own e2e spec can be recorded instead of driven: `RECORD=1 EHEZA_SITE=rwanda ./node_modules/.bin/playwright test <spec>` from `client/`
   runs headed on the user's display and keeps each test's `video.mp4` under `client/e2e-recordings/<run>/`. Copy them into
   `client/qa-recordings/<pr>/` under `qa-<pr>-…` names to attach. The newborn spec's two tests made 1.7 MB and 3.6 MB videos.
+- A CHW's Next Steps page survives `page.reload()` with the village kept, so a saved Send to Health Center form is reopened after a reload without leaving the page;
+  the nurse's forms are reopened through the participant page (wait 5 s there, pitfalls) or Case Management.
+- `gh pr comment --attach` took 19 videos (20 MB together) in one call and rendered 19 players (gh 2.105).
 - Measured: empty profile → paired, signed in and synced in ~10 s; register a woman, open a
   first ANC encounter and reach the Random Blood Sugar tab, while recording, in ~17 s.

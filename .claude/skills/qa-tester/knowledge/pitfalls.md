@@ -1295,3 +1295,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** `field_deleted` 1 on a child with a nutrition visit was refused: "Person got measurements. Can not be marked as Deleted." (PR #2630, develop control).
 - **Wrong conclusion:** any person can be deleted on the server for a fixture.
 - **Rule:** use a person with no measurements (a registration alone), and pick a screen that shows such a person, such as the Education Session list.
+
+## Guessing an activity card's icon from its label
+
+- **Symptom:** `openCard('medical-history')` timed out on the NCD encounter page; the card reads MEDICAL HISTORY (PR #2631).
+- **Wrong conclusion:** the activity was missing, or its save had not returned to the encounter.
+- **Rule:** the icon is `icon-task-history`. Take a card's icon from the helper that opens it (`openActivity(page, 'ncd', 'history')`), not from its label.
+
+## Restoring the main tree before every caller has its row
+
+- **Symptom:** after the driver was stopped and the PR's files restored, the caller list showed one screen no row had reached (the later NCD visit's own Outside Care activity); a second overlay, rebuild and fresh pairing followed (PR #2631).
+- **Wrong conclusion:** the plan table covers the callers because every row passed.
+- **Rule:** before stopping the driver, read Step 1's caller list line by line against the rows run; each view that calls a changed function needs a row or a line saying which row stands in.
+
+## One recording per driver command makes many small videos
+
+- **Symptom:** tests that save, reload and change an answer came out as two or three files each: 36 parts for 18 rows (PR #2631).
+- **Wrong conclusion:** each part must be attached as it is.
+- **Rule:** join a row's parts in order with `ffmpeg -f concat -safe 0 -i list.txt -c copy` (same encoder, so no re-encode), attach one video per row, and keep the parts in `client/qa-recordings/<pr>/parts/`.
