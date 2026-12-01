@@ -69,11 +69,13 @@ type DeliveryLocation
     | HomeDelivery
 
 
-{-| A prenatal encounter. `antenatal` is False for the postpartum encounters.
+{-| A prenatal encounter. `antenatal` is False for the postpartum encounters;
+`nurse` is True for a nurse's antenatal encounter.
 -}
 type alias PrenatalVisit =
     { date : NominalDate
     , antenatal : Bool
+    , nurse : Bool
     , indicators : List PrenatalIndicator
     }
 

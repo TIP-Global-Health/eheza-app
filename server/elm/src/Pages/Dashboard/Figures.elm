@@ -451,15 +451,18 @@ earlyBookingRate span =
         >> rate (firstAntenatalAgeDays >> Maybe.Extra.unwrap False (\days -> days < firstTrimesterEndDays))
 
 
-{-| Of the pregnancies that reached 20 weeks in the span, while in care, those
-scanned before then.
+{-| Of the pregnancies that reached 20 weeks in the span and saw a nurse by
+then, those scanned before then. Only a nurse's visit offers the ultrasound.
 -}
 earlyUltrasoundRate : Span -> List PregnancyRecord -> Maybe Float
 earlyUltrasoundRate span =
     List.filter
         (\record ->
             Maybe.Extra.unwrap False
-                (\weekTwenty -> inSpan span weekTwenty && List.any (.date >> isBefore (Date.add Date.Days 1 weekTwenty)) (antenatalVisits record))
+                (\weekTwenty ->
+                    inSpan span weekTwenty
+                        && List.any (\visit -> visit.nurse && isBefore (Date.add Date.Days 1 weekTwenty) visit.date) record.visits
+                )
                 (weekTwentyDate record)
         )
         >> rate
