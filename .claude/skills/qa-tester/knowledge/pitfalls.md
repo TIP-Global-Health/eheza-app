@@ -1265,3 +1265,33 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** images dropped as `NUT.jpg`, `WC.jpg` reached the server as `image-<digits>.jpg` (PR #2623).
 - **Wrong conclusion:** photos can be told apart on the server by the name given to the Dropzone.
 - **Rule:** tell them apart by fid: read the measurement's fid after each upload. Give each visit a different picture (ImageMagick `convert -size 400x500 xc:<colour> -annotate 0 <label>`) so the video shows which one the person holds.
+
+## A summary printer that hides a failed command from `&&`
+
+- **Symptom:** a chain `run.sh a && person.sh … && run.sh b` carried on after step a failed its check; the server edit and step b ran on a fixture that was not held (PR #2630, develop control).
+- **Wrong conclusion:** `&&` stops the chain on a failed driver command.
+- **Rule:** the same pit as "A shell loop of recordings that carries on after a failed setup". A wrapper that prints the reply must exit non-zero when `ok` is false; test that once before chaining on it.
+
+## Holding a device answer by tagging the request at `open`
+
+- **Symptom:** a page hook meant to hold the residents answer saw the request and held nothing (PR #2630).
+- **Wrong conclusion:** the request does not go through `XMLHttpRequest`.
+- **Rule:** Elm adds its `load` listener before it calls `open`, so the URL is not known when the listener is added. Wrap every `load` listener and decide at the event (app-map, Device, sync and local data).
+
+## Opening the CHW Dashboard without server statistics (met again)
+
+- **Symptom:** the first PR prelude waited 60 s on the Dashboard's spinner after the build switch's fresh pairing (PR #2630).
+- **Wrong conclusion:** none; app-map says a fresh pairing has no statistics once new records reached the server.
+- **Rule:** after every `qa.freshDevice()` in a run that reads the Dashboard, recalculate the statistics and sync before the first prelude.
+
+## A "before" value read off video
+
+- **Symptom:** tests 1 and 2 read the pane count and "MTD out" before the registration in an unrecorded prelude, so their videos show only the value after (PR #2630).
+- **Wrong conclusion:** a passing before / after check makes the video show the change.
+- **Rule:** when a row's evidence is a number that moves, start the recording with a read of the page before the change, as tests 4 to 8 did. Register the person first, off video, when the build under test lets that be done without moving the number.
+
+## Planning a deletion row on a person with visits
+
+- **Symptom:** `field_deleted` 1 on a child with a nutrition visit was refused: "Person got measurements. Can not be marked as Deleted." (PR #2630, develop control).
+- **Wrong conclusion:** any person can be deleted on the server for a fixture.
+- **Rule:** use a person with no measurements (a registration alone), and pick a screen that shows such a person, such as the Education Session list.

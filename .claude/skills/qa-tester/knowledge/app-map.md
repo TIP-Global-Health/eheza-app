@@ -56,6 +56,7 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
 - Re-pairing an already-paired device needs super user mode
   (`ddev drush vset hedley_super_user_mode 1`, back to 0 after).
 - `node_delete` on the server fails with "Content deletion is forbidden!" unless super user mode is on; hide a stray record with `field_deleted` 1 instead.
+  A person with measurements refuses it ("Person got measurements. Can not be marked as Deleted."); a person with none takes it, and the device row then reads `deleted: true`.
 - An app reload while an upload is in flight sends the batch again, and the server stores both: every record twice under one uuid. The next edit of one
   answers HTTP 500 ("UUID … is already used on node"), and that device's uploads stop (seen once, PR #2619 run, 33 changes).
 
@@ -99,6 +100,9 @@ flag simply does not appear.
   belongs to Nyange, where the nurse finds her.
 - Group sessions: a CHW opens straight onto Attendance; a nurse goes Clinical → Group
   Encounter → programme → group.
+- Education Session (CHW): every tap on Clinical → Group Encounter → Health Education creates a new session; leaving by the back arrows leaves it open.
+  After the topics, Attendance lists the village's adults (`.participants-list .item .content .header`) behind "Display all participants" or the name
+  filter (`input[placeholder="Enter participant name here"]`, "No matches found"). Server: `education_session`, `field_participating_patients`.
 
 ## Device, sync and local data
 
@@ -151,6 +155,9 @@ flag simply does not appear.
   `postData()` holds `"type":"<bundle>"` (`family_planning`, `nutrition_height`, `aheza_child`). A photo goes up as `POST /api/file-upload`, then
   its record carries `"photo": <fid>`; a record sent before its file has no `photo` key.
 - A cycle's last request is the statistics GET (`stats_cache_hash=`); acting just after it lands between two cycles.
+- **Holding a device answer** (`/sw/…`, which `route` cannot see): in the page, mark the request in `XMLHttpRequest.prototype.open` by its URL, and wrap every
+  `load` listener in `addEventListener` so that a marked request's callback is queued until released. Elm adds the listener before `open`, so decide at the event.
+  The page then stays in its loading state; a reload removes the hook.
 - Group photo pages (a child's page, the bulk Photo page): sync is held there. Opened while sync is idle, nothing is sent during the visit;
   leaving does not start a cycle, the next idle tick does (photos first). Opened while a download or photo upload is in flight, develop re-sent that stage's request about 20 times a second;
   since #2621 the request in flight finishes, its reply is saved, and nothing more goes out until the nurse leaves, when the stage requests again.
@@ -241,6 +248,8 @@ flag simply does not appear.
 - **Person edit form** (person page pencil, `#person/<uuid>/edit`): a select is greyed out (`select-input disabled`, pointer events off) while the
   level below it holds a place, and the health centre always is once set, so a nurse cannot clear it on edit. To change an adult's address: blank
   Village, then Cell, and so on up. A child's Village is locked on edit, so a child's address cannot change there. A saved edit lands on `#person/<uuid>/directory`.
+  To move an adult within her cell, one `selectOption` on Village is enough (Mbirima: Akanduga, Burengo, Bushyama, Matovu, Mbogo, Murambi, Rwahi, Shyunga).
+  A CHW's edit form has no address, so on a CHW tablet only the nurse, signed in on it, can change one; a server edit of `field_village` and a sync does it for a child.
 - Form errors: an erroneous select gets class `error` (red border); after Save, `.ui.error.message li` lists "<field> is a required field"
   (`health_center` for the health centre). The box sits under SAVE, below the fold. Add family member's form is `#person/directory/new/<parent uuid>`;
   its Save creates the person before the Relationship page opens.
@@ -814,6 +823,9 @@ flag simply does not appear.
   at syncSpeed idle 5 s; a concluded date 35 days out lists a closed entry again.
 - **CHW panes list residents of the chosen village only**, by its roster (people whose five address fields match). Switching village
   with `qa.signIn` keeps the in-memory data, so the previous village's people stay loaded: the way to have a non-resident "loaded on the device".
+- The roster is one in-memory list (`GET /sw/nodes/person?geo_fields=…`), asked for by Case Management, the Dashboard, village Stock Management and the
+  Education Session, and dropped by the five-minute forget or a reload. Registration helpers and `qa.signIn` (to the nurse and back) keep it; `page.goto('/')` does not.
+  Since #2630 a person saved or downloaded updates it at once; before, it stayed as loaded. An entry's name is `.follow-up-entry .name`.
 - CHW Tuberculosis and HIV panes: a TB or HIV encounter's Next Steps Follow Up makes the entry ("Tuberculosis Follow up" / "HIV Follow up").
   A positive `ncd_hiv_test` or `prenatal_hiv_test` makes an HIV entry too, unless the person has an HIV follow-up (the service worker adds it, `src/js/nodes.js`).
 - Case Management's loads list uuids in the path (`/sw/nodes/tuberculosis_encounter/<uuid>,<uuid>`); `context.on('request')` shows whose data a page asks for.
@@ -894,6 +906,10 @@ flag simply does not appear.
   years back, so a past month's receipt can be entered through the form with `h.common.setDate`.
 - Details rows: `.pane.month-details .row:not(.header)`; the signature cell holds only an image,
   so a row's joined `textContent` ends in an empty cell.
+- The page's three cards are `.dashboard-card` (`.header`, `.value`): MTD in, MTD out, Current Stock. A CHW's "MTD out" is the Aheza given this month
+  to residents of the village, and shows without any stock received. The local `stock_management_village` flag was off on 2026-12-01 and was set to 1.
+- Aheza fixture (CHW, ~12 s): `h.familyNutrition.createMotherAndNavigateToPersonPage`, `continueToParticipantPage`, `startFamilyNutritionEncounter`,
+  `completeAhezaMother(page, { amount })`, `completeMuac`, `endFamilyNutritionEncounter`, which lands on the main menu. Server: `aheza_mother`, `field_distributed_amount`.
 
 ## Statistical Queries (admin)
 
