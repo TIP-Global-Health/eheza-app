@@ -116,11 +116,9 @@ function hedley_stats_trigger_stats_recalculation($node) {
     return;
   }
 
-  // The Nutrition pages leave out people marked as deleted, so their data is
-  // rebuilt when a person's deleted flag changes.
   $person_deletion_changed = $node->type == HEDLEY_ACTIVITY_PERSON_CONTENT_TYPE
     && isset($node->original)
-    && empty($node->field_deleted[LANGUAGE_NONE][0]['value']) != empty($node->original->field_deleted[LANGUAGE_NONE][0]['value']);
+    && hedley_stats_marked_deleted($node) != hedley_stats_marked_deleted($node->original);
 
   foreach ($health_centers as $health_center_id) {
     // Reset statistics cache for health center, because
@@ -128,8 +126,17 @@ function hedley_stats_trigger_stats_recalculation($node) {
     hedley_stats_clear_caches_for_health_center($health_center_id, $cache_type_for_recalculation);
 
     if ($person_deletion_changed) {
-      hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA, $health_center_id);
-      hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA, $health_center_id);
+      // Statistics leave out people marked as deleted. Patients details only
+      // gain entries, so they are rebuilt along with every list adding to them.
+      $caches = [
+        HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA,
+        HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA,
+        HEDLEY_STATS_SYNC_GROUP_EDUCATION_DATA,
+        HEDLEY_STATS_SYNC_PATIENTS_DETAILS,
+      ];
+      foreach ($caches as $cache) {
+        hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, $cache, $health_center_id);
+      }
     }
 
     // Schedule recalculation of statistics.
@@ -3993,8 +4000,21 @@ function hedley_stats_calculate_days_in_month($year, $month) {
  */
 function hedley_stats_load_people_not_deleted(array $ids) {
   return array_filter(node_load_multiple($ids), function ($node) {
-    return empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
+    return !hedley_stats_marked_deleted($node);
   });
+}
+
+/**
+ * Checks whether a node is marked as deleted.
+ *
+ * @param object $node
+ *   The node.
+ *
+ * @return bool
+ *   TRUE when its field_deleted flag is set.
+ */
+function hedley_stats_marked_deleted($node) {
+  return !empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
 }
 
 /**
