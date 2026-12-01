@@ -116,10 +116,21 @@ function hedley_stats_trigger_stats_recalculation($node) {
     return;
   }
 
+  // The Nutrition pages leave out people marked as deleted, so their data is
+  // rebuilt when a person's deleted flag changes.
+  $person_deletion_changed = $node->type == HEDLEY_ACTIVITY_PERSON_CONTENT_TYPE
+    && isset($node->original)
+    && empty($node->field_deleted[LANGUAGE_NONE][0]['value']) != empty($node->original->field_deleted[LANGUAGE_NONE][0]['value']);
+
   foreach ($health_centers as $health_center_id) {
     // Reset statistics cache for health center, because
     // content affecting its statistics has been added / changed.
     hedley_stats_clear_caches_for_health_center($health_center_id, $cache_type_for_recalculation);
+
+    if ($person_deletion_changed) {
+      hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA, $health_center_id);
+      hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA, $health_center_id);
+    }
 
     // Schedule recalculation of statistics.
     hedley_stats_schedule_statistics_calculation_for_health_center($health_center_id);
