@@ -86,6 +86,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   5. Stats-blob sync with cache-hash invalidation.
    *   6. Soft-deleted measurements are excluded from stats aggregates (B-032).
    *   7. Soft-deleted persons are excluded from group education stats (B-033).
+   *   8. Persons marked deleted are left out of case management, the Nutrition
+   *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
     // 1. Total encounters.
@@ -287,6 +289,343 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $after = $this->extractEducationParticipants(hedley_stats_get_group_education_data($this->healthCenterId, $patients_details));
     $this->assertEqual([$live], $after, 'The soft-deleted attendee is no longer counted.');
     $this->assertTrue(empty($patients_details[$duplicate]), 'The soft-deleted attendee\'s name is not shipped to the dashboard.');
+
+    // 8. Persons marked deleted are left out of the other dashboard figures.
+    // Last, as it is the longest scenario.
+    $this->assertDeletedPersonsLeftOut();
+  }
+
+  /**
+   * Persons marked deleted are left out of the dashboard statistics.
+   *
+   * One FBF group, three children:
+   *
+   *   - $child: live, with a live mother. Measured at a group session 40 days
+   *     ago and at an individual nutrition encounter a week ago.
+   *   - $deleted_child: the same mother, measured in the same two places, then
+   *     marked deleted.
+   *   - $motherless_child: live, measured at the group session; their own
+   *     mother is marked deleted.
+   *
+   * The session attendance figures only look at periods the participation
+   * was already running in, and the participation counts as joined when it is
+   * created, which is now. So only the current month is looked at. All three
+   * graduate on its first day, and a session is held that day which none of
+   * them attends: each is listed as missing this month's session and as
+   * completing the program this month. Both dates come from the month the
+   * function computes, so this holds on any day, the 1st included.
+   *
+   * The statistics are calculated once with everyone live, then again after
+   * the two deletions, and the second result is compared with the first.
+   *
+   * "Marked as deleted" is the person's field_deleted flag, set while the node
+   * stays published and its participations, measurements and encounters stay
+   * live. Saving the person through node_save() would not give that state:
+   * hedley_person refuses to mark a person with measurements deleted, and
+   * soft-deletes their participations when it does. The dashboard has to
+   * cope with persons whose flag is set while content still points at them,
+   * so the flag is written to storage on the person alone.
+   */
+  protected function assertDeletedPersonsLeftOut() {
+    $this->resetHealthCenter();
+
+    $mother = $this->createMother($this->clinicId);
+    $deleted_mother = $this->createMother($this->clinicId);
+    $birth_date = strtotime('-12 months');
+    $child = $this->createChild($mother, $this->healthCenterId, $birth_date);
+    $deleted_child = $this->createChild($mother, $this->healthCenterId, $birth_date);
+    $motherless_child = $this->createChild($deleted_mother, $this->healthCenterId, $birth_date);
+
+    // Phone numbers are shipped for the adults of a group participation.
+    $phones = [
+      $mother => '0788100001',
+      $deleted_mother => '0788100002',
+    ];
+    foreach ($phones as $mother_id => $phone) {
+      $wrapper = entity_metadata_wrapper('node', $mother_id);
+      $wrapper->field_phone_number->set($phone);
+      $wrapper->save();
+    }
+    $this->shardToHealthCenter([
+      $mother,
+      $deleted_mother,
+      $child,
+      $deleted_child,
+      $motherless_child,
+    ]);
+
+    $this_month = hedley_stats_get_range_for_period(HEDLEY_STATS_PERIOD_THIS_MONTH);
+    $mothers_of_children = [
+      $child => $mother,
+      $deleted_child => $mother,
+      $motherless_child => $deleted_mother,
+    ];
+    foreach ($mothers_of_children as $child_id => $mother_id) {
+      $this->createPMTCT($child_id, $mother_id, $this->clinicId, $this_month['start']);
+    }
+
+    $measured_on = strtotime('-40 days');
+    $past_session = $this->createSession($this->clinicId, $measured_on);
+    $this->createSession($this->clinicId, $this_month['start']);
+    foreach (array_keys($mothers_of_children) as $child_id) {
+      $this->createWeight('weight', $past_session, $child_id, 8, $measured_on);
+      $this->createHeight('height', $past_session, $child_id, 72, $measured_on);
+      $this->createMuac('muac', $past_session, $child_id, 12, $measured_on);
+      $this->createNutrition('nutrition', $past_session, $child_id, 'edema', $measured_on);
+    }
+    foreach ([$child, $deleted_child] as $child_id) {
+      $this->createIndividualNutritionEncounter($child_id, strtotime('-7 days'));
+    }
+
+    $deleted_names = [
+      $deleted_child => node_load($deleted_child, NULL, TRUE)->title,
+      $deleted_mother => node_load($deleted_mother, NULL, TRUE)->title,
+    ];
+
+    // Baseline, everyone live. These check the scenario reaches every figure
+    // the deleted persons are later expected to leave.
+    $before = $this->calculateDashboardPersonStats();
+
+    $this->assertTrue(
+      $this->personRows($before['case_management']['fbf'], $deleted_child) && $this->personRows($before['case_management']['individual'], $deleted_child),
+      'Scenario: before deletion, the child is listed in the group and individual Case Management tables.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['group_beneficiaries']['fbf'], $deleted_child) && $this->personRows($before['individual_beneficiaries'], $deleted_child),
+      'Scenario: before deletion, the child is counted among the group and individual beneficiaries.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['missed_session'], $deleted_child) && $this->personRows($before['completed_program'], $deleted_child),
+      'Scenario: before deletion, the child is counted in the missed-session and completed-program figures.'
+    );
+    $this->assertTrue(
+      !empty($before['patients_details'][$deleted_child]['name']) && !empty($before['patients_details'][$deleted_mother]['name']) && !empty($before['patients_details'][$deleted_mother]['phone_number']),
+      'Scenario: before deletion, the child\'s and the mother\'s details are shipped, the mother\'s with her phone number.'
+    );
+    $this->assertTrue(
+      !empty($before['case_management']['fbf']) && !empty($before['case_management']['individual']),
+      'Scenario: before deletion, the Case Management tables carry figures.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['nutrition_group_data'], $deleted_child) && $this->personRows($before['nutrition_individual_data'], $deleted_child),
+      'Scenario: before deletion, the child\'s readings are in the Nutrition pages\' group and individual data.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['nutrition_group_data'], $child) && $this->personRows($before['nutrition_individual_data'], $child),
+      'Scenario: before deletion, the live child\'s readings are in the Nutrition pages\' group and individual data.'
+    );
+
+    $this->markDeletedOnPersonOnly($deleted_child);
+    $this->markDeletedOnPersonOnly($deleted_mother);
+
+    $after = $this->calculateDashboardPersonStats();
+
+    // A person marked as deleted, including a duplicate removed by a patient
+    // merge, is not listed in the dashboard's Case Management tables.
+    $listed_in = [];
+    foreach ($after['case_management'] as $program_type => $rows) {
+      if ($this->personRows($rows, $deleted_child)) {
+        $listed_in[] = $program_type;
+      }
+    }
+    $this->assertEqual([], $listed_in, 'A person marked as deleted, including a duplicate removed by a patient merge, is not listed in the dashboard\'s Case Management tables.');
+
+    // Their measurements are not counted in the dashboard's nutrition figures:
+    // stunting, underweight, wasting, MUAC and nutrition signs. Per table, the
+    // figures left are exactly those of the people still live.
+    foreach (['fbf', 'individual'] as $program_type) {
+      $expected = $this->nutritionFiguresById($before['case_management'][$program_type]);
+      unset($expected[$deleted_child]);
+      $this->assertEqual(
+        $expected,
+        $this->nutritionFiguresById($after['case_management'][$program_type]),
+        format_string('The deleted person\'s measurements are not counted in the dashboard\'s nutrition figures (stunting, underweight, wasting, MUAC and nutrition signs) of the @type table.', ['@type' => $program_type])
+      );
+    }
+
+    // The same holds for the Nutrition pages, built from the group sessions'
+    // and the individual encounters' readings: the deleted child's readings
+    // are gone, and the live children's are unchanged.
+    $nutrition_pages = [
+      'nutrition_group_data' => 'group',
+      'nutrition_individual_data' => 'individual',
+    ];
+    foreach ($nutrition_pages as $figure => $label) {
+      $this->assertEqual(
+        [],
+        $this->personRows($after[$figure], $deleted_child),
+        format_string('The deleted child\'s readings do not appear in the Nutrition pages\' @label data.', ['@label' => $label])
+      );
+      foreach ([$child, $motherless_child] as $person_id) {
+        $this->assertEqual(
+          $this->personRows($before[$figure], $person_id),
+          $this->personRows($after[$figure], $person_id),
+          format_string('A live child\'s readings (node @nid) are unchanged in the Nutrition pages\' @label data.', ['@nid' => $person_id, '@label' => $label])
+        );
+      }
+    }
+
+    // A deleted child is not counted among the group or individual
+    // beneficiaries.
+    $counted_in = [];
+    foreach ($after['group_beneficiaries'] as $clinic_type => $rows) {
+      if ($this->personRows($rows, $deleted_child)) {
+        $counted_in[] = $clinic_type;
+      }
+    }
+    $this->assertEqual([], $counted_in, 'A deleted child is not counted among the group beneficiaries.');
+    $this->assertEqual([], $this->personRows($after['individual_beneficiaries'], $deleted_child), 'A deleted child is not counted among the individual beneficiaries.');
+
+    // A deleted child is not counted in a group's attendance or missed-session
+    // figures.
+    $this->assertEqual([], $this->personRows($after['missed_session'], $deleted_child), 'A deleted child is not counted in a group\'s missed-session figures.');
+    $this->assertEqual([], $this->personRows($after['completed_program'], $deleted_child), 'A deleted child is not counted in a group\'s attendance figures (completing the program).');
+
+    // A deleted person's name and phone number appear nowhere on the
+    // dashboard. The patients details are where names and phone numbers are
+    // shipped; the whole of what is calculated is searched too.
+    $this->assertTrue(empty($after['patients_details'][$deleted_child]), 'A deleted child\'s name appears nowhere on the dashboard: no patients details are shipped for them.');
+    $this->assertTrue(empty($after['patients_details'][$deleted_mother]), 'A deleted mother\'s name and phone number appear nowhere on the dashboard: no patients details are shipped for her.');
+    $everything = json_encode($after);
+    foreach ($deleted_names as $nid => $name) {
+      $this->assertTrue(strpos($everything, $name) === FALSE, format_string('A deleted person\'s name (@name, node @nid) appears nowhere in the dashboard statistics.', ['@name' => $name, '@nid' => $nid]));
+    }
+    $this->assertTrue(strpos($everything, $phones[$deleted_mother]) === FALSE, 'A deleted person\'s phone number appears nowhere in the dashboard statistics.');
+
+    // A child whose mother is marked deleted is still counted. The deleted
+    // mother's name is not shown.
+    $this->assertTrue(
+      $this->personRows($after['group_beneficiaries']['fbf'], $motherless_child) && $this->personRows($after['missed_session'], $motherless_child) && $this->personRows($after['completed_program'], $motherless_child),
+      'A child whose mother is marked deleted is still counted among the group beneficiaries, and in the missed-session and attendance figures.'
+    );
+    $this->assertTrue(
+      (bool) $this->personRows($after['case_management']['fbf'], $motherless_child),
+      'A child whose mother is marked deleted is still listed in the Case Management table.'
+    );
+    $this->assertEqual($before['patients_details'][$motherless_child], $after['patients_details'][$motherless_child], 'A child whose mother is marked deleted keeps their own details.');
+    $this->assertTrue(empty($after['patients_details'][$deleted_mother]['name']), 'The deleted mother\'s name is not shown.');
+
+    // People who are not deleted are listed and counted exactly as before.
+    // $child and their live mother are untouched by both deletions.
+    foreach (['fbf', 'individual'] as $program_type) {
+      $this->assertEqual(
+        $this->personRows($before['case_management'][$program_type], $child),
+        $this->personRows($after['case_management'][$program_type], $child),
+        format_string('People who are not deleted are listed in the @type Case Management table exactly as before.', ['@type' => $program_type])
+      );
+    }
+    foreach (['group_beneficiaries', 'missed_session', 'completed_program'] as $figure) {
+      $rows_before = $figure == 'group_beneficiaries' ? $before[$figure]['fbf'] : $before[$figure];
+      $rows_after = $figure == 'group_beneficiaries' ? $after[$figure]['fbf'] : $after[$figure];
+      $this->assertEqual(
+        $this->personRows($rows_before, $child),
+        $this->personRows($rows_after, $child),
+        format_string('People who are not deleted are counted in @figure exactly as before.', ['@figure' => $figure])
+      );
+    }
+    $this->assertEqual(
+      $this->personRows($before['individual_beneficiaries'], $child),
+      $this->personRows($after['individual_beneficiaries'], $child),
+      'People who are not deleted are counted among the individual beneficiaries exactly as before.'
+    );
+    foreach ([$child, $mother] as $person_id) {
+      $this->assertEqual(
+        $before['patients_details'][$person_id],
+        $after['patients_details'][$person_id],
+        format_string('A person who is not deleted (node @nid) keeps exactly the same details, phone number included.', ['@nid' => $person_id])
+      );
+    }
+  }
+
+  /**
+   * Calculate the dashboard figures that name persons, from scratch.
+   *
+   * @return array
+   *   Case management for the past year, group and individual beneficiaries,
+   *   the completed-program and missed-session lists, the Nutrition pages'
+   *   group and individual data, and the patients details they filled in.
+   */
+  protected function calculateDashboardPersonStats() {
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_CASE_MANAGEMENT, $this->healthCenterId, HEDLEY_STATS_PERIOD_ONE_YEAR);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_SESSION_ATTENDANCE, $this->healthCenterId);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA, $this->healthCenterId);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA, $this->healthCenterId);
+
+    $patients_details = [];
+    $case_management = hedley_stats_get_case_management_for_period($this->healthCenterId, $patients_details);
+    $group_beneficiaries = hedley_stats_get_children_beneficiaries_group_stats($this->healthCenterId, $patients_details);
+    $individual_beneficiaries = hedley_stats_get_children_beneficiaries_individual_stats($this->healthCenterId, $patients_details);
+    [$completed_program, $missed_session] = hedley_stats_get_session_attendance_stats_by_health_center($this->healthCenterId, [$this->clinicId], $patients_details);
+
+    return [
+      'case_management' => $case_management,
+      'group_beneficiaries' => $group_beneficiaries,
+      'individual_beneficiaries' => $individual_beneficiaries,
+      'completed_program' => $completed_program,
+      'missed_session' => $missed_session,
+      'nutrition_group_data' => hedley_stats_get_nutrition_group_data($this->healthCenterId),
+      'nutrition_individual_data' => hedley_stats_get_nutrition_individual_data($this->healthCenterId),
+      'patients_details' => $patients_details,
+    ];
+  }
+
+  /**
+   * The rows of a stats list that belong to a person.
+   *
+   * @param array $rows
+   *   A list of stats rows, each with an 'id' holding a person node ID.
+   * @param int $person_id
+   *   The person node ID.
+   *
+   * @return array
+   *   The person's rows, in their original order.
+   */
+  protected function personRows(array $rows, $person_id) {
+    return array_values(array_filter($rows, function ($row) use ($person_id) {
+      return $row['id'] == $person_id;
+    }));
+  }
+
+  /**
+   * The nutrition figures of a Case Management table, keyed by person.
+   *
+   * @param array $rows
+   *   The table's rows.
+   *
+   * @return array
+   *   Each row's 'nutrition' figures, keyed by person node ID.
+   */
+  protected function nutritionFiguresById(array $rows) {
+    $figures = [];
+    foreach ($rows as $row) {
+      $figures[$row['id']] = $row['nutrition'];
+    }
+    ksort($figures);
+
+    return $figures;
+  }
+
+  /**
+   * Set a person's field_deleted flag in storage, and nothing else.
+   *
+   * Writes the field without node_save(), so the person stays published and
+   * no node hook runs: their participations, encounters and measurements stay
+   * live and keep pointing at them.
+   *
+   * @param int $nid
+   *   The person node ID.
+   */
+  protected function markDeletedOnPersonOnly($nid) {
+    $node = node_load($nid, NULL, TRUE);
+    $node->field_deleted[LANGUAGE_NONE] = [['value' => 1]];
+    field_attach_update('node', $node);
+    entity_get_controller('node')->resetCache([$nid]);
+
+    $stored = node_load($nid, NULL, TRUE);
+    $this->assertTrue(
+      !empty($stored->field_deleted[LANGUAGE_NONE][0]['value']) && $stored->status == NODE_PUBLISHED,
+      format_string('Scenario: person @nid is marked deleted and stays published.', ['@nid' => $nid])
+    );
   }
 
   /**
@@ -690,10 +1029,32 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   and 'nutrition'.
    */
   protected function createIndividualNutritionEncounterData($timestamp = '-7 days', $muac_value = 11, $nutrition_sign = 'edema', $weight_value = 9) {
-    $date = strtotime($timestamp);
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
     $this->shardToHealthCenter([$mother_id, $child_id]);
+
+    return $this->createIndividualNutritionEncounter($child_id, strtotime($timestamp), $muac_value, $nutrition_sign, $weight_value);
+  }
+
+  /**
+   * Enrol a child in individual Nutrition and record one encounter for them.
+   *
+   * @param int $child_id
+   *   The child node ID, already sharded to the current health center.
+   * @param int $date
+   *   The date of the encounter, as a timestamp.
+   * @param float $muac_value
+   *   MUAC value to record.
+   * @param string $nutrition_sign
+   *   Nutrition sign value to record.
+   * @param float $weight_value
+   *   Weight value to record.
+   *
+   * @return array
+   *   The created node IDs, keyed by 'encounter', 'muac', 'height', 'weight'
+   *   and 'nutrition'.
+   */
+  protected function createIndividualNutritionEncounter($child_id, $date, $muac_value = 11, $nutrition_sign = 'edema', $weight_value = 9) {
     $participant = $this->createIndividualParticipant($child_id, $date, 'nutrition');
 
     $encounter = (object) [
