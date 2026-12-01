@@ -2517,7 +2517,7 @@ function hedley_stats_get_children_beneficiaries_group_stats($health_center_id, 
 
   $children_info = [];
   foreach (array_chunk($adults, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details, TRUE);
     }
@@ -2525,7 +2525,7 @@ function hedley_stats_get_children_beneficiaries_group_stats($health_center_id, 
     drupal_static_reset();
   }
   foreach (array_chunk($children, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details);
       $children_info[$node->nid] = [
@@ -2545,7 +2545,7 @@ function hedley_stats_get_children_beneficiaries_group_stats($health_center_id, 
 
   foreach ($result as $row) {
     $child_id = $row->field_person;
-    $birth_date = $children_info[$child_id]['birth_date'];
+    $birth_date = $children_info[$child_id]['birth_date'] ?? NULL;
     if (empty($birth_date)) {
       // Child got no birthdate set. We can't process
       // its data on client, so we skip it.
@@ -2604,7 +2604,7 @@ function hedley_stats_get_children_beneficiaries_individual_stats($health_center
 
   $children_info = [];
   foreach (array_chunk($children, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details);
       $children_info[$node->nid] = [
@@ -2620,7 +2620,7 @@ function hedley_stats_get_children_beneficiaries_individual_stats($health_center
   $items = [];
   foreach ($result as $row) {
     $child_id = $row->field_person;
-    $birth_date = $children_info[$child_id]['birth_date'];
+    $birth_date = $children_info[$child_id]['birth_date'] ?? NULL;
 
     if (empty($birth_date)) {
       // Child got no birthdate set. We can't process
@@ -2806,7 +2806,7 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
     $mothers = array_unique($mothers);
     $children_info = [];
     foreach (array_chunk($mothers, 500) as $ids) {
-      $nodes = node_load_multiple($ids);
+      $nodes = hedley_stats_load_people_not_deleted($ids);
       foreach ($nodes as $node) {
         hedley_stats_add_patient_details($node, $patients_details, TRUE);
       }
@@ -2814,7 +2814,7 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
       drupal_static_reset();
     }
     foreach (array_chunk($children, 500) as $ids) {
-      $nodes = node_load_multiple($ids);
+      $nodes = hedley_stats_load_people_not_deleted($ids);
       foreach ($nodes as $node) {
         hedley_stats_add_patient_details($node, $patients_details);
         $children_info[$node->nid] = [
@@ -2836,8 +2836,8 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
         continue;
       }
 
-      $child_info = $children_info[$child_id];
-      $birth_date = $child_info['birth_date'];
+      $child_info = $children_info[$child_id] ?? [];
+      $birth_date = $child_info['birth_date'] ?? NULL;
       if (empty($birth_date)) {
         // Child got no birthdate set. We can't process
         // its data on client, so we skip it.
@@ -3229,7 +3229,7 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
   $people = array_unique($people);
   $people_info = [];
   foreach (array_chunk($people, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details);
       $people_info[$node->nid] = [
@@ -3251,7 +3251,7 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
 
     $people = [];
     foreach ($people_data as $id => $person) {
-      $item = $people_info[$id];
+      $item = $people_info[$id] ?? [];
       if (empty($item['birth_date'])) {
         // Child got no birthdate set. We can't process
         // its data on client, so we skip it.
@@ -3957,6 +3957,24 @@ function hedley_stats_handle_cache($method, $cache_name, $health_center_id, $per
  */
 function hedley_stats_calculate_days_in_month($year, $month) {
   return (int) date('t', mktime(0, 0, 0, $month, 1, $year));
+}
+
+/**
+ * Loads person nodes, leaving out those marked as deleted.
+ *
+ * Soft deletion only sets field_deleted, so node_load_multiple() still
+ * returns these people.
+ *
+ * @param array $ids
+ *   Person node IDs.
+ *
+ * @return array
+ *   The loaded nodes that are not marked as deleted, keyed by node ID.
+ */
+function hedley_stats_load_people_not_deleted(array $ids) {
+  return array_filter(node_load_multiple($ids), function ($node) {
+    return empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
+  });
 }
 
 /**
