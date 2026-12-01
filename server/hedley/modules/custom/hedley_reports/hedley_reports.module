@@ -3506,14 +3506,16 @@ function hedley_reports_generate_completion_data_for_restful($from_nid, $batch, 
  *   Content types to load rows of.
  * @param int|null $health_center
  *   Health center ID to limit the rows to, or NULL for all.
+ * @param int|null $created_from
+ *   Timestamp the node must be created at or after, or NULL for any.
  *
  * @return array
  *   "count": rows left after $from_nid; "rows": objects with nid, type and
  *   field_reports_data_value, ordered by nid.
  */
-function hedley_reports_load_reports_data_batch($from_nid, $batch, array $bundles, $health_center) {
+function hedley_reports_load_reports_data_batch($from_nid, $batch, array $bundles, $health_center, $created_from = NULL) {
   // The shared $build closure keeps the COUNT and data queries in lockstep.
-  $build = function () use ($from_nid, $bundles, $health_center) {
+  $build = function () use ($from_nid, $bundles, $health_center, $created_from) {
     $q = db_select('field_data_field_reports_data', 'fr');
     $q->innerJoin('node', 'n', 'n.nid = fr.entity_id');
     hedley_general_apply_exclude_deleted($q, 'n');
@@ -3527,6 +3529,9 @@ function hedley_reports_load_reports_data_batch($from_nid, $batch, array $bundle
       $alias = $q->innerJoin('field_data_field_shards', 'fs',
         "%alias.entity_id = n.nid AND %alias.entity_type = 'node' AND %alias.deleted = 0");
       $q->condition("$alias.field_shards_target_id", $health_center);
+    }
+    if (!empty($created_from)) {
+      $q->condition('n.created', $created_from, '>=');
     }
     return $q;
   };

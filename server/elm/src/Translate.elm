@@ -4414,6 +4414,13 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.SiteInCatchmentArea site area ->
+            { english = site ++ " (" ++ area ++ ")"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.SitesWithPoorChildGrowthOutcomes ->
             { english = "Sites with Poor Child Growth Outcomes (>10%)"
             , kinyarwanda = Nothing
@@ -4493,6 +4500,20 @@ translateDashboardLabel label =
 
         Dashboard.TrendChartDescriptionProgram kpi year ->
             { english = "Line chart of " ++ kpi ++ " by month for " ++ year ++ ", showing current performance."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        Dashboard.TrendChartUnitPercent ->
+            { english = "Values are percentages."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        Dashboard.TrendChartUnitWeeks ->
+            { english = "Values are gestational weeks."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

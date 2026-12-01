@@ -9,7 +9,7 @@ import App.Types exposing (Language)
 import Backend.Dashboard.Model exposing (DashboardData)
 import Backend.Model exposing (ModelBackend)
 import Gizra.Html exposing (emptyNode)
-import Gizra.NominalDate exposing (NominalDate, formatYYYYMMDD)
+import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (Attribute, Html, a, button, div, h1, h2, label, li, option, p, select, span, table, tbody, td, text, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, class, classList, colspan, for, href, id, selected, style, tabindex, type_, value)
 import Html.Events exposing (on, onClick, onInput)
@@ -44,6 +44,7 @@ import Pages.Dashboard.Utils
         , defaultTrendKpi
         , drillDialogId
         , drillYears
+        , exportFileName
         , filterKeySlug
         , filterLabel
         , filterOptionLabel
@@ -53,6 +54,8 @@ import Pages.Dashboard.Utils
         , kpiById
         , monthLabels
         , programRecords
+        , programScopeName
+        , programScopeNames
         , selectedFilterValue
         , yearSelLabel
         )
@@ -101,46 +104,55 @@ viewFigures language currentDate data dashboard model =
         years =
             drillYears currentDate data.firstCohortDate
 
-        siteName =
-            resolveSiteName language dashboard selectedOption
+        selectedOrAll key =
+            selectedOption key
+                |> Maybe.withDefault OptionAll
 
-        -- Names the site and the day of export, like
-        -- healthystart-facility-nyange-month-2026-10-20.csv.
-        exportFileName content =
-            let
-                siteWords =
-                    case dashboard of
-                        Facility ->
-                            String.words (String.toLower siteName)
+        location =
+            selectedOrAll FilterLocation
 
-                        Program ->
-                            []
-            in
-            String.join "-" (("healthystart" :: dashboardSlug dashboard :: siteWords) ++ [ content, formatYYYYMMDD currentDate ]) ++ ".csv"
+        site =
+            selectedOrAll FilterSite
+
+        -- The Facility dashboard is about the site the filter selects; the
+        -- Program one about the selected area or site, or all of them.
+        ( siteName, scopeNames ) =
+            case dashboard of
+                Facility ->
+                    let
+                        name =
+                            filterOptionLabel language site
+                    in
+                    ( name, [ name ] )
+
+                Program ->
+                    let
+                        names =
+                            programScopeNames location site
+                    in
+                    ( programScopeName language names, names )
+
+        fileName content =
+            exportFileName dashboard scopeNames content currentDate
 
         figures =
             case dashboard of
                 Facility ->
                     let
-                        site =
-                            case selectedOption FilterSite of
-                                Just (OptionHealthCenter healthCenter) ->
+                        siteId =
+                            case site of
+                                OptionHealthCenter healthCenter ->
                                     Just healthCenter.id
 
                                 _ ->
                                     Nothing
                     in
-                    facilityFigures currentDate data.firstCohortDate data.records site period
+                    facilityFigures currentDate data.firstCohortDate data.records siteId period
 
                 Program ->
-                    let
-                        selectedOrAll key =
-                            selectedOption key
-                                |> Maybe.withDefault OptionAll
-                    in
                     programFigures currentDate
                         data.firstCohortDate
-                        (programRecords (selectedOrAll FilterLocation) (selectedOrAll FilterSite) data.records)
+                        (programRecords location site data.records)
                         period
     in
     div [ class "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6" ]
@@ -151,7 +163,7 @@ viewFigures language currentDate data dashboard model =
             [ viewBanner language
                 dashboard
                 siteName
-                (dashboardExportMsg language dashboard (exportFileName (filterOptionValue (OptionPeriod period))) figures.tiles figures.kpis figures.coverage)
+                (dashboardExportMsg language dashboard (fileName (filterOptionValue (OptionPeriod period))) figures.tiles figures.kpis figures.coverage)
             , div [ class "px-4 py-4 md:px-6" ]
                 [ viewFilterRow language dashboard filters model
                 , viewTileRow language figures.tiles
@@ -169,7 +181,7 @@ viewFigures language currentDate data dashboard model =
                 emptyNode
 
             DrillScreen kpi ->
-                viewDrillDown language dashboard (exportFileName kpi.id) years kpi (figures.series kpi)
+                viewDrillDown language dashboard (fileName kpi.id) years kpi (figures.series kpi)
         ]
 
 
@@ -184,21 +196,6 @@ behindDrillDownAttributes screen =
 
         DrillScreen _ ->
             [ attribute "aria-hidden" "true", attribute "inert" "" ]
-
-
-{-| The Facility dashboard is about the site the filter selects; the Program
-dashboard is about all of them at once.
--}
-resolveSiteName : Language -> Dashboard -> (FilterKey -> Maybe FilterOption) -> String
-resolveSiteName language dashboard selectedOption =
-    case dashboard of
-        Facility ->
-            selectedOption FilterSite
-                |> Maybe.map (filterOptionLabel language)
-                |> Maybe.withDefault ""
-
-        Program ->
-            translateLabel language ProgramLevel
 
 
 
@@ -578,12 +575,26 @@ viewTrends language dashboard years model kpis selectedId selectedKpi series =
             [ viewYearSelector language years model.trendYear
             , TrendChart.view
                 { xLabels = monthLabels language
+                , axis = chartAxis language selectedKpi.unit
                 , series = chartSeries
                 , ariaLabel = chartDescription language dashboard years selectedKpi model.trendYear
                 }
             , viewLegend chartSeries
             ]
         ]
+
+
+{-| Percentages run from 0 to 100. Weeks run the length of a pregnancy, 0 to
+42, a gridline every 6 so the 12 week target sits on one.
+-}
+chartAxis : Language -> KpiUnit -> TrendChart.Axis
+chartAxis language unit =
+    case unit of
+        UnitPercent ->
+            TrendChart.Axis 100 20 (Just >> formatValue language UnitPercent)
+
+        UnitWeeks ->
+            TrendChart.Axis 42 6 (round >> String.fromInt >> ValueInWeeks >> translateLabel language)
 
 
 targetLegendLabel : Dashboard -> DashboardLabel
@@ -604,20 +615,30 @@ chartDescription language dashboard years kpi selection =
 
         yearList =
             String.join ", " (List.map String.fromInt years)
+
+        description =
+            case ( selection, dashboard ) of
+                ( AllYears, Facility ) ->
+                    TrendChartDescriptionAllYearsFacility kpiLabel yearList
+
+                ( AllYears, Program ) ->
+                    TrendChartDescriptionAllYearsProgram kpiLabel yearList
+
+                ( Year year, Facility ) ->
+                    TrendChartDescriptionFacility kpiLabel (String.fromInt year)
+
+                ( Year year, Program ) ->
+                    TrendChartDescriptionProgram kpiLabel (String.fromInt year)
+
+        unitDescription =
+            case kpi.unit of
+                UnitPercent ->
+                    TrendChartUnitPercent
+
+                UnitWeeks ->
+                    TrendChartUnitWeeks
     in
-    translateLabel language <|
-        case ( selection, dashboard ) of
-            ( AllYears, Facility ) ->
-                TrendChartDescriptionAllYearsFacility kpiLabel yearList
-
-            ( AllYears, Program ) ->
-                TrendChartDescriptionAllYearsProgram kpiLabel yearList
-
-            ( Year year, Facility ) ->
-                TrendChartDescriptionFacility kpiLabel (String.fromInt year)
-
-            ( Year year, Program ) ->
-                TrendChartDescriptionProgram kpiLabel (String.fromInt year)
+    translateLabel language description ++ " " ++ translateLabel language unitDescription
 
 
 viewYearSelector : Language -> List Int -> YearSel -> Html Msg

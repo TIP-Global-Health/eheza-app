@@ -96,6 +96,7 @@ type DashboardLabel
     | SitesWithDelayedBirthWeightRecording
     | SitesWithElevatedPretermOrSgaBirths
     | SitesWithInadequateGwg
+    | SiteInCatchmentArea String String
     | SitesWithPoorChildGrowthOutcomes
     | Sqlns
     | SupplementCoverage
@@ -108,6 +109,8 @@ type DashboardLabel
     | TrendChartDescriptionAllYearsProgram String String
     | TrendChartDescriptionFacility String String
     | TrendChartDescriptionProgram String String
+    | TrendChartUnitPercent
+    | TrendChartUnitWeeks
     | Trends
     | ValueColumn
     | ValueInWeeks String

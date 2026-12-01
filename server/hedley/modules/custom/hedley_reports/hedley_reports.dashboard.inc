@@ -16,7 +16,7 @@ define('HEDLEY_REPORTS_CALCULATE_DASHBOARD_DATA', 'hedley_reports_calculate_dash
 /**
  * Format version carried by every record, so a decoder can skip old shapes.
  */
-define('HEDLEY_REPORTS_DASHBOARD_DATA_VERSION', 3);
+define('HEDLEY_REPORTS_DASHBOARD_DATA_VERSION', 4);
 
 /**
  * Checks whether dashboard records are maintained on this installation.
@@ -389,7 +389,7 @@ function hedley_reports_dashboard_encode_record(array $record) {
  * The opening of a record of the current version.
  *
  * @return string
- *   For example `{"v":3,`.
+ *   For example `{"v":4,`.
  */
 function hedley_reports_dashboard_record_version_prefix() {
   return rtrim(json_encode(['v' => HEDLEY_REPORTS_DASHBOARD_DATA_VERSION]), '}') . ',';
@@ -704,7 +704,7 @@ function hedley_reports_dashboard_risks(array $record, array $diagnoses, array $
         break;
       }
     }
-    $age = (int) ((strtotime($first_visit) - strtotime($record['mbd'])) / (365.25 * 86400));
+    $age = hedley_reports_dashboard_age_in_years($record['mbd'], $first_visit);
   }
 
   $risks = [
@@ -724,6 +724,27 @@ function hedley_reports_dashboard_risks(array $record, array $diagnoses, array $
   ];
 
   return array_keys(array_filter($risks));
+}
+
+/**
+ * Counts the completed years from a birth date to a date.
+ *
+ * Born 2008-03-10: 17 on 2026-03-09, 18 on 2026-03-10.
+ *
+ * @param string $birth_date
+ *   The birth date, YYYY-MM-DD.
+ * @param string $date
+ *   The date to count to, YYYY-MM-DD.
+ *
+ * @return int
+ *   Completed years; negative when the birth date comes after the date.
+ */
+function hedley_reports_dashboard_age_in_years($birth_date, $date) {
+  // Month and day compared as text: born on 1 March, the birthday is still
+  // to come on 29 February.
+  $birthday_to_come = substr($date, 5, 5) < substr($birth_date, 5, 5);
+
+  return (int) substr($date, 0, 4) - (int) substr($birth_date, 0, 4) - ($birthday_to_come ? 1 : 0);
 }
 
 /**
@@ -884,7 +905,9 @@ function hedley_reports_dashboard_compare_visits(array $a, array $b) {
  *   An array with "batch", "total_remaining" and "last" keys.
  */
 function hedley_reports_generate_dashboard_data_for_restful($from_nid, $batch, $health_center) {
-  $loaded = hedley_reports_load_reports_data_batch($from_nid, $batch, [HEDLEY_ACTIVITY_INDIVIDUAL_PARTICIPANT_CONTENT_TYPE], $health_center);
+  // A pregnancy registered before the first cohort date is left out, even
+  // when it holds a record written before the date was set.
+  $loaded = hedley_reports_load_reports_data_batch($from_nid, $batch, [HEDLEY_ACTIVITY_INDIVIDUAL_PARTICIPANT_CONTENT_TYPE], $health_center, hedley_reports_dashboard_first_cohort_timestamp());
 
   $output = [];
   $last = 0;

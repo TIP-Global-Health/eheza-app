@@ -1,19 +1,24 @@
 module Pages.Dashboard.Test exposing (all)
 
+import App.Types exposing (Language(..))
 import AssocList as Dict
 import Backend.Components.Model exposing (HealthCenterData)
 import Backend.Dashboard.Model exposing (CatchmentArea, PregnancyRecord)
+import Date
 import Expect
 import Pages.Dashboard.Model exposing (Dashboard(..), Filter, FilterKey(..), FilterOption(..), emptyModel)
-import Pages.Dashboard.Utils exposing (filtersFor, programRecords, selectFilter)
+import Pages.Dashboard.Utils exposing (exportFileName, filtersFor, programRecords, programScopeName, programScopeNames, selectFilter)
 import Test exposing (Test, describe, test)
+import Time exposing (Month(..))
 
 
 all : Test
 all =
     describe "Pages.Dashboard"
-        [ filtersTest
+        [ exportFileNameTest
+        , filtersTest
         , programRecordsTest
+        , programScopeTest
         , selectFilterTest
         ]
 
@@ -118,6 +123,55 @@ programRecordsTest =
             \_ -> Expect.equal [ 1, 2 ] (healthCentersOf (OptionCatchmentArea nemba) OptionAll)
         , test "A site counts its own records" <|
             \_ -> Expect.equal [ 2 ] (healthCentersOf (OptionCatchmentArea nemba) (OptionHealthCenter gisenyi))
+        ]
+
+
+{-| The banner and the export name what the Program figures count.
+-}
+programScopeTest : Test
+programScopeTest =
+    let
+        banner location site =
+            programScopeName English (programScopeNames location site)
+    in
+    describe "Program banner"
+        [ test "With neither selected, it reads Program-Level" <|
+            \_ -> Expect.equal "Program-Level" (banner OptionAll OptionAll)
+        , test "With an area selected, it names the area" <|
+            \_ -> Expect.equal "nemba" (banner (OptionCatchmentArea nemba) OptionAll)
+        , test "With a site in the selected area, it names both" <|
+            \_ -> Expect.equal "Gisenyi (nemba)" (banner (OptionCatchmentArea nemba) (OptionHealthCenter gisenyi))
+        , test "With a site picked while Location is All, it names the site" <|
+            \_ -> Expect.equal "Gisenyi" (banner OptionAll (OptionHealthCenter gisenyi))
+        , test "The names run area first" <|
+            \_ -> Expect.equal [ "nemba", "Gisenyi" ] (programScopeNames (OptionCatchmentArea nemba) (OptionHealthCenter gisenyi))
+        ]
+
+
+exportFileNameTest : Test
+exportFileNameTest =
+    let
+        day =
+            Date.fromCalendarDate 2026 Oct 20
+
+        programFile location site =
+            exportFileName Program (programScopeNames location site) "month" day
+    in
+    describe "exportFileName"
+        [ test "The Program export with neither selected names neither" <|
+            \_ -> Expect.equal "healthystart-program-month-2026-10-20.csv" (programFile OptionAll OptionAll)
+        , test "The Program export names the selected area" <|
+            \_ -> Expect.equal "healthystart-program-nemba-month-2026-10-20.csv" (programFile (OptionCatchmentArea nemba) OptionAll)
+        , test "The Program export names the area, then the site" <|
+            \_ -> Expect.equal "healthystart-program-nemba-gisenyi-month-2026-10-20.csv" (programFile (OptionCatchmentArea nemba) (OptionHealthCenter gisenyi))
+        , test "The Program export names a site picked while Location is All" <|
+            \_ -> Expect.equal "healthystart-program-gisenyi-month-2026-10-20.csv" (programFile OptionAll (OptionHealthCenter gisenyi))
+        , test "The Facility export names the site, a word per dash" <|
+            \_ -> Expect.equal "healthystart-facility-nyange-ii-ultrasound-2026-10-20.csv" (exportFileName Facility [ "Nyange II" ] "ultrasound" day)
+        , test "Characters a file system may refuse become dashes, letters with accents stay" <|
+            \_ ->
+                Expect.equal "healthystart-program-kibé-a-b-c-d-e-f-g-h-i-month-2026-10-20.csv"
+                    (exportFileName Program [ "Kibé A/B\\C:D*E?F\"G<H>I|" ] "month" day)
         ]
 
 

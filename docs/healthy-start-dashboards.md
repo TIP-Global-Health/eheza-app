@@ -25,6 +25,12 @@ The code is in `server/hedley/modules/custom/hedley_reports/hedley_reports.dashb
 - Registered on or after the first cohort date, set at `admin/config/system/healthy-start`. While
   the date is empty, every antenatal pregnancy counts.
 
+The endpoint applies the date in force. Setting it, or moving it later, hides the records of
+pregnancies registered before it; they stay stored and stop being updated.
+
+Moving the date earlier brings those records back as last written. Run the script without options
+then, so they are current.
+
 ## The record
 
 Dates are `YYYY-MM-DD`. A missing value is `null`.
@@ -68,7 +74,7 @@ The `risks` codes, HealthyStart's list of 18 October 2026, and what raises each:
 | `malaria` | Confirmed malaria | Diagnoses `o`, `p` or `q`. |
 | `csection` | Prior caesarean section | A C-section count in obstetric history, or a scar in the obstetrical exam. |
 | `ncd` | Pre-existing NCD or heart disease | Chronic hypertension diagnosed, or asthma, cardiac, renal, hypertension or diabetes in the medical history. |
-| `age` | Under 18 or over 40 | Mother's age at the first visit, or at registration without visits. |
+| `age` | Under 18 or over 40 | Mother's age in completed years at the first visit, or at registration without visits. On her 18th birthday she is 18; on her 41st, over 40. |
 | `hiv` | Known HIV infection | Positive HIV status on the person, HIV in the medical history, a positive test, or diagnoses `h`, `i`. |
 | `underweight` | BMI under 17.5 or MUAC under 21 cm | Any prenatal nutrition measurement. |
 
@@ -178,6 +184,9 @@ reads "No active alerts."
 The trend chart and the drill down count each calendar month the same way. Months still to come
 stay empty. Targets are placeholders.
 
+The chart's axis fits the figure: 0 to 100% for a rate, 0 to 42 weeks for Median GA, raised when a
+value lies above.
+
 ## How the Program dashboard counts
 
 The same file works the Program figures out from the filtered records. Location lists the
@@ -185,6 +194,10 @@ catchment areas that hold a health centre; picking one keeps only its health cen
 
 Intervention Site lists the selected area's health centres. Picking one counts that site alone; a
 new Location clears a site outside the area.
+
+The banner names the selection: "Gisenyi (Nemba)" for a site in an area, the area or site alone,
+or "Program-Level" with neither. Export file names carry them too:
+`healthystart-program-nemba-gisenyi-month-2026-10-20.csv`.
 
 The summary tiles, coverage bars and Time filter count as on the Facility dashboard, over the
 selected sites.
@@ -247,8 +260,9 @@ Each is added to the record, with a trigger for its content type, when its figur
 2. If a new content type feeds it, resolve that type to its pregnancy in
    `hedley_reports_dashboard_pregnancies_for_node()`. A prenatal measurement already resolves
    through its encounter; add its bundle to `hedley_reports_dashboard_measurement_bundles()`.
-3. Bump `HEDLEY_REPORTS_DASHBOARD_DATA_VERSION`. The nightly `--exclude_set=1` run then rewrites
-   every older record; a run by hand brings them forward sooner.
+3. Bump `HEDLEY_REPORTS_DASHBOARD_DATA_VERSION`, also when a field is worked out differently. The
+   nightly `--exclude_set=1` run then rewrites every older record; a run by hand brings them forward
+   sooner.
 4. Decode the field in `Backend/Dashboard/Decoder.elm`, treating records of an older version as missing it.
 5. Update the tables in this file.
 
