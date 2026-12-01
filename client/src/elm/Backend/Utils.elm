@@ -243,8 +243,8 @@ mapStockManagementMeasurements id func model =
             model
 
 
-{-| Keeps cached data that depends on people current with a person revision:
-the person's saved state is given, after `people` is updated with it.
+{-| Call after `people` is updated with a person revision. Brings the person
+searches and the village residents lists up to date with that person.
 -}
 updatePersonCaches : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
 updatePersonCaches personId person model =
@@ -274,6 +274,11 @@ updatePersonCaches personId person model =
 
                             else
                                 ( data, False )
+
+                        -- An answer still on its way may be from before this
+                        -- person was saved, so it is asked for again.
+                        ( Loading, Just True ) ->
+                            ( NotAsked, False )
 
                         _ ->
                             ( data, False )
