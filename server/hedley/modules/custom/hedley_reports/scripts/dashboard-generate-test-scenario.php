@@ -112,12 +112,24 @@ function hs_scenario_cases() {
   $visits = function (array $days) use ($visit) {
     return array_map($visit, $days);
   };
+  $case = function ($site, $name, $ga, array $visits) {
+    return ['site' => $site, 'name' => $name, 'ga' => $ga, 'visits' => $visits];
+  };
+  $outcome = function ($ago, $value, $location) {
+    return ['ago' => $ago, 'value' => $value, 'location' => $location];
+  };
+  $seen = function ($ago, $type) {
+    return ['ago' => $ago, 'type' => $type];
+  };
+  $child = function ($born, $weighed, array $visits) {
+    return ['born' => $born, 'weighed' => $weighed, 'visits' => $visits];
+  };
 
   $cases = [
     // Booking boundary: 12 weeks 6 days is early, 13 weeks is not.
-    ['site' => 'A', 'name' => 'A01 booked 12w6d', 'ga' => 92, 'visits' => [$visit(2, ['calcium' => TRUE])]],
-    ['site' => 'A', 'name' => 'A02 booked 13w0d', 'ga' => 93, 'visits' => [$visit(2)]],
-    ['site' => 'A', 'name' => 'A03 booked today 8w4d', 'ga' => 60, 'visits' => [$visit(0, ['type' => 'chw-1'])]],
+    $case('A', 'A01 booked 12w6d', 92, [$visit(2, ['calcium' => TRUE])]),
+    $case('A', 'A02 booked 13w0d', 93, [$visit(2)]),
+    $case('A', 'A03 booked today 8w4d', 60, [$visit(0, ['type' => 'chw-1'])]),
     // Ultrasound boundary: week 20 fell 9 days back.
     [
       'site' => 'A',
@@ -131,7 +143,7 @@ function hs_scenario_cases() {
       'ga' => 149,
       'visits' => [$visit(80), $visit(9, ['us' => 9])],
     ],
-    ['site' => 'A', 'name' => 'A06 first seen after 20w', 'ga' => 149, 'visits' => [$visit(5)]],
+    $case('A', 'A06 first seen after 20w', 149, [$visit(5)]),
     [
       'site' => 'A',
       'name' => 'A07 pre-eclampsia risk, aspirin',
@@ -163,54 +175,54 @@ function hs_scenario_cases() {
         $visits([240, 210, 180, 150, 120, 90, 60, 30]),
         [$visit(1, ['type' => 'nurse-postpartum'])]
       ),
-      'outcome' => ['ago' => 3, 'value' => 'live-at-term', 'location' => 'facility'],
-      'child' => ['born' => 3, 'weighed' => 3, 'visits' => [['ago' => 1, 'type' => 'well-child']]],
+      'outcome' => $outcome(3, 'live-at-term', 'facility'),
+      'child' => $child(3, 3, [$seen(1, 'well-child')]),
     ],
     [
       'site' => 'A',
       'name' => 'A10 home birth, preterm, 7 visits',
       'ga' => 265,
       'visits' => $visits([200, 170, 140, 110, 80, 50, 25]),
-      'outcome' => ['ago' => 20, 'value' => 'live-pre-term', 'location' => 'home'],
-      'child' => ['born' => 20, 'weighed' => 18, 'visits' => []],
+      'outcome' => $outcome(20, 'live-pre-term', 'home'),
+      'child' => $child(20, 18, []),
     ],
     [
       'site' => 'A',
       'name' => 'A11 stillbirth at term, facility',
       'ga' => 320,
       'visits' => $visits([150, 100, 60]),
-      'outcome' => ['ago' => 45, 'value' => 'still-at-term', 'location' => 'facility'],
+      'outcome' => $outcome(45, 'still-at-term', 'facility'),
     ],
     [
       'site' => 'A',
       'name' => 'A12 abortion',
       'ga' => 150,
       'visits' => $visits([90]),
-      'outcome' => ['ago' => 80, 'value' => 'abortions', 'location' => 'facility'],
+      'outcome' => $outcome(80, 'abortions', 'facility'),
     ],
-    ['site' => 'A', 'name' => 'A13 overdue, never concluded', 'ga' => 300, 'visits' => $visits([250, 60])],
+    $case('A', 'A13 overdue, never concluded', 300, $visits([250, 60])),
     [
       'site' => 'A',
       'name' => 'A14 birth last year, 9 visits',
       'ga' => 650,
       'visits' => $visits([440, 434, 428, 422, 416, 410, 404, 398, 392]),
-      'outcome' => ['ago' => 380, 'value' => 'live-at-term', 'location' => 'facility'],
+      'outcome' => $outcome(380, 'live-at-term', 'facility'),
       'child' => [
         'born' => 380,
         'weighed' => NULL,
-        'visits' => [['ago' => 150, 'type' => 'nutrition'], ['ago' => 9, 'type' => 'group-nutrition']],
+        'visits' => [$seen(150, 'nutrition'), $seen(9, 'group-nutrition')],
       ],
     ],
     // Site C: few pregnancies, so its rates cross the Program thresholds.
-    ['site' => 'C', 'name' => 'C01 booked today 10w', 'ga' => 70, 'visits' => [$visit(0)]],
-    ['site' => 'C', 'name' => 'C02 booked late', 'ga' => 170, 'visits' => [$visit(20, ['gwg' => 'adequate'])]],
+    $case('C', 'C01 booked today 10w', 70, [$visit(0)]),
+    $case('C', 'C02 booked late', 170, [$visit(20, ['gwg' => 'adequate'])]),
     [
       'site' => 'C',
       'name' => 'C03 preterm facility birth',
       'ga' => 250,
       'visits' => $visits([120, 60, 15]),
-      'outcome' => ['ago' => 9, 'value' => 'live-pre-term', 'location' => 'facility'],
-      'child' => ['born' => 9, 'weighed' => 9, 'visits' => [['ago' => 2, 'type' => 'well-child']]],
+      'outcome' => $outcome(9, 'live-pre-term', 'facility'),
+      'child' => $child(9, 9, [$seen(2, 'well-child')]),
     ],
     [
       'site' => 'C',
@@ -240,7 +252,7 @@ function hs_scenario_cases() {
     $cases[] = [
       'site' => 'B',
       'name' => $name,
-      // Every one is 100 days pregnant at her only visit.
+      // Each pregnancy is 100 days along at its only visit.
       'ga' => 100 + $ago[$index],
       'risk' => strpos($name, 'control') === FALSE,
       'hiv' => $name == 'B07 HIV positive person',
@@ -443,7 +455,11 @@ function hs_scenario_create_case(array $case, $site, $anchor, array &$state) {
       $measurement('medical_history', ['field_medical_history' => $visit['history']]);
     }
     if (isset($visit['muac'])) {
-      $measurement('prenatal_nutrition', ['field_muac' => $visit['muac'], 'field_height' => 160, 'field_weight' => 60]);
+      $measurement('prenatal_nutrition', [
+        'field_muac' => $visit['muac'],
+        'field_height' => 160,
+        'field_weight' => 60,
+      ]);
     }
   }
 
@@ -626,10 +642,12 @@ function hs_scenario_spans($today, $cohort) {
   };
   $month = date('Y-m-01', strtotime($today));
   $quarter_month = 3 * (int) ((date('n', strtotime($today)) - 1) / 3) + 1;
+  $week = $shift($today, '-' . (hs_scenario_days($cohort, $today) % 7) . ' days');
+  $quarter = date('Y-', strtotime($today)) . sprintf('%02d', $quarter_month) . '-01';
   $starts = [
-    'Week' => [$shift($today, '-' . (hs_scenario_days($cohort, $today) % 7) . ' days'), '-7 days'],
+    'Week' => [$week, '-7 days'],
     'Month' => [$month, '-1 month'],
-    'Quarter' => [date('Y-', strtotime($today)) . sprintf('%02d', $quarter_month) . '-01', '-3 months'],
+    'Quarter' => [$quarter, '-3 months'],
     'Year' => [date('Y-01-01', strtotime($today)), '-1 year'],
   ];
 
@@ -811,9 +829,17 @@ function hs_scenario_program_blocks(array $figures_by_site) {
   // Block => figure, and the rate from which a site counts: at least, or over.
   $blocks = [
     'Early ANC Coverage ≥80%' => ['Early ANC Booking Rate', 'at least', 80],
-    'Early Ultrasound Coverage ≥85%' => ['Early Ultrasound Coverage', 'at least', 85],
+    'Early Ultrasound Coverage ≥85%' => [
+      'Early Ultrasound Coverage',
+      'at least',
+      85,
+    ],
     'Sites with Inadequate GWG >10%' => ['Inadequate GWG', 'over', 10],
-    'Sites with Delayed/Missing Birth Weight >5%' => ['Delayed or Missing Birth Weight', 'over', 5],
+    'Sites with Delayed/Missing Birth Weight >5%' => [
+      'Delayed or Missing Birth Weight',
+      'over',
+      5,
+    ],
     'Sites with Elevated Preterm Births >15%' => ['Preterm Births', 'over', 15],
   ];
 
