@@ -26,6 +26,7 @@ import Backend.Measurement.Model
         )
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.Person.Model exposing (Person)
+import Backend.Village.Utils exposing (personLivesInVillage)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import RemoteData exposing (RemoteData(..))
@@ -246,10 +247,40 @@ mapStockManagementMeasurements id func model =
 the person's saved state is given, after `people` is updated with it.
 -}
 updatePersonCaches : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
-updatePersonCaches _ _ model =
+updatePersonCaches personId person model =
+    let
+        -- Each loaded residents list gains or loses the person, by where they
+        -- live now.
+        peopleInVillage =
+            Dict.map
+                (\villageId ->
+                    RemoteData.map
+                        (if not person.deleted && personLivesInVillage person model villageId then
+                            Dict.insert personId person
+
+                         else
+                            Dict.remove personId
+                        )
+                )
+                model.peopleInVillage
+
+        residentCounts =
+            Dict.map (\_ -> RemoteData.map Dict.size)
+
+        -- Village stock counts Aheza given to residents, so it is calculated
+        -- again when a residents list changed.
+        villageStockManagementData =
+            if residentCounts peopleInVillage /= residentCounts model.peopleInVillage then
+                Dict.empty
+
+            else
+                model.villageStockManagementData
+    in
     { model
         | personSearchesByName = Dict.empty
         , personSearchesByNationalId = Dict.empty
+        , peopleInVillage = peopleInVillage
+        , villageStockManagementData = villageStockManagementData
     }
 
 
