@@ -455,9 +455,6 @@ referralFormWithDefault form saved =
             form
             (\value ->
                 let
-                    hasSign sign =
-                        EverySet.member sign value.referralSigns
-
                     -- Both phases share one record. A saved hospital answer says
                     -- nothing about ANC services, so each question is filled only
                     -- when the record answered it.
@@ -473,28 +470,38 @@ referralFormWithDefault form saved =
                     referToANCServices =
                         or form.referToANCServices (answeredWhen (facilityAnswered FacilityANCServices) ReferToANCServices)
 
-                    -- Follow-up answers are read from the record only while
-                    -- its "referred" answer still stands on the form.
-                    savedReferralStands referralSign referredOnForm =
-                        hasSign referralSign && referredOnForm == Just True
-
-                    savedANCReferralStands =
-                        savedReferralStands ReferToANCServices referToANCServices
+                    followUp =
+                        Backend.Measurement.Utils.savedReferralFollowUp value.referralSigns
                 in
                 { referToHospital = referToHospital
                 , referralFormHospital =
                     or form.referralFormHospital
-                        (answeredWhen (savedReferralStands ReferToHospital referToHospital) ReferralFormHospital)
+                        (followUp ReferToHospital referToHospital ReferralFormHospital)
                 , referToANCServices = referToANCServices
                 , referralFormANCServices =
                     or form.referralFormANCServices
-                        (answeredWhen savedANCReferralStands ReferralFormANCServices)
+                        (followUp ReferToANCServices referToANCServices ReferralFormANCServices)
                 , accompanyToANCServices =
                     or form.accompanyToANCServices
-                        (answeredWhen savedANCReferralStands AccompanyToANCServices)
+                        (followUp ReferToANCServices referToANCServices AccompanyToANCServices)
                 , nonReferralReasons = or form.nonReferralReasons value.nonReferralReasons
                 }
             )
+        |> withoutReasonsForReferred
+
+
+{-| A reason for not referring is kept only while its place is answered No.
+-}
+withoutReasonsForReferred : ReferralForm -> ReferralForm
+withoutReasonsForReferred form =
+    { form
+        | nonReferralReasons =
+            Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
+                [ ( FacilityHospital, form.referToHospital )
+                , ( FacilityANCServices, form.referToANCServices )
+                ]
+                form.nonReferralReasons
+    }
 
 
 referralFormWithDefaultInitialPhase : ReferralForm -> Maybe ReferralValue -> ReferralForm
@@ -521,6 +528,7 @@ referralFormWithDefaultRecurrentPhase form saved =
                         |> withoutHospitalNonReferralReasons
                     )
         }
+            |> withoutReasonsForReferred
 
     else
         seeded

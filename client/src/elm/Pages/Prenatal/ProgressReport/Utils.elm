@@ -1,6 +1,6 @@
 module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, wrapWithLI)
 
-import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareValue)
+import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
 import Date
 import EverySet exposing (EverySet)
@@ -28,11 +28,15 @@ thumbnailDimensions =
 
 
 {-| The medicines the progress report lists as treatment for a saved Outside
-Care record's diagnoses.
+Care record's diagnoses: none unless the record says medicine was given.
 -}
 outsideCareMedicationsForReport : OutsideCareValue diagnosis -> Maybe (EverySet OutsideCareMedication)
 outsideCareMedicationsForReport value =
-    value.medications
+    if EverySet.member GivenMedicine value.signs then
+        value.medications
+
+    else
+        Nothing
 
 
 updateChronicHypertensionDiagnoses : NominalDate -> EverySet PrenatalDiagnosis -> AssembledData -> List PrenatalDiagnosis -> List PrenatalDiagnosis
