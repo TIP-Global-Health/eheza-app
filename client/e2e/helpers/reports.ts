@@ -95,6 +95,32 @@ export async function drupalLogin(
   });
 }
 
+/**
+ * Log in to Drupal through a one-time login link from drush, so no password
+ * is assumed: a local copy of a live database keeps the live passwords.
+ *
+ * Note: execSync with a fixed command; the uid is checked to be a number.
+ */
+export async function drupalOneTimeLogin(page: Page, uid = 1) {
+  if (!Number.isInteger(uid) || uid < 1) {
+    throw new Error(`Invalid uid: ${uid}`);
+  }
+  const { drushCmd, cwd } = drushEnv();
+  const baseUrl = getDdevUrl();
+  const output = execSync(
+    `${drushCmd} uli ${uid} --uri=${baseUrl} --no-browser`,
+    { cwd, timeout: 30000, encoding: 'utf-8', stdio: 'pipe' },
+  );
+  const link = output.split('\n').map(line => line.trim()).find(line => line.includes('/user/reset/'));
+  if (!link) {
+    throw new Error(`drush uli printed no login link: ${output}`);
+  }
+  await page.goto(link);
+  await page.waitForURL(url => !url.pathname.startsWith('/user/reset'), {
+    timeout: 15000,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Report data generation via drush
 // ---------------------------------------------------------------------------
