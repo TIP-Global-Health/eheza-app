@@ -484,10 +484,25 @@ referralFormWithDefault form saved =
                 , accompanyToANCServices =
                     or form.accompanyToANCServices
                         (followUp ReferToANCServices referToANCServices AccompanyToANCServices)
-                , nonReferralReasons = or form.nonReferralReasons value.nonReferralReasons
+                , nonReferralReasons =
+                    -- A saved reason for a place the record refers to is not read.
+                    Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
+                        (List.map (\( facility, sign, _ ) -> ( facility, Just (EverySet.member sign value.referralSigns) )) referralPlaces)
+                        value.nonReferralReasons
+                        |> or form.nonReferralReasons
                 }
             )
         |> withoutReasonsForReferred
+
+
+{-| The places an NCD referral asks about, each with its "referred" sign and
+form answer.
+-}
+referralPlaces : List ( ReferralFacility, ReferToFacilitySign, ReferralForm -> Maybe Bool )
+referralPlaces =
+    [ ( FacilityHospital, ReferToHospital, .referToHospital )
+    , ( FacilityANCServices, ReferToANCServices, .referToANCServices )
+    ]
 
 
 {-| A reason for not referring is kept only while its place is answered No.
@@ -497,9 +512,7 @@ withoutReasonsForReferred form =
     { form
         | nonReferralReasons =
             Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
-                [ ( FacilityHospital, form.referToHospital )
-                , ( FacilityANCServices, form.referToANCServices )
-                ]
+                (List.map (\( facility, _, answer ) -> ( facility, answer form )) referralPlaces)
                 form.nonReferralReasons
     }
 

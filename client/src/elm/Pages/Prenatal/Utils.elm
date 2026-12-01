@@ -3523,10 +3523,28 @@ referralFormWithDefault form saved =
                 , accompanyToNCDProgram = or form.accompanyToNCDProgram (followUp ReferToNCDProgram referToNCDProgram AccompanyToNCDProgram)
                 , referToUltrasound = referToUltrasound
                 , referralFormUltrasound = or form.referralFormUltrasound (followUp ReferToUltrasound referToUltrasound ReferralFormUltrasound)
-                , facilityNonReferralReasons = or form.facilityNonReferralReasons value.facilityNonReferralReasons
+                , facilityNonReferralReasons =
+                    -- A saved reason for a place the record refers to is not read.
+                    Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
+                        (List.map (\( facility, sign, _ ) -> ( facility, Just (EverySet.member sign referralSigns) )) referralPlaces)
+                        value.facilityNonReferralReasons
+                        |> or form.facilityNonReferralReasons
                 }
             )
         |> withoutReasonsForReferred
+
+
+{-| The places the nurse refers to, each with its "referred" sign and form
+answer.
+-}
+referralPlaces : List ( ReferralFacility, ReferToFacilitySign, ReferralForm -> Maybe Bool )
+referralPlaces =
+    [ ( FacilityHospital, ReferToHospital, .referToHospital )
+    , ( FacilityMentalHealthSpecialist, ReferToMentalHealthSpecialist, .referToMentalHealthSpecialist )
+    , ( FacilityARVProgram, ReferToARVProgram, .referToARVProgram )
+    , ( FacilityNCDProgram, ReferToNCDProgram, .referToNCDProgram )
+    , ( FacilityUltrasound, ReferToUltrasound, .referToUltrasound )
+    ]
 
 
 {-| A reason for not referring is kept only while its place is answered No.
@@ -3536,12 +3554,7 @@ withoutReasonsForReferred form =
     { form
         | facilityNonReferralReasons =
             Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
-                [ ( FacilityHospital, form.referToHospital )
-                , ( FacilityMentalHealthSpecialist, form.referToMentalHealthSpecialist )
-                , ( FacilityARVProgram, form.referToARVProgram )
-                , ( FacilityNCDProgram, form.referToNCDProgram )
-                , ( FacilityUltrasound, form.referToUltrasound )
-                ]
+                (List.map (\( facility, _, answer ) -> ( facility, answer form )) referralPlaces)
                 form.facilityNonReferralReasons
     }
 
