@@ -3449,7 +3449,7 @@ generateVaccinationProgress measurements =
 
 referralFormWithDefault : ReferralForm -> Maybe PrenatalReferralValue -> ReferralForm
 referralFormWithDefault form saved =
-    saved
+    Maybe.map withoutContradictedReasons saved
         |> unwrap
             form
             (\value ->
@@ -3460,20 +3460,15 @@ referralFormWithDefault form saved =
                     savedReferToHealthCenter =
                         resolveFromHCSignsValue ReferToHealthCenter
 
-                    referToHealthCenter =
-                        or form.referToHealthCenter savedReferToHealthCenter
-
                     -- The health centre's follow-up answers are read from the
-                    -- record only while its saved Yes still stands on the form.
+                    -- record only when it saved Yes.
                     healthCenterFollowUp formValue sign =
-                        Measurement.Utils.whenAnsweredYes referToHealthCenter
-                            (or formValue
-                                (if savedReferToHealthCenter == Just True then
-                                    resolveFromHCSignsValue sign
+                        or formValue
+                            (if savedReferToHealthCenter == Just True then
+                                resolveFromHCSignsValue sign
 
-                                 else
-                                    Nothing
-                                )
+                             else
+                                Nothing
                             )
 
                     referralSigns =
@@ -3505,11 +3500,9 @@ referralFormWithDefault form saved =
                         or form.referToUltrasound (answerFor FacilityUltrasound ReferToUltrasound)
                 in
                 { handReferralForm = healthCenterFollowUp form.handReferralForm HandReferrerForm
-                , referToHealthCenter = referToHealthCenter
+                , referToHealthCenter = or form.referToHealthCenter savedReferToHealthCenter
                 , accompanyToHealthCenter = healthCenterFollowUp form.accompanyToHealthCenter PrenatalAccompanyToHC
-                , reasonForNotSendingToHC =
-                    Measurement.Utils.whenAnsweredNo referToHealthCenter
-                        (or form.reasonForNotSendingToHC value.reasonForNotSendingToHC)
+                , reasonForNotSendingToHC = or form.reasonForNotSendingToHC value.reasonForNotSendingToHC
                 , referToHospital = referToHospital
                 , referralFormHospital = or form.referralFormHospital (followUp ReferToHospital referToHospital ReferralFormHospital)
                 , referToMentalHealthSpecialist = referToMentalHealthSpecialist
@@ -3523,15 +3516,10 @@ referralFormWithDefault form saved =
                 , accompanyToNCDProgram = or form.accompanyToNCDProgram (followUp ReferToNCDProgram referToNCDProgram AccompanyToNCDProgram)
                 , referToUltrasound = referToUltrasound
                 , referralFormUltrasound = or form.referralFormUltrasound (followUp ReferToUltrasound referToUltrasound ReferralFormUltrasound)
-                , facilityNonReferralReasons =
-                    -- A saved reason for a place the record refers to is not read.
-                    Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
-                        (List.map (\( facility, sign, _ ) -> ( facility, Just (EverySet.member sign referralSigns) )) referralPlaces)
-                        value.facilityNonReferralReasons
-                        |> or form.facilityNonReferralReasons
+                , facilityNonReferralReasons = or form.facilityNonReferralReasons value.facilityNonReferralReasons
                 }
             )
-        |> withoutReasonsForReferred
+        |> withoutUnaskedAnswers
 
 
 {-| The places the nurse refers to, each with its "referred" sign and form
@@ -3547,15 +3535,36 @@ referralPlaces =
     ]
 
 
-{-| A reason for not referring is kept only while its place is answered No.
+{-| The record without a reason for not referring to a place, or to the health
+centre, that it refers to.
 -}
-withoutReasonsForReferred : ReferralForm -> ReferralForm
-withoutReasonsForReferred form =
-    { form
+withoutContradictedReasons : PrenatalReferralValue -> PrenatalReferralValue
+withoutContradictedReasons value =
+    { value
         | facilityNonReferralReasons =
-            Backend.Measurement.Utils.withoutNonReferralReasonsForReferred
-                (List.map (\( facility, _, answer ) -> ( facility, answer form )) referralPlaces)
-                form.facilityNonReferralReasons
+            Backend.Measurement.Utils.nonReferralReasonsByRecord referralPlaces
+                (Maybe.withDefault EverySet.empty value.referToFacilitySigns)
+                value.facilityNonReferralReasons
+        , reasonForNotSendingToHC =
+            if Maybe.map (EverySet.member ReferToHealthCenter) value.sendToHCSigns == Just True then
+                Nothing
+
+            else
+                value.reasonForNotSendingToHC
+    }
+
+
+{-| Answers to questions the form no longer asks are dropped: the reason for a
+place answered Yes, and the health centre answers of the other branch.
+-}
+withoutUnaskedAnswers : ReferralForm -> ReferralForm
+withoutUnaskedAnswers form =
+    { form
+        | handReferralForm = Measurement.Utils.whenAnsweredYes form.referToHealthCenter form.handReferralForm
+        , accompanyToHealthCenter = Measurement.Utils.whenAnsweredYes form.referToHealthCenter form.accompanyToHealthCenter
+        , reasonForNotSendingToHC = Measurement.Utils.whenAnsweredNo form.referToHealthCenter form.reasonForNotSendingToHC
+        , facilityNonReferralReasons =
+            Backend.Measurement.Utils.nonReferralReasonsByAnswers referralPlaces form form.facilityNonReferralReasons
     }
 
 
@@ -3579,21 +3588,28 @@ referralFormWithDefaultRecurrentPhase form saved =
             , referralFormHospital = form.referralFormHospital
             , facilityNonReferralReasons =
                 or form.facilityNonReferralReasons
-                    (Maybe.andThen .facilityNonReferralReasons saved
+                    (Maybe.map withoutContradictedReasons saved
+                        |> Maybe.andThen .facilityNonReferralReasons
                         |> withoutHospitalNonReferralReasons
                     )
         }
-            |> withoutReasonsForReferred
+            |> withoutUnaskedAnswers
 
     else
         seeded
 
 
+{-| The hospital answer, read from the record without contradicted reasons.
+-}
 hospitalReferralAnswer : PrenatalReferralValue -> ( Bool, Bool, EverySet NonReferralSign )
 hospitalReferralAnswer value =
+    let
+        cleaned =
+            withoutContradictedReasons value
+    in
     Backend.Measurement.Utils.hospitalReferralAnswer
-        (Maybe.withDefault EverySet.empty value.referToFacilitySigns)
-        value.facilityNonReferralReasons
+        (Maybe.withDefault EverySet.empty cleaned.referToFacilitySigns)
+        cleaned.facilityNonReferralReasons
 
 
 toPrenatalReferralValueWithDefaultInitialPhase : Maybe PrenatalReferralValue -> ReferralForm -> Maybe PrenatalReferralValue
