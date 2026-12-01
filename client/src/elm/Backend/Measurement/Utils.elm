@@ -3671,11 +3671,11 @@ withoutNonReferralReasonsForReferred : List ( ReferralFacility, Maybe Bool ) -> 
 withoutNonReferralReasonsForReferred answers reasons =
     List.foldl
         (\( facility, answer ) current ->
-            let
-                toSign =
-                    nonReferralReasonToSign facility
-            in
             if answer == Just True then
+                let
+                    toSign =
+                        nonReferralReasonToSign facility
+                in
                 getCurrentReasonForNonReferral toSign current
                     |> Maybe.map (\reason -> Maybe.map (EverySet.remove (toSign reason)) current)
                     |> Maybe.withDefault current
