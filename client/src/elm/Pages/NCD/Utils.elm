@@ -461,12 +461,8 @@ referralFormWithDefault form saved =
                     -- Both phases share one record. A saved hospital answer says
                     -- nothing about ANC services, so each question is filled only
                     -- when the record answered it.
-                    answeredWhen answered sign =
-                        if answered then
-                            Just (hasSign sign)
-
-                        else
-                            Nothing
+                    answeredWhen answered =
+                        Backend.Measurement.Utils.savedReferralAnswer answered value.referralSigns
 
                     facilityAnswered =
                         Backend.Measurement.Utils.referralToFacilityCompleted value.referralSigns value.nonReferralReasons
