@@ -101,6 +101,7 @@ decodePrenatalVisit =
     succeed PrenatalVisit
         |> required "d" decodeYYYYMMDD
         |> required "t" (map (\encounterType -> not (List.member encounterType [ "nurse-postpartum", "chw-postpartum" ])) string)
+        |> required "t" (map ((==) "nurse") string)
         |> required "ind" (map (List.filterMap prenatalIndicatorFromCode) (list string))
 
 

@@ -112,7 +112,7 @@ posted on #2231.
 | --- | --- | --- | --- |
 | Early ANC Booking Rate | First visit in the first trimester ÷ ANC clients | `visits.d`, `edd` | Data present. The app's first trimester, under 13 weeks, decided on 19 October 2026; the spec said under 14. Any visit type counts as first ANC. |
 | Median GA at First ANC | Median gestational age at first visit | `visits.d`, `edd` | Data present. |
-| Early Ultrasound Coverage | Ultrasound under 20 weeks ÷ eligible pregnancies | `us`, `edd` | Data present. "Eligible pregnancies" is undefined. |
+| Early Ultrasound Coverage | Ultrasound under 20 weeks ÷ eligible pregnancies | `us`, `edd` | Data present. Eligible means seen by a nurse by week 20: only a nurse's visit offers the ultrasound. |
 | High-Risk Pregnancy Rate | High-risk ÷ total pregnancies | `risks` | Data present. The NCD list and the C-section sources above are our reading; to confirm. |
 | Postpartum Hemorrhage Rate | PPH cases ÷ deliveries | none | Not captured by the app. Parked by HealthyStart. |
 | Complete ANC Attendance Rate | 8 or more visits ÷ eligible women | `visits` | Data present. "Eligible women" is undefined; likely concluded pregnancies. |
@@ -159,7 +159,7 @@ without one. Antenatal visits are every visit type but postpartum.
 | Total Children on Routine Care | Newborn has a routine care visit in the period | |
 | Early ANC Booking Rate | First antenatal visit in the period | First visit under 13 weeks |
 | Median GA at First ANC | First antenatal visit in the period | Median weeks at that visit |
-| Early Ultrasound Coverage | Reached 20 weeks in the period, seen by then | Scanned before 20 weeks |
+| Early Ultrasound Coverage | Reached 20 weeks in the period, seen by a nurse by then | Scanned before 20 weeks |
 | High-Risk Pregnancy Rate | An antenatal visit in the period | Any `risks` code |
 | Complete ANC Attendance Rate | Concluded in the period | 8 or more antenatal visits |
 | Aspirin coverage | An antenatal visit in the period, `pe` risk | Aspirin at any visit |

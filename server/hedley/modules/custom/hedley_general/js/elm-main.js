@@ -10446,9 +10446,9 @@ var $author$project$Backend$Dashboard$Decoder$decodeChildRecord = A3(
 				'bd',
 				$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
 				$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$ChildRecord)))));
-var $author$project$Backend$Dashboard$Model$PrenatalVisit = F3(
-	function (date, antenatal, indicators) {
-		return {date: date, antenatal: antenatal, indicators: indicators};
+var $author$project$Backend$Dashboard$Model$PrenatalVisit = F4(
+	function (date, antenatal, nurse, indicators) {
+		return {date: date, nurse: nurse, antenatal: antenatal, indicators: indicators};
 	});
 var $author$project$Backend$Dashboard$Model$IndicatorAspirin = {$: 'IndicatorAspirin'};
 var $author$project$Backend$Dashboard$Model$IndicatorCalcium = {$: 'IndicatorCalcium'};
@@ -10480,19 +10480,26 @@ var $author$project$Backend$Dashboard$Decoder$decodePrenatalVisit = A3(
 		't',
 		A2(
 			$elm$json$Json$Decode$map,
-			function (encounterType) {
-				return !A2(
-					$elm$core$List$member,
-					encounterType,
-					_List_fromArray(
-						['nurse-postpartum', 'chw-postpartum']));
-			},
+			$elm$core$Basics$eq('nurse'),
 			$elm$json$Json$Decode$string),
 		A3(
 			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-			'd',
-			$author$project$Gizra$NominalDate$decodeYYYYMMDD,
-			$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PrenatalVisit))));
+			't',
+			A2(
+				$elm$json$Json$Decode$map,
+				function (encounterType) {
+					return !A2(
+						$elm$core$List$member,
+						encounterType,
+						_List_fromArray(
+							['nurse-postpartum', 'chw-postpartum']));
+				},
+				$elm$json$Json$Decode$string),
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'd',
+				$author$project$Gizra$NominalDate$decodeYYYYMMDD,
+				$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PrenatalVisit)))));
 var $author$project$Backend$Dashboard$Model$HomeDelivery = {$: 'HomeDelivery'};
 var $author$project$Backend$Dashboard$Model$FacilityDelivery = {$: 'FacilityDelivery'};
 var $author$project$Backend$Dashboard$Decoder$deliveryLocationFromCode = function (code) {
@@ -47496,14 +47503,13 @@ var $author$project$Pages$Dashboard$Figures$earlyUltrasoundRate = function (span
 					function (weekTwenty) {
 						return A2($author$project$Pages$Dashboard$Figures$inSpan, span, weekTwenty) && A2(
 							$elm$core$List$any,
-							A2(
-								$elm$core$Basics$composeR,
-								function ($) {
-									return $.date;
-								},
-								$author$project$Pages$Dashboard$Figures$isBefore(
-									A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, weekTwenty))),
-							$author$project$Pages$Dashboard$Figures$antenatalVisits(record));
+							function (visit) {
+								return visit.nurse && A2(
+									$author$project$Pages$Dashboard$Figures$isBefore,
+									A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, weekTwenty),
+									visit.date);
+							},
+							record.visits);
 					},
 					$author$project$Pages$Dashboard$Figures$weekTwentyDate(record));
 			}),
