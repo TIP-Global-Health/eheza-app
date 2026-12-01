@@ -93,7 +93,7 @@ facilityFigures currentDate firstCohortDate records site period =
     in
     { tiles = tiles currentDate span TotalDeliveriesInstitutional (.deliveryLocation >> (==) (Just FacilityDelivery)) siteRecords
     , kpis = blocks.kpis
-    , coverage = coverage span siteRecords
+    , coverage = coverage currentDate span siteRecords
     , alerts = facilityAlerts currentDate siteRecords
     , series = blocks.series
     }
@@ -117,7 +117,7 @@ programFigures currentDate firstCohortDate records period =
     in
     { tiles = tiles currentDate span TotalDeliveriesProgram isBirth records
     , kpis = blocks.kpis
-    , coverage = coverage span records
+    , coverage = coverage currentDate span records
     , alerts =
         List.filterMap identity
             [ alert AlertSitesWithDelayedBirthWeightRecording (delayedBirthWeightThreshold currentDate)
@@ -272,19 +272,8 @@ span that the deliveries tile counts.
 tiles : NominalDate -> Span -> DashboardLabel -> (PregnancyRecord -> Bool) -> List PregnancyRecord -> List Tile
 tiles currentDate span deliveriesLabel isDelivery records =
     let
-        -- Gestational age today of the pregnancies still in care: not
-        -- concluded, and under 42 weeks.
         inCare =
-            List.filterMap
-                (\record ->
-                    if Maybe.Extra.isJust record.dateConcluded then
-                        Nothing
-
-                    else
-                        gestationalAgeDays record currentDate
-                            |> Maybe.Extra.filter (\days -> days >= 0 && days < 294)
-                )
-                records
+            List.filterMap (inCareAgeDays currentDate) records
 
         countInCare isInTrimester =
             List.Extra.count isInTrimester inCare
@@ -512,14 +501,23 @@ pretermRate span =
 -- COVERAGE BARS
 
 
-coverage : Span -> List PregnancyRecord -> List Coverage
-coverage span records =
+{-| Aspirin counts the pregnancies at risk of pre-eclampsia seen in the span.
+Calcium counts the women in ANC care today, as their tile does, so it ignores
+the span.
+-}
+coverage : NominalDate -> Span -> List PregnancyRecord -> List Coverage
+coverage currentDate span records =
     let
-        seen =
-            List.filter (seenIn span) records
+        aspirin =
+            List.filter (\record -> record.preEclampsiaRisk && seenIn span record) records
+                |> rate (received IndicatorAspirin)
+
+        calcium =
+            List.filter (inCareAgeDays currentDate >> Maybe.Extra.isJust) records
+                |> rate (received IndicatorCalcium)
     in
-    [ Coverage Aspirin ProphylaxisCoverage (List.filter .preEclampsiaRisk seen |> rate (received IndicatorAspirin)) Implemented
-    , Coverage Calcium ProphylaxisCoverage (rate (received IndicatorCalcium) seen) Implemented
+    [ Coverage Aspirin ProphylaxisCoverage aspirin Implemented
+    , Coverage Calcium ProphylaxisCoverage calcium Implemented
     , Coverage Sqlns SupplementCoverage Nothing NotImplemented
     ]
 
@@ -585,6 +583,19 @@ antenatalVisits =
 gestationalAgeDays : PregnancyRecord -> NominalDate -> Maybe Int
 gestationalAgeDays record date =
     Maybe.map (\edd -> 280 - diffDays date edd) record.edd
+
+
+{-| Gestational age today of a pregnancy still in ANC care: not concluded, and
+under 42 weeks. Nothing for any other pregnancy.
+-}
+inCareAgeDays : NominalDate -> PregnancyRecord -> Maybe Int
+inCareAgeDays currentDate record =
+    if Maybe.Extra.isJust record.dateConcluded then
+        Nothing
+
+    else
+        gestationalAgeDays record currentDate
+            |> Maybe.Extra.filter (\days -> days >= 0 && days < 294)
 
 
 firstAntenatalAgeDays : PregnancyRecord -> Maybe Int

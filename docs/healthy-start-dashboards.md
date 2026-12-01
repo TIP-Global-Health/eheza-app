@@ -152,7 +152,7 @@ without one. Antenatal visits are every visit type but postpartum.
 
 | Figure | Pregnancies counted | Of which |
 | --- | --- | --- |
-| Women Currently in ANC Care | Not concluded, under 42 weeks today | |
+| Women Currently in ANC Care | Not concluded, under 42 weeks today; ignores the Time filter | |
 | Pregnancies by trimester | The same, by gestational age today | |
 | Total Deliveries (Institutional) | Concluded in the period, delivered at a facility | |
 | Total Children on Routine Care | Newborn has a routine care visit in the period | |
@@ -162,7 +162,7 @@ without one. Antenatal visits are every visit type but postpartum.
 | High-Risk Pregnancy Rate | An antenatal visit in the period | Any `risks` code |
 | Complete ANC Attendance Rate | Concluded in the period | 8 or more antenatal visits |
 | Aspirin coverage | An antenatal visit in the period, `pe` risk | Aspirin at any visit |
-| Calcium coverage | An antenatal visit in the period | Calcium at any visit |
+| Calcium coverage | In ANC care today, as the tile counts; ignores the Time filter | Calcium at any visit |
 
 A dash shows a rate with no pregnancy to count, and the figures not defined or captured yet: ANC
 Miss Rate, Graduated Pairs, Lost to Follow-Up, PPH, SQLNS.
