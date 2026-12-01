@@ -10,6 +10,8 @@ import Backend.Measurement.Model
         , MedicationNonAdministrationSign(..)
         , MedicationSign(..)
         , OutsideCareMedication(..)
+        , OutsideCareSign(..)
+        , OutsideCareValue
         , PostpartumChildDangerSign(..)
         , PostpartumMotherDangerSign(..)
         , PrenatalMeasurements
@@ -26,7 +28,7 @@ import Html
 import Measurement.Utils exposing (reinforceAdherenceQuestion)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
-import Pages.Prenatal.ProgressReport.Utils exposing (resolveMedicationHistoryDate)
+import Pages.Prenatal.ProgressReport.Utils exposing (outsideCareMedicationsForReport, resolveMedicationHistoryDate)
 import Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
@@ -89,6 +91,7 @@ all =
         , moderateAnemiaTreatmentTest
         , chwDangerSignsActionTest
         , medicationHistoryTest
+        , outsideCareGivenNoMedicineTest
         ]
 
 
@@ -666,3 +669,111 @@ medicationHistoryTest =
                 )
                 otherRows
         ]
+
+
+
+-- The antenatal progress report lists, for each diagnosis made at another
+-- facility, the medicines the Outside Care record gives for it. A record whose
+-- "given medicine" answer is No has no treatment to show, even when it still
+-- lists medicines: an earlier release kept the medicines of a Yes changed to
+-- No. Each scenario renders the diagnosis line the report draws from what
+-- outsideCareMedicationsForReport gives for the stored record.
+
+
+{-| A stored Outside Care record: seen at another facility, with the given
+diagnoses, "given medicine" answered by the flag, and the medicines listed.
+-}
+outsideCareRecord : Bool -> List PrenatalDiagnosis -> Maybe (List OutsideCareMedication) -> OutsideCareValue PrenatalDiagnosis
+outsideCareRecord givenMedicine diagnoses medications =
+    { signs =
+        EverySet.fromList
+            ([ SeenAtAnotherFacility, GivenNewDiagnoses ]
+                ++ (if givenMedicine then
+                        [ GivenMedicine ]
+
+                    else
+                        []
+                   )
+            )
+    , diagnoses = Just (EverySet.fromList diagnoses)
+    , medications = Maybe.map EverySet.fromList medications
+    }
+
+
+{-| The report's line for the diagnosis, drawn from the stored record.
+-}
+reportLine : PrenatalDiagnosis -> OutsideCareValue PrenatalDiagnosis -> Query.Single msg
+reportLine diagnosis value =
+    renderStored diagnosis (outsideCareMedicationsForReport value)
+
+
+{-| Each illness with a medicine question, with one of its medicines.
+-}
+illnessesWithMedicine : List ( PrenatalDiagnosis, OutsideCareMedication )
+illnessesWithMedicine =
+    [ ( DiagnosisMalariaInitialPhase, OutsideCareMedicationCoartem )
+    , ( DiagnosisChronicHypertensionImmediate, OutsideCareMedicationMethyldopa2 )
+    , ( DiagnosisSyphilisRecurrentPhase, OutsideCareMedicationPenecilin1 )
+    , ( DiagnosisModerateAnemiaRecurrentPhase, OutsideCareMedicationIron1 )
+    , ( DiagnosisHIVInitialPhase, OutsideCareMedicationTDF3TC )
+    ]
+
+
+outsideCareGivenNoMedicineTest : Test
+outsideCareGivenNoMedicineTest =
+    describe "The antenatal progress report shows no outside-care treatment for a record whose \"given medicine\" answer is \"No\", including records already saved that way with medicines." <|
+        List.map
+            (\( diagnosis, medication ) ->
+                test (diagnosisForTest diagnosis ++ ": record says given no medicine but still lists a medicine for it: the line names no treatment") <|
+                    \_ ->
+                        outsideCareRecord False (List.map Tuple.first illnessesWithMedicine) (Just (List.map Tuple.second illnessesWithMedicine))
+                            |> reportLine diagnosis
+                            |> Expect.all
+                                [ Query.hasNot [ text "treated with" ]
+                                , Query.hasNot [ text (label medication) ]
+                                ]
+            )
+            illnessesWithMedicine
+            ++ [ test "malaria: record says given no medicine, as saved now with no medicine: no treatment" <|
+                    \_ ->
+                        outsideCareRecord False [ DiagnosisMalariaInitialPhase ] (Just [ NoOutsideCareMedications ])
+                            |> reportLine DiagnosisMalariaInitialPhase
+                            |> Query.hasNot [ text "treated with" ]
+               , test "malaria: record says given no medicine, with no medicines set at all: no treatment" <|
+                    \_ ->
+                        outsideCareRecord False [ DiagnosisMalariaInitialPhase ] Nothing
+                            |> reportLine DiagnosisMalariaInitialPhase
+                            |> Query.hasNot [ text "treated with" ]
+               , test "guard: malaria, record says given medicine, with Coartem: the line reads treated with Coartem" <|
+                    \_ ->
+                        outsideCareRecord True [ DiagnosisMalariaInitialPhase ] (Just [ OutsideCareMedicationCoartem ])
+                            |> reportLine DiagnosisMalariaInitialPhase
+                            |> Query.has [ text (treatedWith OutsideCareMedicationCoartem) ]
+               , test "guard: HIV, record says given medicine, with None of these for HIV: the line reads no treatment administered" <|
+                    \_ ->
+                        outsideCareRecord True [ DiagnosisHIVInitialPhase ] (Just [ NoOutsideCareMedicationForHIV ])
+                            |> reportLine DiagnosisHIVInitialPhase
+                            |> Query.has [ text noTreatment ]
+               ]
+
+
+diagnosisForTest : PrenatalDiagnosis -> String
+diagnosisForTest diagnosis =
+    case diagnosis of
+        DiagnosisChronicHypertensionImmediate ->
+            "chronic hypertension"
+
+        DiagnosisHIVInitialPhase ->
+            "HIV"
+
+        DiagnosisMalariaInitialPhase ->
+            "malaria"
+
+        DiagnosisModerateAnemiaRecurrentPhase ->
+            "moderate anemia"
+
+        DiagnosisSyphilisRecurrentPhase ->
+            "syphilis"
+
+        _ ->
+            "another diagnosis"
