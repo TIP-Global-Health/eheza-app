@@ -4414,6 +4414,13 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.SiteInCatchmentArea site area ->
+            { english = site ++ " (" ++ area ++ ")"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.SitesWithPoorChildGrowthOutcomes ->
             { english = "Sites with Poor Child Growth Outcomes (>10%)"
             , kinyarwanda = Nothing

@@ -15620,6 +15620,10 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Elevated Preterm or SGA Births (>15%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithInadequateGwg':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Inadequate GWG (>10%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'SiteInCatchmentArea':
+			var site = label.a;
+			var area = label.b;
+			return {somali: $elm$core$Maybe$Nothing, english: site + (' (' + (area + ')')), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithPoorChildGrowthOutcomes':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Poor Child Growth Outcomes (>10%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'Sqlns':
@@ -46361,13 +46365,6 @@ var $author$project$Pages$Dashboard$View$viewTileRow = F2(
 				$author$project$Pages$Dashboard$View$viewTile(language),
 				tiles));
 	});
-var $author$project$Pages$Dashboard$Utils$dashboardSlug = function (dashboard) {
-	if (dashboard.$ === 'Facility') {
-		return 'facility';
-	} else {
-		return 'program';
-	}
-};
 var $elm$html$Html$h2 = _VirtualDom_node('h2');
 var $elm$html$Html$Attributes$id = $elm$html$Html$Attributes$stringProperty('id');
 var $author$project$Pages$Dashboard$Model$Return = {$: 'Return'};
@@ -46798,6 +46795,13 @@ var $author$project$Pages$Dashboard$Utils$filterLabel = function (key) {
 			return $author$project$Translate$DashboardLabel($author$project$Pages$Dashboard$Model$Time);
 	}
 };
+var $author$project$Pages$Dashboard$Utils$dashboardSlug = function (dashboard) {
+	if (dashboard.$ === 'Facility') {
+		return 'facility';
+	} else {
+		return 'program';
+	}
+};
 var $author$project$Pages$Dashboard$Utils$filterKeySlug = function (key) {
 	switch (key.$) {
 		case 'FilterLocation':
@@ -46963,9 +46967,45 @@ var $author$project$Pages$Dashboard$View$viewFilterRow = F4(
 					A3($author$project$Pages$Dashboard$View$viewFilterControl, language, dashboard, model),
 					filters)));
 	});
+var $elm$core$String$map = _String_map;
 var $author$project$Gizra$NominalDate$formatYYYYMMDD = function (date) {
 	return A2($justinmimbs$date$Date$format, 'yyyy-MM-dd', date);
 };
+var $author$project$Pages$Dashboard$Utils$exportFileName = F4(
+	function (dashboard, names, content, date) {
+		var safe = function (_char) {
+			return (A2(
+				$elm$core$String$contains,
+				$elm$core$String$fromChar(_char),
+				'/\u005C:*?\u0022<>|') || ($elm$core$Char$toCode(_char) < 32)) ? _Utils_chr(' ') : _char;
+		};
+		var nameWords = A2(
+			$elm$core$List$concatMap,
+			A2(
+				$elm$core$Basics$composeR,
+				$elm$core$String$toLower,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$String$map(safe),
+					$elm$core$String$words)),
+			names);
+		return A2(
+			$elm$core$String$join,
+			'-',
+			_Utils_ap(
+				A2(
+					$elm$core$List$cons,
+					'healthystart',
+					A2(
+						$elm$core$List$cons,
+						$author$project$Pages$Dashboard$Utils$dashboardSlug(dashboard),
+						nameWords)),
+				_List_fromArray(
+					[
+						content,
+						$author$project$Gizra$NominalDate$formatYYYYMMDD(date)
+					]))) + '.csv';
+	});
 var $elm_community$list_extra$List$Extra$count = function (predicate) {
 	return A2(
 		$elm$core$List$foldl,
@@ -48292,21 +48332,6 @@ var $author$project$Pages$Dashboard$Figures$facilityFigures = F5(
 			coverage: A3($author$project$Pages$Dashboard$Figures$coverage, currentDate, span, siteRecords)
 		};
 	});
-var $author$project$Pages$Dashboard$Model$ProgramLevel = {$: 'ProgramLevel'};
-var $author$project$Pages$Dashboard$View$resolveSiteName = F3(
-	function (language, dashboard, selectedOption) {
-		if (dashboard.$ === 'Facility') {
-			return A2(
-				$elm$core$Maybe$withDefault,
-				'',
-				A2(
-					$elm$core$Maybe$map,
-					$author$project$Pages$Dashboard$Utils$filterOptionLabel(language),
-					selectedOption($author$project$Pages$Dashboard$Model$FilterSite)));
-		} else {
-			return A2($author$project$Pages$Dashboard$View$translateLabel, language, $author$project$Pages$Dashboard$Model$ProgramLevel);
-		}
-	});
 var $author$project$Pages$Dashboard$View$viewAlert = F2(
 	function (language, alert) {
 		return A2(
@@ -49104,6 +49129,61 @@ var $author$project$Pages$Dashboard$View$viewTrendsPanel = F6(
 					$elm$core$List$head(kpis),
 					A2($author$project$Pages$Dashboard$Utils$kpiById, kpis, selectedId))));
 	});
+var $author$project$Pages$Dashboard$Model$ProgramLevel = {$: 'ProgramLevel'};
+var $author$project$Pages$Dashboard$Model$SiteInCatchmentArea = F2(
+	function (a, b) {
+		return {$: 'SiteInCatchmentArea', a: a, b: b};
+	});
+var $author$project$Pages$Dashboard$Utils$programScopeName = F2(
+	function (language, names) {
+		_v0$2:
+		while (true) {
+			if (names.b) {
+				if (names.b.b) {
+					if (!names.b.b.b) {
+						var areaName = names.a;
+						var _v1 = names.b;
+						var siteName = _v1.a;
+						return A2(
+							$author$project$Translate$translate,
+							language,
+							$author$project$Translate$DashboardLabel(
+								A2($author$project$Pages$Dashboard$Model$SiteInCatchmentArea, siteName, areaName)));
+					} else {
+						break _v0$2;
+					}
+				} else {
+					var name = names.a;
+					return name;
+				}
+			} else {
+				break _v0$2;
+			}
+		}
+		return A2(
+			$author$project$Translate$translate,
+			language,
+			$author$project$Translate$DashboardLabel($author$project$Pages$Dashboard$Model$ProgramLevel));
+	});
+var $author$project$Pages$Dashboard$Utils$programScopeNames = F2(
+	function (location, site) {
+		return A2(
+			$elm$core$List$filterMap,
+			function (option) {
+				switch (option.$) {
+					case 'OptionCatchmentArea':
+						var area = option.a;
+						return $elm$core$Maybe$Just(area.name);
+					case 'OptionHealthCenter':
+						var healthCenter = option.a;
+						return $elm$core$Maybe$Just(healthCenter.name);
+					default:
+						return $elm$core$Maybe$Nothing;
+				}
+			},
+			_List_fromArray(
+				[location, site]));
+	});
 var $author$project$Pages$Dashboard$Model$Indicators = {$: 'Indicators'};
 var $author$project$Pages$Dashboard$Model$ValueColumn = {$: 'ValueColumn'};
 var $author$project$Pages$Dashboard$Model$IndicatorColumn = {$: 'IndicatorColumn'};
@@ -49224,74 +49304,63 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 					},
 					filters));
 		};
-		var siteName = A3($author$project$Pages$Dashboard$View$resolveSiteName, language, dashboard, selectedOption);
-		var exportFileName = function (content) {
-			var siteWords = function () {
-				if (dashboard.$ === 'Facility') {
-					return $elm$core$String$words(
-						$elm$core$String$toLower(siteName));
-				} else {
-					return _List_Nil;
-				}
-			}();
+		var selectedOrAll = function (key) {
 			return A2(
-				$elm$core$String$join,
-				'-',
-				_Utils_ap(
-					A2(
-						$elm$core$List$cons,
-						'healthystart',
-						A2(
-							$elm$core$List$cons,
-							$author$project$Pages$Dashboard$Utils$dashboardSlug(dashboard),
-							siteWords)),
-					_List_fromArray(
-						[
-							content,
-							$author$project$Gizra$NominalDate$formatYYYYMMDD(currentDate)
-						]))) + '.csv';
+				$elm$core$Maybe$withDefault,
+				$author$project$Pages$Dashboard$Model$OptionAll,
+				selectedOption(key));
 		};
+		var location = selectedOrAll($author$project$Pages$Dashboard$Model$FilterLocation);
 		var period = function () {
-			var _v3 = selectedOption($author$project$Pages$Dashboard$Model$FilterTime);
-			if ((_v3.$ === 'Just') && (_v3.a.$ === 'OptionPeriod')) {
-				var selected = _v3.a.a;
+			var _v5 = selectedOption($author$project$Pages$Dashboard$Model$FilterTime);
+			if ((_v5.$ === 'Just') && (_v5.a.$ === 'OptionPeriod')) {
+				var selected = _v5.a.a;
 				return selected;
 			} else {
 				return $author$project$Pages$Dashboard$Model$PeriodMonth;
 			}
 		}();
+		var years = A2($author$project$Pages$Dashboard$Utils$drillYears, currentDate, data.firstCohortDate);
+		var site = selectedOrAll($author$project$Pages$Dashboard$Model$FilterSite);
 		var figures = function () {
 			if (dashboard.$ === 'Facility') {
-				var site = function () {
-					var _v2 = selectedOption($author$project$Pages$Dashboard$Model$FilterSite);
-					if ((_v2.$ === 'Just') && (_v2.a.$ === 'OptionHealthCenter')) {
-						var healthCenter = _v2.a.a;
+				var siteId = function () {
+					if (site.$ === 'OptionHealthCenter') {
+						var healthCenter = site.a;
 						return $elm$core$Maybe$Just(healthCenter.id);
 					} else {
 						return $elm$core$Maybe$Nothing;
 					}
 				}();
-				return A5($author$project$Pages$Dashboard$Figures$facilityFigures, currentDate, data.firstCohortDate, data.records, site, period);
+				return A5($author$project$Pages$Dashboard$Figures$facilityFigures, currentDate, data.firstCohortDate, data.records, siteId, period);
 			} else {
-				var selectedOrAll = function (key) {
-					return A2(
-						$elm$core$Maybe$withDefault,
-						$author$project$Pages$Dashboard$Model$OptionAll,
-						selectedOption(key));
-				};
 				return A4(
 					$author$project$Pages$Dashboard$Figures$programFigures,
 					currentDate,
 					data.firstCohortDate,
-					A3(
-						$author$project$Pages$Dashboard$Utils$programRecords,
-						selectedOrAll($author$project$Pages$Dashboard$Model$FilterLocation),
-						selectedOrAll($author$project$Pages$Dashboard$Model$FilterSite),
-						data.records),
+					A3($author$project$Pages$Dashboard$Utils$programRecords, location, site, data.records),
 					period);
 			}
 		}();
-		var years = A2($author$project$Pages$Dashboard$Utils$drillYears, currentDate, data.firstCohortDate);
+		var _v0 = function () {
+			if (dashboard.$ === 'Facility') {
+				var name = A2($author$project$Pages$Dashboard$Utils$filterOptionLabel, language, site);
+				return _Utils_Tuple2(
+					name,
+					_List_fromArray(
+						[name]));
+			} else {
+				var names = A2($author$project$Pages$Dashboard$Utils$programScopeNames, location, site);
+				return _Utils_Tuple2(
+					A2($author$project$Pages$Dashboard$Utils$programScopeName, language, names),
+					names);
+			}
+		}();
+		var siteName = _v0.a;
+		var scopeNames = _v0.b;
+		var fileName = function (content) {
+			return A4($author$project$Pages$Dashboard$Utils$exportFileName, dashboard, scopeNames, content, currentDate);
+		};
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -49317,7 +49386,7 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 								$author$project$Pages$Dashboard$View$dashboardExportMsg,
 								language,
 								dashboard,
-								exportFileName(
+								fileName(
 									$author$project$Pages$Dashboard$Utils$filterOptionValue(
 										$author$project$Pages$Dashboard$Model$OptionPeriod(period))),
 								figures.tiles,
@@ -49354,16 +49423,16 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 								]))
 						])),
 					function () {
-					var _v0 = model.screen;
-					if (_v0.$ === 'DashboardScreen') {
+					var _v2 = model.screen;
+					if (_v2.$ === 'DashboardScreen') {
 						return $author$project$Gizra$Html$emptyNode;
 					} else {
-						var kpi = _v0.a;
+						var kpi = _v2.a;
 						return A6(
 							$author$project$Pages$Dashboard$View$viewDrillDown,
 							language,
 							dashboard,
-							exportFileName(kpi.id),
+							fileName(kpi.id),
 							years,
 							kpi,
 							figures.series(kpi));

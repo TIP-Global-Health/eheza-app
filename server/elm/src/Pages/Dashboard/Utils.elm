@@ -3,6 +3,7 @@ module Pages.Dashboard.Utils exposing
     , defaultTrendKpi
     , drillDialogId
     , drillYears
+    , exportFileName
     , filterKeySlug
     , filterLabel
     , filterOptionLabel
@@ -12,6 +13,8 @@ module Pages.Dashboard.Utils exposing
     , kpiById
     , monthLabels
     , programRecords
+    , programScopeName
+    , programScopeNames
     , selectFilter
     , selectedFilterValue
     , yearSelLabel
@@ -22,7 +25,7 @@ import AssocList as Dict exposing (Dict)
 import Backend.Components.Model exposing (HealthCenterData, HealthCenterId)
 import Backend.Dashboard.Model exposing (CatchmentArea, PregnancyRecord)
 import Date
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, formatYYYYMMDD)
 import Pages.Components.Utils exposing (healthCentersByName)
 import Pages.Dashboard.Model
     exposing
@@ -78,6 +81,26 @@ drillYears currentDate firstCohortDate =
     in
     List.range firstYear currentYear
         |> List.reverse
+
+
+{-| The export file's name: dashboard, the names of what it counts, content and
+day, like healthystart-program-nemba-gisenyi-month-2026-10-20.csv. Characters a
+file system may refuse become dashes.
+-}
+exportFileName : Dashboard -> List String -> String -> NominalDate -> String
+exportFileName dashboard names content date =
+    let
+        safe char =
+            if String.contains (String.fromChar char) "/\\:*?\"<>|" || Char.toCode char < 32 then
+                ' '
+
+            else
+                char
+
+        nameWords =
+            List.concatMap (String.toLower >> String.map safe >> String.words) names
+    in
+    String.join "-" (("healthystart" :: dashboardSlug dashboard :: nameWords) ++ [ content, formatYYYYMMDD date ]) ++ ".csv"
 
 
 {-| The drill down dialog, which takes focus while it is open.
@@ -267,6 +290,43 @@ programRecords location site =
                     inLocation location healthCenter
     in
     List.filter (.healthCenter >> counted)
+
+
+{-| What the Program figures count, as the banner names it from
+`programScopeNames`: the site in its area, the area or the site alone, or the
+whole program.
+-}
+programScopeName : Language -> List String -> String
+programScopeName language names =
+    case names of
+        [ areaName, siteName ] ->
+            translate language (Translate.DashboardLabel (SiteInCatchmentArea siteName areaName))
+
+        [ name ] ->
+            name
+
+        _ ->
+            translate language (Translate.DashboardLabel ProgramLevel)
+
+
+{-| The names of the selected catchment area and site, area first. Empty while
+neither is selected.
+-}
+programScopeNames : FilterOption -> FilterOption -> List String
+programScopeNames location site =
+    List.filterMap
+        (\option ->
+            case option of
+                OptionCatchmentArea area ->
+                    Just area.name
+
+                OptionHealthCenter healthCenter ->
+                    Just healthCenter.name
+
+                _ ->
+                    Nothing
+        )
+        [ location, site ]
 
 
 {-| Records the viewer's pick. A new Location drops the selected site when the

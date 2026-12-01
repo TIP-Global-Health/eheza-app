@@ -96,6 +96,7 @@ type DashboardLabel
     | SitesWithDelayedBirthWeightRecording
     | SitesWithElevatedPretermOrSgaBirths
     | SitesWithInadequateGwg
+    | SiteInCatchmentArea String String
     | SitesWithPoorChildGrowthOutcomes
     | Sqlns
     | SupplementCoverage

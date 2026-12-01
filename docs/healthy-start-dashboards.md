@@ -195,6 +195,10 @@ catchment areas that hold a health centre; picking one keeps only its health cen
 Intervention Site lists the selected area's health centres. Picking one counts that site alone; a
 new Location clears a site outside the area.
 
+The banner names the selection: "Gisenyi (Nemba)" for a site in an area, the area or site alone,
+or "Program-Level" with neither. Export file names carry them too:
+`healthystart-program-nemba-gisenyi-month-2026-10-20.csv`.
+
 The summary tiles, coverage bars and Time filter count as on the Facility dashboard, over the
 selected sites.
 Total Deliveries (Program) counts births, live or stillborn, wherever they happened.
