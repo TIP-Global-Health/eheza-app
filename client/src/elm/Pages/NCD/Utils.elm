@@ -450,7 +450,14 @@ recommendedTreatmentSignsForDiabetes =
 
 referralFormWithDefault : ReferralForm -> Maybe ReferralValue -> ReferralForm
 referralFormWithDefault form saved =
-    Maybe.map withoutContradictedReasons saved
+    fillReferralForm form (Maybe.map withoutContradictedReasons saved)
+
+
+{-| The form filled from a record already without contradicted reasons.
+-}
+fillReferralForm : ReferralForm -> Maybe ReferralValue -> ReferralForm
+fillReferralForm form cleaned =
+    cleaned
         |> unwrap
             form
             (\value ->
@@ -531,8 +538,11 @@ offered: the hospital question opens unanswered.
 referralFormWithDefaultRecurrentPhase : ReferralForm -> Maybe ReferralValue -> ReferralForm
 referralFormWithDefaultRecurrentPhase form saved =
     let
+        cleaned =
+            Maybe.map withoutContradictedReasons saved
+
         seeded =
-            referralFormWithDefault form saved
+            fillReferralForm form cleaned
     in
     if hospitalReferralAnsweredAtInitialPhase saved then
         { seeded
@@ -540,8 +550,7 @@ referralFormWithDefaultRecurrentPhase form saved =
             , referralFormHospital = form.referralFormHospital
             , nonReferralReasons =
                 or form.nonReferralReasons
-                    (Maybe.map withoutContradictedReasons saved
-                        |> Maybe.andThen .nonReferralReasons
+                    (Maybe.andThen .nonReferralReasons cleaned
                         |> withoutHospitalNonReferralReasons
                     )
         }

@@ -1827,15 +1827,24 @@ outsideCareFormWithDefault form saved =
                             )
                             value.medications
 
-                    givenMedicine =
-                        or form.givenMedicine (EverySet.member GivenMedicine value.signs |> Just)
+                    -- Each question is asked only after a Yes to the one above it:
+                    -- seen elsewhere, then new diagnosis, then medicine given.
+                    seenAtAnotherFacility =
+                        or form.seenAtAnotherFacility (EverySet.member SeenAtAnotherFacility value.signs |> Just)
 
-                    -- Medicines are asked only after "given medicine: Yes".
+                    givenNewDiagnosis =
+                        whenAnsweredYes seenAtAnotherFacility
+                            (or form.givenNewDiagnosis (EverySet.member GivenNewDiagnoses value.signs |> Just))
+
+                    givenMedicine =
+                        whenAnsweredYes givenNewDiagnosis
+                            (or form.givenMedicine (EverySet.member GivenMedicine value.signs |> Just))
+
                     medicationsWhenGiven formValue savedValue =
                         whenAnsweredYes givenMedicine (or formValue savedValue)
                 in
-                { seenAtAnotherFacility = or form.seenAtAnotherFacility (EverySet.member SeenAtAnotherFacility value.signs |> Just)
-                , givenNewDiagnosis = or form.givenNewDiagnosis (EverySet.member GivenNewDiagnoses value.signs |> Just)
+                { seenAtAnotherFacility = seenAtAnotherFacility
+                , givenNewDiagnosis = givenNewDiagnosis
                 , givenMedicine = givenMedicine
                 , plannedFollowUp = or form.plannedFollowUp (EverySet.member PlannedFollowUpCareWithSpecialist value.signs |> Just)
                 , diagnoses = maybeValueConsideringIsDirtyField form.diagnosesDirty form.diagnoses (value.diagnoses |> Maybe.map EverySet.toList)
