@@ -16,6 +16,7 @@
  *   - 'reports' / 'completion' -> Statistical Queries Manager (or admin),
  *     with HC-scoped users restricted to their allowed health centers.
  *   - 'scoreboard' -> Data Manager (or admin).
+ *   - 'dashboard' -> either HealthyStart dashboard role (or admin).
  */
 class HedleyReportsDataEndpoint extends HedleyWebTestBase {
 
@@ -177,9 +178,70 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
 
     // Piggy-backs on this method's install, per the note above: a second
     // test method would pay another full hedley-profile install.
+    $this->checkDashboardScope($allowed_hc);
     $this->checkPrevalenceCounts();
     $this->checkPrenatalDiagnosisMappingCoverage();
     $this->checkScoreboardBirthDateFloor($dm);
+  }
+
+  /**
+   * Resolve the report scope of a page's role, as the given account.
+   */
+  protected function resolveScopeAsUser($account, $role_name) {
+    $original = $this->switchUser($account);
+    $scope = hedley_reports_resolve_scope_for_reports_by_current_user($role_name);
+    $this->restoreUser($original);
+
+    return $scope;
+  }
+
+  /**
+   * The Facility dashboard lists only the viewer's assigned health centers.
+   *
+   * 'Health centers for reports' limits a Facility Dashboard Viewer as it
+   * limits a Statistical Queries Manager: an empty field means every health
+   * center. The Program dashboard always covers every health center. Neither
+   * dashboard role opens the Statistical Queries data.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkDashboardScope($allowed_hc) {
+    $facility = $this->grantRole($this->drupalCreateUser(), HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD);
+    $scope = $this->resolveScopeAsUser($facility, HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD);
+    $this->assertEqual($scope, ['scope' => HEDLEY_REPORTS_SCOPE_FULL], 'A Facility viewer with no health center assigned sees every one.');
+
+    $wrapper = entity_metadata_wrapper('user', $facility);
+    $wrapper->field_health_centers_for_reports->set([$allowed_hc]);
+    $wrapper->save();
+    $facility = user_load($facility->uid, TRUE);
+
+    $scope = $this->resolveScopeAsUser($facility, HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD);
+    $this->assertEqual($scope['scope'], HEDLEY_REPORTS_SCOPE_HEALTH_CENTERS, 'A Facility viewer with a health center assigned is limited.');
+    $this->assertEqual(array_values($scope['items']), [$allowed_hc], 'The Facility viewer sees only the assigned health center.');
+
+    $scope = $this->resolveScopeAsUser($facility, HEDLEY_REPORTS_ROLE_STATISTICAL_QUERIES);
+    $this->assertEqual($scope, [], 'The Facility viewer has no Statistical Queries scope.');
+
+    $request = [
+      'app_type' => 'reports',
+      'base_revision' => 0,
+      'health_center' => $allowed_hc,
+    ];
+    $result = $this->invokeReportsDataAsUser($facility, $request);
+    $this->assertNull($result, 'The Facility viewer is denied Statistical Queries data, even for its health center.');
+
+    $program = $this->grantRole($this->drupalCreateUser(), HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD);
+    $wrapper = entity_metadata_wrapper('user', $program);
+    $wrapper->field_health_centers_for_reports->set([$allowed_hc]);
+    $wrapper->save();
+    $program = user_load($program->uid, TRUE);
+
+    $scope = $this->resolveScopeAsUser($program, HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD);
+    $this->assertEqual($scope, ['scope' => HEDLEY_REPORTS_SCOPE_FULL], 'A Program viewer sees every health center, whatever the field holds.');
+
+    $request = ['app_type' => 'completion', 'base_revision' => 0];
+    $result = $this->invokeReportsDataAsUser($program, $request);
+    $this->assertNull($result, 'The Program viewer is denied Completion data.');
   }
 
   /**

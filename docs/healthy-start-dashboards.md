@@ -216,6 +216,21 @@ The blocks and alerts count only the selected sites: with one site selected, a b
 
 The blocks show no inter-site average, and no target: none is set yet for the share of sites.
 
+## Who sees what
+
+Each dashboard opens to administrators and to its own role, where Healthy Start is enabled.
+
+| Role | Dashboard | Intervention Site lists |
+| --- | --- | --- |
+| Administrator | Both | Every health centre |
+| Program Dashboard Viewer | Program | Every health centre |
+| Facility Dashboard Viewer | Facility | The user's "Health centers for reports", or every health centre while that field is empty |
+
+The field limits the Statistical Queries Manager the same way.
+
+The records endpoint still sends every site's records to either dashboard, since the Facility
+inter-site average needs the other sites'. A limited user's browser holds them all.
+
 ## Not in the record yet
 
 Each is added to the record, with a trigger for its content type, when its figure is built.
