@@ -45,8 +45,16 @@ export interface Expectations {
   today: string;
   cohort: string;
   periods: Record<Period, { current: [string, string]; previous: [string, string] }>;
-  // Health center name => catchment area name.
+  // Intervention site name => catchment area name.
   sites: Record<string, string>;
+  // The site and Location filters' option labels, and the Facility default.
+  filters: {
+    facility_site: string[];
+    facility_default: string;
+    program_location: string[];
+    // Location label => the Program site options under it.
+    program_site: Record<string, string[]>;
+  };
   facility: Record<string, Record<Period, View>>;
   facility_alerts: Record<string, { shown: string[] }>;
   // Site => block name => year => twelve months.
@@ -127,11 +135,27 @@ export interface Shown {
 }
 
 /**
- * Open a dashboard and wait for its records to load.
+ * Open a dashboard and wait for its records to load. The filters show only
+ * then, so their options are complete; without an intervention site the page
+ * shows a message instead, and this fails.
  */
 export async function openDashboard(page: Page, dashboard: 'facility' | 'program') {
   await page.goto(`${getDdevUrl()}/admin/reports/dashboards/${dashboard}?t=${Date.now()}`);
-  await page.locator('.ehs-dashboard__page').waitFor({ timeout: 120000 });
+  await page.locator('.ehs-dashboard__filters, .ehs-dashboard__empty').first().waitFor({ timeout: 120000 });
+  const empty = page.locator('.ehs-dashboard__empty');
+  if (await empty.count()) {
+    throw new Error(`The ${dashboard} dashboard shows no filters: "${(await empty.textContent())?.trim()}"`);
+  }
+}
+
+/**
+ * A filter's option labels, in order, and the label it selects.
+ */
+export async function readFilter(page: Page, selectId: string): Promise<{ options: string[]; selected: string }> {
+  return page.locator(`#${selectId}`).evaluate((select: HTMLSelectElement) => ({
+    options: Array.from(select.options).map(option => (option.textContent ?? '').trim()),
+    selected: (select.selectedOptions[0]?.textContent ?? '').trim(),
+  }));
 }
 
 /**

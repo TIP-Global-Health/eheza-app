@@ -26,8 +26,9 @@ error output.
 
 ## What it creates
 
-- Two catchment areas and three health centers: HS Test Site A and B in HS Test Area 1, HS Test
-  Site C in HS Test Area 2.
+- Three catchment areas and four health centers: HS Test Site A and B in HS Test Area 1, C in
+  Area 2, D in Area 3.
+- "HS Test Site D (no pregnancies)" has no pregnancy, so no dashboard filter lists it or its area.
 - 46 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
   and child visits. Mothers carry the second name `HSTEST`.
 - Their records, written by the same code that writes every pregnancy's record.
@@ -73,6 +74,8 @@ It gives, for Week, Month, Quarter and Year:
 - Facility critical alerts, per site, with what each counted. They ignore the Time filter.
 - Program dashboard, per Location: tiles, coverage bars, the share of sites per block, the change
   from the previous period, and the alerts.
+- The filters: the Facility site options and default, the Program Location options, and the
+  Program site options under each Location. Only sites with a case in the cohort are listed.
 
 The dashboards round to whole percents; the sheet keeps one decimal and the counts behind it.
 
@@ -93,6 +96,10 @@ A block also has `id`, as in `#kpi-block-<id>`, and `change`: its `direction` an
 null when the block shows none. A Facility block has `average`.
 
 `facility_alerts[site].shown` and `program_alerts[location][period]` list the alerts' text.
+`sites` maps each intervention site to its area; Site D is not in it.
+
+`filters` holds option labels in order: `facility_site`, `facility_default`, `program_location`,
+and `program_site[location]`.
 `facility_monthly[site][figure][year]` holds twelve months of performance and average.
 
 ## The e2e test
@@ -102,6 +109,8 @@ it with both dashboards for every site, Location and period. It cleans up afterw
 
 It also checks the Program banner: "Program-Level", the selected area, or "HS Test Site A (HS Test
 Area 1)" for a site in its area.
+
+It compares the site and Location filters' options, and the Facility default, with `filters`.
 
 It runs only where no other pregnancy has a dashboard record, as on CI. Elsewhere it skips, unless
 `E2E_DASHBOARD_SCENARIO_FORCE=1` is set.

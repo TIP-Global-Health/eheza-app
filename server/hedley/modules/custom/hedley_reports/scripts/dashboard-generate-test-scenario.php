@@ -101,14 +101,17 @@ hs_scenario_print_sheet($anchor, $cohort, $today);
 /**
  * The scenario's health centers: two in one catchment area, one in another.
  *
+ * Site D, alone in a third area, has no pregnancy: no filter may list either.
+ *
  * @return array
- *   Site key => health center name.
+ *   Site key => health center name and catchment area name.
  */
 function hs_scenario_sites() {
   return [
     'A' => ['name' => 'HS Test Site A', 'area' => 'HS Test Area 1'],
     'B' => ['name' => 'HS Test Site B', 'area' => 'HS Test Area 1'],
     'C' => ['name' => 'HS Test Site C', 'area' => 'HS Test Area 2'],
+    'D' => ['name' => 'HS Test Site D (no pregnancies)', 'area' => 'HS Test Area 3'],
   ];
 }
 
@@ -1218,11 +1221,12 @@ function hs_scenario_block_ids() {
  */
 function hs_scenario_expectations($anchor, $cohort, $today) {
   $spans = hs_scenario_spans($today, $cohort);
-  $sites = hs_scenario_sites();
-  $by_site = array_fill_keys(array_keys($sites), []);
+  // Only the sites with a pregnancy in the cohort are intervention sites.
+  $by_site = [];
   foreach (hs_scenario_facts($anchor) as $fact) {
     $by_site[$fact['site']][] = $fact;
   }
+  $sites = array_intersect_key(hs_scenario_sites(), $by_site);
   $figures = function (array $facts, array $span) use ($today) {
     return hs_scenario_figures($facts, $span, $today);
   };
@@ -1260,6 +1264,7 @@ function hs_scenario_expectations($anchor, $cohort, $today) {
     'cohort' => $cohort,
     'periods' => $spans,
     'sites' => [],
+    'filters' => hs_scenario_filters($sites),
     'facility' => [],
     'facility_alerts' => [],
     'facility_monthly' => [],
@@ -1353,6 +1358,44 @@ function hs_scenario_expectations($anchor, $cohort, $today) {
 }
 
 /**
+ * The options the site and Location filters list, by label.
+ *
+ * Names sort as the dashboards sort them, ignoring case.
+ *
+ * @param array $sites
+ *   The intervention sites, as hs_scenario_sites() describes them.
+ *
+ * @return array
+ *   The Facility site list and its default, the Program Location list, and
+ *   the Program site list per Location.
+ */
+function hs_scenario_filters(array $sites) {
+  $sorted = function (array $names) {
+    $names = array_values(array_unique($names));
+    usort($names, function ($a, $b) {
+      return strcmp(strtolower($a), strtolower($b));
+    });
+    return $names;
+  };
+  $names = $sorted(array_column($sites, 'name'));
+  $areas = $sorted(array_column($sites, 'area'));
+  $program_site = ['All' => array_merge(['All'], $names)];
+  foreach ($areas as $area) {
+    $in_area = array_filter($sites, function ($site) use ($area) {
+      return $site['area'] == $area;
+    });
+    $program_site[$area] = array_merge(['All'], $sorted(array_column($in_area, 'name')));
+  }
+
+  return [
+    'facility_site' => $names,
+    'facility_default' => $names[0],
+    'program_location' => array_merge(['All'], $areas),
+    'program_site' => $program_site,
+  ];
+}
+
+/**
  * Formats a figure for the sheet: the value, and what it was counted from.
  *
  * @param array $entry
@@ -1413,6 +1456,18 @@ function hs_scenario_markdown(array $expected, array $facts) {
   $change = function ($entry) {
     return $entry['change'] === NULL ? '—' : sprintf('%+.1f', $entry['change']['value']);
   };
+
+  $filters = $expected['filters'];
+  $lines[] = '';
+  $lines[] = '## Filters';
+  $lines[] = '';
+  $lines[] = '| Filter | Options |';
+  $lines[] = '| --- | --- |';
+  $lines[] = '| Facility Intervention Site | ' . implode(', ', $filters['facility_site']) . " (selected: {$filters['facility_default']}) |";
+  $lines[] = '| Program Location | ' . implode(', ', $filters['program_location']) . ' |';
+  foreach ($filters['program_site'] as $location => $options) {
+    $lines[] = "| Program Intervention Site, Location $location | " . implode(', ', $options) . ' |';
+  }
 
   foreach ($expected['facility'] as $site => $views) {
     $lines[] = '';

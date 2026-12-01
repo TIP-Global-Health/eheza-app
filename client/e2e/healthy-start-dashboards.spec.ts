@@ -13,15 +13,16 @@ import {
   openDashboard,
   readDashboard,
   readDrillDown,
+  readFilter,
   readScenarioState,
   setFilter,
 } from './helpers/dashboards';
 
 // The HealthyStart dashboards against the test scenario's sheet.
 //
-// dashboard-generate-test-scenario.php creates three health centers and their
-// pregnancies, and counts what both dashboards must show from its own case
-// list, not from the dashboards' Elm code. This spec generates the scenario,
+// dashboard-generate-test-scenario.php creates four health centers, three of
+// them with pregnancies, and counts what both dashboards must show from its own
+// case list, not from the dashboards' Elm code. This spec generates the scenario,
 // reads that count as JSON, and compares it with every Facility site and
 // every Program Location, for each Time filter period. See
 // docs/healthy-start-dashboards-test-scenario.md.
@@ -134,6 +135,9 @@ test.describe('Admin Reports: HealthyStart dashboards', () => {
 
   // Scenario: the test scenario of dashboard-generate-test-scenario.php, on
   // the day of the run.
+  // Filters: the Facility site options and default, the Program Location
+  // options, and the Program site options under each Location. Site D, with
+  // no pregnancy, and its area are listed nowhere.
   // Facility: each scenario site × Week, Month, Quarter, Year: tiles, block
   // values, changes from the previous period, inter-site averages, coverage
   // bars and critical alerts; each block's drill down against the monthly
@@ -165,6 +169,12 @@ test.describe('Admin Reports: HealthyStart dashboards', () => {
       await openDashboard(page, 'facility');
       const browserToday = await page.evaluate(() => new Date().toISOString().slice(0, 10));
       expect(browserToday, 'the sheet is for the dashboards\' today').toBe(expected.today);
+
+      // Only health centers with a pregnancy in the cohort are listed; the
+      // first by name is selected.
+      const siteFilter = await readFilter(page, 'filter-facility-site');
+      expect.soft(siteFilter.options, 'Facility Intervention Site options').toEqual(expected.filters.facility_site);
+      expect.soft(siteFilter.selected, 'Facility Intervention Site default').toBe(expected.filters.facility_default);
 
       for (const site of Object.keys(expected.facility)) {
         await setFilter(page, 'filter-facility-site', { label: site });
@@ -202,8 +212,14 @@ test.describe('Admin Reports: HealthyStart dashboards', () => {
 
     await test.step('Program dashboard', async () => {
       await openDashboard(page, 'program');
+      // Location lists only the areas holding an intervention site.
+      expect.soft((await readFilter(page, 'filter-program-location')).options, 'Program Location options')
+        .toEqual(expected.filters.program_location);
+
       for (const location of Object.keys(expected.program)) {
         await setFilter(page, 'filter-program-location', location === 'All' ? { value: 'all' } : { label: location });
+        expect.soft((await readFilter(page, 'filter-program-site')).options, `Program Intervention Site options, Location ${location}`)
+          .toEqual(expected.filters.program_site[location]);
         for (const period of PERIODS) {
           await setFilter(page, 'filter-program-time', { value: period.toLowerCase() });
           const shown = await readDashboard(page);
