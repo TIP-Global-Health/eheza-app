@@ -179,6 +179,7 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
     // Piggy-backs on this method's install, per the note above: a second
     // test method would pay another full hedley-profile install.
     $this->checkDashboardScope($allowed_hc);
+    $this->checkDashboardCohort();
     $this->checkPrevalenceCounts();
     $this->checkPrenatalDiagnosisMappingCoverage();
     $this->checkScoreboardBirthDateFloor($dm);
@@ -242,6 +243,65 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
     $request = ['app_type' => 'completion', 'base_revision' => 0];
     $result = $this->invokeReportsDataAsUser($program, $request);
     $this->assertNull($result, 'The Program viewer is denied Completion data.');
+  }
+
+  /**
+   * The dashboard records sent follow the current first cohort date.
+   *
+   * A record written before the date was set, or moved later, stays on its
+   * pregnancy. The endpoint leaves it out while the pregnancy was registered
+   * before the date, and the count remaining leaves it out too, so the app
+   * neither shows it nor waits for it.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkDashboardCohort() {
+    $before = $this->createDashboardRecord(strtotime('2025-12-31 23:00'));
+    $on = $this->createDashboardRecord(strtotime('2026-01-01 00:00'));
+    $from = $before - 1;
+
+    $sent = function ($batch) use ($from) {
+      $result = hedley_reports_generate_dashboard_data_for_restful($from, $batch, NULL);
+      $ids = array_map(function ($record) {
+        return $record->id;
+      }, $result['batch']);
+
+      return [$ids, $result['total_remaining']];
+    };
+
+    variable_set('hedley_admin_healthy_start_first_cohort_date', '');
+    $this->assertEqual($sent(50), [[$before, $on], 0], 'Without a first cohort date, every record is sent.');
+    $this->assertEqual($sent(1), [[$before], 1], 'Without a first cohort date, one record leaves the other to come.');
+
+    variable_set('hedley_admin_healthy_start_first_cohort_date', '2026-01-01');
+    $this->assertEqual($sent(50), [[$on], 0], 'A pregnancy registered the evening before the first cohort date is left out; one registered on it is sent.');
+    $this->assertEqual($sent(1), [[$on], 0], 'The record left out is not counted as remaining.');
+
+    variable_set('hedley_admin_healthy_start_first_cohort_date', '2026-01-02');
+    $this->assertEqual($sent(50), [[], 0], 'Moving the date later leaves out both records.');
+
+    variable_del('hedley_admin_healthy_start_first_cohort_date');
+  }
+
+  /**
+   * Create an antenatal pregnancy holding a dashboard record.
+   *
+   * The record is written as it is, so the cohort date in force at the time
+   * plays no part.
+   */
+  protected function createDashboardRecord($created) {
+    $node = $this->drupalCreateNode([
+      'type' => 'individual_participant',
+      'created' => $created,
+      'field_encounter_type' => [LANGUAGE_NONE => [['value' => HEDLEY_STATS_PRENATAL_ENCOUNTER_TYPE]]],
+    ]);
+    $node->field_reports_data[LANGUAGE_NONE][0]['value'] = json_encode([
+      'v' => HEDLEY_REPORTS_DASHBOARD_DATA_VERSION,
+      'id' => (int) $node->nid,
+    ]);
+    field_attach_update('node', $node);
+
+    return (int) $node->nid;
   }
 
   /**

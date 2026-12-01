@@ -905,7 +905,9 @@ function hedley_reports_dashboard_compare_visits(array $a, array $b) {
  *   An array with "batch", "total_remaining" and "last" keys.
  */
 function hedley_reports_generate_dashboard_data_for_restful($from_nid, $batch, $health_center) {
-  $loaded = hedley_reports_load_reports_data_batch($from_nid, $batch, [HEDLEY_ACTIVITY_INDIVIDUAL_PARTICIPANT_CONTENT_TYPE], $health_center);
+  // A pregnancy registered before the first cohort date is left out, even
+  // when it holds a record written before the date was set.
+  $loaded = hedley_reports_load_reports_data_batch($from_nid, $batch, [HEDLEY_ACTIVITY_INDIVIDUAL_PARTICIPANT_CONTENT_TYPE], $health_center, hedley_reports_dashboard_first_cohort_timestamp());
 
   $output = [];
   $last = 0;

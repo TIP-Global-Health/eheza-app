@@ -25,6 +25,12 @@ The code is in `server/hedley/modules/custom/hedley_reports/hedley_reports.dashb
 - Registered on or after the first cohort date, set at `admin/config/system/healthy-start`. While
   the date is empty, every antenatal pregnancy counts.
 
+The endpoint applies the date in force. Setting it, or moving it later, hides the records of
+pregnancies registered before it; they stay stored and stop being updated.
+
+Moving the date earlier brings those records back as last written. Run the script without options
+then, so they are current.
+
 ## The record
 
 Dates are `YYYY-MM-DD`. A missing value is `null`.
