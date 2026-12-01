@@ -107,7 +107,7 @@ function hs_scenario_sites() {
  */
 function hs_scenario_cases() {
   $visit = function ($ago, array $extra = []) {
-    return ['ago' => $ago, 'type' => 'nurse'] + $extra;
+    return $extra + ['ago' => $ago, 'type' => 'nurse'];
   };
   $visits = function (array $days) use ($visit) {
     return array_map($visit, $days);
@@ -144,6 +144,12 @@ function hs_scenario_cases() {
       'visits' => [$visit(80), $visit(9, ['us' => 9])],
     ],
     $case('A', 'A06 first seen after 20w', 149, [$visit(5)]),
+    // Only a nurse's visit by week 20 makes a pregnancy count for the scan.
+    $case('A', 'A15 CHW only by 20w', 149, [$visit(60, ['type' => 'chw-1'])]),
+    $case('A', 'A16 CHW by 20w, nurse after', 149, [
+      $visit(60, ['type' => 'chw-1']),
+      $visit(4),
+    ]),
     [
       'site' => 'A',
       'name' => 'A07 pre-eclampsia risk, aspirin',
@@ -537,6 +543,8 @@ function hs_scenario_cleanup(array $state) {
     drush_print('No scenario is stored.');
     return;
   }
+  // Deleting content is refused outside super user mode; set for this run only.
+  $GLOBALS['conf']['hedley_super_user_mode'] = TRUE;
   foreach (array_chunk($state['nids'], 50) as $nids) {
     node_delete_multiple($nids);
   }
@@ -565,6 +573,7 @@ function hs_scenario_facts($anchor) {
 
   return array_map(function ($case) use ($day) {
     $antenatal = [];
+    $nurse = [];
     $received = [];
     $scans = [];
     foreach ($case['visits'] as $visit) {
@@ -572,6 +581,9 @@ function hs_scenario_facts($anchor) {
         continue;
       }
       $antenatal[] = $day($visit['ago']);
+      if ($visit['type'] == 'nurse') {
+        $nurse[] = $day($visit['ago']);
+      }
       foreach (['aspirin', 'calcium'] as $medication) {
         $received[$medication] = !empty($received[$medication]) || !empty($visit[$medication]);
       }
@@ -590,6 +602,7 @@ function hs_scenario_facts($anchor) {
       'lmp' => $day($case['ga']),
       'week20' => $day($case['ga'] - 140),
       'antenatal' => $antenatal,
+      'nurse' => $nurse,
       'scans' => $scans,
       'risk' => $case['risk'],
       'pe' => $case['pe'],
@@ -745,7 +758,7 @@ function hs_scenario_figures(array $facts, array $span, $today) {
     }),
     'Median GA at First ANC' => $median,
     'Early Ultrasound Coverage' => $ratio(array_filter($facts, function ($fact) use ($in) {
-      return $in($fact['week20']) && $fact['antenatal'] && $fact['antenatal'][0] <= $fact['week20'];
+      return $in($fact['week20']) && $fact['nurse'] && min($fact['nurse']) <= $fact['week20'];
     }), function ($fact) {
       return $fact['scans'] && min($fact['scans']) < $fact['week20'];
     }),

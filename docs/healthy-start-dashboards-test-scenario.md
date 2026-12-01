@@ -23,7 +23,7 @@ records back.
 
 - Two catchment areas and three health centers: HS Test Site A and B in HS Test Area 1, HS Test
   Site C in HS Test Area 2.
-- 29 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
+- 31 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
   and child visits. Mothers carry the second name `HSTEST`.
 - Their records, written by the same code that writes every pregnancy's record.
 
