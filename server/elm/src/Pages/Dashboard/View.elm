@@ -159,7 +159,7 @@ viewFigures language currentDate data dashboard model =
                     [ viewLeftColumn language dashboard period figures.kpis figures.coverage
                     , div []
                         [ viewTrendsPanel language dashboard years figures.kpis figures.series model
-                        , viewAlertsPanel language figures.alertsImplementation figures.alerts
+                        , viewAlertsPanel language figures.alerts
                         ]
                     ]
                 ]
@@ -679,14 +679,13 @@ viewLegendItem series =
         ]
 
 
-viewAlertsPanel : Language -> Implementation -> List DashboardLabel -> Html Msg
-viewAlertsPanel language implementation alerts =
+viewAlertsPanel : Language -> List DashboardLabel -> Html Msg
+viewAlertsPanel language alerts =
     div [ class "mt-6 overflow-hidden rounded-lg border border-slate-200" ]
         [ h2 [ class "bg-accent px-3 py-2 text-lg font-bold text-white" ]
             [ text <| translateLabel language CriticalAlerts ]
         , div [ class "flex flex-col items-start gap-2 bg-white p-3" ]
-            [ viewImplementationBadge language implementation
-            , if List.isEmpty alerts then
+            [ if List.isEmpty alerts then
                 p [ class "text-sm text-slate-600" ] [ text <| translateLabel language NoActiveAlerts ]
 
               else

@@ -8,7 +8,8 @@ the others show a dash.
 import Backend.Components.Model exposing (HealthCenterId)
 import Backend.Dashboard.Model
     exposing
-        ( DeliveryLocation(..)
+        ( ChildRecord
+        , DeliveryLocation(..)
         , PregnancyOutcome(..)
         , PregnancyRecord
         , PrenatalIndicator(..)
@@ -93,8 +94,7 @@ facilityFigures currentDate firstCohortDate records site period =
     { tiles = tiles currentDate span TotalDeliveriesInstitutional (.deliveryLocation >> (==) (Just FacilityDelivery)) siteRecords
     , kpis = blocks.kpis
     , coverage = coverage span siteRecords
-    , alerts = facilityAlerts
-    , alertsImplementation = NotImplemented
+    , alerts = facilityAlerts currentDate siteRecords
     , series = blocks.series
     }
 
@@ -113,15 +113,7 @@ programFigures currentDate firstCohortDate records period =
             indicatorFigures currentDate span (previousSpan period span) records (\_ _ -> Nothing) programIndicators
 
         alert toLabel threshold =
-            let
-                sites =
-                    List.Extra.count threshold.crosses (siteRates threshold span records)
-            in
-            if sites > 0 then
-                Just (toLabel sites)
-
-            else
-                Nothing
+            alertWhenAny toLabel (List.Extra.count threshold.crosses (siteRates threshold span records))
     in
     { tiles = tiles currentDate span TotalDeliveriesProgram isBirth records
     , kpis = blocks.kpis
@@ -131,7 +123,6 @@ programFigures currentDate firstCohortDate records period =
             [ alert AlertSitesWithDelayedBirthWeightRecording delayedBirthWeightThreshold
             , alert AlertSitesWithPretermRate pretermThreshold
             ]
-    , alertsImplementation = Implemented
     , series = blocks.series
     }
 
@@ -487,13 +478,24 @@ was recorded more than a day after birth.
 -}
 delayedBirthWeightRate : Span -> List PregnancyRecord -> Maybe Float
 delayedBirthWeightRate span =
+    bornIn span >> rate birthWeightMissingOrDelayed
+
+
+{-| The newborns born in the span.
+-}
+bornIn : Span -> List PregnancyRecord -> List ChildRecord
+bornIn span =
     List.filterMap .child
         >> List.filter (.birthDate >> Maybe.Extra.unwrap False (inSpan span))
-        >> rate
-            (\child ->
-                Maybe.map2 (\birthDate examDate -> diffDays birthDate examDate > 1) child.birthDate child.birthWeightDate
-                    |> Maybe.withDefault True
-            )
+
+
+{-| The birth weight is missing, or the exam that recorded it came more than a
+day after birth.
+-}
+birthWeightMissingOrDelayed : ChildRecord -> Bool
+birthWeightMissingOrDelayed child =
+    Maybe.map2 (\birthDate examDate -> diffDays birthDate examDate > 1) child.birthDate child.birthWeightDate
+        |> Maybe.withDefault True
 
 
 {-| Of the births concluded in the span, live or stillborn, those preterm.
@@ -524,13 +526,35 @@ coverage span records =
 -- CRITICAL ALERTS
 
 
-{-| Placeholders until the Facility alert rules are built.
+{-| The site's alerts over fixed windows that ignore the Time filter: newborns
+of the last 7 days, today included, and births of this month so far.
 -}
-facilityAlerts : List DashboardLabel
-facilityAlerts =
-    [ AlertBirthsMissingBirthWeight 3
-    , AlertPretermRateExceeded
-    ]
+facilityAlerts : NominalDate -> List PregnancyRecord -> List DashboardLabel
+facilityAlerts currentDate records =
+    let
+        lastSevenDays =
+            Span (Date.add Date.Days -6 currentDate) currentDate
+
+        monthSoFar =
+            Span (Date.floor Date.Month currentDate) currentDate
+    in
+    List.filterMap identity
+        [ alertWhenAny AlertBirthsMissingBirthWeight (List.Extra.count birthWeightMissingOrDelayed (bornIn lastSevenDays records))
+        , pretermRate monthSoFar records
+            |> Maybe.Extra.filter pretermThreshold.crosses
+            |> Maybe.map (always AlertPretermRateExceeded)
+        ]
+
+
+{-| An alert naming how many items it found, shown only when it found any.
+-}
+alertWhenAny : (Int -> DashboardLabel) -> Int -> Maybe DashboardLabel
+alertWhenAny toLabel found =
+    if found > 0 then
+        Just (toLabel found)
+
+    else
+        Nothing
 
 
 

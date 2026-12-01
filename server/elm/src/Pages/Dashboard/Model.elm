@@ -160,7 +160,6 @@ type alias Figures =
     , kpis : List Kpi
     , coverage : List Coverage
     , alerts : List DashboardLabel
-    , alertsImplementation : Implementation
     , series : Kpi -> KpiSeries
     }
 

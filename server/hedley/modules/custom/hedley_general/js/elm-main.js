@@ -47274,6 +47274,11 @@ var $author$project$Pages$Dashboard$Figures$currentSpan = F3(
 		}();
 		return A2($author$project$Pages$Dashboard$Figures$Span, start, currentDate);
 	});
+var $author$project$Pages$Dashboard$Figures$alertWhenAny = F2(
+	function (toLabel, found) {
+		return (found > 0) ? $elm$core$Maybe$Just(
+			toLabel(found)) : $elm$core$Maybe$Nothing;
+	});
 var $author$project$Pages$Dashboard$Figures$previousSpan = F2(
 	function (period, span) {
 		var _v0 = function () {
@@ -47530,39 +47535,42 @@ var $author$project$Pages$Dashboard$Figures$earlyUltrasoundRate = function (span
 			}));
 };
 var $author$project$Pages$Dashboard$Model$SitesWithInadequateGwg = {$: 'SitesWithInadequateGwg'};
-var $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate = function (span) {
+var $author$project$Pages$Dashboard$Figures$bornIn = function (span) {
 	return A2(
 		$elm$core$Basics$composeR,
 		$elm$core$List$filterMap(
 			function ($) {
 				return $.child;
 			}),
-		A2(
-			$elm$core$Basics$composeR,
-			$elm$core$List$filter(
+		$elm$core$List$filter(
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.birthDate;
+				},
 				A2(
-					$elm$core$Basics$composeR,
-					function ($) {
-						return $.birthDate;
-					},
-					A2(
-						$elm_community$maybe_extra$Maybe$Extra$unwrap,
-						false,
-						$author$project$Pages$Dashboard$Figures$inSpan(span)))),
-			$author$project$Pages$Dashboard$Figures$rate(
-				function (child) {
-					return A2(
-						$elm$core$Maybe$withDefault,
-						true,
-						A3(
-							$elm$core$Maybe$map2,
-							F2(
-								function (birthDate, examDate) {
-									return A2($author$project$Gizra$NominalDate$diffDays, birthDate, examDate) > 1;
-								}),
-							child.birthDate,
-							child.birthWeightDate));
-				})));
+					$elm_community$maybe_extra$Maybe$Extra$unwrap,
+					false,
+					$author$project$Pages$Dashboard$Figures$inSpan(span)))));
+};
+var $author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed = function (child) {
+	return A2(
+		$elm$core$Maybe$withDefault,
+		true,
+		A3(
+			$elm$core$Maybe$map2,
+			F2(
+				function (birthDate, examDate) {
+					return A2($author$project$Gizra$NominalDate$diffDays, birthDate, examDate) > 1;
+				}),
+			child.birthDate,
+			child.birthWeightDate));
+};
+var $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate = function (span) {
+	return A2(
+		$elm$core$Basics$composeR,
+		$author$project$Pages$Dashboard$Figures$bornIn(span),
+		$author$project$Pages$Dashboard$Figures$rate($author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed));
 };
 var $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold = {
 	rate: $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate,
@@ -47656,12 +47664,13 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 		var span = A3($author$project$Pages$Dashboard$Figures$currentSpan, currentDate, firstCohortDate, period);
 		var alert = F2(
 			function (toLabel, threshold) {
-				var sites = A2(
-					$elm_community$list_extra$List$Extra$count,
-					threshold.crosses,
-					A3($author$project$Pages$Dashboard$Figures$siteRates, threshold, span, records));
-				return (sites > 0) ? $elm$core$Maybe$Just(
-					toLabel(sites)) : $elm$core$Maybe$Nothing;
+				return A2(
+					$author$project$Pages$Dashboard$Figures$alertWhenAny,
+					toLabel,
+					A2(
+						$elm_community$list_extra$List$Extra$count,
+						threshold.crosses,
+						A3($author$project$Pages$Dashboard$Figures$siteRates, threshold, span, records)));
 			});
 		var blocks = A6(
 			$author$project$Pages$Dashboard$Figures$indicatorFigures,
@@ -47686,8 +47695,7 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 						A2(alert, $author$project$Pages$Dashboard$Model$AlertSitesWithPretermRate, $author$project$Pages$Dashboard$Figures$pretermThreshold)
 					])),
 			series: blocks.series,
-			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, records),
-			alertsImplementation: $author$project$Pages$Dashboard$Model$Implemented
+			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, records)
 		};
 	});
 var $author$project$Pages$Dashboard$Utils$programRecords = F2(
@@ -48058,11 +48066,37 @@ var $author$project$Pages$Dashboard$Model$AlertPretermRateExceeded = {$: 'AlertP
 var $author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight = function (a) {
 	return {$: 'AlertBirthsMissingBirthWeight', a: a};
 };
-var $author$project$Pages$Dashboard$Figures$facilityAlerts = _List_fromArray(
-	[
-		$author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight(3),
-		$author$project$Pages$Dashboard$Model$AlertPretermRateExceeded
-	]);
+var $author$project$Pages$Dashboard$Figures$facilityAlerts = F2(
+	function (currentDate, records) {
+		var lastSevenDays = A2(
+			$author$project$Pages$Dashboard$Figures$Span,
+			A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, -6, currentDate),
+			currentDate);
+		var monthSoFar = A2(
+			$author$project$Pages$Dashboard$Figures$Span,
+			A2($justinmimbs$date$Date$floor, $justinmimbs$date$Date$Month, currentDate),
+			currentDate);
+		return A2(
+			$elm$core$List$filterMap,
+			$elm$core$Basics$identity,
+			_List_fromArray(
+				[
+					A2(
+					$author$project$Pages$Dashboard$Figures$alertWhenAny,
+					$author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight,
+					A2(
+						$elm_community$list_extra$List$Extra$count,
+						$author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed,
+						A2($author$project$Pages$Dashboard$Figures$bornIn, lastSevenDays, records))),
+					A2(
+					$elm$core$Maybe$map,
+					$elm$core$Basics$always($author$project$Pages$Dashboard$Model$AlertPretermRateExceeded),
+					A2(
+						$elm_community$maybe_extra$Maybe$Extra$filter,
+						$author$project$Pages$Dashboard$Figures$pretermThreshold.crosses,
+						A2($author$project$Pages$Dashboard$Figures$pretermRate, monthSoFar, records)))
+				]));
+	});
 var $elm$core$List$sort = function (xs) {
 	return A2($elm$core$List$sortBy, $elm$core$Basics$identity, xs);
 };
@@ -48241,10 +48275,9 @@ var $author$project$Pages$Dashboard$Figures$facilityFigures = F5(
 					$elm$core$Basics$eq(
 						$elm$core$Maybe$Just($author$project$Backend$Dashboard$Model$FacilityDelivery))),
 				siteRecords),
-			alerts: $author$project$Pages$Dashboard$Figures$facilityAlerts,
+			alerts: A2($author$project$Pages$Dashboard$Figures$facilityAlerts, currentDate, siteRecords),
 			series: blocks.series,
-			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, siteRecords),
-			alertsImplementation: $author$project$Pages$Dashboard$Model$NotImplemented
+			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, siteRecords)
 		};
 	});
 var $author$project$Pages$Dashboard$Model$ProgramLevel = {$: 'ProgramLevel'};
@@ -48295,8 +48328,8 @@ var $author$project$Pages$Dashboard$View$viewAlert = F2(
 	});
 var $author$project$Pages$Dashboard$Model$CriticalAlerts = {$: 'CriticalAlerts'};
 var $author$project$Pages$Dashboard$Model$NoActiveAlerts = {$: 'NoActiveAlerts'};
-var $author$project$Pages$Dashboard$View$viewAlertsPanel = F3(
-	function (language, implementation, alerts) {
+var $author$project$Pages$Dashboard$View$viewAlertsPanel = F2(
+	function (language, alerts) {
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -48324,7 +48357,6 @@ var $author$project$Pages$Dashboard$View$viewAlertsPanel = F3(
 						]),
 					_List_fromArray(
 						[
-							A2($author$project$Pages$Dashboard$View$viewImplementationBadge, language, implementation),
 							$elm$core$List$isEmpty(alerts) ? A2(
 							$elm$html$Html$p,
 							_List_fromArray(
@@ -49221,7 +49253,7 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 											_List_fromArray(
 												[
 													A6($author$project$Pages$Dashboard$View$viewTrendsPanel, language, dashboard, years, figures.kpis, figures.series, model),
-													A3($author$project$Pages$Dashboard$View$viewAlertsPanel, language, figures.alertsImplementation, figures.alerts)
+													A2($author$project$Pages$Dashboard$View$viewAlertsPanel, language, figures.alerts)
 												]))
 										]))
 								]))

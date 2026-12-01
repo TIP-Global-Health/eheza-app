@@ -142,8 +142,7 @@ the same fields.
 
 ## How the Facility dashboard counts
 
-`Pages/Dashboard/Figures.elm` works the figures out from the selected site's records. The Facility
-critical alerts are still placeholders.
+`Pages/Dashboard/Figures.elm` works the figures out from the selected site's records.
 
 The Time filter picks the period holding today, up to today. Weeks count from the first cohort
 date. Each block compares with the whole previous period of the same kind.
@@ -167,6 +166,14 @@ without one. Antenatal visits are every visit type but postpartum.
 
 A dash shows a rate with no pregnancy to count, and the figures not defined or captured yet: ANC
 Miss Rate, Graduated Pairs, Lost to Follow-Up, PPH, SQLNS.
+
+The critical alerts ignore the Time filter. Each shows only when it fires; with none, the panel
+reads "No active alerts."
+
+| Alert | Fires when |
+| --- | --- |
+| N births missing birth weight in last 7 days | A newborn born in the last 7 days, today included, has no weight, or the exam came over a day after birth. N counts them. |
+| Preterm rate exceeded 15% this month | Of the births concluded this month up to today, over 15% are preterm. |
 
 The trend chart and the drill down count each calendar month the same way. Months still to come
 stay empty. Targets are placeholders.
