@@ -247,7 +247,7 @@ B-246	3	READY	MED			25	Completion report: its query filters on publication statu
 B-247	3	IMPLEMENTED	MED-HIGH			25	Nutrition report: the Elm half throws away edema on well-child encounters, so the same child is SAM at district scope an
 B-248	4	IMPLEMENTED	MED	2608	2612	25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
 B-249	3	READY	MED			25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
-B-250	3	READY	MED			25	Dashboard stats: soft-deleted people still appear in case management, beneficiaries and attendance, so a merged-away dup
+B-250	3	IMPLEMENTED	MED	2626	2629	25	Dashboard stats: soft-deleted people still appear in case management, beneficiaries and attendance, so a merged-away dup
 B-251	3	READY	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
 B-252	4	IMPLEMENTED	LOW	2198	2200	25	NCD progress report: the Partner HIV lab row ignores its own display flag, so every NCD report shows a permanently blank
 B-253	4	IMPLEMENTED	LOW			25	Pregnancy Outcome page reads an arbitrary encounter instead of the latest, so Gravida and Para can render as `----`
@@ -589,7 +589,7 @@ B-588	4	READY	LOW		2511	54	Prenatal: chronic hypertension or diabetes reported t
 B-589	4	CLOSED	LOW		2515	54	Case Management: a TB or HIV follow-up of a patient who is in no village roster is listed for nobody
 B-590	4	IMPLEMENTED	LOW	2518	2519	54	Prenatal: on-screen English text misspells "Preeclampsia" ("Preeclamsia", "Preclampsia"), and more misspelt names remain
 B-591	4	IMPLEMENTED	LOW	2562	2563	54	Completion report: a first nurse visit at 24 weeks or later is charged with an unfinished Next Steps medication distribu
-B-592	4	READY	LOW			26	NCD and Prenatal referral, and Outside Care medicines: changing a saved Yes/No answer keeps the follow-up answers of the
+B-592	4	IMPLEMENTED	LOW	2627	2631	26	NCD and Prenatal referral, and Outside Care medicines: changing a saved Yes/No answer keeps the follow-up answers of the
 B-593	1	IMPLEMENTED	LOW	2542	2543	55	Prenatal: diabetes found from a blood sugar result entered through a LATER visit's lab history never gives high risk of 
 B-594	1	IMPLEMENTED	MED-HIGH	2526	2527	55	Prenatal: the two-hour blood-pressure recheck is scheduled only at the FIRST nurse visit, so a borderline reading (140–1
 B-595	1	IMPLEMENTED	LOW	2558	2559	55	Prenatal: a positive partner HIV result entered later by the NURSE shows "Is the partner taking ARVs?" already answered 
@@ -647,7 +647,7 @@ B-646	4	WONTFIX	LOW		2592	B-560	Person registration from a group session: when t
 B-647	4	PARKED	LOW		2592	B-560	Group enrolment: near a month end, a child the group still takes gets an enrolment end date of today, so the enrolment m
 B-648	4	READY	LOW		2598	B-620	Person photo: an older visit photo synced late still replaces a newer photo taken on the person form
 B-649	4	IMPLEMENTED	LOW	2622	2623	B-620	Person photo: deleting the photo measurement that set the person's photo leaves the deleted photo as the person's photo
-B-650	4	READY	LOW		2601	B-614	NCD referral: changing a saved "not referred" hospital answer to Yes keeps the old reason in the record
+B-650	4	IMPLEMENTED	LOW	2627	2631	B-614	NCD referral: changing a saved "not referred" hospital answer to Yes keeps the old reason in the record
 B-651	4	READY	LOW			QA-2585	WhatsApp progress report: the sent image loses the no-photo baby icon, and sometimes the Lato font, because the screensh
 B-652	3	IMPLEMENTED	MED-LOW	2616	2619	QA-2594	Prenatal lab results (nurse): the hospital referral question opens with No already chosen when the exam's Referral answe
 B-653	3	READY	LOW		2594	74	Prenatal lab results (nurse): a hospital referral answer saved at lab results for one diagnosis also completes the Refer
@@ -657,13 +657,16 @@ B-656	3	READY	LOW		2601	78	NCD lab results: a hospital referral answer saved at 
 B-657	4	READY	LOW			80	Completion report: a health centre (or site) with no completion data shows "PENDING 0 / 0" forever instead of an empty r
 B-658	4	READY	LOW			80	Statistical Queries › ANC and ANC Contacts: with a FROM date, a pregnancy's first visit, visit count and contacts ignore
 B-659	4	READY	LOW			81	Growth charts: on the two charts for children over 5 years, the year and quarter gridlines sit up to one month to the ri
-B-660	4	READY	LOW			B-300	Stock Management (CHW village): Aheza given to a person registered in, or moved into, the village after its residents li
+B-660	4	IMPLEMENTED	LOW	2628	2630	B-300	Stock Management (CHW village): Aheza given to a person registered in, or moved into, the village after its residents li
 B-661	4	CLOSED	LOW			B-300	Stock Management (CHW village): stored figures are keyed by health centre only, so another village of the same health ce
 B-662	4	READY	LOW			B-300	Stock Management (CHW village): residents come from a range query capped at 5000 people, so Aheza given to anyone past t
 B-663	4	READY	LOW			B-300	Stock Management (CHW village): the Issued calculation checks every Aheza row against the residents list with `List.memb
 B-664	4	UNKNOWN	LOW			B-226	Prenatal participant page: visits started the same day have no defined order, so 'the newest visit' that decides the but
 B-665	4	READY	LOW		2621	B-621	Sync on group-session photo pages: a general or health centre download reply that lands on the page can unbind Dropzone,
 B-666	3	READY	LOW		2620	B-575	Prenatal labs history (nurse): an urgent result for an earlier visit, entered from today's Complete previous tests, send
+B-667	4	READY	LOW		2629	B-250	Dashboard statistics: a patient merge or any change made from drush clears no statistics cache, so the dashboard keeps t
+B-668	4	READY	LOW		2629	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
+B-669	4	READY	LOW		2631	B-592	Outside Care: medicines for a diagnosis that was removed are kept in the record
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
