@@ -15528,7 +15528,7 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 		case 'EarlyAncBookingRate':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Early ANC Booking Rate', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'EarlyAncCoverageFirstTrimester':
-			return {somali: $elm$core$Maybe$Nothing, english: 'Early ANC Coverage >80 (1st Trimester)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			return {somali: $elm$core$Maybe$Nothing, english: 'Early ANC Coverage ≥80% (1st Trimester)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'EarlyUltrasoundCoverage':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Early Ultrasound Coverage (<20 W)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'EarlyUltrasoundCoverageSites':
