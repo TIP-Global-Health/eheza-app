@@ -7,7 +7,7 @@ import Backend.Dashboard.Model exposing (CatchmentArea, PregnancyRecord)
 import Date
 import Expect
 import Pages.Dashboard.Model exposing (Dashboard(..), Filter, FilterKey(..), FilterOption(..), emptyModel)
-import Pages.Dashboard.Utils exposing (exportFileName, filtersFor, programRecords, programScopeName, programScopeNames, selectFilter)
+import Pages.Dashboard.Utils exposing (activeSites, exportFileName, filtersFor, programRecords, programScopeName, programScopeNames, selectFilter, selectedFilterValue)
 import Test exposing (Test, describe, test)
 import Time exposing (Month(..))
 
@@ -15,11 +15,14 @@ import Time exposing (Month(..))
 all : Test
 all =
     describe "Pages.Dashboard"
-        [ exportFileNameTest
+        [ activeSitesTest
+        , exportFileNameTest
+        , facilityFiltersTest
         , filtersTest
         , programRecordsTest
         , programScopeTest
         , selectFilterTest
+        , selectionFallbackTest
         ]
 
 
@@ -38,8 +41,17 @@ ruli =
     HealthCenterData 3 "Ruli"
 
 
+{-| Kibuye is handed over but holds no record, so it is not an intervention
+site.
+-}
+kibuye : HealthCenterData
+kibuye =
+    HealthCenterData 4 "Kibuye"
+
+
 {-| Nemba holds Nyange and Gisenyi; Ruli holds Ruli. Empty holds a health
-center that is not handed over, so Location leaves it out.
+center that is not handed over, and Kibuye one without records, so Location
+leaves both out.
 -}
 nemba : CatchmentArea
 nemba =
@@ -56,12 +68,51 @@ emptyArea =
     CatchmentArea 12 "Deleted" [ 99 ]
 
 
+kibuyeArea : CatchmentArea
+kibuyeArea =
+    CatchmentArea 13 "Kibuye" [ 4 ]
+
+
+{-| Records at every handed health center but Kibuye, and at one not handed.
+-}
+records : List PregnancyRecord
+records =
+    List.map record [ 3, 1, 2, 2, 99 ]
+
+
+handed : List HealthCenterData
+handed =
+    [ ruli, kibuye, nyange, gisenyi ]
+
+
+programFiltersWith : List PregnancyRecord -> List ( FilterKey, FilterOption ) -> List Filter
+programFiltersWith pregnancies selected =
+    filtersFor Program
+        [ ruliArea, emptyArea, kibuyeArea, nemba ]
+        (activeSites handed pregnancies)
+        { emptyModel | selectedFilters = Dict.fromList selected }
+
+
 programFilters : FilterOption -> List Filter
 programFilters location =
-    filtersFor Program
-        [ ruliArea, emptyArea, nemba ]
-        [ ruli, nyange, gisenyi ]
-        { emptyModel | selectedFilters = Dict.singleton FilterLocation location }
+    programFiltersWith records [ ( FilterLocation, location ) ]
+
+
+facilityFiltersWith : List HealthCenterData -> List PregnancyRecord -> List ( FilterKey, FilterOption ) -> List Filter
+facilityFiltersWith healthCenters pregnancies selected =
+    filtersFor Facility
+        []
+        (activeSites healthCenters pregnancies)
+        { emptyModel | selectedFilters = Dict.fromList selected }
+
+
+{-| The option a filter shows, as the dropdown selects it.
+-}
+shownOf : FilterKey -> List ( FilterKey, FilterOption ) -> List Filter -> Maybe FilterOption
+shownOf key selected =
+    List.filter (\filter -> filter.key == key)
+        >> List.head
+        >> Maybe.map (selectedFilterValue { emptyModel | selectedFilters = Dict.fromList selected })
 
 
 optionsOf : FilterKey -> List Filter -> List FilterOption
@@ -85,35 +136,76 @@ record healthCenterId =
     }
 
 
+activeSitesTest : Test
+activeSitesTest =
+    describe "activeSites"
+        [ test "Lists the handed health centers holding a record" <|
+            \_ -> Expect.equal [ ruli, nyange, gisenyi ] (activeSites handed records)
+        , test "A restricted list keeps only its own health centers with records" <|
+            \_ -> Expect.equal [ gisenyi ] (activeSites [ kibuye, gisenyi ] records)
+        , test "No records, no site" <|
+            \_ -> Expect.equal [] (activeSites handed [])
+        ]
+
+
+facilityFiltersTest : Test
+facilityFiltersTest =
+    let
+        siteFilter healthCenters pregnancies =
+            facilityFiltersWith healthCenters pregnancies []
+                |> List.filter (\filter -> filter.key == FilterSite)
+                |> List.head
+    in
+    describe "filtersFor Facility"
+        [ test "Intervention Site lists the sites with records, by name, and selects the first" <|
+            \_ ->
+                siteFilter handed records
+                    |> Expect.equal (Just (Filter FilterSite (List.map OptionHealthCenter [ gisenyi, nyange, ruli ]) (OptionHealthCenter gisenyi)))
+        , test "A restricted user sees only their sites with records" <|
+            \_ ->
+                siteFilter [ kibuye, ruli ] records
+                    |> Maybe.map .options
+                    |> Expect.equal (Just [ OptionHealthCenter ruli ])
+        , test "Without records, Intervention Site offers nothing" <|
+            \_ ->
+                siteFilter handed []
+                    |> Maybe.map .options
+                    |> Expect.equal (Just [])
+        ]
+
+
 filtersTest : Test
 filtersTest =
     describe "filtersFor Program"
-        [ test "Location lists the areas holding a handed health center, by name" <|
+        [ test "Location lists the areas holding a site with records, by name" <|
             \_ ->
                 programFilters OptionAll
                     |> optionsOf FilterLocation
                     |> Expect.equal [ OptionAll, OptionCatchmentArea nemba, OptionCatchmentArea ruliArea ]
-        , test "With no area selected, Site lists every health center" <|
+        , test "With no area selected, Site lists every site with records" <|
             \_ ->
                 programFilters OptionAll
                     |> optionsOf FilterSite
                     |> Expect.equal (OptionAll :: List.map OptionHealthCenter [ gisenyi, nyange, ruli ])
-        , test "With an area selected, Site lists only its health centers" <|
+        , test "With an area selected, Site lists only its sites with records" <|
             \_ ->
                 programFilters (OptionCatchmentArea nemba)
                     |> optionsOf FilterSite
                     |> Expect.equal (OptionAll :: List.map OptionHealthCenter [ gisenyi, nyange ])
+        , test "Without records, Location and Site offer only All" <|
+            \_ ->
+                programFiltersWith [] []
+                    |> List.filter (\filter -> filter.key /= FilterTime)
+                    |> List.map .options
+                    |> Expect.equal [ [ OptionAll ], [ OptionAll ] ]
         ]
 
 
 programRecordsTest : Test
 programRecordsTest =
     let
-        records =
-            List.map record [ 1, 2, 3, 4 ]
-
         healthCentersOf location site =
-            programRecords location site records
+            programRecords location site (List.map record [ 1, 2, 3, 4 ])
                 |> List.map .healthCenter
     in
     describe "programRecords"
@@ -197,4 +289,51 @@ selectFilterTest =
                 selectFilter FilterLocation OptionAll withSite
                     |> Dict.get FilterSite
                     |> Expect.equal (Just (OptionHealthCenter nyange))
+        ]
+
+
+{-| A pick the filter no longer offers shows the default instead.
+-}
+selectionFallbackTest : Test
+selectionFallbackTest =
+    describe "Selection fallback"
+        [ test "Facility: a site without records falls back to the first site" <|
+            \_ ->
+                let
+                    selected =
+                        [ ( FilterSite, OptionHealthCenter kibuye ) ]
+                in
+                facilityFiltersWith handed records selected
+                    |> shownOf FilterSite selected
+                    |> Expect.equal (Just (OptionHealthCenter gisenyi))
+        , test "Facility: a site still listed stays selected" <|
+            \_ ->
+                let
+                    selected =
+                        [ ( FilterSite, OptionHealthCenter ruli ) ]
+                in
+                facilityFiltersWith handed records selected
+                    |> shownOf FilterSite selected
+                    |> Expect.equal (Just (OptionHealthCenter ruli))
+        , test "Program: an area without sites falls back to All, and Site lists every site" <|
+            \_ ->
+                let
+                    selected =
+                        [ ( FilterLocation, OptionCatchmentArea kibuyeArea ) ]
+
+                    filters =
+                        programFiltersWith records selected
+                in
+                Expect.equal
+                    ( Just OptionAll, OptionAll :: List.map OptionHealthCenter [ gisenyi, nyange, ruli ] )
+                    ( shownOf FilterLocation selected filters, optionsOf FilterSite filters )
+        , test "Program: a site outside the selected area's list falls back to All" <|
+            \_ ->
+                let
+                    selected =
+                        [ ( FilterLocation, OptionCatchmentArea nemba ), ( FilterSite, OptionHealthCenter ruli ) ]
+                in
+                programFiltersWith records selected
+                    |> shownOf FilterSite selected
+                    |> Expect.equal (Just OptionAll)
         ]

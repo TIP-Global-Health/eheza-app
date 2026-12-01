@@ -77,6 +77,7 @@ type DashboardLabel
     | MedianGaAtFirstAnc
     | MonthByMonthDetail
     | NoActiveAlerts
+    | NoInterventionSites
     | NotImplementedBadge
     | OpenMonthByMonthDetailFor
     | PartlyImplementedBadge

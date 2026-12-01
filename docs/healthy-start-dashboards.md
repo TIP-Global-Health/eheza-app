@@ -190,10 +190,10 @@ value lies above.
 ## How the Program dashboard counts
 
 The same file works the Program figures out from the filtered records. Location lists the
-catchment areas that hold a health centre; picking one keeps only its health centres.
+catchment areas that hold an intervention site; picking one keeps only its sites.
 
-Intervention Site lists the selected area's health centres. Picking one counts that site alone; a
-new Location clears a site outside the area.
+Intervention Site lists the selected area's intervention sites. Picking one counts that site
+alone; a new Location clears a site outside the area.
 
 The banner names the selection: "Gisenyi (Nemba)" for a site in an area, the area or site alone,
 or "Program-Level" with neither. Export file names carry them too:
@@ -233,13 +233,25 @@ The blocks show no inter-site average, and no target: none is set yet for the sh
 
 Each dashboard opens to administrators and to its own role, where Healthy Start is enabled.
 
-| Role | Dashboard | Intervention Site lists |
+An intervention site is a health centre with at least one record, that is a pregnancy in the
+cohort. The filters list only intervention sites among the health centres below.
+
+| Role | Dashboard | Health centres the filters draw from |
 | --- | --- | --- |
 | Administrator | Both | Every health centre |
 | Program Dashboard Viewer | Program | Every health centre |
 | Facility Dashboard Viewer | Facility | The user's "Health centers for reports", or every health centre while that field is empty |
 
 The field limits the Statistical Queries Manager the same way.
+
+The Facility dashboard opens on the first intervention site by name. The Program dashboard opens
+on "All" for Location and Intervention Site.
+
+The filters show once every record has loaded; until then the page shows the download progress.
+A pick no longer listed falls back to the default.
+
+With no intervention site, the page shows the banner and "No intervention site has a pregnancy in
+the cohort yet." instead of filters and figures.
 
 The records endpoint still sends every site's records to either dashboard, since the Facility
 inter-site average needs the other sites'. A limited user's browser holds them all.
