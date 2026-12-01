@@ -199,7 +199,7 @@ at that moment (`Device` below). Nothing is ever forgotten, so the tests show
 what the CHW sees during one working session.
 
 A person revision - registered here, edited here, or arrived by sync - is
-applied the way the revision handler applies it on the seam commit: `people` is
+applied the way the person revision handler applies it: `people` is
 updated first (only when the person is already loaded there; a deleted person
 is removed), then `updatePersonCaches` runs with the person's id and saved
 state. Other revisions (a follow-up, an Aheza distribution) go through the
@@ -496,7 +496,7 @@ deviceWithNewcomerElsewhere =
 -- Running the device.
 
 
-{-| The person revision, as the revision handler applies it on the seam commit.
+{-| The person revision, as the person revision handler applies it.
 -}
 applyPersonRevision : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
 applyPersonRevision personId person db =

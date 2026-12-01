@@ -26,7 +26,7 @@ import Backend.Measurement.Model
         )
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.Person.Model exposing (Person)
-import Backend.Village.Utils exposing (personLivesInVillage)
+import Backend.Village.Utils exposing (getVillageById, isVillageResident)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import RemoteData exposing (RemoteData(..))
@@ -249,28 +249,41 @@ the person's saved state is given, after `people` is updated with it.
 updatePersonCaches : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
 updatePersonCaches personId person model =
     let
-        -- Each loaded residents list gains or loses the person, by where they
-        -- live now.
-        peopleInVillage =
-            Dict.map
-                (\villageId ->
-                    RemoteData.map
-                        (if not person.deleted && personLivesInVillage person model villageId then
-                            Dict.insert personId person
+        -- Whether the person lives in the village now. Unknown while the
+        -- village record is not loaded.
+        residesIn villageId =
+            getVillageById model villageId
+                |> Maybe.map (\village -> not person.deleted && isVillageResident person village)
 
-                         else
-                            Dict.remove personId
-                        )
+        -- Each loaded residents list gains, keeps or loses the person, paired
+        -- with whether its membership changed.
+        updated =
+            Dict.map
+                (\villageId data ->
+                    case ( data, residesIn villageId ) of
+                        ( Success residents, Just resident ) ->
+                            let
+                                wasResident =
+                                    Dict.member personId residents
+                            in
+                            if resident then
+                                ( Success (Dict.insert personId person residents), not wasResident )
+
+                            else if wasResident then
+                                ( Success (Dict.remove personId residents), True )
+
+                            else
+                                ( data, False )
+
+                        _ ->
+                            ( data, False )
                 )
                 model.peopleInVillage
-
-        residentCounts =
-            Dict.map (\_ -> RemoteData.map Dict.size)
 
         -- Village stock counts Aheza given to residents, so it is calculated
         -- again when a residents list changed.
         villageStockManagementData =
-            if residentCounts peopleInVillage /= residentCounts model.peopleInVillage then
+            if List.any Tuple.second (Dict.values updated) then
                 Dict.empty
 
             else
@@ -279,7 +292,7 @@ updatePersonCaches personId person model =
     { model
         | personSearchesByName = Dict.empty
         , personSearchesByNationalId = Dict.empty
-        , peopleInVillage = peopleInVillage
+        , peopleInVillage = Dict.map (\_ -> Tuple.first) updated
         , villageStockManagementData = villageStockManagementData
     }
 
