@@ -2030,8 +2030,12 @@ function hedley_stats_get_nutrition_individual_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
+  // Add patient birthdate, so we can calculate the age. A person marked as
+  // deleted gets none, so their participant is skipped below.
+  $query->leftJoin('field_data_field_birth_date', 'birth_date', hedley_stats_exclude_deleted_from_join(
+    'birth_date.entity_id = field_person.field_person_target_id',
+    'field_person.field_person_target_id'
+  ));
   $query->addField('birth_date', 'field_birth_date_value');
 
   $result = hedley_stats_run_node_query_in_batches($query);
@@ -2210,7 +2214,12 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
   $query = hedley_stats_get_base_query($health_center_id, $nutrition_bundles);
   $query->leftJoin('field_data_field_session', 'session', 'session.entity_id = node.nid');
   $query->condition('session.field_session_target_id', $sessions_during_period, 'IN');
-  $query->leftJoin('field_data_field_person', 'person', 'person.entity_id = session.entity_id');
+  // People marked as deleted are left out.
+  $query->leftJoin('field_data_field_person', 'person', hedley_stats_exclude_deleted_from_join(
+    'person.entity_id = session.entity_id',
+    'person.field_person_target_id'
+  ));
+  $query->isNotNull('person.field_person_target_id');
   $query->addField('person', 'field_person_target_id', 'person_id');
 
   $patients_ids = $query
