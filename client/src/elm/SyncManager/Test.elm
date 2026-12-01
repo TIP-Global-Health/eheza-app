@@ -16,9 +16,10 @@ import SyncManager.Encoder
 import SyncManager.Model
     exposing
         ( BackendAuthorityEntity(..)
-        , BackendGeneralEntity
+        , BackendGeneralEntity(..)
         , DownloadPhotosStatus(..)
         , DownloadSyncResponse
+        , IndexDbQueryUploadPhotoResultRecord
         , IndexDbSaveError(..)
         , Model
         , Msg(..)
@@ -27,13 +28,15 @@ import SyncManager.Model
         , SyncInfoAuthority
         , SyncInfoStatus(..)
         , SyncStatus(..)
+        , UploadFileError(..)
         , UploadMethod(..)
         , UploadRec
+        , downloadRequestTimeout
         , emptySyncInfoAuthority
         , emptyUploadRec
         )
 import SyncManager.Update
-import SyncManager.Utils exposing (determineDownloadPhotosStatus, determineSyncStatus, pageAllowsBackgroundRefresh)
+import SyncManager.Utils exposing (determineDownloadPhotosStatus, determineSyncStatus, getSyncSpeedForSubscriptions, pageAllowsBackgroundRefresh)
 import Test exposing (Test, describe, test)
 import TestFixtures exposing (testPerson, testSyncManagerModel)
 import Time
@@ -455,6 +458,391 @@ fullCycle =
     , "download statistics hc-B"
     , "idle"
     ]
+
+
+{-| A device and its backend, for running the sync loop through
+`SyncManager.Update.update` one tick at a time. The backend answers every
+request the moment it is sent, so a request still loading between two ticks is
+one that was in flight when the scenario began.
+
+`requests` lists every request a tick sent, by stage. Download requests carry
+the revision they download from, for example "download authority hc-A from 1".
+
+-}
+type alias World =
+    { model : Model
+    , time : Int
+    , photosWaiting : Int
+    , photoFailure : Maybe UploadFileError
+    , requests : List String
+    }
+
+
+{-| The time the request in flight at the start of a scenario was sent.
+-}
+inFlightSince : Int
+inFlightSince =
+    10000
+
+
+world : Model -> World
+world model =
+    { model = model
+    , time = inFlightSince
+    , photosWaiting = 0
+    , photoFailure = Nothing
+    , requests = []
+    }
+
+
+{-| The backend holds general revisions up to 3, and health centre revisions
+up to 4 for hc-A and 2 for hc-B. Each download reply carries one revision.
+-}
+generalTop : Int
+generalTop =
+    3
+
+
+authorityTop : String -> Int
+authorityTop uuid =
+    if uuid == "hc-A" then
+        4
+
+    else
+        2
+
+
+catchmentAreaAtRevision : Int -> BackendGeneralEntity
+catchmentAreaAtRevision revision =
+    BackendGeneralCatchmentArea { uuid = "catchment-area-uuid", revision = revision, entity = { name = "" } }
+
+
+uploadedPhoto : IndexDbQueryUploadPhotoResultRecord
+uploadedPhoto =
+    { uuid = "photo-uuid", photo = "/cache-upload/images/photo.jpg", localId = 1, fileId = Just 100 }
+
+
+{-| `world` with `msg` handled on `page`.
+-}
+deliver : Page -> Msg -> World -> World
+deliver page msg current =
+    { current
+        | model =
+            SyncManager.Update.update (Time.millisToPosix current.time) page 0 testDevice msg current.model
+                |> .model
+    }
+
+
+{-| The backend's reply to the request in flight, if there is one, handled on
+`page`. A download reply is followed by IndexedDB's acknowledgement that it was
+saved; an upload query is answered with nothing to upload.
+-}
+answer : Page -> World -> World
+answer page current =
+    let
+        model =
+            current.model
+
+        requestTime =
+            Time.posixToMillis model.downloadRequestTime
+
+        deliverAll msgs current_ =
+            List.foldl (deliver page) current_ msgs
+
+        whenQuerying record msg =
+            if RemoteData.isLoading record.indexDbRemoteData then
+                deliverAll [ msg ] current
+
+            else
+                current
+    in
+    case model.syncStatus of
+        SyncDownloadAuthority RemoteData.Loading ->
+            case model.syncInfoAuthorities of
+                Just zipper ->
+                    let
+                        requested =
+                            Zipper.current zipper
+
+                        batch =
+                            if requested.lastFetchedRevisionId < authorityTop requested.uuid then
+                                [ personAtRevision (requested.lastFetchedRevisionId + 1) ]
+
+                            else
+                                []
+                    in
+                    deliverAll
+                        [ BackendAuthorityFetchHandle zipper model.downloadRequestTime (RemoteData.Success (authorityResponse batch))
+                        , authorityBatchSaved (String.fromInt requestTime)
+                        ]
+                        current
+
+                Nothing ->
+                    current
+
+        SyncDownloadAuthorityDashboardStats RemoteData.Loading ->
+            case model.syncInfoAuthorities of
+                Just zipper ->
+                    deliverAll [ BackendAuthorityDashboardStatsFetchHandle zipper (RemoteData.Success (authorityResponse [])) ] current
+
+                Nothing ->
+                    current
+
+        SyncDownloadGeneral RemoteData.Loading ->
+            let
+                base =
+                    model.syncInfoGeneral.lastFetchedRevisionId
+
+                response =
+                    if base < generalTop then
+                        { emptyGeneralResponse | entities = [ catchmentAreaAtRevision (base + 1) ], revisionCount = generalTop - base - 1 }
+
+                    else
+                        emptyGeneralResponse
+            in
+            deliverAll
+                [ BackendGeneralFetchHandle base model.downloadRequestTime (RemoteData.Success response)
+                , BackendGeneralFetchedDataSavedHandle (String.fromInt requestTime)
+                ]
+                current
+
+        SyncUploadAuthority record ->
+            whenQuerying record (BackendUploadAuthority Nothing)
+
+        SyncUploadGeneral record ->
+            whenQuerying record (BackendUploadGeneral Nothing)
+
+        SyncUploadPhoto _ RemoteData.Loading ->
+            case current.photoFailure of
+                Just error ->
+                    deliverAll [ BackendUploadPhotoHandle (RemoteData.Failure error) ] current
+
+                Nothing ->
+                    if current.photosWaiting > 0 then
+                        deliverAll [ BackendUploadPhotoHandle (RemoteData.Success (Just uploadedPhoto)) ]
+                            { current | photosWaiting = current.photosWaiting - 1 }
+
+                    else
+                        deliverAll [ BackendUploadPhotoHandle (RemoteData.Success Nothing) ] current
+
+        SyncUploadScreenshot _ RemoteData.Loading ->
+            deliverAll [ BackendUploadScreenshotHandle (RemoteData.Success Nothing) ] current
+
+        SyncUploadWhatsApp record ->
+            whenQuerying record (BackendUploadWhatsApp Nothing)
+
+        _ ->
+            current
+
+
+{-| Whether a stage is waiting on a request: a download or photo request, or
+an IndexedDB query for records to upload.
+-}
+isWaiting : Model -> Bool
+isWaiting model =
+    case model.syncStatus of
+        SyncDownloadAuthority webData ->
+            RemoteData.isLoading webData
+
+        SyncDownloadAuthorityDashboardStats webData ->
+            RemoteData.isLoading webData
+
+        SyncDownloadGeneral webData ->
+            RemoteData.isLoading webData
+
+        SyncIdle ->
+            False
+
+        SyncReportIncident _ ->
+            False
+
+        SyncUploadAuthority record ->
+            RemoteData.isLoading record.indexDbRemoteData
+
+        SyncUploadGeneral record ->
+            RemoteData.isLoading record.indexDbRemoteData
+
+        SyncUploadPhoto _ webData ->
+            RemoteData.isLoading webData
+
+        SyncUploadScreenshot _ webData ->
+            RemoteData.isLoading webData
+
+        SyncUploadWhatsApp record ->
+            RemoteData.isLoading record.indexDbRemoteData
+
+
+{-| The request a stage sends, with the revision a download starts from.
+-}
+requestName : Model -> String
+requestName model =
+    case model.syncStatus of
+        SyncDownloadAuthority _ ->
+            stageName model ++ " from " ++ String.fromInt (Maybe.withDefault 0 (Maybe.map (Zipper.current >> .lastFetchedRevisionId) model.syncInfoAuthorities))
+
+        SyncDownloadGeneral _ ->
+            stageName model ++ " from " ++ String.fromInt model.syncInfoGeneral.lastFetchedRevisionId
+
+        _ ->
+            stageName model
+
+
+{-| The request a tick sent, if any: the stage started waiting, moved on to
+another stage that waits, or a download was sent again at a later time.
+-}
+sentRequest : Model -> Model -> List String
+sentRequest before after =
+    if
+        isWaiting after
+            && (not (isWaiting before)
+                    || requestName before
+                    /= requestName after
+                    || before.downloadRequestTime
+                    /= after.downloadRequestTime
+               )
+    then
+        [ requestName after ]
+
+    else
+        []
+
+
+{-| One tick of the sync loop on `page`, 100 ms after the previous one, and
+the backend's reply to what it sent.
+-}
+tick : Page -> World -> World
+tick page current =
+    let
+        ticked =
+            deliver page BackendFetchMain { current | time = current.time + 100 }
+    in
+    answer page { ticked | requests = current.requests ++ sentRequest current.model ticked.model }
+
+
+{-| `ticks` ticks on `page`.
+-}
+stayOn : Page -> Int -> World -> World
+stayOn page ticks current =
+    List.foldl (\_ -> tick page) current (List.range 1 ticks)
+
+
+{-| Ticks on `page` until `done`, for at most 100 ticks.
+-}
+runOnUntil : Page -> (Model -> Bool) -> World -> World
+runOnUntil page done =
+    let
+        go fuel current =
+            if fuel <= 0 then
+                current
+
+            else
+                let
+                    next =
+                        tick page current
+                in
+                if done next.model then
+                    next
+
+                else
+                    go (fuel - 1) next
+    in
+    go 100
+
+
+{-| Ticks on `page` until one sends a request, for at most 5 ticks, with the
+requests already in `world` cleared.
+-}
+untilFirstRequest : Page -> World -> World
+untilFirstRequest page current =
+    let
+        go fuel world_ =
+            if fuel <= 0 || not (List.isEmpty world_.requests) then
+                world_
+
+            else
+                go (fuel - 1) (tick page world_)
+    in
+    go 5 { current | requests = [] }
+
+
+{-| The nurse opens `page` while the request in flight is still out: it is
+answered there, then the page stays open for 20 ticks.
+-}
+openWithRequestInFlight : Page -> World -> World
+openWithRequestInFlight page =
+    answer page >> stayOn page 20
+
+
+{-| What the visit sent, with the requests already in `world` cleared.
+-}
+requestsDuring : (World -> World) -> World -> List String
+requestsDuring visit current =
+    visit { current | requests = [] } |> .requests
+
+
+{-| A model at `status` with its download request sent at `inFlightSince`, on a
+device with health centres hc-A and hc-B.
+-}
+inFlight : SyncStatus -> Model
+inFlight status =
+    let
+        model =
+            atStage status [ "hc-A", "hc-B" ]
+    in
+    { model | downloadRequestTime = Time.millisToPosix inFlightSince }
+
+
+{-| Each download lane with its request in flight.
+-}
+downloadsInFlight : List ( String, Model )
+downloadsInFlight =
+    [ ( "general download", inFlight (SyncDownloadGeneral RemoteData.Loading) )
+    , ( "health centre download", inFlight (SyncDownloadAuthority RemoteData.Loading) )
+    , ( "statistics download", inFlight (SyncDownloadAuthorityDashboardStats RemoteData.Loading) )
+    ]
+
+
+{-| The photo lane with a photo being sent and `waiting` photos not yet
+uploaded, counting that one.
+-}
+photoInFlight : Int -> World
+photoInFlight waiting =
+    let
+        initial =
+            world (inFlight (SyncUploadPhoto 0 RemoteData.Loading))
+    in
+    { initial | photosWaiting = waiting }
+
+
+{-| A photo lane whose uploads fail with `error`.
+-}
+failingPhoto : UploadFileError -> World
+failingPhoto error =
+    let
+        initial =
+            photoInFlight 3
+    in
+    { initial | photoFailure = Just error }
+
+
+{-| `( name, value )` for each photo page, with the page given to `toValue`.
+-}
+onEachPhotoPage : (Page -> a) -> List ( String, a )
+onEachPhotoPage toValue =
+    List.map (\( name, page ) -> ( name, toValue page )) photoPages
+
+
+{-| What the backend has given the device: the general revision, each health
+centre's revision and status.
+-}
+downloaded : Model -> ( Int, List ( String, Int ), List ( String, SyncInfoStatus ) )
+downloaded model =
+    ( model.syncInfoGeneral.lastFetchedRevisionId, cursors model, statuses model )
+
+
+isIdle : Model -> Bool
+isIdle model =
+    model.syncStatus == SyncIdle
 
 
 all : Test
@@ -1126,6 +1514,427 @@ all =
                             |> List.filter (\( _, page ) -> Tuple.first (runSync page 2 (atStage (SyncUploadGeneral uploadDone) [ "hc-A" ])) /= [ "upload authority hc-A", "upload whatsapp" ])
                             |> List.map Tuple.first
                             |> Expect.equal []
+                ]
+            ]
+
+        -- The same two pages, opened while sync is part-way through a
+        -- download or the photo upload. These tests run the sync loop through
+        -- SyncManager.Update.update with a simulated backend (`World`), and
+        -- count the requests each tick sends while the page stays open.
+        , describe "Sync on the group session photo pages opened while a download or photo upload runs"
+            [ describe "Opening one of those pages while a download is running lets the request already sent finish; no further download request is sent while the page stays open"
+                [ test "on the photo pages, a health centre download running when the page opens finishes its request, and no further download request is sent while the page stays open" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                world (inFlight (SyncDownloadAuthority RemoteData.Loading))
+                                    |> openWithRequestInFlight page
+                                    |> (\visited -> ( cursors visited.model, visited.requests ))
+                            )
+                            |> Expect.equal (onBothPhotoPages ( [ ( "hc-A", 1 ), ( "hc-B", 0 ) ], [] ))
+
+                -- The reply to the request in flight is applied there: its
+                -- revisions are saved and the cursor moves past them.
+                , test "on the photo pages, the reply to the download request already sent is saved" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                List.map (\( lane, model ) -> ( lane, downloaded (answer page (world model)).model )) downloadsInFlight
+                            )
+                            |> Expect.equal
+                                (onBothPhotoPages
+                                    [ ( "general download", ( 1, [ ( "hc-A", 0 ), ( "hc-B", 0 ) ], [ ( "hc-A", NotAvailable ), ( "hc-B", NotAvailable ) ] ) )
+                                    , ( "health centre download", ( 0, [ ( "hc-A", 1 ), ( "hc-B", 0 ) ], [ ( "hc-A", NotAvailable ), ( "hc-B", NotAvailable ) ] ) )
+                                    , ( "statistics download", ( 0, [ ( "hc-A", 0 ), ( "hc-B", 0 ) ], [ ( "hc-A", Success ), ( "hc-B", NotAvailable ) ] ) )
+                                    ]
+                                )
+
+                -- Opened after one reply was saved and before the next request
+                -- was sent, or as the lane has just started on a health centre:
+                -- no request is in flight, and none is sent.
+                , test "on the photo pages, a download opened between two of its requests sends no request while the page stays open" <|
+                    \() ->
+                        [ ( "general, between requests", atStage (SyncDownloadGeneral (RemoteData.Success { emptyGeneralResponse | entities = [ catchmentAreaAtRevision 1 ], revisionCount = 2 })) [ "hc-A", "hc-B" ] )
+                        , ( "general, not started", atStage (SyncDownloadGeneral RemoteData.NotAsked) [ "hc-A", "hc-B" ] )
+                        , ( "health centre, between requests", atStage (SyncDownloadAuthority (RemoteData.Success (authorityResponse [ personAtRevision 1 ]))) [ "hc-A", "hc-B" ] )
+                        , ( "health centre, not started", atStage (SyncDownloadAuthority RemoteData.NotAsked) [ "hc-A", "hc-B" ] )
+                        , ( "statistics, between health centres", atStage (SyncDownloadAuthorityDashboardStats (RemoteData.Success (authorityResponse []))) [ "hc-A", "hc-B" ] )
+                        , ( "statistics, not started", atStage (SyncDownloadAuthorityDashboardStats RemoteData.NotAsked) [ "hc-A", "hc-B" ] )
+                        ]
+                            |> List.concatMap
+                                (\( lane, model ) ->
+                                    onEachPhotoPage (\page -> world model |> stayOn page 20 |> .requests)
+                                        |> List.filter (Tuple.second >> List.isEmpty >> not)
+                                        |> List.map (Tuple.pair lane)
+                                )
+                            |> Expect.equal []
+
+                -- A download whose reply failed is not asked again there.
+                , test "on the photo pages, a download whose reply failed is not requested again while the page stays open" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                [ world (inFlight (SyncDownloadGeneral RemoteData.Loading))
+                                    |> deliver page (BackendGeneralFetchHandle 0 (Time.millisToPosix inFlightSince) (RemoteData.Failure Http.NetworkError))
+                                , world (inFlight (SyncDownloadAuthority RemoteData.Loading))
+                                    |> deliver page (BackendAuthorityFetchHandle (authorities "hc-A" [ "hc-B" ]) (Time.millisToPosix inFlightSince) (RemoteData.Failure Http.NetworkError))
+                                , world (inFlight (SyncDownloadAuthorityDashboardStats RemoteData.Loading))
+                                    |> deliver page (BackendAuthorityDashboardStatsFetchHandle (authorities "hc-A" [ "hc-B" ]) (RemoteData.Failure Http.Timeout))
+                                ]
+                                    |> List.concatMap (stayOn page 20 >> .requests)
+                            )
+                            |> Expect.equal (onBothPhotoPages [])
+
+                -- A download request goes out again once 30 seconds pass
+                -- without a reply. That is a further request too.
+                , test "on the photo pages, a download request left unanswered past its timeout is not sent again while the page stays open" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                [ SyncDownloadGeneral RemoteData.Loading, SyncDownloadAuthority RemoteData.Loading ]
+                                    |> List.concatMap
+                                        (\status ->
+                                            let
+                                                initial =
+                                                    world (inFlight status)
+                                            in
+                                            { initial | time = inFlightSince + downloadRequestTimeout }
+                                                |> stayOn page 20
+                                                |> .requests
+                                        )
+                            )
+                            |> Expect.equal (onBothPhotoPages [])
+
+                -- A second visit: the nurse leaves for one tick, which sends
+                -- one request, then comes back to the same page.
+                , test "on the photo pages, coming back to the page after leaving it pauses the download again" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                world (inFlight (SyncDownloadAuthority RemoteData.Loading))
+                                    |> openWithRequestInFlight page
+                                    |> stayOn (UserPage ClinicalPage) 1
+                                    |> requestsDuring (stayOn page 20)
+                            )
+                            |> Expect.equal (onBothPhotoPages [])
+                ]
+            , describe "This holds for the general download, the health centre download and the dashboard statistics download"
+                [ test "on the photo pages, no further request is sent by the general download, the health centre download or the dashboard statistics download" <|
+                    \() ->
+                        downloadsInFlight
+                            |> List.concatMap
+                                (\( lane, model ) ->
+                                    onEachPhotoPage (\page -> world model |> openWithRequestInFlight page |> .requests)
+                                        |> List.filter (Tuple.second >> List.isEmpty >> not)
+                                        |> List.map (Tuple.pair lane)
+                                )
+                            |> Expect.equal []
+                ]
+            , describe "Opened while photos upload, the photo already being sent finishes; no further photo is sent while the page stays open"
+                [ -- Four photos wait, one of them being sent as the page opens.
+                  test "on the photo pages, the photo being sent when the page opens finishes, and no further photo is sent while the page stays open" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                photoInFlight 4
+                                    |> openWithRequestInFlight page
+                                    |> (\visited -> ( visited.photosWaiting, visited.requests ))
+                            )
+                            |> Expect.equal (onBothPhotoPages ( 3, [] ))
+
+                -- Opened after one photo went up and before the next was
+                -- sent, as the photo upload starts, or once the query found
+                -- no photo left: no photo is sent.
+                , test "on the photo pages, opened between two photos or as the photo upload starts, no photo is sent while the page stays open" <|
+                    \() ->
+                        [ ( "between two photos", SyncUploadPhoto 0 (RemoteData.Success (Just uploadedPhoto)) )
+                        , ( "not started", SyncUploadPhoto 0 RemoteData.NotAsked )
+                        , ( "no photo found", SyncUploadPhoto 0 (RemoteData.Success Nothing) )
+                        ]
+                            |> List.concatMap
+                                (\( moment, status ) ->
+                                    onEachPhotoPage
+                                        (\page ->
+                                            let
+                                                initial =
+                                                    world (atStage status [ "hc-A", "hc-B" ])
+                                            in
+                                            { initial | photosWaiting = 3 }
+                                                |> stayOn page 20
+                                                |> .requests
+                                                |> List.filter ((==) "upload photo")
+                                        )
+                                        |> List.filter (Tuple.second >> List.isEmpty >> not)
+                                        |> List.map (Tuple.pair moment)
+                                )
+                            |> Expect.equal []
+                ]
+            , describe "A photo upload that failed is not retried while the page stays open"
+                [ test "on the photo pages, a photo upload that failed is not retried while the page stays open" <|
+                    \() ->
+                        onEachPhotoPage (\page -> failingPhoto (UploadError "Internal Server Error") |> openWithRequestInFlight page |> .requests)
+                            |> Expect.equal (onBothPhotoPages [])
+
+                -- Each shape of failure the photo upload reports.
+                , test "on the photo pages, a photo upload that failed for want of a network or with a bad reply is not retried either" <|
+                    \() ->
+                        [ NetworkError "offline", BadJson "unexpected reply" ]
+                            |> List.concatMap (\error -> onEachPhotoPage (\page -> failingPhoto error |> openWithRequestInFlight page |> .requests))
+                            |> List.filter (Tuple.second >> List.isEmpty >> not)
+                            |> Expect.equal []
+
+                -- The upload failed, and was counted, before the page opened.
+                , test "on the photo pages, a photo upload that failed before the page opened is not retried while the page stays open" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                let
+                                    initial =
+                                        failingPhoto (UploadError "Internal Server Error")
+                                in
+                                { initial | model = atStage (SyncUploadPhoto 3 (RemoteData.Failure (UploadError "Internal Server Error"))) [ "hc-A", "hc-B" ] }
+                                    |> stayOn page 20
+                                    |> .requests
+                            )
+                            |> Expect.equal (onBothPhotoPages [])
+                ]
+            , describe "After the nurse leaves the page, sync carries on from where it paused, and the download or photo upload completes"
+                [ -- After the visit the nurse moves to the clinical page, and
+                  -- sync runs until the cycle ends.
+                  test "once the nurse leaves a photo page, a download paused there carries on and completes" <|
+                    \() ->
+                        downloadsInFlight
+                            |> List.map
+                                (\( lane, model ) ->
+                                    ( lane
+                                    , onEachPhotoPage
+                                        (\page ->
+                                            world model
+                                                |> openWithRequestInFlight page
+                                                |> runOnUntil (UserPage ClinicalPage) isIdle
+                                                |> .model
+                                                |> (\finished -> ( stageName finished, downloaded finished ))
+                                        )
+                                    )
+                                )
+                            |> Expect.equal
+                                [ ( "general download", onBothPhotoPages ( "idle", ( 3, [ ( "hc-A", 4 ), ( "hc-B", 2 ) ], [ ( "hc-A", Success ), ( "hc-B", Success ) ] ) ) )
+                                , ( "health centre download", onBothPhotoPages ( "idle", ( 0, [ ( "hc-A", 4 ), ( "hc-B", 2 ) ], [ ( "hc-A", Success ), ( "hc-B", Success ) ] ) ) )
+                                , ( "statistics download", onBothPhotoPages ( "idle", ( 0, [ ( "hc-A", 0 ), ( "hc-B", 0 ) ], [ ( "hc-A", Success ), ( "hc-B", Success ) ] ) ) )
+                                ]
+                , test "once the nurse leaves a photo page, a photo upload paused there carries on and completes" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                photoInFlight 4
+                                    |> openWithRequestInFlight page
+                                    |> runOnUntil (UserPage ClinicalPage) (stageName >> (/=) "upload photo")
+                                    |> (\finished -> ( finished.photosWaiting, stageName finished.model ))
+                            )
+                            |> Expect.equal (onBothPhotoPages ( 0, "upload screenshot" ))
+
+                -- The first request after leaving asks for the revisions
+                -- after the last ones saved: the download picks up where it paused.
+                , test "once the nurse leaves a photo page, the first request downloads from the revision the paused download had reached" <|
+                    \() ->
+                        [ inFlight (SyncDownloadGeneral RemoteData.Loading), inFlight (SyncDownloadAuthority RemoteData.Loading) ]
+                            |> List.map
+                                (\model ->
+                                    onEachPhotoPage
+                                        (\page ->
+                                            world model
+                                                |> openWithRequestInFlight page
+                                                |> untilFirstRequest (UserPage ClinicalPage)
+                                                |> .requests
+                                        )
+                                )
+                            |> Expect.equal
+                                [ onBothPhotoPages [ "download general from 1" ]
+                                , onBothPhotoPages [ "download authority hc-A from 1" ]
+                                ]
+                , test "once the nurse leaves a photo page, the first request sends the next photo waiting" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                photoInFlight 4
+                                    |> openWithRequestInFlight page
+                                    |> untilFirstRequest (UserPage ClinicalPage)
+                                    |> (\left -> ( left.requests, left.photosWaiting ))
+                            )
+                            |> Expect.equal (onBothPhotoPages ( [ "upload photo" ], 2 ))
+
+                -- A photo upload that failed on the page is retried once the
+                -- nurse leaves, and one that keeps failing is reported as an
+                -- incident, as on other pages.
+                , test "once the nurse leaves a photo page, a photo upload that failed there is retried" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                failingPhoto (UploadError "Internal Server Error")
+                                    |> openWithRequestInFlight page
+                                    |> untilFirstRequest (UserPage ClinicalPage)
+                                    |> .requests
+                            )
+                            |> Expect.equal (onBothPhotoPages [ "upload photo" ])
+                , test "once the nurse leaves a photo page, a photo upload that keeps failing is reported as an incident" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                failingPhoto (UploadError "Internal Server Error")
+                                    |> openWithRequestInFlight page
+                                    |> runOnUntil (UserPage ClinicalPage) (stageName >> (==) "report incident")
+                                    |> .model
+                                    |> stageName
+                            )
+                            |> Expect.equal (onBothPhotoPages "report incident")
+                ]
+            , describe "Photos taken on those pages are saved as today, and go up in the next cycle"
+                [ -- The page opens during the health centre download, and the
+                  -- nurse takes two photos half-way through the visit. They
+                  -- stay on the device during the visit and while the paused
+                  -- cycle finishes after the nurse leaves, then go up first in
+                  -- the next cycle.
+                  test "photos taken on a photo page during a download go up in the next cycle, once the nurse leaves" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                let
+                                    visited =
+                                        world (inFlight (SyncDownloadAuthority RemoteData.Loading))
+                                            |> answer page
+                                            |> stayOn page 10
+                                            |> (\halfway -> { halfway | photosWaiting = 2 })
+                                            |> stayOn page 10
+
+                                    cycleFinished =
+                                        runOnUntil (UserPage ClinicalPage) isIdle visited
+
+                                    photosUploaded =
+                                        runOnUntil (UserPage ClinicalPage) (stageName >> (==) "upload screenshot") cycleFinished
+                                in
+                                ( visited.photosWaiting, cycleFinished.photosWaiting, photosUploaded.photosWaiting )
+                            )
+                            |> Expect.equal (onBothPhotoPages ( 2, 2, 0 ))
+                ]
+            , describe "Opened while sync is idle or while an upload after photos runs, those pages behave as today; every other page's sync is unchanged"
+                [ test "on the photo pages, opened while sync is idle, nothing is sent for the whole visit" <|
+                    \() ->
+                        onEachPhotoPage
+                            (\page ->
+                                let
+                                    initial =
+                                        world (atStage SyncIdle [ "hc-A", "hc-B" ])
+                                in
+                                { initial | photosWaiting = 2 }
+                                    |> stayOn page 20
+                                    |> (\visited -> ( visited.requests, stageName visited.model ))
+                            )
+                            |> Expect.equal (onBothPhotoPages ( [], "idle" ))
+
+                -- Each upload after photos sends what it has, the uploads
+                -- after it up to the record upload follow, and sync rests.
+                , test "on the photo pages, an upload after photos running when the page opens finishes, and sync rests as today" <|
+                    \() ->
+                        [ SyncUploadScreenshot 0 RemoteData.NotAsked
+                        , SyncUploadGeneral emptyUploadRec
+                        , SyncUploadAuthority emptyUploadRec
+                        , SyncUploadWhatsApp emptyUploadRec
+                        ]
+                            |> List.map
+                                (\status ->
+                                    onEachPhotoPage
+                                        (\page ->
+                                            world (atStage status [ "hc-A", "hc-B" ])
+                                                |> stayOn page 20
+                                                |> (\visited -> ( visited.requests, stageName visited.model ))
+                                        )
+                                )
+                            |> Expect.equal
+                                [ onBothPhotoPages ( [ "upload screenshot", "upload general" ], "idle" )
+                                , onBothPhotoPages ( [ "upload general" ], "idle" )
+                                , onBothPhotoPages ( [ "upload authority hc-A", "upload authority hc-B" ], "idle" )
+                                , onBothPhotoPages ( [ "upload whatsapp" ], "idle" )
+                                ]
+
+                -- A whole cycle from idle, with one photo waiting, on a device
+                -- with two health centres. Each download request carries one
+                -- revision, until a reply comes back empty.
+                , test "on every other page, a full cycle sends each upload, then each download request after the reply to the one before" <|
+                    \() ->
+                        otherPages
+                            |> List.filter
+                                (\( _, page ) ->
+                                    let
+                                        initial =
+                                            world (atStage SyncIdle [ "hc-A", "hc-B" ])
+                                    in
+                                    ({ initial | photosWaiting = 1 } |> runOnUntil page isIdle |> .requests)
+                                        /= [ "upload photo"
+                                           , "upload photo"
+                                           , "upload screenshot"
+                                           , "upload general"
+                                           , "upload authority hc-A"
+                                           , "upload authority hc-B"
+                                           , "upload whatsapp"
+                                           , "download general from 0"
+                                           , "download general from 1"
+                                           , "download general from 2"
+                                           , "download general from 3"
+                                           , "download authority hc-A from 0"
+                                           , "download authority hc-A from 1"
+                                           , "download authority hc-A from 2"
+                                           , "download authority hc-A from 3"
+                                           , "download authority hc-A from 4"
+                                           , "download authority hc-B from 0"
+                                           , "download authority hc-B from 1"
+                                           , "download authority hc-B from 2"
+                                           , "download statistics hc-A"
+                                           , "download statistics hc-B"
+                                           ]
+                                )
+                            |> List.map Tuple.first
+                            |> Expect.equal []
+                , test "on every other page, a download running sends its next request after each reply" <|
+                    \() ->
+                        otherPages
+                            |> List.filter
+                                (\( _, page ) ->
+                                    (world (inFlight (SyncDownloadAuthority RemoteData.Loading)) |> answer page |> stayOn page 2 |> .requests)
+                                        /= [ "download authority hc-A from 1", "download authority hc-A from 2" ]
+                                )
+                            |> List.map Tuple.first
+                            |> Expect.equal []
+                , test "on every other page, a failed photo upload is retried, and reported as an incident once it keeps failing" <|
+                    \() ->
+                        otherPages
+                            |> List.filter
+                                (\( _, page ) ->
+                                    let
+                                        failing =
+                                            failingPhoto (UploadError "Internal Server Error") |> answer page
+                                    in
+                                    ( stayOn page 1 failing |> .requests
+                                    , runOnUntil page (stageName >> (==) "report incident") failing |> .model |> stageName
+                                    )
+                                        /= ( [ "upload photo" ], "report incident" )
+                                )
+                            |> List.map Tuple.first
+                            |> Expect.equal []
+
+                -- The tick interval depends on the stage alone: quick while
+                -- sync works, slow once a download fails, slower when idle.
+                , test "the tick interval of each sync stage is unchanged" <|
+                    \() ->
+                        [ SyncIdle
+                        , SyncUploadPhoto 0 RemoteData.Loading
+                        , SyncUploadPhoto 1 (RemoteData.Failure (UploadError "Internal Server Error"))
+                        , SyncDownloadGeneral RemoteData.Loading
+                        , SyncDownloadAuthority (RemoteData.Success (authorityResponse [ personAtRevision 1 ]))
+                        , SyncDownloadAuthority (RemoteData.Failure Http.NetworkError)
+                        , SyncDownloadAuthorityDashboardStats RemoteData.Loading
+                        ]
+                            |> List.map (\status -> getSyncSpeedForSubscriptions (atStage status [ "hc-A" ]))
+                            |> Expect.equal [ 3000, 50, 50, 50, 50, 10000, 50 ]
                 ]
             ]
         ]
