@@ -7,7 +7,8 @@
  * Execution: drush scr
  *   profiles/hedley/modules/custom/hedley_reports/scripts/dashboard-generate-test-scenario.php.
  *
- * Options: --sheet=1, --cleanup=1, --output=<path>. Never for production.
+ * Options: --sheet=1, --cleanup=1, --output=<path>, --format=json,
+ * --today=<YYYY-MM-DD>. Never for production.
  * See docs/healthy-start-dashboards-test-scenario.md.
  */
 
@@ -30,6 +31,13 @@ define('HS_SCENARIO_STATE', 'hedley_reports_dashboard_test_scenario');
 
 $state = variable_get(HS_SCENARIO_STATE, []);
 
+// The day to count from, like 2026-12-01; the server's today by default.
+$today = drush_get_option('today', date('Y-m-d'));
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $today) || date('Y-m-d', strtotime($today)) != $today) {
+  drush_print("--today must be a date like 2026-12-01, not \"$today\".");
+  return;
+}
+
 if (drush_get_option('cleanup', FALSE)) {
   hs_scenario_cleanup($state);
   return;
@@ -40,7 +48,7 @@ if (drush_get_option('sheet', FALSE)) {
     drush_print('No scenario is stored. Run the script without options first.');
     return;
   }
-  hs_scenario_print_sheet($state['anchor'], $state['cohort']);
+  hs_scenario_print_sheet($state['anchor'], $state['cohort'], $today);
   return;
 }
 
@@ -49,7 +57,7 @@ if (!empty($state['nids'])) {
   return;
 }
 
-$anchor = date('Y-m-d');
+$anchor = $today;
 // January 1st of the year 450 days back, so every case is in the cohort.
 $cohort = date('Y', strtotime("$anchor -450 days")) . '-01-01';
 $state = [
@@ -76,11 +84,12 @@ foreach ($participants as $nid) {
   hedley_reports_generate_dashboard_data_for_pregnancy(node_load($nid));
 }
 
+// With --format=json the standard output holds the JSON alone.
 drush_print(format_string('Generated @count pregnancies; first cohort date set to @date.', [
   '@count' => count($participants),
   '@date' => $cohort,
-]));
-hs_scenario_print_sheet($anchor, $cohort);
+]), 0, drush_get_option('format') == 'json' ? STDERR : NULL);
+hs_scenario_print_sheet($anchor, $cohort, $today);
 
 /**
  * The scenario's health centers: two in one catchment area, one in another.
@@ -124,6 +133,18 @@ function hs_scenario_cases() {
   $child = function ($born, $weighed, array $visits) {
     return ['born' => $born, 'weighed' => $weighed, 'visits' => $visits];
   };
+  // A birth at 40 weeks, `born` days ago, seen once 120 days before it.
+  $birth = function ($site, $name, $born, $weighed) use ($visit, $outcome, $child) {
+    return [
+      'site' => $site,
+      'name' => $name,
+      'ga' => 280 + $born,
+      'visits' => [$visit($born + 120)],
+      'outcome' => $outcome($born, 'live-at-term', 'facility'),
+      'child' => $child($born, $weighed, []),
+    ];
+  };
+  $calcium = ['calcium' => TRUE];
 
   $cases = [
     // Booking boundary: 12 weeks 6 days is early, 13 weeks is not.
@@ -219,6 +240,16 @@ function hs_scenario_cases() {
         'visits' => [$seen(150, 'nutrition'), $seen(9, 'group-nutrition')],
       ],
     ],
+    // Calcium counts the women in ANC care today, wherever their visit fell.
+    [
+      'site' => 'A',
+      'name' => 'A17 calcium, then birth',
+      'ga' => 290,
+      'visits' => [$visit(100, $calcium)],
+      'outcome' => $outcome(10, 'live-at-term', 'facility'),
+    ],
+    $case('A', 'A18 calcium, 41w6d, not concluded', 293, [$visit(60, $calcium)]),
+    $case('A', 'A19 calcium, 42w0d, not concluded', 294, [$visit(60, $calcium)]),
     // Site C: few pregnancies, so its rates cross the Program thresholds.
     $case('C', 'C01 booked today 10w', 70, [$visit(0)]),
     $case('C', 'C02 booked late', 170, [$visit(20, ['gwg' => 'adequate'])]),
@@ -236,6 +267,23 @@ function hs_scenario_cases() {
       'ga' => 160,
       'visits' => [$visit(100), $visit(40, ['us' => 40, 'gwg' => 'adequate'])],
     ],
+    // Births today: preterm fires site C's preterm alert, B12 at term not B's.
+    [
+      'site' => 'C',
+      'name' => 'C05 preterm birth today',
+      'ga' => 250,
+      'visits' => $visits([100, 30]),
+      'outcome' => $outcome(0, 'live-pre-term', 'facility'),
+      'child' => $child(0, 0, []),
+    ],
+    // Birth weight is missing or delayed only over a day after birth. The
+    // Facility alert counts the newborns of the last 7 days, today included.
+    $birth('B', 'B12 born today, not weighed yet', 0, NULL),
+    $birth('B', 'B13 born yesterday, not weighed yet', 1, NULL),
+    $birth('B', 'B14 born 2 days ago, not weighed', 2, NULL),
+    $birth('B', 'B15 born 6 days ago, weighed the next day', 6, 5),
+    $birth('B', 'B16 born 6 days ago, weighed 2 days later', 6, 4),
+    $birth('B', 'B17 born 7 days ago, not weighed', 7, NULL),
   ];
 
   // Site B: one high-risk criterion each, and two controls.
@@ -676,6 +724,28 @@ function hs_scenario_spans($today, $cohort) {
 }
 
 /**
+ * Whether a newborn's birth weight is delayed or missing today.
+ *
+ * Delayed: weighed over a day after birth. Missing: not weighed over a day
+ * after birth.
+ *
+ * @param array $child
+ *   The `child` of an hs_scenario_facts() entry.
+ * @param string $today
+ *   Today, YYYY-MM-DD.
+ *
+ * @return bool
+ *   TRUE when the birth weight is missing or delayed.
+ */
+function hs_scenario_weight_late(array $child, $today) {
+  if ($child['weighed'] === NULL) {
+    return hs_scenario_days($child['born'], $today) > 1;
+  }
+
+  return hs_scenario_days($child['born'], $child['weighed']) > 1;
+}
+
+/**
  * The figures of a group of pregnancies over a span.
  *
  * Each figure is [numerator, denominator], or a count. The rules are the
@@ -729,16 +799,18 @@ function hs_scenario_figures(array $facts, array $span, $today) {
     return $child && $in($child['born']);
   });
 
-  $booking_days = array_values(array_map(function ($fact) {
-    return hs_scenario_days($fact['lmp'], $fact['antenatal'][0]);
+  // Weeks at the first visit; the median of an even count is the mean of the
+  // middle two.
+  $booking_weeks = array_values(array_map(function ($fact) {
+    return hs_scenario_days($fact['lmp'], $fact['antenatal'][0]) / 7;
   }, $booked));
-  sort($booking_days);
-  $count = count($booking_days);
+  sort($booking_weeks);
+  $count = count($booking_weeks);
   $median = NULL;
   if ($count) {
     $middle = (int) ($count / 2);
-    $median = $count % 2 ? $booking_days[$middle] : ($booking_days[$middle - 1] + $booking_days[$middle]) / 2;
-    $median = (float) $median / 7;
+    $median = $count % 2 ? $booking_weeks[$middle] : ($booking_weeks[$middle - 1] + $booking_weeks[$middle]) / 2;
+    $median = (float) $median;
   }
 
   return [
@@ -773,7 +845,8 @@ function hs_scenario_figures(array $facts, array $span, $today) {
     }), function ($fact) {
       return $fact['aspirin'];
     }),
-    'Calcium coverage' => $ratio($seen, function ($fact) {
+    // The women in ANC care today, whatever the span.
+    'Calcium coverage' => $ratio($in_care, function ($fact) {
       return $fact['calcium'];
     }),
     'Inadequate GWG' => $ratio(array_filter($seen, function ($fact) {
@@ -781,8 +854,8 @@ function hs_scenario_figures(array $facts, array $span, $today) {
     }), function ($fact) {
       return in_array('inadequate', $fact['gwg']);
     }),
-    'Delayed or Missing Birth Weight' => $ratio($newborns, function ($child) {
-      return $child['weighed'] === NULL || hs_scenario_days($child['born'], $child['weighed']) > 1;
+    'Delayed or Missing Birth Weight' => $ratio($newborns, function ($child) use ($today) {
+      return hs_scenario_weight_late($child, $today);
     }),
     'Preterm Births' => $ratio($born, function ($fact) {
       return in_array($fact['outcome'], ['live-pre-term', 'still-pre-term']);
@@ -808,25 +881,147 @@ function hs_scenario_rate($figure) {
 }
 
 /**
- * Formats a figure for the sheet: the value, and what it was counted from.
+ * The mean of the values that are set.
  *
- * @param mixed $figure
- *   A [numerator, denominator] pair, a count, a float or NULL.
- * @param string $unit
- *   The unit a float is shown with.
+ * @param array $values
+ *   Numbers or NULL.
+ *
+ * @return float|null
+ *   The mean, or NULL when no value is set.
+ */
+function hs_scenario_mean(array $values) {
+  $values = array_filter($values, function ($value) {
+    return $value !== NULL;
+  });
+
+  return $values ? array_sum($values) / count($values) : NULL;
+}
+
+/**
+ * Rounds half up, on the shortest decimal form of the value.
+ *
+ * So 12.25 gives "12.3" with one decimal, and 62.5 gives "63" with none.
+ *
+ * @param float $value
+ *   A value of 0 or more.
+ * @param int $decimals
+ *   The decimals to keep.
  *
  * @return string
- *   The cell's text; a dash when nothing counts towards the figure.
+ *   The rounded value.
  */
-function hs_scenario_cell($figure, $unit = '%') {
-  if ($figure === NULL || (is_array($figure) && !$figure[1])) {
+function hs_scenario_round($value, $decimals) {
+  // The shortest form that reads back as the same float, like "12.25".
+  $text = json_encode((float) $value);
+  if (stripos($text, 'e') !== FALSE) {
+    $text = sprintf('%.20F', $value);
+  }
+  list($whole, $fraction) = explode('.', $text . '.');
+  $fraction = str_pad($fraction, $decimals + 1, '0');
+  $number = (int) ($whole . substr($fraction, 0, $decimals)) + ($fraction[$decimals] >= '5' ? 1 : 0);
+  $digits = str_pad((string) $number, $decimals + 1, '0', STR_PAD_LEFT);
+
+  return $decimals ? substr($digits, 0, -$decimals) . '.' . substr($digits, -$decimals) : $digits;
+}
+
+/**
+ * The text a dashboard shows for a value: whole percents, weeks to a decimal.
+ *
+ * @param float|null $value
+ *   The value.
+ * @param string $unit
+ *   The unit: '%' or 'wk'.
+ *
+ * @return string
+ *   Like "63%" or "13.1 wk"; a dash without a value.
+ */
+function hs_scenario_display($value, $unit) {
+  if ($value === NULL) {
     return '—';
   }
-  if (!is_array($figure)) {
-    return is_float($figure) ? number_format($figure, 1) . " $unit" : (string) $figure;
+
+  return $unit == 'wk' ? hs_scenario_round($value, 1) . ' wk' : hs_scenario_round($value, 0) . '%';
+}
+
+/**
+ * A figure as the expectations hold it.
+ *
+ * @param mixed $figure
+ *   A [numerator, denominator] pair, a count, weeks, a percentage or NULL.
+ * @param string $unit
+ *   The unit: 'count', '%' or 'wk'.
+ *
+ * @return array
+ *   The value, the numerator and denominator of a pair, the unit, and the
+ *   text the dashboard shows.
+ */
+function hs_scenario_entry($figure, $unit) {
+  if ($unit == 'count') {
+    return ['value' => $figure, 'unit' => $unit, 'display' => (string) $figure];
+  }
+  $value = hs_scenario_rate($figure);
+  $entry = ['value' => $value === NULL ? NULL : (float) $value];
+  if (is_array($figure)) {
+    $entry += ['numerator' => $figure[0], 'denominator' => $figure[1]];
   }
 
-  return number_format(hs_scenario_rate($figure), 1) . "% ($figure[0]/$figure[1])";
+  return $entry + [
+    'unit' => $unit,
+    'display' => hs_scenario_display($entry['value'], $unit),
+  ];
+}
+
+/**
+ * The change from the previous period, as a block shows it under its value.
+ *
+ * @param float|null $now
+ *   The value over the period.
+ * @param float|null $then
+ *   The value over the previous period.
+ * @param string $unit
+ *   The unit: '%' or 'wk'.
+ * @param string $period
+ *   Week, Month, Quarter or Year.
+ *
+ * @return array|null
+ *   The change, its direction (up, down or none) and its text, like
+ *   "5% from prev. month". NULL when a value is missing: nothing shows.
+ */
+function hs_scenario_change($now, $then, $unit, $period) {
+  if ($now === NULL || $then === NULL) {
+    return NULL;
+  }
+  $change = $now - $then;
+  $direction = 'none';
+  if ($change > 0) {
+    $direction = 'up';
+  }
+  elseif ($change < 0) {
+    $direction = 'down';
+  }
+
+  return [
+    'value' => $change,
+    'direction' => $direction,
+    'display' => hs_scenario_display(abs($change), $unit) . ' from prev. ' . strtolower($period),
+  ];
+}
+
+/**
+ * Text naming how many items an alert found, like "1 site" or "2 sites".
+ *
+ * @param int $count
+ *   The items found.
+ * @param string $one
+ *   The item's name.
+ * @param string $rest
+ *   What follows the count.
+ *
+ * @return string
+ *   The alert's text.
+ */
+function hs_scenario_alert_text($count, $one, $rest) {
+  return $count . ' ' . $one . ($count == 1 ? '' : 's') . ' ' . $rest;
 }
 
 /**
@@ -873,46 +1068,93 @@ function hs_scenario_program_blocks(array $figures_by_site) {
 }
 
 /**
- * Prints what the dashboards must show today, as Markdown.
+ * The Facility critical alerts of a site, which ignore the Time filter.
+ *
+ * @param array $facts
+ *   The site's entries of hs_scenario_facts().
+ * @param string $today
+ *   Today, YYYY-MM-DD.
+ *
+ * @return array
+ *   The alerts shown, and what each counted.
+ */
+function hs_scenario_facility_alerts(array $facts, $today) {
+  $week = [date('Y-m-d', strtotime("$today -6 days")), $today];
+  $newborns = array_filter(array_column($facts, 'child'), function ($child) use ($week) {
+    return $child && $child['born'] >= $week[0] && $child['born'] <= $week[1];
+  });
+  $late = count(array_filter($newborns, function ($child) use ($today) {
+    return hs_scenario_weight_late($child, $today);
+  }));
+  $month = [date('Y-m-01', strtotime($today)), $today];
+  $preterm = hs_scenario_entry(hs_scenario_figures($facts, $month, $today)['Preterm Births'], '%');
+
+  $shown = [];
+  if ($late) {
+    $shown[] = hs_scenario_alert_text($late, 'birth', 'missing birth weight in last 7 days');
+  }
+  if ($preterm['value'] !== NULL && $preterm['value'] > 15) {
+    $shown[] = 'Preterm rate exceeded 15% this month';
+  }
+
+  return [
+    'shown' => $shown,
+    'birth_weight' => [
+      'from' => $week[0],
+      'to' => $week[1],
+      'missing_or_delayed' => $late,
+      'newborns' => count($newborns),
+    ],
+    'preterm' => ['from' => $month[0], 'to' => $month[1]] + $preterm,
+  ];
+}
+
+/**
+ * Block name => the id the dashboard gives its block, kpi-block-<id>.
+ *
+ * @return array
+ *   The ids of both dashboards' blocks.
+ */
+function hs_scenario_block_ids() {
+  return [
+    'Early ANC Booking Rate' => 'anc-booking',
+    'Median GA at First ANC' => 'median-ga',
+    'Early Ultrasound Coverage' => 'ultrasound',
+    'High-Risk Pregnancy Rate' => 'high-risk',
+    'Complete ANC Attendance Rate' => 'complete-anc',
+    'Early ANC Coverage ≥80%' => 'anc-cov80',
+    'Early Ultrasound Coverage ≥85%' => 'ultrasound-p',
+    'Sites with Inadequate GWG >10%' => 'inadequate-gwg',
+    'Sites with Delayed/Missing Birth Weight >5%' => 'delayed-bw',
+    'Sites with Elevated Preterm Births >15%' => 'preterm-sga',
+  ];
+}
+
+/**
+ * What both dashboards must show on a day.
  *
  * @param string $anchor
  *   The day the scenario was generated.
  * @param string $cohort
  *   The first cohort date.
+ * @param string $today
+ *   The day the dashboards are looked at.
+ *
+ * @return array
+ *   Keyed so a test finds facility[site][period][figure],
+ *   program[location][period][figure], and the alerts and monthly values.
  */
-function hs_scenario_print_sheet($anchor, $cohort) {
-  $today = date('Y-m-d');
-  $facts = hs_scenario_facts($anchor);
+function hs_scenario_expectations($anchor, $cohort, $today) {
   $spans = hs_scenario_spans($today, $cohort);
   $sites = hs_scenario_sites();
-  $by_site = [];
-  foreach ($facts as $fact) {
+  $by_site = array_fill_keys(array_keys($sites), []);
+  foreach (hs_scenario_facts($anchor) as $fact) {
     $by_site[$fact['site']][] = $fact;
   }
-
-  $lines = [
-    '# HealthyStart dashboards: expected figures',
-    '',
-    "Scenario generated $anchor, sheet for $today, first cohort date $cohort.",
-    '',
-    '| Period | From | To | Previous period |',
-    '| --- | --- | --- | --- |',
-  ];
-  foreach ($spans as $period => $span) {
-    $lines[] = "| $period | {$span['current'][0]} | {$span['current'][1]} | {$span['previous'][0]} to {$span['previous'][1]} |";
-  }
-
-  $table = function ($title, array $rows) use (&$lines, $spans) {
-    $lines[] = '';
-    $lines[] = "### $title";
-    $lines[] = '';
-    $lines[] = '| Figure | ' . implode(' | ', array_keys($spans)) . ' |';
-    $lines[] = '| --- |' . str_repeat(' --- |', count($spans));
-    foreach ($rows as $name => $cells) {
-      $lines[] = "| $name | " . implode(' | ', $cells) . ' |';
-    }
+  $figures = function (array $facts, array $span) use ($today) {
+    return hs_scenario_figures($facts, $span, $today);
   };
-
+  $ids = hs_scenario_block_ids();
   $tiles = [
     'Women Currently in ANC Care',
     'Pregnancies 1st Trimester',
@@ -921,70 +1163,78 @@ function hs_scenario_print_sheet($anchor, $cohort) {
     'Total Children on Routine Care',
   ];
   $blocks = [
-    'Early ANC Booking Rate',
-    'Median GA at First ANC',
-    'Early Ultrasound Coverage',
-    'High-Risk Pregnancy Rate',
-    'Complete ANC Attendance Rate',
+    'Early ANC Booking Rate' => '%',
+    'Median GA at First ANC' => 'wk',
+    'Early Ultrasound Coverage' => '%',
+    'High-Risk Pregnancy Rate' => '%',
+    'Complete ANC Attendance Rate' => '%',
   ];
   $bars = ['Aspirin coverage', 'Calcium coverage'];
-
-  // Facility dashboard, one section per site.
-  foreach ($sites as $key => $site) {
-    $lines[] = '';
-    $lines[] = "## Facility dashboard: {$site['name']}";
-    $rows = [];
-    $averages = [];
-    $changes = [];
-    foreach ($spans as $period => $span) {
-      $figures = hs_scenario_figures($by_site[$key], $span['current'], $today);
-      $before = hs_scenario_figures($by_site[$key], $span['previous'], $today);
-      foreach (array_merge($tiles, ['Total Deliveries (Institutional)']) as $name) {
-        $rows[$name][] = hs_scenario_cell($figures[$name]);
-      }
-      foreach (array_merge($blocks, $bars) as $name) {
-        $rows[$name][] = hs_scenario_cell($figures[$name], 'wk');
-      }
-      foreach ($blocks as $name) {
-        $now = hs_scenario_rate($figures[$name]);
-        $then = hs_scenario_rate($before[$name]);
-        $changes[$name][] = ($now === NULL || $then === NULL) ? '—' : sprintf('%+.1f', $now - $then);
-
-        // The mean of the other sites' values, over those that have one.
-        $others = [];
-        foreach (array_diff_key($by_site, [$key => TRUE]) as $other) {
-          $value = hs_scenario_rate(hs_scenario_figures($other, $span['current'], $today)[$name]);
-          if ($value !== NULL) {
-            $others[] = $value;
-          }
-        }
-        $averages[$name][] = $others ? number_format(array_sum($others) / count($others), 1) : '—';
-      }
+  // The tiles, and the coverage bars, of a group of pregnancies.
+  $summary = function (array $now, $deliveries) use ($tiles, $bars) {
+    $view = [];
+    foreach (array_merge($tiles, [$deliveries]) as $figure) {
+      $view[$figure] = hs_scenario_entry($now[$figure], 'count');
     }
-    $table('Tiles, blocks and coverage bars', $rows);
-    $table('Change from the previous period', $changes);
-    $table('Inter-site average', $averages);
+    foreach ($bars as $figure) {
+      $view[$figure] = hs_scenario_entry($now[$figure], '%');
+    }
+    return $view;
+  };
+
+  $expected = [
+    'anchor' => $anchor,
+    'today' => $today,
+    'cohort' => $cohort,
+    'periods' => $spans,
+    'sites' => [],
+    'facility' => [],
+    'facility_alerts' => [],
+    'facility_monthly' => [],
+    'program' => [],
+    'program_alerts' => [],
+  ];
+
+  foreach ($sites as $key => $site) {
+    $name = $site['name'];
+    $expected['sites'][$name] = $site['area'];
+    $others = array_diff_key($by_site, [$key => TRUE]);
+    // The mean of the other sites' values, over those that have one.
+    $average = function ($figure, array $span) use ($others, $figures) {
+      return hs_scenario_mean(array_map(function ($facts) use ($figure, $span, $figures) {
+        return hs_scenario_rate($figures($facts, $span)[$figure]);
+      }, $others));
+    };
+
+    foreach ($spans as $period => $span) {
+      $now = $figures($by_site[$key], $span['current']);
+      $before = $figures($by_site[$key], $span['previous']);
+      $view = $summary($now, 'Total Deliveries (Institutional)');
+      foreach ($blocks as $figure => $unit) {
+        $change = hs_scenario_change(hs_scenario_rate($now[$figure]), hs_scenario_rate($before[$figure]), $unit, $period);
+        $view[$figure] = hs_scenario_entry($now[$figure], $unit) + [
+          'id' => $ids[$figure],
+          'change' => $change,
+          'average' => hs_scenario_entry($average($figure, $span['current']), $unit),
+        ];
+      }
+      $expected['facility'][$name][$period] = $view;
+    }
+    $expected['facility_alerts'][$name] = hs_scenario_facility_alerts($by_site[$key], $today);
 
     // The trend chart and the drill down: one value per calendar month.
-    $lines[] = '';
-    $lines[] = '### Monthly values';
-    $lines[] = '';
-    $lines[] = '| Figure | Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec |';
-    $lines[] = '| --- |' . str_repeat(' --- |', 13);
-    foreach ($blocks as $name) {
+    foreach ($blocks as $figure => $unit) {
       for ($year = (int) substr($cohort, 0, 4); $year <= (int) substr($today, 0, 4); $year++) {
-        $cells = [];
+        $months = [];
         for ($month = 1; $month <= 12; $month++) {
           $start = sprintf('%d-%02d-01', $year, $month);
-          if ($start > $today) {
-            $cells[] = '';
-            continue;
-          }
-          $end = min($today, date('Y-m-t', strtotime($start)));
-          $value = hs_scenario_rate(hs_scenario_figures($by_site[$key], [$start, $end], $today)[$name]);
-          $cells[] = $value === NULL ? '—' : number_format($value, 1);
+          $span = [$start, min($today, date('Y-m-t', strtotime($start)))];
+          $months[] = [
+            'performance' => hs_scenario_entry($start > $today ? NULL : $figures($by_site[$key], $span)[$figure], $unit),
+            'average' => hs_scenario_entry($start > $today ? NULL : $average($figure, $span), $unit),
+          ];
         }
-        $lines[] = "| $name | $year | " . implode(' | ', $cells) . ' |';
+        $expected['facility_monthly'][$name][$figure][$year] = $months;
       }
     }
   }
@@ -995,27 +1245,173 @@ function hs_scenario_print_sheet($anchor, $cohort) {
     $locations[$site['area']][] = $key;
   }
   foreach ($locations as $location => $keys) {
-    $lines[] = '';
-    $lines[] = "## Program dashboard: Location $location";
     $selected = array_intersect_key($by_site, array_flip($keys));
-    $all = $selected ? array_merge(...array_values($selected)) : [];
-    $rows = [];
-    foreach ($spans as $span) {
-      $figures = hs_scenario_figures($all, $span['current'], $today);
-      foreach (array_merge($tiles, ['Total Deliveries (Program)'], $bars) as $name) {
-        $rows[$name][] = hs_scenario_cell($figures[$name]);
+    $site_blocks = function (array $span) use ($selected, $figures) {
+      return hs_scenario_program_blocks(array_map(function ($facts) use ($span, $figures) {
+        return $figures($facts, $span);
+      }, $selected));
+    };
+    foreach ($spans as $period => $span) {
+      $view = $summary($figures(array_merge(...array_values($selected)), $span['current']), 'Total Deliveries (Program)');
+      $now = $site_blocks($span['current']);
+      $before = $site_blocks($span['previous']);
+      foreach ($now as $figure => $block) {
+        $view[$figure] = hs_scenario_entry($block, '%') + [
+          'id' => $ids[$figure],
+          'change' => hs_scenario_change(hs_scenario_rate($block), hs_scenario_rate($before[$figure]), '%', $period),
+        ];
       }
-      $figures_by_site = array_map(function ($site_facts) use ($span, $today) {
-        return hs_scenario_figures($site_facts, $span['current'], $today);
-      }, $selected);
-      foreach (hs_scenario_program_blocks($figures_by_site) as $name => $block) {
-        $rows[$name][] = hs_scenario_cell($block) . ' sites';
-        if (in_array($name, ['Sites with Delayed/Missing Birth Weight >5%', 'Sites with Elevated Preterm Births >15%'])) {
-          $rows["Alert: $name"][] = $block[0] ? "$block[0] sites" : 'none';
+      $expected['program'][$location][$period] = $view;
+
+      $alerts = [
+        'Sites with Delayed/Missing Birth Weight >5%' => 'with delayed birth weight recording',
+        'Sites with Elevated Preterm Births >15%' => 'with preterm rate >15%',
+      ];
+      $shown = [];
+      foreach ($alerts as $figure => $rest) {
+        if ($now[$figure][0]) {
+          $shown[] = hs_scenario_alert_text($now[$figure][0], 'site', $rest);
+        }
+      }
+      $expected['program_alerts'][$location][$period] = $shown;
+    }
+  }
+
+  return $expected;
+}
+
+/**
+ * Formats a figure for the sheet: the value, and what it was counted from.
+ *
+ * @param array $entry
+ *   An hs_scenario_entry().
+ *
+ * @return string
+ *   The cell's text; a dash when nothing counts towards the figure.
+ */
+function hs_scenario_cell(array $entry) {
+  if ($entry['value'] === NULL) {
+    return '—';
+  }
+  if (isset($entry['numerator'])) {
+    return number_format($entry['value'], 1) . "% ({$entry['numerator']}/{$entry['denominator']})";
+  }
+  if ($entry['unit'] == 'count') {
+    return (string) $entry['value'];
+  }
+
+  return number_format($entry['value'], 1) . ($entry['unit'] == 'wk' ? ' wk' : '');
+}
+
+/**
+ * The sheet as Markdown.
+ *
+ * @param array $expected
+ *   An hs_scenario_expectations().
+ * @param array $facts
+ *   The entries of hs_scenario_facts(), for the list of cases.
+ *
+ * @return string
+ *   The sheet.
+ */
+function hs_scenario_markdown(array $expected, array $facts) {
+  $lines = [
+    '# HealthyStart dashboards: expected figures',
+    '',
+    "Scenario generated {$expected['anchor']}, sheet for {$expected['today']}, first cohort date {$expected['cohort']}.",
+    '',
+    '| Period | From | To | Previous period |',
+    '| --- | --- | --- | --- |',
+  ];
+  foreach ($expected['periods'] as $period => $span) {
+    $lines[] = "| $period | {$span['current'][0]} | {$span['current'][1]} | {$span['previous'][0]} to {$span['previous'][1]} |";
+  }
+
+  $periods = array_keys($expected['periods']);
+  $table = function ($title, array $rows) use (&$lines, $periods) {
+    $lines[] = '';
+    $lines[] = "### $title";
+    $lines[] = '';
+    $lines[] = '| Figure | ' . implode(' | ', $periods) . ' |';
+    $lines[] = '| --- |' . str_repeat(' --- |', count($periods));
+    foreach ($rows as $name => $cells) {
+      $lines[] = "| $name | " . implode(' | ', $cells) . ' |';
+    }
+  };
+  $change = function ($entry) {
+    return $entry['change'] === NULL ? '—' : sprintf('%+.1f', $entry['change']['value']);
+  };
+
+  foreach ($expected['facility'] as $site => $views) {
+    $lines[] = '';
+    $lines[] = "## Facility dashboard: $site";
+    $rows = [];
+    $changes = [];
+    $averages = [];
+    foreach ($views as $view) {
+      foreach ($view as $name => $entry) {
+        $rows[$name][] = hs_scenario_cell($entry);
+        if (isset($entry['id'])) {
+          $changes[$name][] = $change($entry);
+          $averages[$name][] = hs_scenario_cell($entry['average']);
         }
       }
     }
+    $table('Tiles, blocks and coverage bars', $rows);
+    $table('Change from the previous period', $changes);
+    $table('Inter-site average', $averages);
+
+    $alerts = $expected['facility_alerts'][$site];
+    $weight = $alerts['birth_weight'];
+    $preterm = $alerts['preterm'];
+    $lines[] = '';
+    $lines[] = '### Critical alerts, whatever the Time filter';
+    $lines[] = '';
+    $lines[] = '| Alert | Counted | Fires |';
+    $lines[] = '| --- | --- | --- |';
+    $lines[] = "| N births missing birth weight in last 7 days | {$weight['missing_or_delayed']} of {$weight['newborns']} newborns born {$weight['from']} to {$weight['to']} | "
+      . ($weight['missing_or_delayed'] ? 'yes' : 'no') . ' |';
+    $lines[] = '| Preterm rate exceeded 15% this month | ' . ($preterm['denominator'] ? hs_scenario_cell($preterm) . ' preterm, of' : 'No')
+      . " births {$preterm['from']} to {$preterm['to']} | "
+      . (in_array('Preterm rate exceeded 15% this month', $alerts['shown']) ? 'yes' : 'no') . ' |';
+    $lines[] = '';
+    $lines[] = 'The panel reads: ' . ($alerts['shown'] ? implode('; ', $alerts['shown']) : 'No active alerts.');
+
+    $lines[] = '';
+    $lines[] = '### Monthly values';
+    $lines[] = '';
+    $lines[] = '| Figure | Year | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec |';
+    $lines[] = '| --- |' . str_repeat(' --- |', 13);
+    foreach ($expected['facility_monthly'][$site] as $name => $years) {
+      foreach ($years as $year => $months) {
+        $cells = [];
+        foreach ($months as $index => $month) {
+          $future = sprintf('%d-%02d-01', $year, $index + 1) > $expected['today'];
+          $value = $month['performance']['value'];
+          $cells[] = $future ? '' : ($value === NULL ? '—' : number_format($value, 1));
+        }
+        $lines[] = "| $name | $year | " . implode(' | ', $cells) . ' |';
+      }
+    }
+  }
+
+  foreach ($expected['program'] as $location => $views) {
+    $lines[] = '';
+    $lines[] = "## Program dashboard: Location $location";
+    $rows = [];
+    $changes = [];
+    foreach ($views as $period => $view) {
+      foreach ($view as $name => $entry) {
+        $rows[$name][] = hs_scenario_cell($entry) . (isset($entry['id']) && $entry['value'] !== NULL ? ' sites' : '');
+        if (isset($entry['id'])) {
+          $changes[$name][] = $change($entry);
+        }
+      }
+      $shown = $expected['program_alerts'][$location][$period];
+      $rows['Alerts'][] = $shown ? implode('; ', $shown) : 'none';
+    }
     $table('Tiles, coverage bars, blocks and alerts', $rows);
+    $table('Change from the previous period', $changes);
   }
 
   $lines[] = '';
@@ -1031,10 +1427,29 @@ function hs_scenario_print_sheet($anchor, $cohort) {
       . ' | ' . ($fact['concluded'] ? "{$fact['concluded']} {$fact['outcome']}, {$fact['location']}" : '') . " | $child |";
   }
 
-  $sheet = implode("\n", $lines) . "\n";
+  return implode("\n", $lines) . "\n";
+}
+
+/**
+ * Prints what the dashboards must show on a day, as Markdown or JSON.
+ *
+ * @param string $anchor
+ *   The day the scenario was generated.
+ * @param string $cohort
+ *   The first cohort date.
+ * @param string $today
+ *   The day the dashboards are looked at.
+ */
+function hs_scenario_print_sheet($anchor, $cohort, $today) {
+  $expected = hs_scenario_expectations($anchor, $cohort, $today);
+  $json = drush_get_option('format', 'markdown') == 'json';
+  $sheet = $json
+    ? json_encode($expected, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"
+    : hs_scenario_markdown($expected, hs_scenario_facts($anchor));
   drush_print($sheet);
   if ($output = drush_get_option('output', FALSE)) {
     file_put_contents($output, $sheet);
-    drush_print("Sheet written to $output");
+    // Kept off the standard output, so it holds the JSON alone.
+    drush_print("Sheet written to $output", 0, $json ? STDERR : NULL);
   }
 }

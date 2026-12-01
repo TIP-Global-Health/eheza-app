@@ -13,17 +13,22 @@ Run each with `ddev drush scr profiles/hedley/modules/custom/hedley_reports/scri
 | --- | --- |
 | none | Creates the scenario, sets the first cohort date and prints the sheet. |
 | `--sheet=1` | Prints the sheet for today. Use it on any later day. |
-| `--output=<path>` | Also writes the sheet to a file. |
+| `--format=json` | Prints the sheet as JSON, for a test to read. Works with and without `--sheet=1`. |
+| `--today=<YYYY-MM-DD>` | Counts from that day instead of the server's today: the scenario's dates, or the sheet's day. |
+| `--output=<path>` | Also writes the sheet to a file, at a path inside the container. |
 | `--cleanup=1` | Deletes the scenario's nodes and restores the first cohort date. |
 
 After a cleanup, run `dashboard-generate-pregnancy-data.php` to give the real pregnancies their
 records back.
 
+With `--format=json`, the standard output holds the JSON alone; the script's messages go to the
+error output.
+
 ## What it creates
 
 - Two catchment areas and three health centers: HS Test Site A and B in HS Test Area 1, HS Test
   Site C in HS Test Area 2.
-- 31 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
+- 41 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
   and child visits. Mothers carry the second name `HSTEST`.
 - Their records, written by the same code that writes every pregnancy's record.
 
@@ -36,8 +41,15 @@ Each case tests one rule, and its name says which. The list is `hs_scenario_case
 
 - Site A: booking at 12 weeks 6 days and at 13 weeks, a scan just before week 20 and on
   it, aspirin with and without its risk, and every outcome.
+- Site A, calcium: three recipients. Only the one at 41 weeks 6 days counts; the one who gave
+  birth and the one at 42 weeks are out of ANC care.
 - Site B: one high-risk criterion per pregnancy, and two controls just inside the age limits.
-- Site C: four pregnancies, so its rates cross the Program thresholds.
+- Site B, birth weights: newborns of today and yesterday not weighed yet, which are not missing,
+  and one of 2 days ago, which is.
+- Site B also has newborns of 6 days ago, weighed a day later and two days later, and one of 7
+  days ago, outside the Facility alert's 7 days.
+- Site C: five pregnancies, so its rates cross the Program thresholds. A preterm birth today fires
+  its preterm alert; site B's birth today, at term, does not.
 
 Dates count back from the day the scenario is generated. The sheet prints every case's dates.
 
@@ -51,12 +63,38 @@ It gives, for Week, Month, Quarter and Year:
 
 - Facility dashboard, per site: tiles, indicator blocks with their counts, coverage bars, the
   change from the previous period, the inter-site average, and the monthly values of the trend.
-- Program dashboard, per Location: tiles, coverage bars, the share of sites per block, and
-  the alerts.
+- Facility critical alerts, per site, with what each counted. They ignore the Time filter.
+- Program dashboard, per Location: tiles, coverage bars, the share of sites per block, the change
+  from the previous period, and the alerts.
 
 The dashboards round to whole percents; the sheet keeps one decimal and the counts behind it.
 
 Figures not defined yet have no row: ANC Miss Rate, Graduated Pairs, Lost to Follow-Up, PPH,
-SQLNS, Poor Child Growth. The Facility alerts are placeholders and have none either.
+SQLNS, Poor Child Growth.
 
 Early in a period some cells are empty: on the first day of a month, Month holds that day only.
+
+## The JSON
+
+The JSON holds the same figures. Look one up as `facility[site][period][figure]` or
+`program[location][period][figure]`; Location is `All` or a catchment area.
+
+Each figure has `value`, `display` (the text the dashboard shows, like `63%` or `13.1 wk`), and a
+rate's `numerator` and `denominator`.
+
+A block also has `id`, as in `#kpi-block-<id>`, and `change`: its `direction` and `display`, or
+null when the block shows none. A Facility block has `average`.
+
+`facility_alerts[site].shown` and `program_alerts[location][period]` list the alerts' text.
+`facility_monthly[site][figure][year]` holds twelve months of performance and average.
+
+## The e2e test
+
+`client/e2e/healthy-start-dashboards.spec.ts` generates the scenario, reads the JSON and compares
+it with both dashboards for every site, Location and period. It cleans up afterwards.
+
+It runs only where no other pregnancy has a dashboard record, as on CI. Elsewhere it skips, unless
+`E2E_DASHBOARD_SCENARIO_FORCE=1` is set.
+
+The dashboards take today as the UTC date, so the test passes `--today` with the UTC date. CI
+runs it in the `e2e_reporting` job.
