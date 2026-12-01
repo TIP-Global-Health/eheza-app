@@ -71,7 +71,7 @@ variable_set('hedley_admin_healthy_start_first_cohort_date', $cohort);
 $sites = hs_scenario_create_sites($state);
 $participants = [];
 foreach (hs_scenario_cases() as $case) {
-  $participants[] = hs_scenario_create_case($case, $sites[$case['site']], $anchor, $state);
+  $participants[hs_scenario_create_case($case, $sites[$case['site']], $anchor, $state)] = $case;
   variable_set(HS_SCENARIO_STATE, $state);
 }
 
@@ -80,8 +80,15 @@ db_delete('field_data_field_reports_data')->condition('bundle', 'individual_part
 db_delete('field_revision_field_reports_data')->condition('bundle', 'individual_participant')->execute();
 cache_clear_all('field:node:', 'cache_field', TRUE);
 entity_get_controller('node')->resetCache();
-foreach ($participants as $nid) {
-  hedley_reports_generate_dashboard_data_for_pregnancy(node_load($nid));
+foreach ($participants as $nid => $case) {
+  $participant = node_load($nid);
+  if (!$case['before_cohort']) {
+    hedley_reports_generate_dashboard_data_for_pregnancy($participant);
+    continue;
+  }
+  // A record written before the first cohort date was set: kept, not served.
+  $participant->field_reports_data[LANGUAGE_NONE][0]['value'] = hedley_reports_dashboard_encode_record(hedley_reports_dashboard_pregnancy_record($participant));
+  field_attach_update('node', $participant);
 }
 
 // With --format=json the standard output holds the JSON alone.
@@ -108,8 +115,8 @@ function hs_scenario_sites() {
 /**
  * The pregnancies. Days count back from the day the scenario is generated.
  *
- * `ga` is the gestational age in days that day. `risk` and `pe` are stated,
- * not derived.
+ * `ga` is the gestational age in days that day. `risk`, `pe` and
+ * `before_cohort` are stated, not derived.
  *
  * @return array
  *   The cases.
@@ -322,12 +329,41 @@ function hs_scenario_cases() {
     $index++;
   }
 
+  // Age on the exact days: one visit, `ago` days back, `shift` days from the
+  // birthday. Under 18 means 17 completed years; over 40 means 41.
+  $aged = function ($name, $years, $shift, $risk, $ago) use ($visit) {
+    return [
+      'site' => 'B',
+      'name' => $name,
+      'ga' => 100 + $ago,
+      'risk' => $risk,
+      'birthday' => [$years, $shift],
+      'visits' => [$visit($ago)],
+    ];
+  };
+  $cases[] = $aged('B18 first visit a day before 18th birthday', 18, -1, TRUE, 3);
+  $cases[] = $aged('B19 first visit on 18th birthday', 18, 0, FALSE, 12);
+  $cases[] = $aged('B20 first visit on 41st birthday', 41, 0, TRUE, 40);
+  $cases[] = $aged('B21 first visit a day before 41st birthday', 41, -1, FALSE, 100);
+
+  // Registered before the first cohort date and holding a record, as when
+  // the date was set after the record was written. No dashboard shows it.
+  $cases[] = [
+    'site' => 'A',
+    'name' => 'A20 registered before the cohort date',
+    'ga' => 100,
+    'before_cohort' => TRUE,
+    'visits' => [$visit(5)],
+  ];
+
   return array_map(function ($case) {
     return $case + [
       'risk' => FALSE,
       'pe' => FALSE,
       'hiv' => FALSE,
       'age_days' => 30 * 365,
+      'birthday' => NULL,
+      'before_cohort' => FALSE,
       'outcome' => NULL,
       'child' => NULL,
     ];
@@ -400,6 +436,32 @@ function hs_scenario_date($anchor, $ago) {
 }
 
 /**
+ * A birth date by the calendar, so leap days count.
+ *
+ * Seen 2026-06-14, 18 years and -1 give 2008-06-15: the day before the 18th
+ * birthday. 29 February becomes the 28th.
+ *
+ * @param string $visit
+ *   The first visit, YYYY-MM-DD 00:00:00.
+ * @param int $years
+ *   The birthday the visit falls near.
+ * @param int $shift
+ *   Days from that birthday to the visit: -1 for the day before.
+ *
+ * @return string
+ *   A YYYY-MM-DD 00:00:00 value.
+ */
+function hs_scenario_birth_date($visit, $years, $shift) {
+  list($year, $month, $day) = array_map('intval', explode('-', substr($visit, 0, 10)));
+  $year -= $years;
+  if (!checkdate($month, $day, $year)) {
+    $day = 28;
+  }
+
+  return date('Y-m-d', strtotime(sprintf('%04d-%02d-%02d', $year, $month, $day) . ' ' . (-$shift) . ' days')) . ' 00:00:00';
+}
+
+/**
  * Creates the catchment areas and health centers.
  *
  * @param array $state
@@ -444,12 +506,18 @@ function hs_scenario_create_case(array $case, $site, $anchor, array &$state) {
     return hs_scenario_date($anchor, $ago);
   };
   $first_visit = max(array_column($case['visits'], 'ago'));
+  $birth_date = $case['birthday']
+    ? hs_scenario_birth_date($date($first_visit), $case['birthday'][0], $case['birthday'][1])
+    : $date($first_visit + $case['age_days']);
+  // Over two years back: before the first cohort date, which is at most
+  // 815 days back.
+  $registered = $case['before_cohort'] ? 900 : $first_visit;
 
   $mother = hs_scenario_save('person', [
     'field_first_name' => $case['name'],
     'field_second_name' => 'HSTEST',
     'field_gender' => 'female',
-    'field_birth_date' => $date($first_visit + $case['age_days']),
+    'field_birth_date' => $birth_date,
     'field_hiv_status' => $case['hiv'] ? 'positive' : 'negative',
     'field_health_center' => $site,
     'field_shards' => $site,
@@ -471,7 +539,7 @@ function hs_scenario_create_case(array $case, $site, $anchor, array &$state) {
   if ($case['child']) {
     $pregnancy_fields['field_newborn'] = hs_scenario_create_child($case, $site, $anchor, $state);
   }
-  $pregnancy = hs_scenario_save('individual_participant', $pregnancy_fields, $state, substr($date($first_visit), 0, 10));
+  $pregnancy = hs_scenario_save('individual_participant', $pregnancy_fields, $state, substr($date($registered), 0, 10));
 
   foreach ($case['visits'] as $visit) {
     $encounter_fields = [
@@ -618,6 +686,10 @@ function hs_scenario_facts($anchor) {
   $day = function ($ago) use ($anchor) {
     return substr(hs_scenario_date($anchor, $ago), 0, 10);
   };
+  // A pregnancy registered before the first cohort date is on no dashboard.
+  $shown = array_filter(hs_scenario_cases(), function ($case) {
+    return !$case['before_cohort'];
+  });
 
   return array_map(function ($case) use ($day) {
     $antenatal = [];
@@ -668,7 +740,7 @@ function hs_scenario_facts($anchor) {
         }, $case['child']['visits']),
       ] : NULL,
     ];
-  }, hs_scenario_cases());
+  }, array_values($shown));
 }
 
 /**

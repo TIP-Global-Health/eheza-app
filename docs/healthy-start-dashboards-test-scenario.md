@@ -28,9 +28,11 @@ error output.
 
 - Two catchment areas and three health centers: HS Test Site A and B in HS Test Area 1, HS Test
   Site C in HS Test Area 2.
-- 41 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
+- 46 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
   and child visits. Mothers carry the second name `HSTEST`.
 - Their records, written by the same code that writes every pregnancy's record.
+- One of them, A20, registered before the first cohort date. Its record is written anyway, as if
+  written before the date was set; no dashboard may show it.
 
 The first cohort date becomes 1 January of the year 450 days back, so weeks and two years of
 trends have content.
@@ -44,6 +46,10 @@ Each case tests one rule, and its name says which. The list is `hs_scenario_case
 - Site A, calcium: three recipients. Only the one at 41 weeks 6 days counts; the one who gave
   birth and the one at 42 weeks are out of ANC care.
 - Site B: one high-risk criterion per pregnancy, and two controls just inside the age limits.
+- Site B, age on the exact days: first visit the day before the 18th birthday (at risk), on it
+  (not), on the 41st (over 40), the day before it (not).
+- Birth dates there follow the calendar, so leap days count. A 29 February birthday falls on the
+  28th in other years.
 - Site B, birth weights: newborns of today and yesterday not weighed yet, which are not missing,
   and one of 2 days ago, which is.
 - Site B also has newborns of 6 days ago, weighed a day later and two days later, and one of 7
@@ -57,7 +63,8 @@ Dates count back from the day the scenario is generated. The sheet prints every 
 
 The sheet is counted from the case list, not from the stored records or the dashboards' code.
 
-A case states whether it is high-risk; the sheet does not work that out.
+A case states whether it is high-risk; the sheet does not work that out. A case registered before
+the first cohort date states so, and the sheet leaves it out.
 
 It gives, for Week, Month, Quarter and Year:
 
@@ -92,6 +99,9 @@ null when the block shows none. A Facility block has `average`.
 
 `client/e2e/healthy-start-dashboards.spec.ts` generates the scenario, reads the JSON and compares
 it with both dashboards for every site, Location and period. It cleans up afterwards.
+
+It also checks the Program banner: "Program-Level", the selected area, or "HS Test Site A (HS Test
+Area 1)" for a site in its area.
 
 It runs only where no other pregnancy has a dashboard record, as on CI. Elsewhere it skips, unless
 `E2E_DASHBOARD_SCENARIO_FORCE=1` is set.

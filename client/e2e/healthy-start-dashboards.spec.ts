@@ -139,7 +139,8 @@ test.describe('Admin Reports: HealthyStart dashboards', () => {
   // bars and critical alerts; each block's drill down against the monthly
   // values.
   // Program: Location All and each scenario catchment area × the four
-  // periods: tiles, coverage bars, blocks with their changes, and alerts.
+  // periods: banner, tiles, coverage bars, blocks with their changes, and
+  // alerts. Then each site, in its area and under Location All: the banner.
   // Every difference of a view is reported, with site or location, period
   // and figure.
   test('Facility and Program dashboards show the scenario sheet', async ({ page }) => {
@@ -212,8 +213,24 @@ test.describe('Admin Reports: HealthyStart dashboards', () => {
             expected.program_alerts[location][period],
             'poor-growth',
           );
+          // The banner names the selected area, or the whole program.
+          const banner = location === 'All' ? 'Program-Level' : location;
+          if (shown.banner !== banner) {
+            mismatches.unshift(`banner: expected ${JSON.stringify(banner)}, shown ${JSON.stringify(shown.banner)}`);
+          }
           expect.soft(mismatches, `Program dashboard, Location ${location}, ${period}`).toEqual([]);
         }
+      }
+
+      // A site in its selected area is named with the area; under Location
+      // All, alone.
+      for (const [site, area] of Object.entries(expected.sites)) {
+        await setFilter(page, 'filter-program-location', { label: area });
+        await setFilter(page, 'filter-program-site', { label: site });
+        expect.soft((await readDashboard(page)).banner, `Program banner, ${site} in ${area}`).toBe(`${site} (${area})`);
+        await setFilter(page, 'filter-program-location', { value: 'all' });
+        expect.soft((await readDashboard(page)).banner, `Program banner, ${site} under Location All`).toBe(site);
+        await setFilter(page, 'filter-program-site', { value: 'all' });
       }
     });
   });
