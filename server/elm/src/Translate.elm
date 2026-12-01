@@ -4137,7 +4137,7 @@ translateDashboardLabel label =
             }
 
         Dashboard.EarlyAncCoverageFirstTrimester ->
-            { english = "Early ANC Coverage >80 (1st Trimester)"
+            { english = "Early ANC Coverage ≥80% (1st Trimester)"
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

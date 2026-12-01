@@ -18,6 +18,7 @@ define('HEDLEY_REPORTS_SCOPE_FULL', 'full');
 define('HEDLEY_REPORTS_SCOPE_HEALTH_CENTERS', 'health_centers');
 define('HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD', 'Facility Dashboard Viewer');
 define('HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD', 'Program Dashboard Viewer');
+define('HEDLEY_REPORTS_ROLE_STATISTICAL_QUERIES', 'Statistical Queries Manager');
 
 const RDT_POSITIVE_VALUES = ['positive', 'positive-and-pregnant'];
 const HEDLEY_REPORTS_FBF_LAUNCH_DATE = '2020-06-15';
@@ -150,19 +151,16 @@ function hedley_reports_menu() {
  *   TRUE if the user has access, FALSE otherwise.
  */
 function hedley_reports_menu_access($population = FALSE, $main_id = FALSE) {
+  if (!hedley_reports_user_has_role(HEDLEY_REPORTS_ROLE_STATISTICAL_QUERIES) && !hedley_admin_administrators_access()) {
+    return FALSE;
+  }
+
   $scope_data = hedley_reports_resolve_scope_for_reports_by_current_user();
-  $statistical_queries_manager_role = user_role_load_by_name('Statistical Queries Manager');
-  $base_condition = user_has_role($statistical_queries_manager_role->rid) || hedley_admin_administrators_access();
-
   if (empty($population) || $scope_data['scope'] == HEDLEY_REPORTS_SCOPE_FULL) {
-    return $base_condition;
+    return TRUE;
   }
 
-  if ($scope_data['scope'] == HEDLEY_REPORTS_SCOPE_HEALTH_CENTERS) {
-    return $base_condition && ($population == 'health-center') && in_array($main_id, $scope_data['items']);
-  }
-
-  return FALSE;
+  return ($population == 'health-center') && in_array($main_id, $scope_data['items']);
 }
 
 /**
@@ -338,7 +336,7 @@ function hedley_reports_statistical_queries_report_callback_menu() {
  *   The HTML markup for the Elm application.
  */
 function hedley_reports_dashboard_facility_callback() {
-  return hedley_reports_dashboard_callback('dashboard-facility');
+  return hedley_reports_dashboard_callback('dashboard-facility', HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD);
 }
 
 /**
@@ -348,7 +346,7 @@ function hedley_reports_dashboard_facility_callback() {
  *   The HTML markup for the Elm application.
  */
 function hedley_reports_dashboard_program_callback() {
-  return hedley_reports_dashboard_callback('dashboard-program', [
+  return hedley_reports_dashboard_callback('dashboard-program', HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD, [
     'catchment_areas' => hedley_reports_get_catchment_areas(),
   ]);
 }
@@ -391,19 +389,21 @@ function hedley_reports_get_catchment_areas() {
  *
  * @param string $page
  *   The page identifier used to build the Elm app.
+ * @param string $role_name
+ *   Name of the role the dashboard belongs to.
  * @param array $extra_data
  *   Further values this dashboard needs, keyed by name.
  *
  * @return string
  *   The HTML markup for the Elm application.
  */
-function hedley_reports_dashboard_callback($page, array $extra_data = []) {
+function hedley_reports_dashboard_callback($page, $role_name, array $extra_data = []) {
   // A YYYY-MM-DD date, or NULL while the setting is empty.
   $first_cohort_date = variable_get('hedley_admin_healthy_start_first_cohort_date', '');
 
   return hedley_reports_callback_menu_by_page($page, [
     'first_cohort_date' => empty($first_cohort_date) ? NULL : $first_cohort_date,
-  ] + $extra_data);
+  ] + $extra_data, $role_name);
 }
 
 /**
@@ -413,19 +413,20 @@ function hedley_reports_dashboard_callback($page, array $extra_data = []) {
  *   The page identifier used to build the Elm app.
  * @param array $extra_data
  *   Further values the page needs, keyed by name.
+ * @param string $role_name
+ *   Name of the role the page belongs to.
  *
  * @return string
  *   The HTML markup for the Elm application.
  */
-function hedley_reports_callback_menu_by_page($page, array $extra_data = []) {
+function hedley_reports_callback_menu_by_page($page, array $extra_data = [], $role_name = HEDLEY_REPORTS_ROLE_STATISTICAL_QUERIES) {
   $data = [
     'site' => variable_get('hedley_general_site_name', ''),
   ] + $extra_data;
   $health_center_ids = hedley_health_center_get_all_health_centers_ids();
 
-  // At reports, users with 'Statistical Queries Manager' role, may be
-  // restricted to predefined list of health centers.
-  $scope_data = hedley_reports_resolve_scope_for_reports_by_current_user();
+  // The page's role may restrict the user to a list of health centers.
+  $scope_data = hedley_reports_resolve_scope_for_reports_by_current_user($role_name);
   $data['scope'] = $scope_data['scope'];
   if (!empty($scope_data['items'])) {
     $health_center_ids = $scope_data['items'];
@@ -448,29 +449,33 @@ function hedley_reports_callback_menu_by_page($page, array $extra_data = []) {
 /**
  * Resolve scope for accessing reports for current user.
  *
+ * Administrators and the Program Dashboard Viewer see every health center;
+ * other roles, their 'Health centers for reports', or all while empty.
+ *
+ * @param string $role_name
+ *   Name of the role the page belongs to.
+ *
  * @return array
- *   The scope, anf if applicable, items in scope.
+ *   The scope, and if applicable, items in scope. Empty when the user does not
+ *   hold the role.
  *
  * @throws \EntityMetadataWrapperException
  */
-function hedley_reports_resolve_scope_for_reports_by_current_user() {
+function hedley_reports_resolve_scope_for_reports_by_current_user($role_name = HEDLEY_REPORTS_ROLE_STATISTICAL_QUERIES) {
   global $user;
-  $admin_role = user_role_load_by_name('administrator');
   $return = ['scope' => HEDLEY_REPORTS_SCOPE_FULL];
-  if (user_has_role($admin_role->rid, $user)) {
+  if (hedley_admin_administrators_access()) {
     return $return;
   }
 
-  if (hedley_reports_user_has_role(HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD, $user)
-    || hedley_reports_user_has_role(HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD, $user)) {
-    // Both dashboards cover every intervention site the installation holds.
-    return $return;
-  }
-
-  $statistical_queries_manager_role = user_role_load_by_name('Statistical Queries Manager');
-  if (!user_has_role($statistical_queries_manager_role->rid, $user)) {
-    // This should not happen.
+  if (!hedley_reports_user_has_role($role_name, $user)) {
+    // Without the role, nothing is in scope.
     return [];
+  }
+
+  if ($role_name == HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD) {
+    // The Program dashboard covers every intervention site.
+    return $return;
   }
 
   $account_wrapper = entity_metadata_wrapper('user', $user);

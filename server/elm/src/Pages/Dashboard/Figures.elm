@@ -8,7 +8,8 @@ the others show a dash.
 import Backend.Components.Model exposing (HealthCenterId)
 import Backend.Dashboard.Model
     exposing
-        ( DeliveryLocation(..)
+        ( ChildRecord
+        , DeliveryLocation(..)
         , PregnancyOutcome(..)
         , PregnancyRecord
         , PrenatalIndicator(..)
@@ -92,9 +93,8 @@ facilityFigures currentDate firstCohortDate records site period =
     in
     { tiles = tiles currentDate span TotalDeliveriesInstitutional (.deliveryLocation >> (==) (Just FacilityDelivery)) siteRecords
     , kpis = blocks.kpis
-    , coverage = coverage span siteRecords
-    , alerts = facilityAlerts
-    , alertsImplementation = NotImplemented
+    , coverage = coverage currentDate span siteRecords
+    , alerts = facilityAlerts currentDate siteRecords
     , series = blocks.series
     }
 
@@ -110,28 +110,19 @@ programFigures currentDate firstCohortDate records period =
             currentSpan currentDate firstCohortDate period
 
         blocks =
-            indicatorFigures currentDate span (previousSpan period span) records (\_ _ -> Nothing) programIndicators
+            indicatorFigures currentDate span (previousSpan period span) records (\_ _ -> Nothing) (programIndicators currentDate)
 
         alert toLabel threshold =
-            let
-                sites =
-                    List.Extra.count threshold.crosses (siteRates threshold span records)
-            in
-            if sites > 0 then
-                Just (toLabel sites)
-
-            else
-                Nothing
+            alertWhenAny toLabel (List.Extra.count threshold.crosses (siteRates threshold span records))
     in
     { tiles = tiles currentDate span TotalDeliveriesProgram isBirth records
     , kpis = blocks.kpis
-    , coverage = coverage span records
+    , coverage = coverage currentDate span records
     , alerts =
         List.filterMap identity
-            [ alert AlertSitesWithDelayedBirthWeightRecording delayedBirthWeightThreshold
+            [ alert AlertSitesWithDelayedBirthWeightRecording (delayedBirthWeightThreshold currentDate)
             , alert AlertSitesWithPretermRate pretermThreshold
             ]
-    , alertsImplementation = Implemented
     , series = blocks.series
     }
 
@@ -281,19 +272,8 @@ span that the deliveries tile counts.
 tiles : NominalDate -> Span -> DashboardLabel -> (PregnancyRecord -> Bool) -> List PregnancyRecord -> List Tile
 tiles currentDate span deliveriesLabel isDelivery records =
     let
-        -- Gestational age today of the pregnancies still in care: not
-        -- concluded, and under 42 weeks.
         inCare =
-            List.filterMap
-                (\record ->
-                    if Maybe.Extra.isJust record.dateConcluded then
-                        Nothing
-
-                    else
-                        gestationalAgeDays record currentDate
-                            |> Maybe.Extra.filter (\days -> days >= 0 && days < 294)
-                )
-                records
+            List.filterMap (inCareAgeDays currentDate) records
 
         countInCare isInTrimester =
             List.Extra.count isInTrimester inCare
@@ -396,8 +376,8 @@ facilityIndicators =
 whose rate crosses the threshold in the block's title. These blocks have no
 target yet.
 -}
-programIndicators : List Indicator
-programIndicators =
+programIndicators : NominalDate -> List Indicator
+programIndicators currentDate =
     let
         indicator id label implementation threshold =
             { id = id
@@ -412,15 +392,15 @@ programIndicators =
     [ indicator "anc-cov80" EarlyAncCoverageFirstTrimester Implemented { rate = earlyBookingRate, crosses = \value -> value >= 80 }
     , indicator "ultrasound-p" EarlyUltrasoundCoverageSites Implemented { rate = earlyUltrasoundRate, crosses = \value -> value >= 85 }
     , indicator "inadequate-gwg" SitesWithInadequateGwg Implemented { rate = inadequateGwgRate, crosses = \value -> value > 10 }
-    , indicator "delayed-bw" SitesWithDelayedBirthWeightRecording Implemented delayedBirthWeightThreshold
+    , indicator "delayed-bw" SitesWithDelayedBirthWeightRecording Implemented (delayedBirthWeightThreshold currentDate)
     , indicator "preterm-sga" SitesWithElevatedPretermOrSgaBirths PartlyImplemented pretermThreshold
     , indicator "poor-growth" SitesWithPoorChildGrowthOutcomes NotImplemented { rate = \_ _ -> Nothing, crosses = always False }
     ]
 
 
-delayedBirthWeightThreshold : SiteThreshold
-delayedBirthWeightThreshold =
-    { rate = delayedBirthWeightRate, crosses = \value -> value > 5 }
+delayedBirthWeightThreshold : NominalDate -> SiteThreshold
+delayedBirthWeightThreshold currentDate =
+    { rate = delayedBirthWeightRate currentDate, crosses = \value -> value > 5 }
 
 
 {-| SGA births are not counted yet, so the rate holds preterm births only.
@@ -483,17 +463,30 @@ inadequateGwgRate span =
 
 
 {-| Of the newborns born in the span, those whose birth weight is missing or
-was recorded more than a day after birth.
+delayed. A newborn not weighed yet still counts towards the total.
 -}
-delayedBirthWeightRate : Span -> List PregnancyRecord -> Maybe Float
-delayedBirthWeightRate span =
+delayedBirthWeightRate : NominalDate -> Span -> List PregnancyRecord -> Maybe Float
+delayedBirthWeightRate currentDate span =
+    bornIn span >> rate (birthWeightMissingOrDelayed currentDate)
+
+
+{-| The newborns born in the span.
+-}
+bornIn : Span -> List PregnancyRecord -> List ChildRecord
+bornIn span =
     List.filterMap .child
         >> List.filter (.birthDate >> Maybe.Extra.unwrap False (inSpan span))
-        >> rate
-            (\child ->
-                Maybe.map2 (\birthDate examDate -> diffDays birthDate examDate > 1) child.birthDate child.birthWeightDate
-                    |> Maybe.withDefault True
-            )
+
+
+{-| The birth weight exam came over a day after birth, or no weight is
+recorded over a day after birth. A newborn of today or yesterday may still be
+weighed.
+-}
+birthWeightMissingOrDelayed : NominalDate -> ChildRecord -> Bool
+birthWeightMissingOrDelayed currentDate child =
+    Maybe.Extra.unwrap True
+        (\birthDate -> diffDays birthDate (Maybe.withDefault currentDate child.birthWeightDate) > 1)
+        child.birthDate
 
 
 {-| Of the births concluded in the span, live or stillborn, those preterm.
@@ -508,14 +501,23 @@ pretermRate span =
 -- COVERAGE BARS
 
 
-coverage : Span -> List PregnancyRecord -> List Coverage
-coverage span records =
+{-| Aspirin counts the pregnancies at risk of pre-eclampsia seen in the span.
+Calcium counts the women in ANC care today, as their tile does, so it ignores
+the span.
+-}
+coverage : NominalDate -> Span -> List PregnancyRecord -> List Coverage
+coverage currentDate span records =
     let
-        seen =
-            List.filter (seenIn span) records
+        aspirin =
+            List.filter (\record -> record.preEclampsiaRisk && seenIn span record) records
+                |> rate (received IndicatorAspirin)
+
+        calcium =
+            List.filter (inCareAgeDays currentDate >> Maybe.Extra.isJust) records
+                |> rate (received IndicatorCalcium)
     in
-    [ Coverage Aspirin ProphylaxisCoverage (List.filter .preEclampsiaRisk seen |> rate (received IndicatorAspirin)) Implemented
-    , Coverage Calcium ProphylaxisCoverage (rate (received IndicatorCalcium) seen) Implemented
+    [ Coverage Aspirin ProphylaxisCoverage aspirin Implemented
+    , Coverage Calcium ProphylaxisCoverage calcium Implemented
     , Coverage Sqlns SupplementCoverage Nothing NotImplemented
     ]
 
@@ -524,13 +526,35 @@ coverage span records =
 -- CRITICAL ALERTS
 
 
-{-| Placeholders until the Facility alert rules are built.
+{-| The site's alerts over fixed windows that ignore the Time filter: newborns
+of the last 7 days, today included, and births of this month so far.
 -}
-facilityAlerts : List DashboardLabel
-facilityAlerts =
-    [ AlertBirthsMissingBirthWeight 3
-    , AlertPretermRateExceeded
-    ]
+facilityAlerts : NominalDate -> List PregnancyRecord -> List DashboardLabel
+facilityAlerts currentDate records =
+    let
+        lastSevenDays =
+            Span (Date.add Date.Days -6 currentDate) currentDate
+
+        monthSoFar =
+            Span (Date.floor Date.Month currentDate) currentDate
+    in
+    List.filterMap identity
+        [ alertWhenAny AlertBirthsMissingBirthWeight (List.Extra.count (birthWeightMissingOrDelayed currentDate) (bornIn lastSevenDays records))
+        , pretermRate monthSoFar records
+            |> Maybe.Extra.filter pretermThreshold.crosses
+            |> Maybe.map (always AlertPretermRateExceeded)
+        ]
+
+
+{-| An alert naming how many items it found, shown only when it found any.
+-}
+alertWhenAny : (Int -> DashboardLabel) -> Int -> Maybe DashboardLabel
+alertWhenAny toLabel found =
+    if found > 0 then
+        Just (toLabel found)
+
+    else
+        Nothing
 
 
 
@@ -559,6 +583,19 @@ antenatalVisits =
 gestationalAgeDays : PregnancyRecord -> NominalDate -> Maybe Int
 gestationalAgeDays record date =
     Maybe.map (\edd -> 280 - diffDays date edd) record.edd
+
+
+{-| Gestational age today of a pregnancy still in ANC care: not concluded, and
+under 42 weeks. Nothing for any other pregnancy.
+-}
+inCareAgeDays : NominalDate -> PregnancyRecord -> Maybe Int
+inCareAgeDays currentDate record =
+    if Maybe.Extra.isJust record.dateConcluded then
+        Nothing
+
+    else
+        gestationalAgeDays record currentDate
+            |> Maybe.Extra.filter (\days -> days >= 0 && days < 294)
 
 
 firstAntenatalAgeDays : PregnancyRecord -> Maybe Int
