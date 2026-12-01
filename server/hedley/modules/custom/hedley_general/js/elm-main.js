@@ -47553,37 +47553,41 @@ var $author$project$Pages$Dashboard$Figures$bornIn = function (span) {
 					false,
 					$author$project$Pages$Dashboard$Figures$inSpan(span)))));
 };
-var $author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed = function (child) {
-	return A2(
-		$elm$core$Maybe$withDefault,
-		true,
-		A3(
-			$elm$core$Maybe$map2,
-			F2(
-				function (birthDate, examDate) {
-					return A2($author$project$Gizra$NominalDate$diffDays, birthDate, examDate) > 1;
-				}),
-			child.birthDate,
-			child.birthWeightDate));
-};
-var $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate = function (span) {
-	return A2(
-		$elm$core$Basics$composeR,
-		$author$project$Pages$Dashboard$Figures$bornIn(span),
-		$author$project$Pages$Dashboard$Figures$rate($author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed));
-};
-var $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold = {
-	rate: $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate,
-	crosses: function (value) {
-		return value > 5;
-	}
+var $author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed = F2(
+	function (currentDate, child) {
+		return A3(
+			$elm_community$maybe_extra$Maybe$Extra$unwrap,
+			true,
+			function (birthDate) {
+				return A2(
+					$author$project$Gizra$NominalDate$diffDays,
+					birthDate,
+					A2($elm$core$Maybe$withDefault, currentDate, child.birthWeightDate)) > 1;
+			},
+			child.birthDate);
+	});
+var $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate = F2(
+	function (currentDate, span) {
+		return A2(
+			$elm$core$Basics$composeR,
+			$author$project$Pages$Dashboard$Figures$bornIn(span),
+			$author$project$Pages$Dashboard$Figures$rate(
+				$author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed(currentDate)));
+	});
+var $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold = function (currentDate) {
+	return {
+		rate: $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate(currentDate),
+		crosses: function (value) {
+			return value > 5;
+		}
+	};
 };
 var $author$project$Pages$Dashboard$Model$EarlyUltrasoundCoverageSites = {$: 'EarlyUltrasoundCoverageSites'};
 var $author$project$Pages$Dashboard$Model$EarlyAncCoverageFirstTrimester = {$: 'EarlyAncCoverageFirstTrimester'};
 var $author$project$Pages$Dashboard$Model$SitesWithPoorChildGrowthOutcomes = {$: 'SitesWithPoorChildGrowthOutcomes'};
 var $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths = {$: 'SitesWithElevatedPretermOrSgaBirths'};
 var $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording = {$: 'SitesWithDelayedBirthWeightRecording'};
-var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
+var $author$project$Pages$Dashboard$Figures$programIndicators = function (currentDate) {
 	var indicator = F4(
 		function (id, label, implementation, threshold) {
 			return {
@@ -47636,7 +47640,12 @@ var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
 					return value > 10;
 				}
 			}),
-			A4(indicator, 'delayed-bw', $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording, $author$project$Pages$Dashboard$Model$Implemented, $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold),
+			A4(
+			indicator,
+			'delayed-bw',
+			$author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording,
+			$author$project$Pages$Dashboard$Model$Implemented,
+			$author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold(currentDate)),
 			A4(indicator, 'preterm-sga', $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths, $author$project$Pages$Dashboard$Model$PartlyImplemented, $author$project$Pages$Dashboard$Figures$pretermThreshold),
 			A4(
 			indicator,
@@ -47651,7 +47660,7 @@ var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
 				crosses: $elm$core$Basics$always(false)
 			})
 		]);
-}();
+};
 var $author$project$Pages$Dashboard$Model$TotalDeliveriesProgram = {$: 'TotalDeliveriesProgram'};
 var $author$project$Pages$Dashboard$Model$AlertSitesWithPretermRate = function (a) {
 	return {$: 'AlertSitesWithPretermRate', a: a};
@@ -47682,7 +47691,7 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 				function (_v0, _v1) {
 					return $elm$core$Maybe$Nothing;
 				}),
-			$author$project$Pages$Dashboard$Figures$programIndicators);
+			$author$project$Pages$Dashboard$Figures$programIndicators(currentDate));
 		return {
 			kpis: blocks.kpis,
 			tiles: A5($author$project$Pages$Dashboard$Figures$tiles, currentDate, span, $author$project$Pages$Dashboard$Model$TotalDeliveriesProgram, $author$project$Pages$Dashboard$Figures$isBirth, records),
@@ -47691,7 +47700,10 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 				$elm$core$Basics$identity,
 				_List_fromArray(
 					[
-						A2(alert, $author$project$Pages$Dashboard$Model$AlertSitesWithDelayedBirthWeightRecording, $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold),
+						A2(
+						alert,
+						$author$project$Pages$Dashboard$Model$AlertSitesWithDelayedBirthWeightRecording,
+						$author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold(currentDate)),
 						A2(alert, $author$project$Pages$Dashboard$Model$AlertSitesWithPretermRate, $author$project$Pages$Dashboard$Figures$pretermThreshold)
 					])),
 			series: blocks.series,
@@ -48086,7 +48098,7 @@ var $author$project$Pages$Dashboard$Figures$facilityAlerts = F2(
 					$author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight,
 					A2(
 						$elm_community$list_extra$List$Extra$count,
-						$author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed,
+						$author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed(currentDate),
 						A2($author$project$Pages$Dashboard$Figures$bornIn, lastSevenDays, records))),
 					A2(
 					$elm$core$Maybe$map,

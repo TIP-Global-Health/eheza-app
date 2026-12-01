@@ -133,7 +133,7 @@ grouped by `hc`.
 | Early ANC Coverage ≥80% | `visits.d`, `edd` | Data present. Same rate as Early ANC Booking. |
 | Early Ultrasound Coverage <20 weeks | `us`, `edd` | Data present. Same rate as the Facility block. The spec names no threshold; the Facility target, 85%, stands in and the block's title shows it. |
 | Sites with Inadequate GWG >10% | `ind` codes `a`, `n` | Data present. Pregnancies with `n` at any visit ÷ pregnancies assessed. To confirm. |
-| Delayed or Missing Birth Weight >5% | `child.bd`, `child.bw`, `child.bwd` | Data present. Delayed means the exam came more than a day after birth, as the alert says. To confirm; the NCDA forms also carry a birth weight, copied from the health card, and are not read. |
+| Delayed or Missing Birth Weight >5% | `child.bd`, `child.bw`, `child.bwd` | Data present. Delayed means the exam came more than a day after birth, as the alert says; missing, no weight over a day after birth. To confirm; the NCDA forms also carry a birth weight, copied from the health card, and are not read. |
 | Elevated Preterm or SGA Births >15% | `o`, `edd`, `child.bd`, `child.bw` | Preterm present. SGA needs the growth standard and percentile HealthyStart wants. |
 | Poor Child Growth Outcomes >10% | none | Later, with the nutrition figures. |
 
@@ -172,7 +172,7 @@ reads "No active alerts."
 
 | Alert | Fires when |
 | --- | --- |
-| N births missing birth weight in last 7 days | A newborn born in the last 7 days, today included, has no weight, or the exam came over a day after birth. N counts them. |
+| N births missing birth weight in last 7 days | A newborn born in the last 7 days, today included, has a delayed or missing birth weight, as below. N counts them. |
 | Preterm rate exceeded 15% this month | Of the births concluded this month up to today, over 15% are preterm. |
 
 The trend chart and the drill down count each calendar month the same way. Months still to come
@@ -198,9 +198,15 @@ count: with 3 such sites and 1 over, the block reads 33%.
 | Early ANC Coverage | Early ANC Booking Rate | 80% or more |
 | Early Ultrasound Coverage | Early Ultrasound Coverage | 85% or more |
 | Inadequate GWG | Seen in the period and GWG ever assessed; `n` at any visit | Over 10% |
-| Delayed or Missing Birth Weight | Newborns born in the period; no weight, or the exam over a day after birth | Over 5% |
+| Delayed or Missing Birth Weight | Newborns born in the period; weight delayed or missing, as below | Over 5% |
 | Elevated Preterm or SGA Births | Births concluded in the period; outcome preterm. SGA is not counted yet | Over 15% |
 | Poor Child Growth Outcomes | Not built; shows a dash | |
+
+A birth weight is delayed when its exam came over a day after birth, and missing when none is
+recorded over a day after birth.
+
+A newborn of today or yesterday without one is neither, but counts in the total: 4 newborns, one
+born today and not weighed, give 0%.
 
 The alerts name how many sites are over the delayed birth weight and the preterm thresholds in
 the period.
