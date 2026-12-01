@@ -6,6 +6,7 @@ opens over the dimmed dashboard.
 -}
 
 import App.Types exposing (Language)
+import Backend.Components.Model exposing (HealthCenterData)
 import Backend.Dashboard.Model exposing (DashboardData)
 import Backend.Model exposing (ModelBackend)
 import Gizra.Html exposing (emptyNode)
@@ -40,7 +41,8 @@ import Pages.Dashboard.Model
         )
 import Pages.Dashboard.Utils
     exposing
-        ( dashboardSlug
+        ( activeSites
+        , dashboardSlug
         , defaultTrendKpi
         , drillDialogId
         , drillYears
@@ -76,18 +78,50 @@ view language currentDate modelBackend dashboard model =
 viewDashboard : Language -> NominalDate -> DashboardData -> Dashboard -> Model -> Html Msg
 viewDashboard language currentDate data dashboard model =
     if isSyncComplete data.remainingForDownload then
-        viewFigures language currentDate data dashboard model
+        let
+            sites =
+                activeSites data.menu.healthCenters data.records
+        in
+        if List.isEmpty sites then
+            viewNoSites language dashboard
+
+        else
+            viewFigures language currentDate data sites dashboard model
 
     else
-        div [ class "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6" ]
+        div [ class dashboardClass ]
             [ viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload ]
 
 
-viewFigures : Language -> NominalDate -> DashboardData -> Dashboard -> Model -> Html Msg
-viewFigures language currentDate data dashboard model =
+dashboardClass : String
+dashboardClass =
+    "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6"
+
+
+pageClass : String
+pageClass =
+    "ehs-dashboard__page overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200"
+
+
+{-| Without an intervention site there is nothing to filter or count, so the
+page says so under the banner.
+-}
+viewNoSites : Language -> Dashboard -> Html Msg
+viewNoSites language dashboard =
+    div [ class dashboardClass ]
+        [ div [ class pageClass ]
+            [ viewBanner language dashboard "" Nothing
+            , p [ class "ehs-dashboard__empty px-4 py-8 text-center text-base text-slate-600 md:px-6" ]
+                [ text <| translateLabel language NoInterventionSites ]
+            ]
+        ]
+
+
+viewFigures : Language -> NominalDate -> DashboardData -> List HealthCenterData -> Dashboard -> Model -> Html Msg
+viewFigures language currentDate data sites dashboard model =
     let
         filters =
-            filtersFor dashboard data.catchmentAreas data.menu.healthCenters model
+            filtersFor dashboard data.catchmentAreas sites model
 
         selectedOption key =
             List.Extra.find (\filter -> filter.key == key) filters
@@ -155,15 +189,13 @@ viewFigures language currentDate data dashboard model =
                         (programRecords location site data.records)
                         period
     in
-    div [ class "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6" ]
+    div [ class dashboardClass ]
         [ div
-            (class "ehs-dashboard__page overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200"
-                :: behindDrillDownAttributes model.screen
-            )
+            (class pageClass :: behindDrillDownAttributes model.screen)
             [ viewBanner language
                 dashboard
                 siteName
-                (dashboardExportMsg language dashboard (fileName (filterOptionValue (OptionPeriod period))) figures.tiles figures.kpis figures.coverage)
+                (Just (dashboardExportMsg language dashboard (fileName (filterOptionValue (OptionPeriod period))) figures.tiles figures.kpis figures.coverage))
             , div [ class "px-4 py-4 md:px-6" ]
                 [ viewFilterRow language dashboard filters model
                 , viewTileRow language figures.tiles
@@ -202,7 +234,9 @@ behindDrillDownAttributes screen =
 -- BANNER
 
 
-viewBanner : Language -> Dashboard -> String -> Msg -> Html Msg
+{-| Export shows only when there are figures to export.
+-}
+viewBanner : Language -> Dashboard -> String -> Maybe Msg -> Html Msg
 viewBanner language dashboard siteName exportMsg =
     let
         ( number, title ) =
@@ -232,11 +266,12 @@ viewBanner language dashboard siteName exportMsg =
             , p [ class "mt-1 text-lg font-semibold" ] [ text siteName ]
             ]
         , div [ class "ehs-dashboard__actions flex items-center justify-start gap-6 md:justify-end" ]
-            [ viewBannerAction exportMsg Export language
-            , viewBannerAction PrintPage Print language
-            , a [ href "/user/logout", class bannerActionClass ]
-                [ text <| translateLabel language LogOut ]
-            ]
+            (Maybe.Extra.unwrap [] (\msg -> [ viewBannerAction msg Export language ]) exportMsg
+                ++ [ viewBannerAction PrintPage Print language
+                   , a [ href "/user/logout", class bannerActionClass ]
+                        [ text <| translateLabel language LogOut ]
+                   ]
+            )
         ]
 
 

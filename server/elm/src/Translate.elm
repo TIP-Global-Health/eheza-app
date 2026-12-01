@@ -4281,6 +4281,13 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.NoInterventionSites ->
+            { english = "No intervention site has a pregnancy in the cohort yet."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.NotImplementedBadge ->
             { english = "Not implemented yet"
             , kinyarwanda = Nothing

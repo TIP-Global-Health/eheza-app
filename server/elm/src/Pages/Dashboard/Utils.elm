@@ -1,5 +1,6 @@
 module Pages.Dashboard.Utils exposing
-    ( dashboardSlug
+    ( activeSites
+    , dashboardSlug
     , defaultTrendKpi
     , drillDialogId
     , drillYears
@@ -26,6 +27,7 @@ import Backend.Components.Model exposing (HealthCenterData, HealthCenterId)
 import Backend.Dashboard.Model exposing (CatchmentArea, PregnancyRecord)
 import Date
 import Gizra.NominalDate exposing (NominalDate, formatYYYYMMDD)
+import Maybe.Extra
 import Pages.Components.Utils exposing (healthCentersByName)
 import Pages.Dashboard.Model
     exposing
@@ -39,8 +41,22 @@ import Pages.Dashboard.Model
         , TimePeriod(..)
         , YearSel(..)
         )
+import Set
 import Time exposing (Month(..))
 import Translate exposing (TranslationId, translate)
+
+
+{-| The intervention sites: the health centers handed over that hold at least
+one record. Records are the cohort's pregnancies only.
+-}
+activeSites : List HealthCenterData -> List PregnancyRecord -> List HealthCenterData
+activeSites healthCenters records =
+    let
+        withRecords =
+            List.map .healthCenter records
+                |> Set.fromList
+    in
+    List.filter (\healthCenter -> Set.member healthCenter.id withRecords) healthCenters
 
 
 dashboardSlug : Dashboard -> String
@@ -202,15 +218,15 @@ filterOptionValue option =
                     "year"
 
 
-{-| The filter dropdowns. Intervention Site lists the health centers Drupal
-hands over, by name. Program adds Location: the catchment areas holding one;
+{-| The filter dropdowns, given the sites from `activeSites`. Facility lists
+them and selects the first. Program adds Location: the areas holding a site;
 Site then keeps the selected area's.
 -}
 filtersFor : Dashboard -> List CatchmentArea -> List HealthCenterData -> Model -> List Filter
-filtersFor dashboard catchmentAreas healthCenters model =
+filtersFor dashboard catchmentAreas sites model =
     let
         siteOptions inSite =
-            healthCentersByName healthCenters
+            healthCentersByName sites
                 |> List.filter (.id >> inSite)
                 |> List.map OptionHealthCenter
 
@@ -231,11 +247,11 @@ filtersFor dashboard catchmentAreas healthCenters model =
 
         Program ->
             let
-                handedIds =
-                    List.map .id healthCenters
+                siteIds =
+                    List.map .id sites
 
                 areaOptions =
-                    List.filter (.healthCenters >> List.any (\id -> List.member id handedIds)) catchmentAreas
+                    List.filter (.healthCenters >> List.any (\id -> List.member id siteIds)) catchmentAreas
                         |> List.sortBy (.name >> String.toLower)
                         |> List.map OptionCatchmentArea
 
@@ -350,11 +366,13 @@ selectFilter key option selectedFilters =
             withOption
 
 
-{-| The option a filter shows: what the viewer picked, or its default.
+{-| The option a filter shows: what the viewer picked while the filter still
+offers it, or else its default.
 -}
 selectedFilterValue : Model -> Filter -> FilterOption
 selectedFilterValue model filter =
     Dict.get filter.key model.selectedFilters
+        |> Maybe.Extra.filter (\option -> List.member option filter.options)
         |> Maybe.withDefault filter.selected
 
 
