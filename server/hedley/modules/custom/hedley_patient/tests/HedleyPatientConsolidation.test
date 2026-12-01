@@ -604,6 +604,7 @@ class HedleyPatientConsolidation extends HedleyWebTestBase {
 
     $this->checkPersonPatchKeepsPhoto();
     $this->checkEmptyPhotoMeasurementKeepsPersonPhoto();
+    $this->checkDeletedPhotoMeasurementReselectsPersonPhoto();
     $this->checkDuplicateParticipantsMerge();
   }
 
@@ -875,6 +876,63 @@ class HedleyPatientConsolidation extends HedleyWebTestBase {
       $this->photoFid(node_load($person, NULL, TRUE)),
       'A photo measurement with a photo becomes the person photo.'
     );
+  }
+
+  /**
+   * Deleting the photo measurement behind the person's photo chooses it again.
+   *
+   * The deletion is saved the way the duplicate clean-up saves it. Called from
+   * testContentIsTransferredOnMerge, as each test method reinstalls the site.
+   */
+  protected function checkDeletedPhotoMeasurementReselectsPersonPhoto() {
+    $person = $this->createPerson('PhotoReselected');
+    $participant = $this->createIndividualParticipant($person, REQUEST_TIME, 'nutrition')->nid;
+    $encounter = $this->createEncounter('nutrition_encounter', $participant);
+
+    $older_file = $this->createPhotoFile();
+    $older = $this->createPhotoMeasurement($person, $encounter, $older_file->fid);
+    hedley_restful_copy_photo_to_person($older);
+    $newer_file = $this->createPhotoFile();
+    $newer = $this->createPhotoMeasurement($person, $encounter, $newer_file->fid);
+    hedley_restful_copy_photo_to_person($newer);
+
+    $this->deletePhotoMeasurement($newer);
+    $this->assertEqual(
+      $older_file->fid,
+      $this->photoFid(node_load($person, NULL, TRUE)),
+      'Deleting the measurement behind the person photo brings back the newest remaining one.'
+    );
+
+    $this->deletePhotoMeasurement($older);
+    $this->assertNull(
+      $this->photoFid(node_load($person, NULL, TRUE)),
+      'Deleting the last photo measurement leaves the person with no photo.'
+    );
+
+    // A photo set on the person form is not touched by a deletion.
+    $form_file = $this->createPhotoFile();
+    $wrapper = entity_metadata_wrapper('node', node_load($person, NULL, TRUE));
+    $wrapper->field_photo->set(['fid' => $form_file->fid]);
+    $wrapper->save();
+    $other_file = $this->createPhotoFile();
+    $this->deletePhotoMeasurement($this->createPhotoMeasurement($person, $encounter, $other_file->fid));
+    $this->assertEqual(
+      $form_file->fid,
+      $this->photoFid(node_load($person, NULL, TRUE)),
+      'Deleting a photo measurement keeps a photo set on the person form.'
+    );
+  }
+
+  /**
+   * Marks a photo measurement deleted, as the duplicate clean-up does.
+   *
+   * @param int $measurement
+   *   The measurement node ID.
+   */
+  protected function deletePhotoMeasurement($measurement) {
+    $wrapper = entity_metadata_wrapper('node', node_load($measurement, NULL, TRUE));
+    $wrapper->field_deleted->set(TRUE);
+    $wrapper->save();
   }
 
   /**
