@@ -1,8 +1,7 @@
-module Pages.Components.TrendChart exposing (Series, view)
+module Pages.Components.TrendChart exposing (Axis, Series, view)
 
-{-| A monthly trend chart as inline SVG, for any series of values from 0
-to 100. Lines differ by colour and dash style; screen readers get one labelled
-image.
+{-| A monthly trend chart as inline SVG, on a y axis the caller sets. Lines
+differ by colour and dash style; screen readers get one labelled image.
 -}
 
 import Html exposing (Html)
@@ -20,6 +19,16 @@ type alias Series =
     , label : String
     , dash : String
     , points : List (Maybe Float)
+    }
+
+
+{-| The y axis: 0 to `top`, a labelled gridline every `step`. A higher value
+raises the top to the next step: 47 on 0 to 42 by 6 gives 48.
+-}
+type alias Axis =
+    { top : Float
+    , step : Float
+    , tickLabel : Float -> String
     }
 
 
@@ -69,16 +78,24 @@ xAt count index =
         plotLeft + toFloat index * (plotWidth / toFloat (count - 1))
 
 
-yAt : Float -> Float
-yAt value =
-    plotBottom - (value / 100) * plotHeight
+yAt : Float -> Float -> Float
+yAt top value =
+    plotBottom - (value / top) * plotHeight
 
 
-view : { xLabels : List String, series : List Series, ariaLabel : String } -> Html msg
+view : { xLabels : List String, axis : Axis, series : List Series, ariaLabel : String } -> Html msg
 view config =
     let
         labelCount =
             List.length config.xLabels
+
+        highest =
+            List.concatMap (.points >> List.filterMap identity) config.series
+                |> List.maximum
+                |> Maybe.withDefault 0
+
+        top =
+            max config.axis.top (toFloat (ceiling (highest / config.axis.step)) * config.axis.step)
     in
     Svg.svg
         [ SA.viewBox "0 0 580 250"
@@ -87,21 +104,22 @@ view config =
         , Html.Attributes.attribute "aria-label" config.ariaLabel
         , SA.preserveAspectRatio "xMidYMid meet"
         ]
-        (gridAndYAxis
+        (gridAndYAxis config.axis top
             ++ List.indexedMap (xLabel labelCount) config.xLabels
-            ++ List.concatMap seriesLayer config.series
+            ++ List.concatMap (seriesLayer top) config.series
         )
 
 
-{-| Horizontal gridlines and y axis value labels at 0/20/40/60/80/100.
+{-| Horizontal gridlines and y axis value labels, one per step from 0 to the
+top.
 -}
-gridAndYAxis : List (Svg msg)
-gridAndYAxis =
+gridAndYAxis : Axis -> Float -> List (Svg msg)
+gridAndYAxis axis top =
     List.concatMap
         (\value ->
             let
                 y =
-                    yAt (toFloat value)
+                    yAt top value
             in
             [ Svg.line
                 [ SA.x1 (String.fromFloat plotLeft)
@@ -119,10 +137,12 @@ gridAndYAxis =
                 , SA.fontSize "12"
                 , SA.fill "#475569"
                 ]
-                [ Svg.text (String.fromInt value) ]
+                [ Svg.text (axis.tickLabel value) ]
             ]
         )
-        [ 0, 20, 40, 60, 80, 100 ]
+        (List.range 0 (round (top / axis.step))
+            |> List.map (\index -> toFloat index * axis.step)
+        )
 
 
 xLabel : Int -> Int -> String -> Svg msg
@@ -140,14 +160,14 @@ xLabel count index label =
 {-| A polyline for each unbroken run of values, plus circular markers for one
 series.
 -}
-seriesLayer : Series -> List (Svg msg)
-seriesLayer series =
+seriesLayer : Float -> Series -> List (Svg msg)
+seriesLayer top series =
     let
         pointCount =
             List.length series.points
 
         runs =
-            List.indexedMap (\index value -> Maybe.map (\present -> ( xAt pointCount index, yAt present )) value) series.points
+            List.indexedMap (\index value -> Maybe.map (\present -> ( xAt pointCount index, yAt top present )) value) series.points
                 |> List.foldr
                     (\point acc ->
                         case ( point, acc ) of

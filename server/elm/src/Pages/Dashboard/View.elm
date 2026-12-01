@@ -578,12 +578,26 @@ viewTrends language dashboard years model kpis selectedId selectedKpi series =
             [ viewYearSelector language years model.trendYear
             , TrendChart.view
                 { xLabels = monthLabels language
+                , axis = chartAxis language selectedKpi.unit
                 , series = chartSeries
                 , ariaLabel = chartDescription language dashboard years selectedKpi model.trendYear
                 }
             , viewLegend chartSeries
             ]
         ]
+
+
+{-| Percentages run from 0 to 100. Weeks run the length of a pregnancy, 0 to
+42, a gridline every 6 so the 12 week target sits on one.
+-}
+chartAxis : Language -> KpiUnit -> TrendChart.Axis
+chartAxis language unit =
+    case unit of
+        UnitPercent ->
+            TrendChart.Axis 100 20 (Just >> formatValue language UnitPercent)
+
+        UnitWeeks ->
+            TrendChart.Axis 42 6 (round >> String.fromInt >> ValueInWeeks >> translateLabel language)
 
 
 targetLegendLabel : Dashboard -> DashboardLabel
@@ -604,20 +618,30 @@ chartDescription language dashboard years kpi selection =
 
         yearList =
             String.join ", " (List.map String.fromInt years)
+
+        description =
+            case ( selection, dashboard ) of
+                ( AllYears, Facility ) ->
+                    TrendChartDescriptionAllYearsFacility kpiLabel yearList
+
+                ( AllYears, Program ) ->
+                    TrendChartDescriptionAllYearsProgram kpiLabel yearList
+
+                ( Year year, Facility ) ->
+                    TrendChartDescriptionFacility kpiLabel (String.fromInt year)
+
+                ( Year year, Program ) ->
+                    TrendChartDescriptionProgram kpiLabel (String.fromInt year)
+
+        unitDescription =
+            case kpi.unit of
+                UnitPercent ->
+                    TrendChartUnitPercent
+
+                UnitWeeks ->
+                    TrendChartUnitWeeks
     in
-    translateLabel language <|
-        case ( selection, dashboard ) of
-            ( AllYears, Facility ) ->
-                TrendChartDescriptionAllYearsFacility kpiLabel yearList
-
-            ( AllYears, Program ) ->
-                TrendChartDescriptionAllYearsProgram kpiLabel yearList
-
-            ( Year year, Facility ) ->
-                TrendChartDescriptionFacility kpiLabel (String.fromInt year)
-
-            ( Year year, Program ) ->
-                TrendChartDescriptionProgram kpiLabel (String.fromInt year)
+    translateLabel language description ++ " " ++ translateLabel language unitDescription
 
 
 viewYearSelector : Language -> List Int -> YearSel -> Html Msg

@@ -178,6 +178,9 @@ reads "No active alerts."
 The trend chart and the drill down count each calendar month the same way. Months still to come
 stay empty. Targets are placeholders.
 
+The chart's axis fits the figure: 0 to 100% for a rate, 0 to 42 weeks for Median GA, raised when a
+value lies above.
+
 ## How the Program dashboard counts
 
 The same file works the Program figures out from the filtered records. Location lists the

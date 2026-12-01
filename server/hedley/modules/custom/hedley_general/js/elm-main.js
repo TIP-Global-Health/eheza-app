@@ -15652,6 +15652,10 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			var kpi = label.a;
 			var year = label.b;
 			return {somali: $elm$core$Maybe$Nothing, english: 'Line chart of ' + (kpi + (' by month for ' + (year + ', showing current performance.'))), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'TrendChartUnitPercent':
+			return {somali: $elm$core$Maybe$Nothing, english: 'Values are percentages.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'TrendChartUnitWeeks':
+			return {somali: $elm$core$Maybe$Nothing, english: 'Values are gestational weeks.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'Trends':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Trends', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'ValueColumn':
@@ -48440,170 +48444,209 @@ var $author$project$Pages$Components$TrendChart$xLabel = F3(
 					$elm$svg$Svg$text(label)
 				]));
 	});
+var $elm$core$List$maximum = function (list) {
+	if (list.b) {
+		var x = list.a;
+		var xs = list.b;
+		return $elm$core$Maybe$Just(
+			A3($elm$core$List$foldl, $elm$core$Basics$max, x, xs));
+	} else {
+		return $elm$core$Maybe$Nothing;
+	}
+};
 var $author$project$Pages$Components$TrendChart$plotTop = 14;
 var $author$project$Pages$Components$TrendChart$plotHeight = $author$project$Pages$Components$TrendChart$plotBottom - $author$project$Pages$Components$TrendChart$plotTop;
-var $author$project$Pages$Components$TrendChart$yAt = function (value) {
-	return $author$project$Pages$Components$TrendChart$plotBottom - ((value / 100) * $author$project$Pages$Components$TrendChart$plotHeight);
-};
+var $author$project$Pages$Components$TrendChart$yAt = F2(
+	function (top, value) {
+		return $author$project$Pages$Components$TrendChart$plotBottom - ((value / top) * $author$project$Pages$Components$TrendChart$plotHeight);
+	});
 var $elm$svg$Svg$Attributes$points = _VirtualDom_attribute('points');
 var $elm$svg$Svg$polyline = $elm$svg$Svg$trustedNode('polyline');
 var $elm$svg$Svg$Attributes$strokeLinecap = _VirtualDom_attribute('stroke-linecap');
 var $elm$svg$Svg$Attributes$strokeLinejoin = _VirtualDom_attribute('stroke-linejoin');
 var $elm$svg$Svg$Attributes$strokeDasharray = _VirtualDom_attribute('stroke-dasharray');
-var $author$project$Pages$Components$TrendChart$seriesLayer = function (series) {
-	var pointCount = $elm$core$List$length(series.points);
-	var polyline = function (coordinates) {
-		return A2(
-			$elm$svg$Svg$polyline,
-			_List_fromArray(
-				[
-					$elm$svg$Svg$Attributes$points(
-					A2(
-						$elm$core$String$join,
-						' ',
+var $author$project$Pages$Components$TrendChart$seriesLayer = F2(
+	function (top, series) {
+		var pointCount = $elm$core$List$length(series.points);
+		var polyline = function (coordinates) {
+			return A2(
+				$elm$svg$Svg$polyline,
+				_List_fromArray(
+					[
+						$elm$svg$Svg$Attributes$points(
 						A2(
-							$elm$core$List$map,
-							function (_v6) {
-								var x = _v6.a;
-								var y = _v6.b;
-								return $elm$core$String$fromFloat(x) + (',' + $elm$core$String$fromFloat(y));
-							},
-							coordinates))),
-					$elm$svg$Svg$Attributes$fill('none'),
-					$elm$svg$Svg$Attributes$stroke(series.color),
-					$elm$svg$Svg$Attributes$strokeWidth('2.5'),
-					$elm$svg$Svg$Attributes$strokeDasharray(series.dash),
-					$elm$svg$Svg$Attributes$strokeLinejoin('round'),
-					$elm$svg$Svg$Attributes$strokeLinecap('round')
-				]),
-			_List_Nil);
-	};
-	var marker = function (_v5) {
-		var x = _v5.a;
-		var y = _v5.b;
-		return A2(
-			$elm$svg$Svg$circle,
-			_List_fromArray(
-				[
-					$elm$svg$Svg$Attributes$cx(
-					$elm$core$String$fromFloat(x)),
-					$elm$svg$Svg$Attributes$cy(
-					$elm$core$String$fromFloat(y)),
-					$elm$svg$Svg$Attributes$r('3.5'),
-					$elm$svg$Svg$Attributes$fill(series.color)
-				]),
-			_List_Nil);
-	};
-	var runs = A2(
-		$elm$core$List$filter,
-		A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty),
-		A3(
-			$elm$core$List$foldr,
-			F2(
-				function (point, acc) {
-					var _v0 = _Utils_Tuple2(point, acc);
-					if (_v0.a.$ === 'Just') {
-						if (_v0.b.b) {
-							var coordinate = _v0.a.a;
-							var _v1 = _v0.b;
-							var run = _v1.a;
-							var rest = _v1.b;
-							return A2(
-								$elm$core$List$cons,
-								A2($elm$core$List$cons, coordinate, run),
-								rest);
-						} else {
-							var coordinate = _v0.a.a;
-							return _List_fromArray(
-								[
-									_List_fromArray(
-									[coordinate])
-								]);
-						}
-					} else {
-						if (_v0.b.b && (!_v0.b.a.b)) {
-							var _v2 = _v0.a;
-							var _v3 = _v0.b;
-							return acc;
-						} else {
-							var _v4 = _v0.a;
-							return A2($elm$core$List$cons, _List_Nil, acc);
-						}
-					}
-				}),
-			_List_Nil,
-			A2(
-				$elm$core$List$indexedMap,
+							$elm$core$String$join,
+							' ',
+							A2(
+								$elm$core$List$map,
+								function (_v6) {
+									var x = _v6.a;
+									var y = _v6.b;
+									return $elm$core$String$fromFloat(x) + (',' + $elm$core$String$fromFloat(y));
+								},
+								coordinates))),
+						$elm$svg$Svg$Attributes$fill('none'),
+						$elm$svg$Svg$Attributes$stroke(series.color),
+						$elm$svg$Svg$Attributes$strokeWidth('2.5'),
+						$elm$svg$Svg$Attributes$strokeDasharray(series.dash),
+						$elm$svg$Svg$Attributes$strokeLinejoin('round'),
+						$elm$svg$Svg$Attributes$strokeLinecap('round')
+					]),
+				_List_Nil);
+		};
+		var marker = function (_v5) {
+			var x = _v5.a;
+			var y = _v5.b;
+			return A2(
+				$elm$svg$Svg$circle,
+				_List_fromArray(
+					[
+						$elm$svg$Svg$Attributes$cx(
+						$elm$core$String$fromFloat(x)),
+						$elm$svg$Svg$Attributes$cy(
+						$elm$core$String$fromFloat(y)),
+						$elm$svg$Svg$Attributes$r('3.5'),
+						$elm$svg$Svg$Attributes$fill(series.color)
+					]),
+				_List_Nil);
+		};
+		var runs = A2(
+			$elm$core$List$filter,
+			A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty),
+			A3(
+				$elm$core$List$foldr,
 				F2(
-					function (index, value) {
-						return A2(
-							$elm$core$Maybe$map,
-							function (present) {
-								return _Utils_Tuple2(
-									A2($author$project$Pages$Components$TrendChart$xAt, pointCount, index),
-									$author$project$Pages$Components$TrendChart$yAt(present));
-							},
-							value);
+					function (point, acc) {
+						var _v0 = _Utils_Tuple2(point, acc);
+						if (_v0.a.$ === 'Just') {
+							if (_v0.b.b) {
+								var coordinate = _v0.a.a;
+								var _v1 = _v0.b;
+								var run = _v1.a;
+								var rest = _v1.b;
+								return A2(
+									$elm$core$List$cons,
+									A2($elm$core$List$cons, coordinate, run),
+									rest);
+							} else {
+								var coordinate = _v0.a.a;
+								return _List_fromArray(
+									[
+										_List_fromArray(
+										[coordinate])
+									]);
+							}
+						} else {
+							if (_v0.b.b && (!_v0.b.a.b)) {
+								var _v2 = _v0.a;
+								var _v3 = _v0.b;
+								return acc;
+							} else {
+								var _v4 = _v0.a;
+								return A2($elm$core$List$cons, _List_Nil, acc);
+							}
+						}
 					}),
-				series.points)));
-	return _Utils_ap(
-		A2($elm$core$List$map, polyline, runs),
-		A2(
-			$elm$core$List$concatMap,
-			$elm$core$List$map(marker),
-			runs));
-};
+				_List_Nil,
+				A2(
+					$elm$core$List$indexedMap,
+					F2(
+						function (index, value) {
+							return A2(
+								$elm$core$Maybe$map,
+								function (present) {
+									return _Utils_Tuple2(
+										A2($author$project$Pages$Components$TrendChart$xAt, pointCount, index),
+										A2($author$project$Pages$Components$TrendChart$yAt, top, present));
+								},
+								value);
+						}),
+					series.points)));
+		return _Utils_ap(
+			A2($elm$core$List$map, polyline, runs),
+			A2(
+				$elm$core$List$concatMap,
+				$elm$core$List$map(marker),
+				runs));
+	});
 var $elm$svg$Svg$Attributes$x1 = _VirtualDom_attribute('x1');
 var $elm$svg$Svg$Attributes$x2 = _VirtualDom_attribute('x2');
 var $elm$svg$Svg$Attributes$y1 = _VirtualDom_attribute('y1');
 var $elm$svg$Svg$Attributes$y2 = _VirtualDom_attribute('y2');
 var $elm$svg$Svg$line = $elm$svg$Svg$trustedNode('line');
-var $author$project$Pages$Components$TrendChart$gridAndYAxis = A2(
-	$elm$core$List$concatMap,
-	function (value) {
-		var y = $author$project$Pages$Components$TrendChart$yAt(value);
-		return _List_fromArray(
-			[
+var $author$project$Pages$Components$TrendChart$gridAndYAxis = F2(
+	function (axis, top) {
+		return A2(
+			$elm$core$List$concatMap,
+			function (value) {
+				var y = A2($author$project$Pages$Components$TrendChart$yAt, top, value);
+				return _List_fromArray(
+					[
+						A2(
+						$elm$svg$Svg$line,
+						_List_fromArray(
+							[
+								$elm$svg$Svg$Attributes$x1(
+								$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft)),
+								$elm$svg$Svg$Attributes$y1(
+								$elm$core$String$fromFloat(y)),
+								$elm$svg$Svg$Attributes$x2(
+								$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotRight)),
+								$elm$svg$Svg$Attributes$y2(
+								$elm$core$String$fromFloat(y)),
+								$elm$svg$Svg$Attributes$stroke('#e2e8f0'),
+								$elm$svg$Svg$Attributes$strokeWidth('1')
+							]),
+						_List_Nil),
+						A2(
+						$elm$svg$Svg$text_,
+						_List_fromArray(
+							[
+								$elm$svg$Svg$Attributes$x(
+								$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft - 10)),
+								$elm$svg$Svg$Attributes$y(
+								$elm$core$String$fromFloat(y + 4)),
+								$elm$svg$Svg$Attributes$textAnchor('end'),
+								$elm$svg$Svg$Attributes$fontSize('12'),
+								$elm$svg$Svg$Attributes$fill('#475569')
+							]),
+						_List_fromArray(
+							[
+								$elm$svg$Svg$text(
+								axis.tickLabel(value))
+							]))
+					]);
+			},
+			A2(
+				$elm$core$List$map,
+				function (index) {
+					return index * axis.step;
+				},
 				A2(
-				$elm$svg$Svg$line,
-				_List_fromArray(
-					[
-						$elm$svg$Svg$Attributes$x1(
-						$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft)),
-						$elm$svg$Svg$Attributes$y1(
-						$elm$core$String$fromFloat(y)),
-						$elm$svg$Svg$Attributes$x2(
-						$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotRight)),
-						$elm$svg$Svg$Attributes$y2(
-						$elm$core$String$fromFloat(y)),
-						$elm$svg$Svg$Attributes$stroke('#e2e8f0'),
-						$elm$svg$Svg$Attributes$strokeWidth('1')
-					]),
-				_List_Nil),
-				A2(
-				$elm$svg$Svg$text_,
-				_List_fromArray(
-					[
-						$elm$svg$Svg$Attributes$x(
-						$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft - 10)),
-						$elm$svg$Svg$Attributes$y(
-						$elm$core$String$fromFloat(y + 4)),
-						$elm$svg$Svg$Attributes$textAnchor('end'),
-						$elm$svg$Svg$Attributes$fontSize('12'),
-						$elm$svg$Svg$Attributes$fill('#475569')
-					]),
-				_List_fromArray(
-					[
-						$elm$svg$Svg$text(
-						$elm$core$String$fromInt(value))
-					]))
-			]);
-	},
-	_List_fromArray(
-		[0, 20, 40, 60, 80, 100]));
+					$elm$core$List$range,
+					0,
+					$elm$core$Basics$round(top / axis.step))));
+	});
 var $elm$svg$Svg$Attributes$preserveAspectRatio = _VirtualDom_attribute('preserveAspectRatio');
 var $author$project$Pages$Components$TrendChart$view = function (config) {
 	var labelCount = $elm$core$List$length(config.xLabels);
+	var highest = A2(
+		$elm$core$Maybe$withDefault,
+		0,
+		$elm$core$List$maximum(
+			A2(
+				$elm$core$List$concatMap,
+				A2(
+					$elm$core$Basics$composeR,
+					function ($) {
+						return $.points;
+					},
+					$elm$core$List$filterMap($elm$core$Basics$identity)),
+				config.series)));
+	var top = A2(
+		$elm$core$Basics$max,
+		config.axis.top,
+		$elm$core$Basics$ceiling(highest / config.axis.step) * config.axis.step);
 	return A2(
 		$elm$svg$Svg$svg,
 		_List_fromArray(
@@ -48615,19 +48658,54 @@ var $author$project$Pages$Components$TrendChart$view = function (config) {
 				$elm$svg$Svg$Attributes$preserveAspectRatio('xMidYMid meet')
 			]),
 		_Utils_ap(
-			$author$project$Pages$Components$TrendChart$gridAndYAxis,
+			A2($author$project$Pages$Components$TrendChart$gridAndYAxis, config.axis, top),
 			_Utils_ap(
 				A2(
 					$elm$core$List$indexedMap,
 					$author$project$Pages$Components$TrendChart$xLabel(labelCount),
 					config.xLabels),
-				A2($elm$core$List$concatMap, $author$project$Pages$Components$TrendChart$seriesLayer, config.series))));
+				A2(
+					$elm$core$List$concatMap,
+					$author$project$Pages$Components$TrendChart$seriesLayer(top),
+					config.series))));
 };
 var $author$project$Pages$Components$TrendChart$Series = F4(
 	function (color, label, dash, points) {
 		return {dash: dash, color: color, label: label, points: points};
 	});
 var $author$project$Pages$Dashboard$Model$Trends = {$: 'Trends'};
+var $author$project$Pages$Components$TrendChart$Axis = F3(
+	function (top, step, tickLabel) {
+		return {top: top, step: step, tickLabel: tickLabel};
+	});
+var $author$project$Pages$Dashboard$View$chartAxis = F2(
+	function (language, unit) {
+		if (unit.$ === 'UnitPercent') {
+			return A3(
+				$author$project$Pages$Components$TrendChart$Axis,
+				100,
+				20,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$Maybe$Just,
+					A2($author$project$Pages$Dashboard$View$formatValue, language, $author$project$Pages$Dashboard$Model$UnitPercent)));
+		} else {
+			return A3(
+				$author$project$Pages$Components$TrendChart$Axis,
+				42,
+				6,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$Basics$round,
+					A2(
+						$elm$core$Basics$composeR,
+						$elm$core$String$fromInt,
+						A2(
+							$elm$core$Basics$composeR,
+							$author$project$Pages$Dashboard$Model$ValueInWeeks,
+							$author$project$Pages$Dashboard$View$translateLabel(language)))));
+		}
+	});
 var $author$project$Pages$Dashboard$View$viewLegendItem = function (series) {
 	return A2(
 		$elm$html$Html$div,
@@ -48686,6 +48764,8 @@ var $author$project$Pages$Dashboard$Model$SelectTrendKpi = function (a) {
 	return {$: 'SelectTrendKpi', a: a};
 };
 var $author$project$Pages$Dashboard$Model$SelectKpiToPlot = {$: 'SelectKpiToPlot'};
+var $author$project$Pages$Dashboard$Model$TrendChartUnitWeeks = {$: 'TrendChartUnitWeeks'};
+var $author$project$Pages$Dashboard$Model$TrendChartUnitPercent = {$: 'TrendChartUnitPercent'};
 var $author$project$Pages$Dashboard$Model$TrendChartDescriptionProgram = F2(
 	function (a, b) {
 		return {$: 'TrendChartDescriptionProgram', a: a, b: b};
@@ -48704,44 +48784,50 @@ var $author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsFacility 
 	});
 var $author$project$Pages$Dashboard$View$chartDescription = F5(
 	function (language, dashboard, years, kpi, selection) {
+		var unitDescription = function () {
+			var _v7 = kpi.unit;
+			if (_v7.$ === 'UnitPercent') {
+				return $author$project$Pages$Dashboard$Model$TrendChartUnitPercent;
+			} else {
+				return $author$project$Pages$Dashboard$Model$TrendChartUnitWeeks;
+			}
+		}();
 		var yearList = A2(
 			$elm$core$String$join,
 			', ',
 			A2($elm$core$List$map, $elm$core$String$fromInt, years));
 		var kpiLabel = A2($author$project$Pages$Dashboard$View$translateLabel, language, kpi.label);
-		return A2(
-			$author$project$Pages$Dashboard$View$translateLabel,
-			language,
-			function () {
-				var _v0 = _Utils_Tuple2(selection, dashboard);
-				if (_v0.a.$ === 'AllYears') {
-					if (_v0.b.$ === 'Facility') {
-						var _v1 = _v0.a;
-						var _v2 = _v0.b;
-						return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsFacility, kpiLabel, yearList);
-					} else {
-						var _v3 = _v0.a;
-						var _v4 = _v0.b;
-						return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsProgram, kpiLabel, yearList);
-					}
+		var description = function () {
+			var _v0 = _Utils_Tuple2(selection, dashboard);
+			if (_v0.a.$ === 'AllYears') {
+				if (_v0.b.$ === 'Facility') {
+					var _v1 = _v0.a;
+					var _v2 = _v0.b;
+					return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsFacility, kpiLabel, yearList);
 				} else {
-					if (_v0.b.$ === 'Facility') {
-						var year = _v0.a.a;
-						var _v5 = _v0.b;
-						return A2(
-							$author$project$Pages$Dashboard$Model$TrendChartDescriptionFacility,
-							kpiLabel,
-							$elm$core$String$fromInt(year));
-					} else {
-						var year = _v0.a.a;
-						var _v6 = _v0.b;
-						return A2(
-							$author$project$Pages$Dashboard$Model$TrendChartDescriptionProgram,
-							kpiLabel,
-							$elm$core$String$fromInt(year));
-					}
+					var _v3 = _v0.a;
+					var _v4 = _v0.b;
+					return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsProgram, kpiLabel, yearList);
 				}
-			}());
+			} else {
+				if (_v0.b.$ === 'Facility') {
+					var year = _v0.a.a;
+					var _v5 = _v0.b;
+					return A2(
+						$author$project$Pages$Dashboard$Model$TrendChartDescriptionFacility,
+						kpiLabel,
+						$elm$core$String$fromInt(year));
+				} else {
+					var year = _v0.a.a;
+					var _v6 = _v0.b;
+					return A2(
+						$author$project$Pages$Dashboard$Model$TrendChartDescriptionProgram,
+						kpiLabel,
+						$elm$core$String$fromInt(year));
+				}
+			}
+		}();
+		return A2($author$project$Pages$Dashboard$View$translateLabel, language, description) + (' ' + A2($author$project$Pages$Dashboard$View$translateLabel, language, unitDescription));
 	});
 var $author$project$Pages$Dashboard$Model$Year = function (a) {
 	return {$: 'Year', a: a};
@@ -48974,6 +49060,7 @@ var $author$project$Pages$Dashboard$View$viewTrends = F8(
 							A3($author$project$Pages$Dashboard$View$viewYearSelector, language, years, model.trendYear),
 							$author$project$Pages$Components$TrendChart$view(
 							{
+								axis: A2($author$project$Pages$Dashboard$View$chartAxis, language, selectedKpi.unit),
 								series: chartSeries,
 								xLabels: $author$project$Pages$Dashboard$Utils$monthLabels(language),
 								ariaLabel: A5($author$project$Pages$Dashboard$View$chartDescription, language, dashboard, years, selectedKpi, model.trendYear)

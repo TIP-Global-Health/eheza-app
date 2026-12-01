@@ -4498,6 +4498,20 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.TrendChartUnitPercent ->
+            { english = "Values are percentages."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        Dashboard.TrendChartUnitWeeks ->
+            { english = "Values are gestational weeks."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.Trends ->
             { english = "Trends"
             , kinyarwanda = Nothing

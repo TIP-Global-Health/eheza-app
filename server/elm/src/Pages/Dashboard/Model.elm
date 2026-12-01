@@ -108,6 +108,8 @@ type DashboardLabel
     | TrendChartDescriptionAllYearsProgram String String
     | TrendChartDescriptionFacility String String
     | TrendChartDescriptionProgram String String
+    | TrendChartUnitPercent
+    | TrendChartUnitWeeks
     | Trends
     | ValueColumn
     | ValueInWeeks String
