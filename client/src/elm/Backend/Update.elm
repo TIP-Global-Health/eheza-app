@@ -7039,7 +7039,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 people =
                     encounterActionConsideringDeletedField uuid data model.people
             in
-            ( updatePersonCaches { model | people = people }
+            ( updatePersonCaches uuid data { model | people = people }
             , True
             )
 

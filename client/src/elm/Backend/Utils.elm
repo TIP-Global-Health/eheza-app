@@ -25,6 +25,7 @@ import Backend.Measurement.Model
         , WellChildMeasurements
         )
 import Backend.Model exposing (ModelIndexedDb)
+import Backend.Person.Model exposing (Person)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import RemoteData exposing (RemoteData(..))
@@ -241,11 +242,11 @@ mapStockManagementMeasurements id func model =
             model
 
 
-{-| Cached data a person revision makes out of date is forgotten, so it is
-fetched again when next needed.
+{-| Keeps cached data that depends on people current with a person revision:
+the person's saved state is given, after `people` is updated with it.
 -}
-updatePersonCaches : ModelIndexedDb -> ModelIndexedDb
-updatePersonCaches model =
+updatePersonCaches : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
+updatePersonCaches _ _ model =
     { model
         | personSearchesByName = Dict.empty
         , personSearchesByNationalId = Dict.empty
