@@ -68,7 +68,7 @@ The `risks` codes, HealthyStart's list of 18 October 2026, and what raises each:
 | `malaria` | Confirmed malaria | Diagnoses `o`, `p` or `q`. |
 | `csection` | Prior caesarean section | A C-section count in obstetric history, or a scar in the obstetrical exam. |
 | `ncd` | Pre-existing NCD or heart disease | Chronic hypertension diagnosed, or asthma, cardiac, renal, hypertension or diabetes in the medical history. |
-| `age` | Under 18 or over 40 | Mother's age at the first visit, or at registration without visits. |
+| `age` | Under 18 or over 40 | Mother's age in completed years at the first visit, or at registration without visits. On her 18th birthday she is 18; on her 41st, over 40. |
 | `hiv` | Known HIV infection | Positive HIV status on the person, HIV in the medical history, a positive test, or diagnoses `h`, `i`. |
 | `underweight` | BMI under 17.5 or MUAC under 21 cm | Any prenatal nutrition measurement. |
 
@@ -250,8 +250,9 @@ Each is added to the record, with a trigger for its content type, when its figur
 2. If a new content type feeds it, resolve that type to its pregnancy in
    `hedley_reports_dashboard_pregnancies_for_node()`. A prenatal measurement already resolves
    through its encounter; add its bundle to `hedley_reports_dashboard_measurement_bundles()`.
-3. Bump `HEDLEY_REPORTS_DASHBOARD_DATA_VERSION`. The nightly `--exclude_set=1` run then rewrites
-   every older record; a run by hand brings them forward sooner.
+3. Bump `HEDLEY_REPORTS_DASHBOARD_DATA_VERSION`, also when a field is worked out differently. The
+   nightly `--exclude_set=1` run then rewrites every older record; a run by hand brings them forward
+   sooner.
 4. Decode the field in `Backend/Dashboard/Decoder.elm`, treating records of an older version as missing it.
 5. Update the tables in this file.
 
