@@ -3449,13 +3449,28 @@ generateVaccinationProgress measurements =
 
 referralFormWithDefault : ReferralForm -> Maybe PrenatalReferralValue -> ReferralForm
 referralFormWithDefault form saved =
-    saved
+    fillReferralForm form (Maybe.map withoutContradictedReasons saved)
+
+
+{-| The form filled from a record already without contradicted reasons.
+-}
+fillReferralForm : ReferralForm -> Maybe PrenatalReferralValue -> ReferralForm
+fillReferralForm form cleaned =
+    cleaned
         |> unwrap
             form
             (\value ->
                 let
                     resolveFromHCSignsValue sign =
                         Maybe.map (EverySet.member sign) value.sendToHCSigns
+
+                    savedReferToHealthCenter =
+                        resolveFromHCSignsValue ReferToHealthCenter
+
+                    -- The health centre's follow-up answers are read from the
+                    -- record only when it saved Yes.
+                    healthCenterFollowUp formValue sign =
+                        or formValue (Measurement.Utils.whenAnsweredYes savedReferToHealthCenter (resolveFromHCSignsValue sign))
 
                     referralSigns =
                         Maybe.withDefault EverySet.empty value.referToFacilitySigns
@@ -3467,41 +3482,91 @@ referralFormWithDefault form saved =
                             (Backend.Measurement.Utils.referralToFacilityCompleted referralSigns value.facilityNonReferralReasons facility)
                             referralSigns
 
-                    hospitalAnswer =
-                        answerFor FacilityHospital
+                    followUp =
+                        Backend.Measurement.Utils.savedReferralFollowUp referralSigns
 
-                    mentalHealthSpecialistAnswer =
-                        answerFor FacilityMentalHealthSpecialist
+                    referToHospital =
+                        or form.referToHospital (answerFor FacilityHospital ReferToHospital)
 
-                    arvProgramAnswer =
-                        answerFor FacilityARVProgram
+                    referToMentalHealthSpecialist =
+                        or form.referToMentalHealthSpecialist (answerFor FacilityMentalHealthSpecialist ReferToMentalHealthSpecialist)
 
-                    ncdProgramAnswer =
-                        answerFor FacilityNCDProgram
+                    referToARVProgram =
+                        or form.referToARVProgram (answerFor FacilityARVProgram ReferToARVProgram)
 
-                    ultrasoundAnswer =
-                        answerFor FacilityUltrasound
+                    referToNCDProgram =
+                        or form.referToNCDProgram (answerFor FacilityNCDProgram ReferToNCDProgram)
+
+                    referToUltrasound =
+                        or form.referToUltrasound (answerFor FacilityUltrasound ReferToUltrasound)
                 in
-                { handReferralForm = or form.handReferralForm (resolveFromHCSignsValue HandReferrerForm)
-                , referToHealthCenter = or form.referToHealthCenter (resolveFromHCSignsValue ReferToHealthCenter)
-                , accompanyToHealthCenter = or form.accompanyToHealthCenter (resolveFromHCSignsValue PrenatalAccompanyToHC)
+                { handReferralForm = healthCenterFollowUp form.handReferralForm HandReferrerForm
+                , referToHealthCenter = or form.referToHealthCenter savedReferToHealthCenter
+                , accompanyToHealthCenter = healthCenterFollowUp form.accompanyToHealthCenter PrenatalAccompanyToHC
                 , reasonForNotSendingToHC = or form.reasonForNotSendingToHC value.reasonForNotSendingToHC
-                , referToHospital = or form.referToHospital (hospitalAnswer ReferToHospital)
-                , referralFormHospital = or form.referralFormHospital (hospitalAnswer ReferralFormHospital)
-                , referToMentalHealthSpecialist = or form.referToMentalHealthSpecialist (mentalHealthSpecialistAnswer ReferToMentalHealthSpecialist)
-                , referralFormMentalHealthSpecialist = or form.referralFormMentalHealthSpecialist (mentalHealthSpecialistAnswer ReferralFormMentalHealthSpecialist)
-                , accompanyToMentalHealthSpecialist = or form.accompanyToMentalHealthSpecialist (mentalHealthSpecialistAnswer AccompanyToMentalHealthSpecialist)
-                , referToARVProgram = or form.referToARVProgram (arvProgramAnswer ReferToARVProgram)
-                , referralFormARVProgram = or form.referralFormARVProgram (arvProgramAnswer ReferralFormARVProgram)
-                , accompanyToARVProgram = or form.accompanyToARVProgram (arvProgramAnswer AccompanyToARVProgram)
-                , referToNCDProgram = or form.referToNCDProgram (ncdProgramAnswer ReferToNCDProgram)
-                , referralFormNCDProgram = or form.referralFormNCDProgram (ncdProgramAnswer ReferralFormNCDProgram)
-                , accompanyToNCDProgram = or form.accompanyToNCDProgram (ncdProgramAnswer AccompanyToNCDProgram)
-                , referToUltrasound = or form.referToUltrasound (ultrasoundAnswer ReferToUltrasound)
-                , referralFormUltrasound = or form.referralFormUltrasound (ultrasoundAnswer ReferralFormUltrasound)
+                , referToHospital = referToHospital
+                , referralFormHospital = or form.referralFormHospital (followUp ReferToHospital referToHospital ReferralFormHospital)
+                , referToMentalHealthSpecialist = referToMentalHealthSpecialist
+                , referralFormMentalHealthSpecialist = or form.referralFormMentalHealthSpecialist (followUp ReferToMentalHealthSpecialist referToMentalHealthSpecialist ReferralFormMentalHealthSpecialist)
+                , accompanyToMentalHealthSpecialist = or form.accompanyToMentalHealthSpecialist (followUp ReferToMentalHealthSpecialist referToMentalHealthSpecialist AccompanyToMentalHealthSpecialist)
+                , referToARVProgram = referToARVProgram
+                , referralFormARVProgram = or form.referralFormARVProgram (followUp ReferToARVProgram referToARVProgram ReferralFormARVProgram)
+                , accompanyToARVProgram = or form.accompanyToARVProgram (followUp ReferToARVProgram referToARVProgram AccompanyToARVProgram)
+                , referToNCDProgram = referToNCDProgram
+                , referralFormNCDProgram = or form.referralFormNCDProgram (followUp ReferToNCDProgram referToNCDProgram ReferralFormNCDProgram)
+                , accompanyToNCDProgram = or form.accompanyToNCDProgram (followUp ReferToNCDProgram referToNCDProgram AccompanyToNCDProgram)
+                , referToUltrasound = referToUltrasound
+                , referralFormUltrasound = or form.referralFormUltrasound (followUp ReferToUltrasound referToUltrasound ReferralFormUltrasound)
                 , facilityNonReferralReasons = or form.facilityNonReferralReasons value.facilityNonReferralReasons
                 }
             )
+        |> withoutUnaskedAnswers
+
+
+{-| The places the nurse refers to, each with its "referred" sign and form
+answer.
+-}
+referralPlaces : List ( ReferralFacility, ReferToFacilitySign, ReferralForm -> Maybe Bool )
+referralPlaces =
+    [ ( FacilityHospital, ReferToHospital, .referToHospital )
+    , ( FacilityMentalHealthSpecialist, ReferToMentalHealthSpecialist, .referToMentalHealthSpecialist )
+    , ( FacilityARVProgram, ReferToARVProgram, .referToARVProgram )
+    , ( FacilityNCDProgram, ReferToNCDProgram, .referToNCDProgram )
+    , ( FacilityUltrasound, ReferToUltrasound, .referToUltrasound )
+    ]
+
+
+{-| The record without a reason for not referring to a place, or to the health
+centre, that it refers to.
+-}
+withoutContradictedReasons : PrenatalReferralValue -> PrenatalReferralValue
+withoutContradictedReasons value =
+    { value
+        | facilityNonReferralReasons =
+            Backend.Measurement.Utils.nonReferralReasonsByRecord referralPlaces
+                (Maybe.withDefault EverySet.empty value.referToFacilitySigns)
+                value.facilityNonReferralReasons
+        , reasonForNotSendingToHC =
+            if Maybe.map (EverySet.member ReferToHealthCenter) value.sendToHCSigns == Just True then
+                Nothing
+
+            else
+                value.reasonForNotSendingToHC
+    }
+
+
+{-| Answers to questions the form no longer asks are dropped: the reason for a
+place answered Yes, and the health centre answers of the other branch.
+-}
+withoutUnaskedAnswers : ReferralForm -> ReferralForm
+withoutUnaskedAnswers form =
+    { form
+        | handReferralForm = Measurement.Utils.whenAnsweredYes form.referToHealthCenter form.handReferralForm
+        , accompanyToHealthCenter = Measurement.Utils.whenAnsweredYes form.referToHealthCenter form.accompanyToHealthCenter
+        , reasonForNotSendingToHC = Measurement.Utils.whenAnsweredNo form.referToHealthCenter form.reasonForNotSendingToHC
+        , facilityNonReferralReasons =
+            Backend.Measurement.Utils.nonReferralReasonsByAnswers referralPlaces form form.facilityNonReferralReasons
+    }
 
 
 referralFormWithDefaultInitialPhase : ReferralForm -> Maybe PrenatalReferralValue -> ReferralForm
@@ -3515,8 +3580,11 @@ offered: the hospital question opens unanswered.
 referralFormWithDefaultRecurrentPhase : ReferralForm -> Maybe PrenatalReferralValue -> ReferralForm
 referralFormWithDefaultRecurrentPhase form saved =
     let
+        cleaned =
+            Maybe.map withoutContradictedReasons saved
+
         seeded =
-            referralFormWithDefault form saved
+            fillReferralForm form cleaned
     in
     if hospitalReferralAnsweredAtInitialPhase saved then
         { seeded
@@ -3524,20 +3592,27 @@ referralFormWithDefaultRecurrentPhase form saved =
             , referralFormHospital = form.referralFormHospital
             , facilityNonReferralReasons =
                 or form.facilityNonReferralReasons
-                    (Maybe.andThen .facilityNonReferralReasons saved
+                    (Maybe.andThen .facilityNonReferralReasons cleaned
                         |> withoutHospitalNonReferralReasons
                     )
         }
+            |> withoutUnaskedAnswers
 
     else
         seeded
 
 
+{-| The hospital answer, read from the record without contradicted reasons.
+-}
 hospitalReferralAnswer : PrenatalReferralValue -> ( Bool, Bool, EverySet NonReferralSign )
 hospitalReferralAnswer value =
+    let
+        cleaned =
+            withoutContradictedReasons value
+    in
     Backend.Measurement.Utils.hospitalReferralAnswer
-        (Maybe.withDefault EverySet.empty value.referToFacilitySigns)
-        value.facilityNonReferralReasons
+        (Maybe.withDefault EverySet.empty cleaned.referToFacilitySigns)
+        cleaned.facilityNonReferralReasons
 
 
 toPrenatalReferralValueWithDefaultInitialPhase : Maybe PrenatalReferralValue -> ReferralForm -> Maybe PrenatalReferralValue
