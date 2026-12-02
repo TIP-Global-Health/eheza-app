@@ -672,6 +672,8 @@ B-671	4	READY	LOW		2635	B-657	Admin report pages (Completion, Statistical Querie
 B-672	4	READY	LOW		2636	B-633	Statistical Queries › Postnatal Care: the "Newborn Exam or SPV within 24 hours of birth" row counts any kind of well-chi
 B-673	4	READY	LOW		2637	B-659	Growth charts 0 to 5 (height, weight, head circumference): the year lines sit a fraction of a pixel left of where each a
 B-674	4	READY	LOW		2637	B-659	Progress report › growth charts over 5: measurements taken before 5 years (or after 10 on weight-for-age) are drawn stac
+B-675	4	READY	LOW		2639	B-623	Translations: "Not referred to Ultrasound" has a Kirundi typo and a Somali text that says "computer"
+B-676	4	READY	LOW		2639	B-623	Translations: the Kirundi "Non-intractable Vomiting" may read as vomiting that cannot be treated
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
