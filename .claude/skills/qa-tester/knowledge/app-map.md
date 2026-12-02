@@ -646,6 +646,12 @@ flag simply does not appear.
   z-score labels are `text.st23`. The plot runs x 110.9 to 715.4; a point outside the age range is drawn on that edge.
 - Age-chart fixtures: register with the exact birth date by hand (`h.common.setDate` on `.date-input`); the helpers take
   whole months only. WHO −2 SD values come from `client/src/assets/z-score/*anthro.txt` (M·(1+L·S·z)^(1/L)).
+  `registerChild(… { ageMonths })` keeps today's day of the month, so 60, 72 or 120 months is a birthday; it stops on the participant page.
+- Over-5 charts plot by whole months (`diffMonths`). Year labels are `text.st20` at the line's x − 2 (− 5 from "10"); month labels sit at y 516.5436, x − 2.
+  Since #2637 they start at 60 months with the 0-5 table's day-1826 row, and a birthday dot is on its year line (weight "6" at 231.8; develop: dot 223.6, line 231.73).
+  The first month of the upper weight curves then makes a small hook (boys +3: 27.86 kg, then 27.77 kg): WHO's two tables do not meet at 5 years.
+- A Patient Record draws its charts before the child's measurements load; the dots come seconds later. One fixture per chart set, read on develop and then on
+  a fresh device with the PR build, lets whole `svg.outerHTML` strings be compared (seven children, both builds, about 15 minutes).
 - Well Child Next Visit shows the earlier of the ECD date and the medication date. From 6 months Vitamin A puts the medication date six months on, so the ECD date shows only where it comes first (the 15-month rung).
 - The ECD date follows the answers only at 5 weeks, 13 weeks and after 4 years: born 38 days ago, all Yes gives birth + 14 weeks, one No birth + 6 weeks.
   A medication answer alone never moves the date (given or not, today + 6 months). It moves only when another medicine was given at an earlier visit under 6 months ago:

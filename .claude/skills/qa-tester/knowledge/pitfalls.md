@@ -1313,3 +1313,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** tests that save, reload and change an answer came out as two or three files each: 36 parts for 18 rows (PR #2631).
 - **Wrong conclusion:** each part must be attached as it is.
 - **Rule:** join a row's parts in order with `ffmpeg -f concat -safe 0 -i list.txt -c copy` (same encoder, so no re-encode), attach one video per row, and keep the parts in `client/qa-recordings/<pr>/parts/`.
+
+## Reading a Patient Record's charts before the measurements load
+
+- **Symptom:** a develop read of a 34-month child's Patient Record, 1.5 s after the page drew, held four charts and no dots; the same child's visit report had them (PR #2637).
+- **Wrong conclusion:** the record shows no measurements, or the two routes draw different charts.
+- **Rule:** the gridlines draw at once and the child's dots seconds later. Wait for a `circle` without a class before reading a chart, on both builds, or an identity check compares empty charts.
+
+## A 5th-birthday dot as the develop control for the over-5 charts
+
+- **Symptom:** none here; caught while planning (PR #2637). On develop a 60-month point is drawn on the chart's left edge, where the "5" line also is.
+- **Wrong conclusion:** the issue's first-line case shows the defect on develop.
+- **Rule:** a value outside a chart's range is drawn on its edge (app-map), so an edge case can look right on the broken build. Take the control from an age inside the range (the 6th birthday), and keep the edge as a boundary row.
