@@ -9,6 +9,7 @@ module ZScore.View exposing
     , YAxisSpaceType
     , headCircumferenceForAge0To2Config
     , heightForAgeConfig
+    , heightForAgeConfig5To19
     , plotPoints
     , viewHeadCircumferenceForAge0To13WeeksBoys
     , viewHeadCircumferenceForAge0To13WeeksGirls
@@ -33,9 +34,11 @@ module ZScore.View exposing
     , viewWeightForHeight0To5Girls
     , viewWeightForHeightBoys
     , viewWeightForHeightGirls
+    , weightForAge5To10Config
     , weightForAgeConfig
     , weightForHeight0To5Config
     , weightForHeightConfig
+    , xAxisLines
     , yAxisLines
     )
 
@@ -271,12 +274,13 @@ heightForAgeConfig5To19 : PlotConfig Months Centimetres
 heightForAgeConfig5To19 =
     { toFloatX = \(ZScore.Model.Months months) -> toFloat months
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 90, maxY = 200, minX = 61, maxX = 228 }
+    , input = { minY = 90, maxY = 200, minX = 60, maxX = 228 }
     , output = { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = True
     , paintLevels = True
     , xAxis =
-        { width = 647
+        { -- 15 years of 12 months, at the scale the points are plotted with.
+          width = 15 * 12 * (715.4 - 111) / (228 - 60)
         , minAgeUnit = 5
         , maxAgeUnit = 19
         , ageUnitBreakdown = [ 3, 6, 9 ]
@@ -349,12 +353,13 @@ weightForAge5To10Config : PlotConfig Months Kilograms
 weightForAge5To10Config =
     { toFloatX = \(ZScore.Model.Months months) -> toFloat months
     , toFloatY = \(Kilograms kg) -> kg
-    , input = { minY = 10, maxY = 60, minX = 61, maxX = 120 }
+    , input = { minY = 10, maxY = 60, minX = 60, maxX = 120 }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = True
     , paintLevels = True
     , xAxis =
-        { width = 725
+        { -- 6 years of 12 months, at the scale the points are plotted with.
+          width = 6 * 12 * (715.4 - 110.9) / (120 - 60)
         , minAgeUnit = 5
         , maxAgeUnit = 10
         , ageUnitBreakdown = [ 3, 6, 9 ]
@@ -1453,16 +1458,19 @@ zScoreValuesLabel values =
         ]
 
 
-xAxisLinesAndText : PlotConfig x y -> Svg any
-xAxisLinesAndText config =
+{-| The x-axis gridlines: each labelled unit with its position, and the
+positions of the unlabelled lines between it and the next unit.
+-}
+xAxisLines : PlotConfig x y -> List { unit : Int, position : Float, innerPositions : List Float }
+xAxisLines config =
     let
-        ( xAxisList, breakdownLines, breakdownText ) =
+        ( units, innerLinesCount ) =
             case config.xAxis.xAxisType of
                 AgeWeeks ->
-                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, True, False )
+                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, List.length config.xAxis.ageUnitBreakdown )
 
                 AgeYears ->
-                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, True, True )
+                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, List.length config.xAxis.ageUnitBreakdown )
 
                 Height ->
                     ( List.range config.xAxis.minLength config.xAxis.maxLength
@@ -1471,127 +1479,92 @@ xAxisLinesAndText config =
                             (\length ->
                                 remainderBy 5 length == 0
                             )
-                    , False
-                    , False
+                    , config.xAxis.innerLinesNumber
                     )
 
-        listCount =
-            List.length xAxisList
-
         spaceBetweenLines =
-            config.xAxis.width / toFloat listCount
+            config.xAxis.width / toFloat (List.length units)
 
+        -- We add one here because we want to give space before the next unit.
         spaceBetweenInnerLines =
-            if breakdownLines then
-                -- We add one here because we want to give space before the next unit.
-                spaceBetweenLines / toFloat (List.length config.xAxis.ageUnitBreakdown + 1)
+            spaceBetweenLines / toFloat (innerLinesCount + 1)
+    in
+    List.indexedMap
+        (\i unit ->
+            let
+                position =
+                    config.output.minX + (spaceBetweenLines * toFloat i)
+            in
+            { unit = unit
+            , position = position
+            , innerPositions =
+                List.range 1 innerLinesCount
+                    |> List.map (\inner -> position + (spaceBetweenInnerLines * toFloat inner))
+            }
+        )
+        units
+
+
+xAxisLinesAndText : PlotConfig x y -> Svg any
+xAxisLinesAndText config =
+    let
+        textPosition unit position =
+            if unit < 10 then
+                Round.round 4 (position - 2)
 
             else
-                spaceBetweenLines / toFloat (config.xAxis.innerLinesNumber + 1)
+                Round.round 4 (position - 5)
 
-        -- Here we can define the lines as we want.
+        innerLine innerPosition =
+            line [ class "unit-breakdown-line", x1 (Round.round 4 innerPosition), y1 "506.5", x2 (Round.round 4 innerPosition), y2 "119.5" ] []
+
         lines =
-            List.indexedMap
-                (\i unit ->
-                    let
-                        index =
-                            toFloat i
+            xAxisLines config
+                |> List.concatMap
+                    (\{ unit, position, innerPositions } ->
+                        let
+                            linePosition =
+                                Round.round 4 position
 
-                        linesMargin =
-                            if index == 0 then
-                                config.output.minX
-
-                            else
-                                config.output.minX + (spaceBetweenLines * index)
-
-                        lineTextPosition =
-                            if unit < 10 then
-                                (linesMargin - 2)
-                                    |> Round.round 4
-
-                            else
-                                (linesMargin - 5)
-                                    |> Round.round 4
-
-                        linePosition =
-                            linesMargin
-                                |> Round.round 4
-
-                        innerLinesAndText =
-                            if breakdownLines then
-                                List.indexedMap
-                                    (\ii unitBreakdown ->
-                                        let
-                                            innerMargin =
-                                                linesMargin + (spaceBetweenInnerLines * (toFloat ii + 1))
-                                        in
-                                        -- A breakdown line is drawn where it falls inside the frame. The 0-2
-                                        -- charts show two months past their last year.
-                                        if innerMargin <= config.output.maxX then
-                                            let
-                                                innerLinePosition =
-                                                    Round.round 4 innerMargin
-
-                                                breakdownText_ =
-                                                    if breakdownText then
-                                                        let
-                                                            innerTextPosition =
-                                                                if unitBreakdown < 10 then
-                                                                    (innerMargin - 2)
-                                                                        |> Round.round 4
-
-                                                                else
-                                                                    (innerMargin - 5)
-                                                                        |> Round.round 4
-                                                        in
-                                                        [ text_ [ transform <| "matrix(1 0 0 1 " ++ innerTextPosition ++ " 516.5436)", class "z-score-white z-score-semibold st16" ] [ text <| fromInt unitBreakdown ]
-                                                        ]
-
-                                                    else
-                                                        []
-                                            in
-                                            line [ class "unit-breakdown-line", x1 innerLinePosition, y1 "506.5", x2 innerLinePosition, y2 "119.5" ] [] :: breakdownText_
+                            innerLinesAndText =
+                                case config.xAxis.xAxisType of
+                                    Height ->
+                                        if unit < config.xAxis.maxLength then
+                                            List.map innerLine innerPositions
 
                                         else
                                             []
-                                    )
-                                    config.xAxis.ageUnitBreakdown
-                                    |> List.concat
 
-                            else if config.xAxis.innerLinesNumber > 0 then
-                                List.range 1 config.xAxis.innerLinesNumber
-                                    |> List.concatMap
-                                        (\innerLine ->
-                                            if unit < config.xAxis.maxLength then
-                                                let
-                                                    innerIndex =
-                                                        toFloat innerLine
+                                    _ ->
+                                        -- A breakdown line is drawn where it falls inside the frame. The 0-2
+                                        -- charts show two months past their last year.
+                                        List.map2
+                                            (\unitBreakdown innerPosition ->
+                                                if innerPosition <= config.output.maxX then
+                                                    if config.xAxis.xAxisType == AgeYears then
+                                                        [ innerLine innerPosition
+                                                        , text_ [ transform <| "matrix(1 0 0 1 " ++ textPosition unitBreakdown innerPosition ++ " 516.5436)", class "z-score-white z-score-semibold st16" ] [ text <| fromInt unitBreakdown ]
+                                                        ]
 
-                                                    innerLinePosition =
-                                                        linesMargin
-                                                            + (spaceBetweenInnerLines * innerIndex)
-                                                            |> Round.round 4
-                                                in
-                                                [ line [ class "unit-breakdown-line", x1 innerLinePosition, y1 "506.5", x2 innerLinePosition, y2 "119.5" ] [] ]
+                                                    else
+                                                        [ innerLine innerPosition ]
 
-                                            else
-                                                []
-                                        )
-
-                            else
-                                []
-                    in
-                    [ line [ class "unit-line", x1 linePosition, y1 "514.5", x2 linePosition, y2 "119.5" ] []
-                    , text_
-                        [ transform <| "matrix(1 0 0 1 " ++ lineTextPosition ++ " 525.9767)"
-                        , class "z-score-white z-score-semibold st20"
-                        ]
-                        [ text <| fromInt unit ]
-                    ]
-                        |> List.append innerLinesAndText
-                )
-                xAxisList
-                |> List.concat
+                                                else
+                                                    []
+                                            )
+                                            config.xAxis.ageUnitBreakdown
+                                            innerPositions
+                                            |> List.concat
+                        in
+                        innerLinesAndText
+                            ++ [ line [ class "unit-line", x1 linePosition, y1 "514.5", x2 linePosition, y2 "119.5" ] []
+                               , text_
+                                    [ transform <| "matrix(1 0 0 1 " ++ textPosition unit position ++ " 525.9767)"
+                                    , class "z-score-white z-score-semibold st20"
+                                    ]
+                                    [ text <| fromInt unit ]
+                               ]
+                    )
     in
     g []
         lines

@@ -23,7 +23,7 @@ import ZScore.Fixture.Wfhanthro
 import ZScore.Fixture.Wflanthro
 import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
 import ZScore.Utils exposing (zScoreBmiForAge, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
-import ZScore.View exposing (PlotConfig, headCircumferenceForAge0To2Config, heightForAgeConfig, plotPoints, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, yAxisLines)
+import ZScore.View exposing (PlotConfig, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
 
 
 type alias MonthsAndDays a =
@@ -2692,6 +2692,7 @@ all =
         [ calculateZScoreTest
         , unchangedChartsGridTest
         , weightForAge0To2GridTest
+        , xAxisLinesOverFiveTest
         , yAxisLinesTest
         , zeroToTwoChartsTest
         ]
@@ -3003,4 +3004,54 @@ unchangedChartsGridTest =
             \_ -> expectGrid weightForHeight0To5Config (gridOf (2 / 3) weightForHeight0To5Labelled)
         , test "weight-for-height 0-5 draws the same labels as before" <|
             \_ -> spaceAroundLabels weightForHeight0To5Config |> Expect.equal (labelsOf (List.range 1 15 |> List.map ((*) 2)))
+        ]
+
+
+xAxisLinesOverFiveTest : Test
+xAxisLinesOverFiveTest =
+    let
+        -- Where an age in months is plotted on the chart.
+        plottedX config months =
+            plotPoints config [ { x = months, y = config.input.minY } ]
+                |> List.head
+                |> Maybe.map Tuple.first
+                |> Maybe.withDefault -1
+
+        -- Each year line, then each line inside the frame for 3, 6 and 9
+        -- months past that year, paired with where that age is plotted.
+        linesAndAges config =
+            xAxisLines config
+                |> List.concatMap
+                    (\{ unit, position, innerPositions } ->
+                        ( position, plottedX config (toFloat (12 * unit)) )
+                            :: (List.map2
+                                    (\months innerPosition -> ( innerPosition, plottedX config (toFloat (12 * unit + months)) ))
+                                    config.xAxis.ageUnitBreakdown
+                                    innerPositions
+                                    |> List.filter (\( innerPosition, _ ) -> innerPosition <= config.output.maxX)
+                               )
+                    )
+
+        expectLinesOnAges config =
+            linesAndAges config
+                |> List.filter (\( line, age ) -> abs (line - age) > 0.01)
+                |> Expect.equal []
+    in
+    describe "On the charts for children over 5, each age line sits where that age is plotted"
+        [ test "weight-for-age 5-10: every year and quarter line" <|
+            \_ -> expectLinesOnAges weightForAge5To10Config
+        , test "height-for-age 5-19: every year and quarter line" <|
+            \_ -> expectLinesOnAges heightForAgeConfig5To19
+        , test "weight-for-age 5-10: a measurement on the 5th birthday is drawn on the 5 line" <|
+            \_ ->
+                xAxisLines weightForAge5To10Config
+                    |> List.head
+                    |> Maybe.map .position
+                    |> Expect.equal (Just (plottedX weightForAge5To10Config 60))
+        , test "height-for-age 5-19: a measurement on the 5th birthday is drawn on the 5 line" <|
+            \_ ->
+                xAxisLines heightForAgeConfig5To19
+                    |> List.head
+                    |> Maybe.map .position
+                    |> Expect.equal (Just (plottedX heightForAgeConfig5To19 60))
         ]
