@@ -6797,7 +6797,7 @@ translationSet trans =
             { english = "End Encounter"
             , kinyarwanda = Just "Rangiza ibyo wakoraga"
             , kirundi = Just "Guheza kubonana"
-            , somali = Just "Taariikhda Ogaanshaha"
+            , somali = Just "Dhamee Ogaanshaha"
             }
 
         EndEncounterQuestion ->
@@ -9414,7 +9414,7 @@ translationSet trans =
                 { english = "Non-intractable Vomiting"
                 , kinyarwanda = Just "Kuruka Bidakabije"
                 , kirundi = Just "Kudahwa kudashobora kuvurwa"
-                , somali = Just "Matag aan la xakamayn karin"
+                , somali = Just "Matag la Xakamayn karo"
                 }
 
         IntractableVomitingQuestion ->
@@ -10399,7 +10399,7 @@ translationSet trans =
 
         LaboratoryLiverFunctionAltResult ->
             { english = "ALT Result"
-            , kinyarwanda = Just "Ibisubizo by'ibizamini by'impyiko"
+            , kinyarwanda = Just "Ibisubizo by'ibizamini by'umwijima (ALT)"
             , kirundi = Nothing
             , somali = Nothing
             }
@@ -12780,7 +12780,7 @@ translationSet trans =
         MedicationDistributionHelperDiscordantPartnershipNoARVs ->
             { english = "This patient is part of a discordant partnership in which the partner is not on ARVs"
             , kinyarwanda = Just "Uwo babana afite ubwandu bwa Virusi itera SIDA ariko umubyeyi we ntabwo afite kandi ntago afata imiti igabanya ubukana"
-            , kirundi = Just "Umwana ufite abavyeyi bafite umugera wa SIDA"
+            , kirundi = Just "Uyu muvyeyi ari m'umubano mpuzabitsina aho umwe afise umugera wa SIDA kandi uwundi atawafise, kandi umushingantahe wiwe adafata ama ARVs"
             , somali = Nothing
             }
 
@@ -17575,7 +17575,7 @@ translationSet trans =
                     { english = "Possible Ectopic Pregnancy"
                     , kinyarwanda = Just "Ashobora kuba yarasamiye hanze y'umura"
                     , kirundi = Just "Birashoboka ko afise imbanyi iri hanze y'igitereko"
-                    , somali = Just "U eg Uur Beenaad"
+                    , somali = Just "U eg Uur meel ka baxsan"
                     }
 
                 DiagnosisPROM ->
@@ -20940,7 +20940,7 @@ translationSet trans =
                 FacilityANCServices ->
                     { english = "Referred to ANC services"
                     , kinyarwanda = Just "Yoherejwe muri serivise yita kubuzima bw'umubyeyi utwite"
-                    , kirundi = Just "Yarungitswe mu gisata kiraba ingwara zitandukira"
+                    , kirundi = Just "Yarungitswe mu gisata kiraba ivy'imbere yo kwibaruka"
                     , somali = Just "Loo gudbiyay adeegyada DHU"
                     }
 
@@ -20956,7 +20956,7 @@ translationSet trans =
                 FacilityHealthCenter ->
                     { english = "Not referred to health center"
                     , kinyarwanda = Just "Ntabwo yoherejwe ku kigo nderabuzima"
-                    , kirundi = Just "Yarungitswe kw'ivuriro"
+                    , kirundi = Just "Ntiyarungitswe kw'ivuriro"
                     , somali = Just "Looma gudbin xarun caafimaad"
                     }
 
@@ -20991,7 +20991,7 @@ translationSet trans =
                 FacilityANCServices ->
                     { english = "Not referred to ANC services"
                     , kinyarwanda = Just "Ntabwo yoherejwe muri serivise yita kubuzima bw'umubyeyi utwite"
-                    , kirundi = Just "Ntiyarungitswe mu gisata kiraba ingwara zitandukira"
+                    , kirundi = Just "Ntiyarungitswe mu gisata kiraba ivy'imbere yo kwibaruka"
                     , somali = Just "Looma gudbin adeegyada DHU"
                     }
 
@@ -26776,7 +26776,7 @@ translationSet trans =
                     { english = "Pulmonary (in the lungs)"
                     , kinyarwanda = Just "Igituntu cyo mu bihaha"
                     , kirundi = Just "Igituntu co mu mahaha"
-                    , somali = Just "Saabley (ka baxsan sambabada)"
+                    , somali = Just "Saabley (ku jira sambabada)"
                     }
 
                 TuberculosisExtrapulmonary ->
