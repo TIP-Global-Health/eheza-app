@@ -4400,6 +4400,13 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.SiteInCatchmentArea site area ->
+            { english = site ++ " (" ++ area ++ ")"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.SitesWithDelayedBirthWeightRecording ->
             { english = "Sites with Delayed/Missing Birth Weight Recording (>5%)"
             , kinyarwanda = Nothing
@@ -4416,13 +4423,6 @@ translateDashboardLabel label =
 
         Dashboard.SitesWithInadequateGwg ->
             { english = "Sites with Inadequate GWG (>10%)"
-            , kinyarwanda = Nothing
-            , kirundi = Nothing
-            , somali = Nothing
-            }
-
-        Dashboard.SiteInCatchmentArea site area ->
-            { english = site ++ " (" ++ area ++ ")"
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

@@ -15616,16 +15616,16 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			return {somali: $elm$core$Maybe$Nothing, english: 'Return', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SelectKpiToPlot':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Select indicator to plot', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'SiteInCatchmentArea':
+			var site = label.a;
+			var area = label.b;
+			return {somali: $elm$core$Maybe$Nothing, english: site + (' (' + (area + ')')), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithDelayedBirthWeightRecording':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Delayed/Missing Birth Weight Recording (>5%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithElevatedPretermOrSgaBirths':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Elevated Preterm or SGA Births (>15%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithInadequateGwg':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Inadequate GWG (>10%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
-		case 'SiteInCatchmentArea':
-			var site = label.a;
-			var area = label.b;
-			return {somali: $elm$core$Maybe$Nothing, english: site + (' (' + (area + ')')), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithPoorChildGrowthOutcomes':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Poor Child Growth Outcomes (>10%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'Sqlns':

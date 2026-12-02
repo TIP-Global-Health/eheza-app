@@ -118,7 +118,7 @@ posted on #2231.
 | --- | --- | --- | --- |
 | Early ANC Booking Rate | First visit in the first trimester ÷ ANC clients | `visits.d`, `edd` | Data present. The app's first trimester, under 13 weeks, decided on 19 October 2026; the spec said under 14. Any visit type counts as first ANC. |
 | Median GA at First ANC | Median gestational age at first visit | `visits.d`, `edd` | Data present. |
-| Early Ultrasound Coverage | Ultrasound under 20 weeks ÷ eligible pregnancies | `us`, `edd` | Data present. Eligible means seen by a nurse by week 20: only a nurse's visit offers the ultrasound. |
+| Early Ultrasound Coverage | Ultrasound under 20 weeks ÷ eligible pregnancies | `us`, `edd`, `visits.d`, `visits.t` | Data present. Eligible means seen by a nurse by week 20: only a nurse's visit offers the ultrasound. |
 | High-Risk Pregnancy Rate | High-risk ÷ total pregnancies | `risks` | Data present. The NCD list and the C-section sources above are our reading; to confirm. |
 | Postpartum Hemorrhage Rate | PPH cases ÷ deliveries | none | Not captured by the app. Parked by HealthyStart. |
 | Complete ANC Attendance Rate | 8 or more visits ÷ eligible women | `visits` | Data present. "Eligible women" is undefined; likely concluded pregnancies. |
