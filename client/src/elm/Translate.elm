@@ -17575,7 +17575,7 @@ translationSet trans =
                     { english = "Possible Ectopic Pregnancy"
                     , kinyarwanda = Just "Ashobora kuba yarasamiye hanze y'umura"
                     , kirundi = Just "Birashoboka ko afise imbanyi iri hanze y'igitereko"
-                    , somali = Just "U eg Uur meel ka baxsan"
+                    , somali = Just "U eg Uur meel ka baxsan (uurka dibitiisa)"
                     }
 
                 DiagnosisPROM ->
