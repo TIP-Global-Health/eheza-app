@@ -122,6 +122,7 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
 
     // 2. Statistical Queries Manager -> allowed for reports/completion only.
     $sqm = $this->grantRole($this->drupalCreateUser(), 'Statistical Queries Manager');
+    $results = [];
     foreach (['reports', 'completion'] as $app_type) {
       $request = ['app_type' => $app_type, 'base_revision' => 0];
       $result = $this->invokeReportsDataAsUser($sqm, $request);
@@ -130,11 +131,11 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
         isset($result['batch']) && isset($result['total_remaining']) && isset($result['last']),
         "SQM response has expected sync shape for app_type=$app_type."
       );
+      $results[$app_type] = $result;
     }
     // With no completion data at all, the batch still holds one empty list
     // per encounter type: the Completion page cannot read a bare empty list.
-    $request = ['app_type' => 'completion', 'base_revision' => 0];
-    $result = $this->invokeReportsDataAsUser($sqm, $request);
+    $result = $results['completion'];
     $expected_batch = array_fill_keys([
       'acute_illness',
       'child_scoreboard',
