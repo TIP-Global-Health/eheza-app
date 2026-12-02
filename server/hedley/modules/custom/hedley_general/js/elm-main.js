@@ -20438,44 +20438,6 @@ var $author$project$Translate$UpToDateWithImmunization19To24MonthsLabel = {$: 'U
 var $author$project$Translate$UpToDateWithImmunization15WeeksTo10MonthsLabel = {$: 'UpToDateWithImmunization15WeeksTo10MonthsLabel'};
 var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 	function (language, site, limitDate, scopeRecords, records) {
-		var totalEncountersWithin24HoursOfBirth = $elm$core$List$length(
-			A2(
-				$elm$core$List$filter,
-				function (_v2) {
-					var birthDate = _v2.a;
-					var encounter = _v2.b;
-					return _Utils_eq(
-						A2($justinmimbs$date$Date$compare, birthDate, encounter.startDate),
-						$elm$core$Basics$EQ) || _Utils_eq(
-						A2(
-							$justinmimbs$date$Date$compare,
-							A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, birthDate),
-							encounter.startDate),
-						$elm$core$Basics$EQ);
-				},
-				A2(
-					$elm$core$List$filterMap,
-					function (patientData) {
-						return A2(
-							$elm$core$Maybe$andThen,
-							function (wellChildData) {
-								return A2(
-									$elm$core$Maybe$map,
-									function (firstEncounter) {
-										return _Utils_Tuple2(patientData.birthDate, firstEncounter);
-									},
-									$elm$core$List$head(
-										A2(
-											$elm$core$List$sortWith,
-											$author$project$Gizra$NominalDate$sortByDate(
-												function ($) {
-													return $.startDate;
-												}),
-											$elm$core$List$concat(wellChildData))));
-							},
-							patientData.wellChildData);
-					},
-					records)));
 		var childrenVisitedInRange = $elm$core$Set$fromList(
 			A2(
 				$elm$core$List$map,
@@ -20505,7 +20467,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 						var vaccinationProgressDict = A2(
 							$pzp1997$assoc_list$AssocList$map,
 							F2(
-								function (_v1, value) {
+								function (_v5, value) {
 									return $author$project$Backend$Scoreboard$Utils$generateVaccinationProgressForVaccine(value);
 								}),
 							A3(
@@ -20537,7 +20499,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 								A2(
 									$elm$core$List$map,
 									$pzp1997$assoc_list$AssocList$map(
-										function (_v0) {
+										function (_v4) {
 											return $Gizra$elm_all_set$EverySet$filter(
 												function (date) {
 													return !_Utils_eq(
@@ -20626,6 +20588,74 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 						$elm$core$String$fromInt(value)
 					]);
 			});
+		var firstVisit = function (patientData) {
+			return A2(
+				$elm$core$Maybe$andThen,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$List$concat,
+					A2(
+						$elm$core$Basics$composeR,
+						$elm$core$List$sortWith(
+							$author$project$Gizra$NominalDate$sortByDate(
+								function ($) {
+									return $.startDate;
+								})),
+						A2(
+							$elm$core$Basics$composeR,
+							$elm$core$List$head,
+							$elm$core$Maybe$map(
+								function (encounter) {
+									return _Utils_Tuple2(patientData, encounter);
+								})))),
+				patientData.wellChildData);
+		};
+		var firstVisitsInRange = $elm$core$Set$fromList(
+			A2(
+				$elm$core$List$map,
+				function (_v3) {
+					var patientData = _v3.a;
+					var encounter = _v3.b;
+					return _Utils_Tuple2(
+						patientData.id,
+						$justinmimbs$date$Date$toRataDie(encounter.startDate));
+				},
+				A2($elm$core$List$filterMap, firstVisit, records)));
+		var totalEncountersWithin24HoursOfBirth = $elm$core$List$length(
+			A2(
+				$elm$core$List$filter,
+				function (_v2) {
+					var birthDate = _v2.a;
+					var encounter = _v2.b;
+					return _Utils_eq(
+						A2($justinmimbs$date$Date$compare, birthDate, encounter.startDate),
+						$elm$core$Basics$EQ) || _Utils_eq(
+						A2(
+							$justinmimbs$date$Date$compare,
+							A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, birthDate),
+							encounter.startDate),
+						$elm$core$Basics$EQ);
+				},
+				A2(
+					$elm$core$List$map,
+					function (_v1) {
+						var patientData = _v1.a;
+						var encounter = _v1.b;
+						return _Utils_Tuple2(patientData.birthDate, encounter);
+					},
+					A2(
+						$elm$core$List$filter,
+						function (_v0) {
+							var patientData = _v0.a;
+							var encounter = _v0.b;
+							return A2(
+								$elm$core$Set$member,
+								_Utils_Tuple2(
+									patientData.id,
+									$justinmimbs$date$Date$toRataDie(encounter.startDate)),
+								firstVisitsInRange);
+						},
+						A2($elm$core$List$filterMap, firstVisit, scopeRecords)))));
 		return {
 			rows: _List_fromArray(
 				[
