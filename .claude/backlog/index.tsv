@@ -661,7 +661,7 @@ B-660	4	IMPLEMENTED	LOW	2628	2630	B-300	Stock Management (CHW village): Aheza gi
 B-661	4	CLOSED	LOW			B-300	Stock Management (CHW village): stored figures are keyed by health centre only, so another village of the same health ce
 B-662	4	READY	LOW			B-300	Stock Management (CHW village): residents come from a range query capped at 5000 people, so Aheza given to anyone past t
 B-663	4	READY	LOW			B-300	Stock Management (CHW village): the Issued calculation checks every Aheza row against the residents list with `List.memb
-B-664	4	UNKNOWN	LOW			B-226	Prenatal participant page: visits started the same day have no defined order, so 'the newest visit' that decides the but
+B-664	4	CLOSED	LOW			B-226	Prenatal participant page: visits started the same day have no defined order, so 'the newest visit' that decides the but
 B-665	4	READY	LOW		2621	B-621	Sync on group-session photo pages: a general or health centre download reply that lands on the page can unbind Dropzone,
 B-666	3	READY	LOW		2620	B-575	Prenatal labs history (nurse): an urgent result for an earlier visit, entered from today's Complete previous tests, send
 B-667	4	READY	LOW		2629	B-250	Dashboard statistics: a patient merge or any change made from drush clears no statistics cache, so the dashboard keeps t
