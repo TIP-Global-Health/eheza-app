@@ -23,7 +23,7 @@ import ZScore.Fixture.Wfhanthro
 import ZScore.Fixture.Wflanthro
 import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
 import ZScore.Utils exposing (zScoreBmiForAge, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
-import ZScore.View exposing (PlotConfig, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
+import ZScore.View exposing (PlotConfig, fromFiveYears, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
 
 
 type alias MonthsAndDays a =
@@ -3054,4 +3054,22 @@ xAxisLinesOverFiveTest =
                     |> List.head
                     |> Maybe.map .position
                     |> Expect.equal (Just (plottedX heightForAgeConfig5To19 60))
+        , test "the reference curves of both charts start at the left edge, at 5 years, for boys and girls" <|
+            \_ ->
+                let
+                    -- The age of the first reference row, and the 0-5 row for 60 months.
+                    firstRow config tables =
+                        fromFiveYears tables
+                            |> List.head
+                            |> Maybe.map (Tuple.mapFirst config.toFloatX)
+                            |> Expect.equal (Maybe.map (Tuple.pair config.input.minX) (Utils.AllDict.get (Days 1826) tables.byDay))
+
+                    bothSexes config tables =
+                        [ firstRow config tables.male, firstRow config tables.female ]
+                in
+                Maybe.map2 (\weight height -> bothSexes weightForAge5To10Config weight ++ bothSexes heightForAgeConfig5To19 height)
+                    (RemoteData.toMaybe testModel.weightForAge)
+                    (RemoteData.toMaybe testModel.lengthHeightForAge)
+                    |> Maybe.map (\expectations -> Expect.all (List.map always expectations) ())
+                    |> Maybe.withDefault (Expect.fail "the z-score fixtures did not decode")
         ]

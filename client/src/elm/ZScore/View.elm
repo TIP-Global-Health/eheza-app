@@ -7,6 +7,7 @@ module ZScore.View exposing
     , XAxisTypes
     , YAxisConfig
     , YAxisSpaceType
+    , fromFiveYears
     , headCircumferenceForAge0To2Config
     , heightForAgeConfig
     , heightForAgeConfig5To19
@@ -68,7 +69,7 @@ import Svg exposing (..)
 import Svg.Attributes exposing (..)
 import Translate exposing (ChartPhrase, Language, TranslationId(..), translate)
 import Utils.AllDict as AllDict
-import ZScore.Model exposing (Centimetres(..), ChartAgeRange(..), Days, Height, Kilograms(..), Length(..), Model, Months, ZScoreEntry)
+import ZScore.Model exposing (ByDaysAndMonths, Centimetres(..), ChartAgeRange(..), Days(..), Height, Kilograms(..), Length(..), Model, Months(..), ZScoreEntry)
 import ZScore.Utils exposing (valueForZScore)
 
 
@@ -204,6 +205,14 @@ zeroToTwoChartsMaxDays =
     792
 
 
+{-| The frame width a span of x values takes at the plotting scale. For
+example, 72 months on a chart showing 60 months is 1.2 frames.
+-}
+widthAtPlottingScale : Float -> Bounds -> Bounds -> Float
+widthAtPlottingScale span input output =
+    span * (output.maxX - output.minX) / (input.maxX - input.minX)
+
+
 {-| The x-axis of the 0-2 charts: years, with a line for each month, up to
 two years and two months.
 -}
@@ -272,15 +281,21 @@ heightForAgeConfig0To5 =
 
 heightForAgeConfig5To19 : PlotConfig Months Centimetres
 heightForAgeConfig5To19 =
+    let
+        input =
+            { minY = 90, maxY = 200, minX = 60, maxX = 228 }
+
+        output =
+            { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    in
     { toFloatX = \(ZScore.Model.Months months) -> toFloat months
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 90, maxY = 200, minX = 60, maxX = 228 }
-    , output = { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    , input = input
+    , output = output
     , drawSD1 = True
     , paintLevels = True
     , xAxis =
-        { -- 15 years of 12 months, at the scale the points are plotted with.
-          width = 15 * 12 * (715.4 - 111) / (228 - 60)
+        { width = widthAtPlottingScale (15 * 12) input output
         , minAgeUnit = 5
         , maxAgeUnit = 19
         , ageUnitBreakdown = [ 3, 6, 9 ]
@@ -351,15 +366,21 @@ weightForAge0To5Config =
 
 weightForAge5To10Config : PlotConfig Months Kilograms
 weightForAge5To10Config =
+    let
+        input =
+            { minY = 10, maxY = 60, minX = 60, maxX = 120 }
+
+        output =
+            { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    in
     { toFloatX = \(ZScore.Model.Months months) -> toFloat months
     , toFloatY = \(Kilograms kg) -> kg
-    , input = { minY = 10, maxY = 60, minX = 60, maxX = 120 }
-    , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    , input = input
+    , output = output
     , drawSD1 = True
     , paintLevels = True
     , xAxis =
-        { -- 6 years of 12 months, at the scale the points are plotted with.
-          width = 6 * 12 * (715.4 - 110.9) / (120 - 60)
+        { width = widthAtPlottingScale (6 * 12) input output
         , minAgeUnit = 5
         , maxAgeUnit = 10
         , ageUnitBreakdown = [ 3, 6, 9 ]
@@ -623,6 +644,17 @@ valuePositionY config =
             |> clamp config.output.minY config.output.maxY
 
 
+{-| The reference rows of a chart that starts at 5 years. The 5-19 tables
+start at 61 months, so the 0-5 row for 60 months (day 1826) comes first.
+-}
+fromFiveYears : ByDaysAndMonths value -> List ( Months, ZScoreEntry value )
+fromFiveYears tables =
+    AllDict.get (Days 1826) tables.byDay
+        |> Maybe.map (\entry -> [ ( Months 60, entry ) ])
+        |> Maybe.withDefault []
+        |> (\fiveYears -> fiveYears ++ AllDict.toList tables.byMonth)
+
+
 plotReferenceData : PlotConfig x y -> List ( x, ZScoreEntry y ) -> Svg any
 plotReferenceData config zscoreList =
     let
@@ -846,7 +878,7 @@ viewHeightForAgeBoys5To19 language model data =
         , xAxisLinesAndText heightForAgeConfig5To19
         , zScoreLabelsHeightForAgeBoys5To19
         , model.lengthHeightForAge
-            |> RemoteData.map (.male >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.male >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData heightForAgeConfig5To19
         ]
@@ -894,7 +926,7 @@ viewHeightForAgeGirls5To19 language model data =
         , xAxisLinesAndText heightForAgeConfig5To19
         , zScoreLabelsHeightForAgeGirls5To19
         , model.lengthHeightForAge
-            |> RemoteData.map (.female >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.female >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData heightForAgeConfig5To19
         ]
@@ -942,7 +974,7 @@ viewWeightForAgeBoys5To10 language model data =
         , xAxisLinesAndText weightForAge5To10Config
         , zScoreLabelsWeightForAge5To10Boys
         , model.weightForAge
-            |> RemoteData.map (.male >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.male >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData weightForAge5To10Config
         ]
@@ -990,7 +1022,7 @@ viewWeightForAgeGirls5To10 language model data =
         , xAxisLinesAndText weightForAge5To10Config
         , zScoreLabelsWeightForAge5To10Girls
         , model.weightForAge
-            |> RemoteData.map (.female >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.female >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData weightForAge5To10Config
         ]
@@ -1466,12 +1498,6 @@ xAxisLines config =
     let
         ( units, innerLinesCount ) =
             case config.xAxis.xAxisType of
-                AgeWeeks ->
-                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, List.length config.xAxis.ageUnitBreakdown )
-
-                AgeYears ->
-                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, List.length config.xAxis.ageUnitBreakdown )
-
                 Height ->
                     ( List.range config.xAxis.minLength config.xAxis.maxLength
                         -- We want the list to contain only the successive numbers of 5.
@@ -1481,6 +1507,9 @@ xAxisLines config =
                             )
                     , config.xAxis.innerLinesNumber
                     )
+
+                _ ->
+                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, List.length config.xAxis.ageUnitBreakdown )
 
         spaceBetweenLines =
             config.xAxis.width / toFloat (List.length units)
