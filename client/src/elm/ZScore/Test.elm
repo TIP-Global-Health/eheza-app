@@ -3036,6 +3036,12 @@ xAxisLinesOverFiveTest =
             linesAndAges config
                 |> List.filter (\( line, age ) -> abs (line - age) > 0.01)
                 |> Expect.equal []
+
+        expectFifthBirthdayOnFirstLine config =
+            xAxisLines config
+                |> List.head
+                |> Maybe.map .position
+                |> Expect.equal (Just (plottedX config 60))
     in
     describe "On the charts for children over 5, each age line sits where that age is plotted"
         [ test "weight-for-age 5-10: every year and quarter line" <|
@@ -3043,17 +3049,9 @@ xAxisLinesOverFiveTest =
         , test "height-for-age 5-19: every year and quarter line" <|
             \_ -> expectLinesOnAges heightForAgeConfig5To19
         , test "weight-for-age 5-10: a measurement on the 5th birthday is drawn on the 5 line" <|
-            \_ ->
-                xAxisLines weightForAge5To10Config
-                    |> List.head
-                    |> Maybe.map .position
-                    |> Expect.equal (Just (plottedX weightForAge5To10Config 60))
+            \_ -> expectFifthBirthdayOnFirstLine weightForAge5To10Config
         , test "height-for-age 5-19: a measurement on the 5th birthday is drawn on the 5 line" <|
-            \_ ->
-                xAxisLines heightForAgeConfig5To19
-                    |> List.head
-                    |> Maybe.map .position
-                    |> Expect.equal (Just (plottedX heightForAgeConfig5To19 60))
+            \_ -> expectFifthBirthdayOnFirstLine heightForAgeConfig5To19
         , test "the reference curves of both charts start at the left edge, at 5 years, for boys and girls" <|
             \_ ->
                 let
