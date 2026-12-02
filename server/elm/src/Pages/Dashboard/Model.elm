@@ -94,10 +94,10 @@ type DashboardLabel
     | Quarter
     | Return
     | SelectKpiToPlot
+    | SiteInCatchmentArea String String
     | SitesWithDelayedBirthWeightRecording
     | SitesWithElevatedPretermOrSgaBirths
     | SitesWithInadequateGwg
-    | SiteInCatchmentArea String String
     | SitesWithPoorChildGrowthOutcomes
     | Sqlns
     | SupplementCoverage
