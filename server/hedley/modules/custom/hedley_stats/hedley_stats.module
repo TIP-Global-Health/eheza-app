@@ -116,10 +116,28 @@ function hedley_stats_trigger_stats_recalculation($node) {
     return;
   }
 
+  $person_deletion_changed = $node->type == HEDLEY_ACTIVITY_PERSON_CONTENT_TYPE
+    && isset($node->original)
+    && hedley_stats_marked_deleted($node) != hedley_stats_marked_deleted($node->original);
+
   foreach ($health_centers as $health_center_id) {
     // Reset statistics cache for health center, because
     // content affecting its statistics has been added / changed.
     hedley_stats_clear_caches_for_health_center($health_center_id, $cache_type_for_recalculation);
+
+    if ($person_deletion_changed) {
+      // Statistics leave out people marked as deleted. Patients details only
+      // gain entries, so they are rebuilt along with every list adding to them.
+      $caches = [
+        HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA,
+        HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA,
+        HEDLEY_STATS_SYNC_GROUP_EDUCATION_DATA,
+        HEDLEY_STATS_SYNC_PATIENTS_DETAILS,
+      ];
+      foreach ($caches as $cache) {
+        hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, $cache, $health_center_id);
+      }
+    }
 
     // Schedule recalculation of statistics.
     hedley_stats_schedule_statistics_calculation_for_health_center($health_center_id);
@@ -2030,8 +2048,12 @@ function hedley_stats_get_nutrition_individual_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
+  // Add patient birthdate, so we can calculate the age. A person marked as
+  // deleted gets none, so their participant is skipped below.
+  $query->leftJoin('field_data_field_birth_date', 'birth_date', hedley_stats_exclude_deleted_from_join(
+    'birth_date.entity_id = field_person.field_person_target_id',
+    'field_person.field_person_target_id'
+  ));
   $query->addField('birth_date', 'field_birth_date_value');
 
   $result = hedley_stats_run_node_query_in_batches($query);
@@ -2210,7 +2232,12 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
   $query = hedley_stats_get_base_query($health_center_id, $nutrition_bundles);
   $query->leftJoin('field_data_field_session', 'session', 'session.entity_id = node.nid');
   $query->condition('session.field_session_target_id', $sessions_during_period, 'IN');
-  $query->leftJoin('field_data_field_person', 'person', 'person.entity_id = session.entity_id');
+  // People marked as deleted are left out.
+  $query->leftJoin('field_data_field_person', 'person', hedley_stats_exclude_deleted_from_join(
+    'person.entity_id = session.entity_id',
+    'person.field_person_target_id'
+  ));
+  $query->isNotNull('person.field_person_target_id');
   $query->addField('person', 'field_person_target_id', 'person_id');
 
   $patients_ids = $query
@@ -2517,7 +2544,7 @@ function hedley_stats_get_children_beneficiaries_group_stats($health_center_id, 
 
   $children_info = [];
   foreach (array_chunk($adults, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details, TRUE);
     }
@@ -2525,7 +2552,7 @@ function hedley_stats_get_children_beneficiaries_group_stats($health_center_id, 
     drupal_static_reset();
   }
   foreach (array_chunk($children, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details);
       $children_info[$node->nid] = [
@@ -2545,7 +2572,7 @@ function hedley_stats_get_children_beneficiaries_group_stats($health_center_id, 
 
   foreach ($result as $row) {
     $child_id = $row->field_person;
-    $birth_date = $children_info[$child_id]['birth_date'];
+    $birth_date = $children_info[$child_id]['birth_date'] ?? NULL;
     if (empty($birth_date)) {
       // Child got no birthdate set. We can't process
       // its data on client, so we skip it.
@@ -2604,7 +2631,7 @@ function hedley_stats_get_children_beneficiaries_individual_stats($health_center
 
   $children_info = [];
   foreach (array_chunk($children, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details);
       $children_info[$node->nid] = [
@@ -2620,7 +2647,7 @@ function hedley_stats_get_children_beneficiaries_individual_stats($health_center
   $items = [];
   foreach ($result as $row) {
     $child_id = $row->field_person;
-    $birth_date = $children_info[$child_id]['birth_date'];
+    $birth_date = $children_info[$child_id]['birth_date'] ?? NULL;
 
     if (empty($birth_date)) {
       // Child got no birthdate set. We can't process
@@ -2806,7 +2833,7 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
     $mothers = array_unique($mothers);
     $children_info = [];
     foreach (array_chunk($mothers, 500) as $ids) {
-      $nodes = node_load_multiple($ids);
+      $nodes = hedley_stats_load_people_not_deleted($ids);
       foreach ($nodes as $node) {
         hedley_stats_add_patient_details($node, $patients_details, TRUE);
       }
@@ -2814,7 +2841,7 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
       drupal_static_reset();
     }
     foreach (array_chunk($children, 500) as $ids) {
-      $nodes = node_load_multiple($ids);
+      $nodes = hedley_stats_load_people_not_deleted($ids);
       foreach ($nodes as $node) {
         hedley_stats_add_patient_details($node, $patients_details);
         $children_info[$node->nid] = [
@@ -2836,8 +2863,8 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
         continue;
       }
 
-      $child_info = $children_info[$child_id];
-      $birth_date = $child_info['birth_date'];
+      $child_info = $children_info[$child_id] ?? [];
+      $birth_date = $child_info['birth_date'] ?? NULL;
       if (empty($birth_date)) {
         // Child got no birthdate set. We can't process
         // its data on client, so we skip it.
@@ -3229,7 +3256,7 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
   $people = array_unique($people);
   $people_info = [];
   foreach (array_chunk($people, 500) as $ids) {
-    $nodes = node_load_multiple($ids);
+    $nodes = hedley_stats_load_people_not_deleted($ids);
     foreach ($nodes as $node) {
       hedley_stats_add_patient_details($node, $patients_details);
       $people_info[$node->nid] = [
@@ -3251,7 +3278,7 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
 
     $people = [];
     foreach ($people_data as $id => $person) {
-      $item = $people_info[$id];
+      $item = $people_info[$id] ?? [];
       if (empty($item['birth_date'])) {
         // Child got no birthdate set. We can't process
         // its data on client, so we skip it.
@@ -3957,6 +3984,37 @@ function hedley_stats_handle_cache($method, $cache_name, $health_center_id, $per
  */
 function hedley_stats_calculate_days_in_month($year, $month) {
   return (int) date('t', mktime(0, 0, 0, $month, 1, $year));
+}
+
+/**
+ * Loads person nodes, leaving out those marked as deleted.
+ *
+ * Soft deletion only sets field_deleted, so node_load_multiple() still
+ * returns these people.
+ *
+ * @param array $ids
+ *   Person node IDs.
+ *
+ * @return array
+ *   The loaded nodes that are not marked as deleted, keyed by node ID.
+ */
+function hedley_stats_load_people_not_deleted(array $ids) {
+  return array_filter(node_load_multiple($ids), function ($node) {
+    return !hedley_stats_marked_deleted($node);
+  });
+}
+
+/**
+ * Checks whether a node is marked as deleted.
+ *
+ * @param object $node
+ *   The node.
+ *
+ * @return bool
+ *   TRUE when its field_deleted flag is set.
+ */
+function hedley_stats_marked_deleted($node) {
+  return !empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
 }
 
 /**
