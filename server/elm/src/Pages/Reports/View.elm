@@ -2924,8 +2924,7 @@ generatePostnatalCareReportData language site limitDate scopeRecords records =
         firstVisit patientData =
             Maybe.andThen
                 (List.concat
-                    >> List.sortWith (sortByDate .startDate)
-                    >> List.head
+                    >> List.Extra.minimumBy (.startDate >> Date.toRataDie)
                     >> Maybe.map (\encounter -> ( patientData, encounter ))
                 )
                 patientData.wellChildData
@@ -2938,7 +2937,7 @@ generatePostnatalCareReportData language site limitDate scopeRecords records =
 
         -- A child counts only in the range that holds their first visit ever.
         totalEncountersWithin24HoursOfBirth =
-            List.filterMap firstVisit scopeRecords
+            List.filterMap firstVisit scopeRecordsVisitedInRange
                 |> List.filter (\( patientData, encounter ) -> Set.member ( patientData.id, Date.toRataDie encounter.startDate ) firstVisitsInRange)
                 |> List.map (\( patientData, encounter ) -> ( patientData.birthDate, encounter ))
                 -- "Within 24 hours of birth" is approximated as "same calendar
@@ -2967,8 +2966,11 @@ generatePostnatalCareReportData language site limitDate scopeRecords records =
                 |> List.map .id
                 |> Set.fromList
 
-        birthDatesOfUpToDateWithImmunizationPatients =
+        scopeRecordsVisitedInRange =
             List.filter (\patientData -> Set.member patientData.id childrenVisitedInRange) scopeRecords
+
+        birthDatesOfUpToDateWithImmunizationPatients =
+            scopeRecordsVisitedInRange
                 |> List.filterMap
                     (\patientData ->
                         Maybe.andThen

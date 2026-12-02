@@ -1744,9 +1744,8 @@ postnatalCareFirstVisitTest =
                     |> Expect.equal [ "0", "0", "0", "0", "0", "0" ]
         , test "A date range that holds all of a child's visits counts the child as before" <|
             \_ ->
-                -- Children 1, 2 and 3 of the five newborns are counted, as
-                -- they were when the report looked only at the first visit
-                -- inside the range. The ranges: launch date to TO on TO (the
+                -- Children 1, 2 and 3 of the five newborns have their first
+                -- visit in every range below, so all three are counted. The ranges: launch date to TO on TO (the
                 -- default range, records not filtered), launch date to TO on
                 -- the report date, and 1 February to 31 March.
                 [ generatePostnatalCareReportData English

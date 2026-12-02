@@ -20140,6 +20140,35 @@ var $author$project$Gizra$NominalDate$diffWeeks = F2(
 	function (low, high) {
 		return A3($justinmimbs$date$Date$diff, $justinmimbs$date$Date$Weeks, low, high);
 	});
+var $elm_community$list_extra$List$Extra$minimumBy = F2(
+	function (f, ls) {
+		var minBy = F2(
+			function (x, _v1) {
+				var y = _v1.a;
+				var fy = _v1.b;
+				var fx = f(x);
+				return (_Utils_cmp(fx, fy) < 0) ? _Utils_Tuple2(x, fx) : _Utils_Tuple2(y, fy);
+			});
+		if (ls.b) {
+			if (!ls.b.b) {
+				var l_ = ls.a;
+				return $elm$core$Maybe$Just(l_);
+			} else {
+				var l_ = ls.a;
+				var ls_ = ls.b;
+				return $elm$core$Maybe$Just(
+					A3(
+						$elm$core$List$foldl,
+						minBy,
+						_Utils_Tuple2(
+							l_,
+							f(l_)),
+						ls_).a);
+			}
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
 var $author$project$Gizra$NominalDate$diffMonths = F2(
 	function (low, high) {
 		return A3($justinmimbs$date$Date$diff, $justinmimbs$date$Date$Months, low, high);
@@ -20458,6 +20487,12 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 									A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty))),
 							$elm$core$Maybe$withDefault(false))),
 					records)));
+		var scopeRecordsVisitedInRange = A2(
+			$elm$core$List$filter,
+			function (patientData) {
+				return A2($elm$core$Set$member, patientData.id, childrenVisitedInRange);
+			},
+			scopeRecords);
 		var birthDatesOfUpToDateWithImmunizationPatients = A2(
 			$elm$core$List$filterMap,
 			function (patientData) {
@@ -20542,12 +20577,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 					},
 					patientData.wellChildData);
 			},
-			A2(
-				$elm$core$List$filter,
-				function (patientData) {
-					return A2($elm$core$Set$member, patientData.id, childrenVisitedInRange);
-				},
-				scopeRecords));
+			scopeRecordsVisitedInRange);
 		var totalUpToDateWithImmunizationInRange = A3(
 			$elm$core$List$foldl,
 			F2(
@@ -20596,18 +20626,17 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 					$elm$core$List$concat,
 					A2(
 						$elm$core$Basics$composeR,
-						$elm$core$List$sortWith(
-							$author$project$Gizra$NominalDate$sortByDate(
+						$elm_community$list_extra$List$Extra$minimumBy(
+							A2(
+								$elm$core$Basics$composeR,
 								function ($) {
 									return $.startDate;
-								})),
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$List$head,
-							$elm$core$Maybe$map(
-								function (encounter) {
-									return _Utils_Tuple2(patientData, encounter);
-								})))),
+								},
+								$justinmimbs$date$Date$toRataDie)),
+						$elm$core$Maybe$map(
+							function (encounter) {
+								return _Utils_Tuple2(patientData, encounter);
+							}))),
 				patientData.wellChildData);
 		};
 		var firstVisitsInRange = $elm$core$Set$fromList(
@@ -20655,7 +20684,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 									$justinmimbs$date$Date$toRataDie(encounter.startDate)),
 								firstVisitsInRange);
 						},
-						A2($elm$core$List$filterMap, firstVisit, scopeRecords)))));
+						A2($elm$core$List$filterMap, firstVisit, scopeRecordsVisitedInRange)))));
 		return {
 			rows: _List_fromArray(
 				[
