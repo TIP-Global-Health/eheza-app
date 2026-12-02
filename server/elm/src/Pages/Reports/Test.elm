@@ -1602,16 +1602,23 @@ postnatalCareBetween site ( from, to ) records =
 newbornsRowBetween : Site -> ( NominalDate, NominalDate ) -> List PatientData -> String
 newbornsRowBetween site range records =
     postnatalCareBetween site range records
-        |> List.head
-        |> Maybe.andThen List.head
-        |> Maybe.withDefault "no row"
+        |> newbornsRow
 
 
-{-| The newborns row for each range, in Rwanda.
+{-| The first cell of the table: the newborns row's value.
 -}
-newbornsRowIn : List ( NominalDate, NominalDate ) -> List PatientData -> List String
-newbornsRowIn ranges records =
-    List.map (\range -> newbornsRowBetween SiteRwanda range records) ranges
+newbornsRow : List (List String) -> String
+newbornsRow =
+    List.head
+        >> Maybe.andThen List.head
+        >> Maybe.withDefault "no row"
+
+
+{-| The newborns row for each range.
+-}
+newbornsRowIn : Site -> List ( NominalDate, NominalDate ) -> List PatientData -> List String
+newbornsRowIn site ranges records =
+    List.map (\range -> newbornsRowBetween site range records) ranges
 
 
 {-| A child with one participation holding a visit (no vaccines) on each date.
@@ -1649,12 +1656,12 @@ postnatalCareFirstVisitTest =
             [ test "five newborns around the end of February: children 1 and 3 in February, child 2 in March" <|
                 \_ ->
                     newbornsAroundEndOfFebruary
-                        |> newbornsRowIn [ february, march ]
+                        |> newbornsRowIn SiteRwanda [ february, march ]
                         |> Expect.equal [ "2", "1" ]
             , test "a one-day range on the first visit counts the child, a one-day range on the visit of the next day does not" <|
                 \_ ->
                     [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Feb 28, dayOf2026 Mar 1 ] ]
-                        |> newbornsRowIn
+                        |> newbornsRowIn SiteRwanda
                             [ ( dayOf2026 Feb 28, dayOf2026 Feb 28 )
                             , ( dayOf2026 Mar 1, dayOf2026 Mar 1 )
                             ]
@@ -1662,7 +1669,7 @@ postnatalCareFirstVisitTest =
             , test "a range starting on the first visit and a range ending on it both hold it" <|
                 \_ ->
                     [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Mar 1, dayOf2026 Mar 2 ] ]
-                        |> newbornsRowIn
+                        |> newbornsRowIn SiteRwanda
                             [ ( dayOf2026 Mar 1, dayOf2026 Mar 15 )
                             , ( dayOf2026 Feb 15, dayOf2026 Mar 1 )
                             ]
@@ -1671,7 +1678,7 @@ postnatalCareFirstVisitTest =
                 \_ ->
                     -- Seen on the day of birth, then at 6 weeks (11 April).
                     [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Feb 28, dayOf2026 Mar 1, dayOf2026 Apr 11 ] ]
-                        |> newbornsRowIn [ march, april, ( dayOf2026 Feb 1, dayOf2026 Apr 30 ) ]
+                        |> newbornsRowIn SiteRwanda [ march, april, ( dayOf2026 Feb 1, dayOf2026 Apr 30 ) ]
                         |> Expect.equal [ "0", "0", "1" ]
             , test "the first visit is the earliest of all participations, whatever order they come in" <|
                 \_ ->
@@ -1682,17 +1689,17 @@ postnatalCareFirstVisitTest =
                             emptyPatient 1 (dayOf2026 Feb 28)
                     in
                     [ { child | wellChildData = Just [ [ spv (dayOf2026 Mar 1) [] ], [ spv (dayOf2026 Feb 28) [] ] ] } ]
-                        |> newbornsRowIn [ february, march ]
+                        |> newbornsRowIn SiteRwanda [ february, march ]
                         |> Expect.equal [ "1", "0" ]
             , test "visits listed out of date order within a participation: the earliest is the first" <|
                 \_ ->
                     [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Mar 1, dayOf2026 Feb 28 ] ]
-                        |> newbornsRowIn [ february, march ]
+                        |> newbornsRowIn SiteRwanda [ february, march ]
                         |> Expect.equal [ "1", "0" ]
             , test "across the end of a year: born 31 December 2025, seen that day and 1 January 2026, counted in December only" <|
                 \_ ->
                     [ newbornSeenOn 1 (Date.fromCalendarDate 2025 Dec 31) [ Date.fromCalendarDate 2025 Dec 31, Date.fromCalendarDate 2026 Jan 1 ] ]
-                        |> newbornsRowIn
+                        |> newbornsRowIn SiteRwanda
                             [ ( Date.fromCalendarDate 2025 Dec 1, Date.fromCalendarDate 2025 Dec 31 )
                             , ( Date.fromCalendarDate 2026 Jan 1, Date.fromCalendarDate 2026 Jan 31 )
                             ]
@@ -1707,23 +1714,23 @@ postnatalCareFirstVisitTest =
                     , { child | id = 2, wellChildData = Just [] }
                     , { child | id = 3, wellChildData = Just [ [] ] }
                     ]
-                        |> newbornsRowIn [ february, march, ( launchDate, toDate ) ]
+                        |> newbornsRowIn SiteRwanda [ february, march, ( launchDate, toDate ) ]
                         |> Expect.equal [ "0", "0", "0" ]
             ]
         , test "Born 28 February, seen 28 February and 1 March: counted in February, not in March" <|
             \_ ->
                 [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Feb 28, dayOf2026 Mar 1 ] ]
-                    |> newbornsRowIn [ february, march ]
+                    |> newbornsRowIn SiteRwanda [ february, march ]
                     |> Expect.equal [ "1", "0" ]
         , test "Burundi: born 28 February, seen 28 February and 1 March: counted in February, not in March" <|
             \_ ->
-                [ february, march ]
-                    |> List.map (\range -> newbornsRowBetween SiteBurundi range [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Feb 28, dayOf2026 Mar 1 ] ])
+                [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Feb 28, dayOf2026 Mar 1 ] ]
+                    |> newbornsRowIn SiteBurundi [ february, march ]
                     |> Expect.equal [ "1", "0" ]
         , test "Born 28 February, first seen 1 March: counted in March, not in February" <|
             \_ ->
                 [ newbornSeenOn 1 (dayOf2026 Feb 28) [ dayOf2026 Mar 1, dayOf2026 Mar 15 ] ]
-                    |> newbornsRowIn [ february, march ]
+                    |> newbornsRowIn SiteRwanda [ february, march ]
                     |> Expect.equal [ "0", "1" ]
         , test "A newborn first seen two or more days after birth is not counted in any range, whatever their later visits" <|
             \_ ->
@@ -1733,7 +1740,7 @@ postnatalCareFirstVisitTest =
                 -- Born 27 Feb, first seen 1 March, across the month boundary.
                 , newbornSeenOn 2 (dayOf2026 Feb 27) [ dayOf2026 Mar 1, dayOf2026 Mar 2 ]
                 ]
-                    |> newbornsRowIn
+                    |> newbornsRowIn SiteRwanda
                         [ february
                         , march
                         , april
@@ -1754,9 +1761,7 @@ postnatalCareFirstVisitTest =
                     newbornsAroundEndOfFebruary
                     (filterRecordsByDateRange toDate launchDate toDate newbornsAroundEndOfFebruary)
                     |> rowValues
-                    |> List.head
-                    |> Maybe.andThen List.head
-                    |> Maybe.withDefault "no row"
+                    |> newbornsRow
                 , newbornsRowBetween SiteRwanda ( launchDate, toDate ) newbornsAroundEndOfFebruary
                 , newbornsRowBetween SiteRwanda ( dayOf2026 Feb 1, toDate ) newbornsAroundEndOfFebruary
                 ]
