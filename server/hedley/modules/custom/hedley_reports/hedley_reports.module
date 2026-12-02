@@ -3294,23 +3294,6 @@ function hedley_reports_generate_completion_data_for_restful($from_nid, $batch, 
   $count_q->addExpression('COUNT(*)', 'cnt');
   $count = (int) $count_q->execute()->fetchField();
 
-  if ($count === 0) {
-    // No more items left -- return the structured shape Elm expects so
-    // its decoder doesn't fail and leave sync stuck at "PENDING".
-    return [
-      'batch' => [],
-      'total_remaining' => 0,
-      'last' => 0,
-    ];
-  }
-
-  $data_q = $build();
-  $data_q->fields('n', ['nid', 'type'])
-    ->fields('fr', ['field_reports_data_value'])
-    ->orderBy('n.nid')
-    ->range(0, $batch);
-  $rows = $data_q->execute()->fetchAll();
-
   $type_to_bucket = [
     'acute_illness_encounter'    => 'acute_illness',
     'attendance'                 => 'nutrition_group',
@@ -3324,6 +3307,23 @@ function hedley_reports_generate_completion_data_for_restful($from_nid, $batch, 
     'well_child_encounter'       => 'well_child',
   ];
   $data = array_fill_keys(array_values($type_to_bucket), []);
+
+  if ($count === 0) {
+    // No more items left. The batch keeps one empty list per encounter type,
+    // the shape the Completion page reads.
+    return [
+      'batch' => $data,
+      'total_remaining' => 0,
+      'last' => 0,
+    ];
+  }
+
+  $data_q = $build();
+  $data_q->fields('n', ['nid', 'type'])
+    ->fields('fr', ['field_reports_data_value'])
+    ->orderBy('n.nid')
+    ->range(0, $batch);
+  $rows = $data_q->execute()->fetchAll();
 
   $last = 0;
   foreach ($rows as $r) {
