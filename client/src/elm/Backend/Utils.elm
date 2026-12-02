@@ -1,4 +1,4 @@
-module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updateVillageStockManagementCaches)
+module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updatePersonCaches, updateVillageStockManagementCaches)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (..)
@@ -25,6 +25,8 @@ import Backend.Measurement.Model
         , WellChildMeasurements
         )
 import Backend.Model exposing (ModelIndexedDb)
+import Backend.Person.Model exposing (Person)
+import Backend.Village.Utils exposing (getVillageById, isVillageResident)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import RemoteData exposing (RemoteData(..))
@@ -239,6 +241,65 @@ mapStockManagementMeasurements id func model =
 
         Nothing ->
             model
+
+
+{-| Call after `people` is updated with a person revision. Brings the person
+searches and the village residents lists up to date with that person.
+-}
+updatePersonCaches : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
+updatePersonCaches personId person model =
+    let
+        -- Whether the person lives in the village now. Unknown while the
+        -- village record is not loaded.
+        residesIn villageId =
+            getVillageById model villageId
+                |> Maybe.map (\village -> not person.deleted && isVillageResident person village)
+
+        -- Each loaded residents list gains, keeps or loses the person, paired
+        -- with whether its membership changed.
+        updated =
+            Dict.map
+                (\villageId data ->
+                    case ( data, residesIn villageId ) of
+                        ( Success residents, Just resident ) ->
+                            let
+                                wasResident =
+                                    Dict.member personId residents
+                            in
+                            if resident then
+                                ( Success (Dict.insert personId person residents), not wasResident )
+
+                            else if wasResident then
+                                ( Success (Dict.remove personId residents), True )
+
+                            else
+                                ( data, False )
+
+                        -- An answer still on its way may be from before this
+                        -- person was saved, so it is asked for again.
+                        ( Loading, Just True ) ->
+                            ( NotAsked, False )
+
+                        _ ->
+                            ( data, False )
+                )
+                model.peopleInVillage
+
+        -- Village stock counts Aheza given to residents, so it is calculated
+        -- again when a residents list changed.
+        villageStockManagementData =
+            if List.any Tuple.second (Dict.values updated) then
+                Dict.empty
+
+            else
+                model.villageStockManagementData
+    in
+    { model
+        | personSearchesByName = Dict.empty
+        , personSearchesByNationalId = Dict.empty
+        , peopleInVillage = Dict.map (\_ -> Tuple.first) updated
+        , villageStockManagementData = villageStockManagementData
+    }
 
 
 {-| A revision that affects village stock management: merge it into the
