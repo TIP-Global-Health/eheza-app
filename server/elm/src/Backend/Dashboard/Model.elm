@@ -1,5 +1,6 @@
 module Backend.Dashboard.Model exposing
-    ( ChildRecord
+    ( CatchmentArea
+    , ChildRecord
     , DashboardData
     , DeliveryLocation(..)
     , Msg(..)
@@ -16,13 +17,24 @@ import RemoteData exposing (WebData)
 
 
 {-| What Drupal hands the report menus, plus the first cohort's enrolment
-date. `records` fills in batches from `/api/reports-data` after the page loads.
+date and, for the Program dashboard, the catchment areas. `records` fills in
+batches from `/api/reports-data` after the page loads.
 -}
 type alias DashboardData =
     { firstCohortDate : Maybe NominalDate
+    , catchmentAreas : List CatchmentArea
     , menu : MenuData
     , records : List PregnancyRecord
     , remainingForDownload : Maybe Int
+    }
+
+
+{-| A catchment area and the health centers assigned to it.
+-}
+type alias CatchmentArea =
+    { id : Int
+    , name : String
+    , healthCenters : List HealthCenterId
     }
 
 
@@ -57,11 +69,13 @@ type DeliveryLocation
     | HomeDelivery
 
 
-{-| A prenatal encounter. `antenatal` is False for the postpartum encounters.
+{-| A prenatal encounter. `antenatal` is False for the postpartum encounters;
+`nurse` is True for a nurse's antenatal encounter.
 -}
 type alias PrenatalVisit =
     { date : NominalDate
     , antenatal : Bool
+    , nurse : Bool
     , indicators : List PrenatalIndicator
     }
 

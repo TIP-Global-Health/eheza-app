@@ -6,10 +6,11 @@ opens over the dimmed dashboard.
 -}
 
 import App.Types exposing (Language)
+import Backend.Components.Model exposing (HealthCenterData)
 import Backend.Dashboard.Model exposing (DashboardData)
 import Backend.Model exposing (ModelBackend)
 import Gizra.Html exposing (emptyNode)
-import Gizra.NominalDate exposing (NominalDate, formatYYYYMMDD)
+import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (Attribute, Html, a, button, div, h1, h2, label, li, option, p, select, span, table, tbody, td, text, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, class, classList, colspan, for, href, id, selected, style, tabindex, type_, value)
 import Html.Events exposing (on, onClick, onInput)
@@ -40,10 +41,12 @@ import Pages.Dashboard.Model
         )
 import Pages.Dashboard.Utils
     exposing
-        ( dashboardSlug
+        ( activeSites
+        , dashboardSlug
         , defaultTrendKpi
         , drillDialogId
         , drillYears
+        , exportFileName
         , filterKeySlug
         , filterLabel
         , filterOptionLabel
@@ -52,6 +55,9 @@ import Pages.Dashboard.Utils
         , kpiBlockId
         , kpiById
         , monthLabels
+        , programRecords
+        , programScopeName
+        , programScopeNames
         , selectedFilterValue
         , yearSelLabel
         )
@@ -72,18 +78,50 @@ view language currentDate modelBackend dashboard model =
 viewDashboard : Language -> NominalDate -> DashboardData -> Dashboard -> Model -> Html Msg
 viewDashboard language currentDate data dashboard model =
     if isSyncComplete data.remainingForDownload then
-        viewFigures language currentDate data dashboard model
+        let
+            sites =
+                activeSites data.menu.healthCenters data.records
+        in
+        if List.isEmpty sites then
+            viewNoSites language dashboard
+
+        else
+            viewFigures language currentDate data sites dashboard model
 
     else
-        div [ class "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6" ]
+        div [ class dashboardClass ]
             [ viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload ]
 
 
-viewFigures : Language -> NominalDate -> DashboardData -> Dashboard -> Model -> Html Msg
-viewFigures language currentDate data dashboard model =
+dashboardClass : String
+dashboardClass =
+    "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6"
+
+
+pageClass : String
+pageClass =
+    "ehs-dashboard__page overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200"
+
+
+{-| Without an intervention site there is nothing to filter or count, so the
+page says so under the banner.
+-}
+viewNoSites : Language -> Dashboard -> Html Msg
+viewNoSites language dashboard =
+    div [ class dashboardClass ]
+        [ div [ class pageClass ]
+            [ viewBanner language dashboard "" Nothing
+            , p [ class "ehs-dashboard__empty px-4 py-8 text-center text-base text-slate-600 md:px-6" ]
+                [ text <| translateLabel language NoInterventionSites ]
+            ]
+        ]
+
+
+viewFigures : Language -> NominalDate -> DashboardData -> List HealthCenterData -> Dashboard -> Model -> Html Msg
+viewFigures language currentDate data sites dashboard model =
     let
         filters =
-            filtersFor dashboard data.menu.site data.menu.healthCenters
+            filtersFor dashboard data.catchmentAreas sites model
 
         selectedOption key =
             List.Extra.find (\filter -> filter.key == key) filters
@@ -100,49 +138,64 @@ viewFigures language currentDate data dashboard model =
         years =
             drillYears currentDate data.firstCohortDate
 
-        siteName =
-            resolveSiteName language dashboard selectedOption
+        selectedOrAll key =
+            selectedOption key
+                |> Maybe.withDefault OptionAll
 
-        -- Names the site and the day of export, like
-        -- healthystart-facility-nyange-month-2026-10-20.csv.
-        exportFileName content =
-            let
-                siteWords =
-                    case dashboard of
-                        Facility ->
-                            String.words (String.toLower siteName)
+        location =
+            selectedOrAll FilterLocation
 
-                        Program ->
-                            []
-            in
-            String.join "-" (("healthystart" :: dashboardSlug dashboard :: siteWords) ++ [ content, formatYYYYMMDD currentDate ]) ++ ".csv"
+        site =
+            selectedOrAll FilterSite
+
+        -- The Facility dashboard is about the site the filter selects; the
+        -- Program one about the selected area or site, or all of them.
+        ( siteName, scopeNames ) =
+            case dashboard of
+                Facility ->
+                    let
+                        name =
+                            filterOptionLabel language site
+                    in
+                    ( name, [ name ] )
+
+                Program ->
+                    let
+                        names =
+                            programScopeNames location site
+                    in
+                    ( programScopeName language names, names )
+
+        fileName content =
+            exportFileName dashboard scopeNames content currentDate
 
         figures =
             case dashboard of
                 Facility ->
                     let
-                        site =
-                            case selectedOption FilterSite of
-                                Just (OptionHealthCenter healthCenter) ->
+                        siteId =
+                            case site of
+                                OptionHealthCenter healthCenter ->
                                     Just healthCenter.id
 
                                 _ ->
                                     Nothing
                     in
-                    facilityFigures currentDate data.firstCohortDate data.records site period
+                    facilityFigures currentDate data.firstCohortDate data.records siteId period
 
                 Program ->
-                    programFigures currentDate data.firstCohortDate data.records period
+                    programFigures currentDate
+                        data.firstCohortDate
+                        (programRecords location site data.records)
+                        period
     in
-    div [ class "ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6" ]
+    div [ class dashboardClass ]
         [ div
-            (class "ehs-dashboard__page overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200"
-                :: behindDrillDownAttributes model.screen
-            )
+            (class pageClass :: behindDrillDownAttributes model.screen)
             [ viewBanner language
                 dashboard
                 siteName
-                (dashboardExportMsg language dashboard (exportFileName (filterOptionValue (OptionPeriod period))) figures.tiles figures.kpis figures.coverage)
+                (Just (dashboardExportMsg language dashboard (fileName (filterOptionValue (OptionPeriod period))) figures.tiles figures.kpis figures.coverage))
             , div [ class "px-4 py-4 md:px-6" ]
                 [ viewFilterRow language dashboard filters model
                 , viewTileRow language figures.tiles
@@ -150,7 +203,7 @@ viewFigures language currentDate data dashboard model =
                     [ viewLeftColumn language dashboard period figures.kpis figures.coverage
                     , div []
                         [ viewTrendsPanel language dashboard years figures.kpis figures.series model
-                        , viewAlertsPanel language figures.alertsImplementation figures.alerts
+                        , viewAlertsPanel language figures.alerts
                         ]
                     ]
                 ]
@@ -160,7 +213,7 @@ viewFigures language currentDate data dashboard model =
                 emptyNode
 
             DrillScreen kpi ->
-                viewDrillDown language dashboard (exportFileName kpi.id) years kpi (figures.series kpi)
+                viewDrillDown language dashboard (fileName kpi.id) years kpi (figures.series kpi)
         ]
 
 
@@ -177,26 +230,13 @@ behindDrillDownAttributes screen =
             [ attribute "aria-hidden" "true", attribute "inert" "" ]
 
 
-{-| The Facility dashboard is about the site the filter selects; the Program
-dashboard is about all of them at once.
--}
-resolveSiteName : Language -> Dashboard -> (FilterKey -> Maybe FilterOption) -> String
-resolveSiteName language dashboard selectedOption =
-    case dashboard of
-        Facility ->
-            selectedOption FilterSite
-                |> Maybe.map (filterOptionLabel language)
-                |> Maybe.withDefault ""
-
-        Program ->
-            translateLabel language ProgramLevel
-
-
 
 -- BANNER
 
 
-viewBanner : Language -> Dashboard -> String -> Msg -> Html Msg
+{-| Export shows only when there are figures to export.
+-}
+viewBanner : Language -> Dashboard -> String -> Maybe Msg -> Html Msg
 viewBanner language dashboard siteName exportMsg =
     let
         ( number, title ) =
@@ -226,11 +266,12 @@ viewBanner language dashboard siteName exportMsg =
             , p [ class "mt-1 text-lg font-semibold" ] [ text siteName ]
             ]
         , div [ class "ehs-dashboard__actions flex items-center justify-start gap-6 md:justify-end" ]
-            [ viewBannerAction exportMsg Export language
-            , viewBannerAction PrintPage Print language
-            , a [ href "/user/logout", class bannerActionClass ]
-                [ text <| translateLabel language LogOut ]
-            ]
+            (Maybe.Extra.unwrap [] (\msg -> [ viewBannerAction msg Export language ]) exportMsg
+                ++ [ viewBannerAction PrintPage Print language
+                   , a [ href "/user/logout", class bannerActionClass ]
+                        [ text <| translateLabel language LogOut ]
+                   ]
+            )
         ]
 
 
@@ -569,12 +610,26 @@ viewTrends language dashboard years model kpis selectedId selectedKpi series =
             [ viewYearSelector language years model.trendYear
             , TrendChart.view
                 { xLabels = monthLabels language
+                , axis = chartAxis language selectedKpi.unit
                 , series = chartSeries
                 , ariaLabel = chartDescription language dashboard years selectedKpi model.trendYear
                 }
             , viewLegend chartSeries
             ]
         ]
+
+
+{-| Percentages run from 0 to 100. Weeks run the length of a pregnancy, 0 to
+42, a gridline every 6 so the 12 week target sits on one.
+-}
+chartAxis : Language -> KpiUnit -> TrendChart.Axis
+chartAxis language unit =
+    case unit of
+        UnitPercent ->
+            TrendChart.Axis 100 20 (Just >> formatValue language UnitPercent)
+
+        UnitWeeks ->
+            TrendChart.Axis 42 6 (round >> String.fromInt >> ValueInWeeks >> translateLabel language)
 
 
 targetLegendLabel : Dashboard -> DashboardLabel
@@ -595,20 +650,30 @@ chartDescription language dashboard years kpi selection =
 
         yearList =
             String.join ", " (List.map String.fromInt years)
+
+        description =
+            case ( selection, dashboard ) of
+                ( AllYears, Facility ) ->
+                    TrendChartDescriptionAllYearsFacility kpiLabel yearList
+
+                ( AllYears, Program ) ->
+                    TrendChartDescriptionAllYearsProgram kpiLabel yearList
+
+                ( Year year, Facility ) ->
+                    TrendChartDescriptionFacility kpiLabel (String.fromInt year)
+
+                ( Year year, Program ) ->
+                    TrendChartDescriptionProgram kpiLabel (String.fromInt year)
+
+        unitDescription =
+            case kpi.unit of
+                UnitPercent ->
+                    TrendChartUnitPercent
+
+                UnitWeeks ->
+                    TrendChartUnitWeeks
     in
-    translateLabel language <|
-        case ( selection, dashboard ) of
-            ( AllYears, Facility ) ->
-                TrendChartDescriptionAllYearsFacility kpiLabel yearList
-
-            ( AllYears, Program ) ->
-                TrendChartDescriptionAllYearsProgram kpiLabel yearList
-
-            ( Year year, Facility ) ->
-                TrendChartDescriptionFacility kpiLabel (String.fromInt year)
-
-            ( Year year, Program ) ->
-                TrendChartDescriptionProgram kpiLabel (String.fromInt year)
+    translateLabel language description ++ " " ++ translateLabel language unitDescription
 
 
 viewYearSelector : Language -> List Int -> YearSel -> Html Msg
@@ -670,14 +735,13 @@ viewLegendItem series =
         ]
 
 
-viewAlertsPanel : Language -> Implementation -> List DashboardLabel -> Html Msg
-viewAlertsPanel language implementation alerts =
+viewAlertsPanel : Language -> List DashboardLabel -> Html Msg
+viewAlertsPanel language alerts =
     div [ class "mt-6 overflow-hidden rounded-lg border border-slate-200" ]
         [ h2 [ class "bg-accent px-3 py-2 text-lg font-bold text-white" ]
             [ text <| translateLabel language CriticalAlerts ]
         , div [ class "flex flex-col items-start gap-2 bg-white p-3" ]
-            [ viewImplementationBadge language implementation
-            , if List.isEmpty alerts then
+            [ if List.isEmpty alerts then
                 p [ class "text-sm text-slate-600" ] [ text <| translateLabel language NoActiveAlerts ]
 
               else

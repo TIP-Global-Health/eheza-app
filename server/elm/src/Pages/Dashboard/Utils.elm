@@ -1,8 +1,10 @@
 module Pages.Dashboard.Utils exposing
-    ( dashboardSlug
+    ( activeSites
+    , dashboardSlug
     , defaultTrendKpi
     , drillDialogId
     , drillYears
+    , exportFileName
     , filterKeySlug
     , filterLabel
     , filterOptionLabel
@@ -11,15 +13,21 @@ module Pages.Dashboard.Utils exposing
     , kpiBlockId
     , kpiById
     , monthLabels
+    , programRecords
+    , programScopeName
+    , programScopeNames
+    , selectFilter
     , selectedFilterValue
     , yearSelLabel
     )
 
-import App.Types exposing (Language, Site)
-import AssocList as Dict
-import Backend.Components.Model exposing (HealthCenterData)
+import App.Types exposing (Language)
+import AssocList as Dict exposing (Dict)
+import Backend.Components.Model exposing (HealthCenterData, HealthCenterId)
+import Backend.Dashboard.Model exposing (CatchmentArea, PregnancyRecord)
 import Date
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, formatYYYYMMDD)
+import Maybe.Extra
 import Pages.Components.Utils exposing (healthCentersByName)
 import Pages.Dashboard.Model
     exposing
@@ -33,9 +41,22 @@ import Pages.Dashboard.Model
         , TimePeriod(..)
         , YearSel(..)
         )
+import Set
 import Time exposing (Month(..))
 import Translate exposing (TranslationId, translate)
-import Utils.GeoLocation exposing (getGeoDistricts)
+
+
+{-| The intervention sites: the health centers handed over that hold at least
+one record. Records are the cohort's pregnancies only.
+-}
+activeSites : List HealthCenterData -> List PregnancyRecord -> List HealthCenterData
+activeSites healthCenters records =
+    let
+        withRecords =
+            List.map .healthCenter records
+                |> Set.fromList
+    in
+    List.filter (\healthCenter -> Set.member healthCenter.id withRecords) healthCenters
 
 
 dashboardSlug : Dashboard -> String
@@ -76,6 +97,26 @@ drillYears currentDate firstCohortDate =
     in
     List.range firstYear currentYear
         |> List.reverse
+
+
+{-| The export file's name: dashboard, the names of what it counts, content and
+day, like healthystart-program-nemba-gisenyi-month-2026-10-20.csv. Characters a
+file system may refuse become dashes.
+-}
+exportFileName : Dashboard -> List String -> String -> NominalDate -> String
+exportFileName dashboard names content date =
+    let
+        safe char =
+            if String.contains (String.fromChar char) "/\\:*?\"<>|" || Char.toCode char < 32 then
+                ' '
+
+            else
+                char
+
+        nameWords =
+            List.concatMap (String.toLower >> String.map safe >> String.words) names
+    in
+    String.join "-" (("healthystart" :: dashboardSlug dashboard :: nameWords) ++ [ content, formatYYYYMMDD date ]) ++ ".csv"
 
 
 {-| The drill down dialog, which takes focus while it is open.
@@ -125,11 +166,11 @@ filterOptionLabel language option =
         OptionAll ->
             translate language Translate.All
 
+        OptionCatchmentArea area ->
+            area.name
+
         OptionHealthCenter healthCenter ->
             healthCenter.name
-
-        OptionName name ->
-            name
 
         OptionPeriod period ->
             translate language <|
@@ -156,11 +197,11 @@ filterOptionValue option =
         OptionAll ->
             "all"
 
+        OptionCatchmentArea area ->
+            "catchment-area-" ++ String.fromInt area.id
+
         OptionHealthCenter healthCenter ->
             "health-center-" ++ String.fromInt healthCenter.id
-
-        OptionName name ->
-            "name-" ++ name
 
         OptionPeriod period ->
             case period of
@@ -177,15 +218,16 @@ filterOptionValue option =
                     "year"
 
 
-{-| The filter dropdowns. Intervention Site lists the health centers Drupal
-hands over, by name; Location lists the site's districts. The two are
-independent.
+{-| The filter dropdowns, given the sites from `activeSites`. Facility lists
+them and selects the first. Program adds Location: the areas holding a site;
+Site then keeps the selected area's.
 -}
-filtersFor : Dashboard -> Site -> List HealthCenterData -> List Filter
-filtersFor dashboard site healthCenters =
+filtersFor : Dashboard -> List CatchmentArea -> List HealthCenterData -> Model -> List Filter
+filtersFor dashboard catchmentAreas sites model =
     let
-        siteOptions =
-            healthCentersByName healthCenters
+        siteOptions inSite =
+            healthCentersByName sites
+                |> List.filter (.id >> inSite)
                 |> List.map OptionHealthCenter
 
         timeFilter =
@@ -195,22 +237,44 @@ filtersFor dashboard site healthCenters =
     in
     case dashboard of
         Facility ->
-            [ Filter FilterSite siteOptions (List.head siteOptions |> Maybe.withDefault OptionAll)
+            let
+                options =
+                    siteOptions (always True)
+            in
+            [ Filter FilterSite options (List.head options |> Maybe.withDefault OptionAll)
             , timeFilter
             ]
 
         Program ->
             let
-                districtOptions =
-                    Dict.values (getGeoDistricts site)
-                        |> List.map .name
-                        |> List.sort
-                        |> List.map OptionName
+                siteIds =
+                    List.map .id sites
+
+                areaOptions =
+                    List.filter (.healthCenters >> List.any (\id -> List.member id siteIds)) catchmentAreas
+                        |> List.sortBy (.name >> String.toLower)
+                        |> List.map OptionCatchmentArea
+
+                locationFilter =
+                    Filter FilterLocation (OptionAll :: areaOptions) OptionAll
             in
-            [ Filter FilterLocation (OptionAll :: districtOptions) OptionAll
-            , Filter FilterSite (OptionAll :: siteOptions) OptionAll
+            [ locationFilter
+            , Filter FilterSite (OptionAll :: siteOptions (inLocation (selectedFilterValue model locationFilter))) OptionAll
             , timeFilter
             ]
+
+
+{-| Whether a health center belongs to a Location option. "All" holds every
+health center.
+-}
+inLocation : FilterOption -> HealthCenterId -> Bool
+inLocation location healthCenter =
+    case location of
+        OptionCatchmentArea area ->
+            List.member healthCenter area.healthCenters
+
+        _ ->
+            True
 
 
 kpiById : List Kpi -> String -> Maybe Kpi
@@ -227,11 +291,88 @@ monthLabels language =
         [ Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec ]
 
 
-{-| The option a filter shows: what the viewer picked, or its default.
+{-| The records the Program figures count: the selected site's, or else the
+selected catchment area's, or else every record.
+-}
+programRecords : FilterOption -> FilterOption -> List PregnancyRecord -> List PregnancyRecord
+programRecords location site =
+    let
+        counted healthCenter =
+            case site of
+                OptionHealthCenter selected ->
+                    healthCenter == selected.id
+
+                _ ->
+                    inLocation location healthCenter
+    in
+    List.filter (.healthCenter >> counted)
+
+
+{-| What the Program figures count, as the banner names it from
+`programScopeNames`: the site in its area, the area or the site alone, or the
+whole program.
+-}
+programScopeName : Language -> List String -> String
+programScopeName language names =
+    case names of
+        [ areaName, siteName ] ->
+            translate language (Translate.DashboardLabel (SiteInCatchmentArea siteName areaName))
+
+        [ name ] ->
+            name
+
+        _ ->
+            translate language (Translate.DashboardLabel ProgramLevel)
+
+
+{-| The names of the selected catchment area and site, area first. Empty while
+neither is selected.
+-}
+programScopeNames : FilterOption -> FilterOption -> List String
+programScopeNames location site =
+    List.filterMap
+        (\option ->
+            case option of
+                OptionCatchmentArea area ->
+                    Just area.name
+
+                OptionHealthCenter healthCenter ->
+                    Just healthCenter.name
+
+                _ ->
+                    Nothing
+        )
+        [ location, site ]
+
+
+{-| Records the viewer's pick. A new Location drops the selected site when the
+site is not in that area, so Site shows "All" again.
+-}
+selectFilter : FilterKey -> FilterOption -> Dict FilterKey FilterOption -> Dict FilterKey FilterOption
+selectFilter key option selectedFilters =
+    let
+        withOption =
+            Dict.insert key option selectedFilters
+    in
+    case ( key, Dict.get FilterSite selectedFilters ) of
+        ( FilterLocation, Just (OptionHealthCenter healthCenter) ) ->
+            if inLocation option healthCenter.id then
+                withOption
+
+            else
+                Dict.remove FilterSite withOption
+
+        _ ->
+            withOption
+
+
+{-| The option a filter shows: what the viewer picked while the filter still
+offers it, or else its default.
 -}
 selectedFilterValue : Model -> Filter -> FilterOption
 selectedFilterValue model filter =
     Dict.get filter.key model.selectedFilters
+        |> Maybe.Extra.filter (\option -> List.member option filter.options)
         |> Maybe.withDefault filter.selected
 
 

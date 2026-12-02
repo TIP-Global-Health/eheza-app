@@ -89,8 +89,8 @@ class HedleyRestfulReportsData extends \RestfulBase implements \RestfulDataProvi
       }
     }
     elseif ($app_type === 'dashboard') {
-      // Either HealthyStart dashboard may load the records; the Elm app
-      // filters them by site.
+      // Either dashboard loads every site's records, even for a user limited
+      // to some health centers: the Facility inter site average needs them.
       if (!hedley_reports_dashboard_access(HEDLEY_REPORTS_ROLE_FACILITY_DASHBOARD)
         && !hedley_reports_dashboard_access(HEDLEY_REPORTS_ROLE_PROGRAM_DASHBOARD)) {
         throw new RestfulForbiddenException('Access denied.');

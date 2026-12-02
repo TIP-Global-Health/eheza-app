@@ -6659,6 +6659,30 @@ var $author$project$Pages$Dashboard$Utils$kpiBlockId = function (kpi) {
 var $author$project$Pages$Dashboard$Model$DrillScreen = function (a) {
 	return {$: 'DrillScreen', a: a};
 };
+var $author$project$Pages$Dashboard$Model$FilterSite = {$: 'FilterSite'};
+var $author$project$Pages$Dashboard$Utils$inLocation = F2(
+	function (location, healthCenter) {
+		if (location.$ === 'OptionCatchmentArea') {
+			var area = location.a;
+			return A2($elm$core$List$member, healthCenter, area.healthCenters);
+		} else {
+			return true;
+		}
+	});
+var $author$project$Pages$Dashboard$Utils$selectFilter = F3(
+	function (key, option, selectedFilters) {
+		var withOption = A3($pzp1997$assoc_list$AssocList$insert, key, option, selectedFilters);
+		var _v0 = _Utils_Tuple2(
+			key,
+			A2($pzp1997$assoc_list$AssocList$get, $author$project$Pages$Dashboard$Model$FilterSite, selectedFilters));
+		if (((_v0.a.$ === 'FilterLocation') && (_v0.b.$ === 'Just')) && (_v0.b.a.$ === 'OptionHealthCenter')) {
+			var _v1 = _v0.a;
+			var healthCenter = _v0.b.a.a;
+			return A2($author$project$Pages$Dashboard$Utils$inLocation, option, healthCenter.id) ? withOption : A2($pzp1997$assoc_list$AssocList$remove, $author$project$Pages$Dashboard$Model$FilterSite, withOption);
+		} else {
+			return withOption;
+		}
+	});
 var $author$project$Pages$Dashboard$Utils$drillDialogId = 'dashboard-drill-down';
 var $author$project$Pages$Dashboard$Model$DashboardScreen = {$: 'DashboardScreen'};
 var $author$project$Pages$Dashboard$Update$update = F2(
@@ -6743,7 +6767,7 @@ var $author$project$Pages$Dashboard$Update$update = F2(
 					_Utils_update(
 						model,
 						{
-							selectedFilters: A3($pzp1997$assoc_list$AssocList$insert, key, value, model.selectedFilters)
+							selectedFilters: A3($author$project$Pages$Dashboard$Utils$selectFilter, key, value, model.selectedFilters)
 						}),
 					$elm$core$Platform$Cmd$none,
 					$author$project$Error$Utils$noError,
@@ -10422,9 +10446,9 @@ var $author$project$Backend$Dashboard$Decoder$decodeChildRecord = A3(
 				'bd',
 				$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
 				$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$ChildRecord)))));
-var $author$project$Backend$Dashboard$Model$PrenatalVisit = F3(
-	function (date, antenatal, indicators) {
-		return {date: date, antenatal: antenatal, indicators: indicators};
+var $author$project$Backend$Dashboard$Model$PrenatalVisit = F4(
+	function (date, antenatal, nurse, indicators) {
+		return {date: date, nurse: nurse, antenatal: antenatal, indicators: indicators};
 	});
 var $author$project$Backend$Dashboard$Model$IndicatorAspirin = {$: 'IndicatorAspirin'};
 var $author$project$Backend$Dashboard$Model$IndicatorCalcium = {$: 'IndicatorCalcium'};
@@ -10456,19 +10480,26 @@ var $author$project$Backend$Dashboard$Decoder$decodePrenatalVisit = A3(
 		't',
 		A2(
 			$elm$json$Json$Decode$map,
-			function (encounterType) {
-				return !A2(
-					$elm$core$List$member,
-					encounterType,
-					_List_fromArray(
-						['nurse-postpartum', 'chw-postpartum']));
-			},
+			$elm$core$Basics$eq('nurse'),
 			$elm$json$Json$Decode$string),
 		A3(
 			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-			'd',
-			$author$project$Gizra$NominalDate$decodeYYYYMMDD,
-			$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PrenatalVisit))));
+			't',
+			A2(
+				$elm$json$Json$Decode$map,
+				function (encounterType) {
+					return !A2(
+						$elm$core$List$member,
+						encounterType,
+						_List_fromArray(
+							['nurse-postpartum', 'chw-postpartum']));
+				},
+				$elm$json$Json$Decode$string),
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'd',
+				$author$project$Gizra$NominalDate$decodeYYYYMMDD,
+				$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PrenatalVisit)))));
 var $author$project$Backend$Dashboard$Model$HomeDelivery = {$: 'HomeDelivery'};
 var $author$project$Backend$Dashboard$Model$FacilityDelivery = {$: 'FacilityDelivery'};
 var $author$project$Backend$Dashboard$Decoder$deliveryLocationFromCode = function (code) {
@@ -10560,9 +10591,9 @@ var $author$project$Backend$Dashboard$Decoder$decodePregnancyRecord = function (
 											$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PregnancyRecord)))))))))));
 }();
 var $author$project$Backend$Dashboard$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Dashboard$Decoder$decodePregnancyRecord);
-var $author$project$Backend$Dashboard$Model$DashboardData = F4(
-	function (firstCohortDate, menu, records, remainingForDownload) {
-		return {menu: menu, records: records, firstCohortDate: firstCohortDate, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Dashboard$Model$DashboardData = F5(
+	function (firstCohortDate, catchmentAreas, menu, records, remainingForDownload) {
+		return {menu: menu, records: records, catchmentAreas: catchmentAreas, firstCohortDate: firstCohortDate, remainingForDownload: remainingForDownload};
 	});
 var $elm$json$Json$Decode$maybe = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
@@ -10618,6 +10649,23 @@ var $author$project$Backend$Components$Decoder$decodeMenuData = A4(
 			'site',
 			$author$project$Backend$Decoder$decodeSite,
 			$elm$json$Json$Decode$succeed($author$project$Backend$Components$Model$MenuData))));
+var $author$project$Backend$Dashboard$Model$CatchmentArea = F3(
+	function (id, name, healthCenters) {
+		return {id: id, name: name, healthCenters: healthCenters};
+	});
+var $author$project$Backend$Dashboard$Decoder$decodeCatchmentArea = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'health_centers',
+	$elm$json$Json$Decode$list($author$project$Gizra$Json$decodeInt),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+		'name',
+		$elm$json$Json$Decode$string,
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'id',
+			$author$project$Gizra$Json$decodeInt,
+			$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$CatchmentArea))));
 var $author$project$Backend$Dashboard$Decoder$decodeDashboardData = A2(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 	$elm$core$Maybe$Nothing,
@@ -10629,10 +10677,15 @@ var $author$project$Backend$Dashboard$Decoder$decodeDashboardData = A2(
 			$author$project$Backend$Components$Decoder$decodeMenuData,
 			A4(
 				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
-				'first_cohort_date',
-				$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
-				$elm$core$Maybe$Nothing,
-				$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$DashboardData)))));
+				'catchment_areas',
+				$elm$json$Json$Decode$list($author$project$Backend$Dashboard$Decoder$decodeCatchmentArea),
+				_List_Nil,
+				A4(
+					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
+					'first_cohort_date',
+					$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
+					$elm$core$Maybe$Nothing,
+					$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$DashboardData))))));
 var $author$project$Backend$Dashboard$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -15475,7 +15528,7 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 		case 'EarlyAncBookingRate':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Early ANC Booking Rate', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'EarlyAncCoverageFirstTrimester':
-			return {somali: $elm$core$Maybe$Nothing, english: 'Early ANC Coverage >80 (1st Trimester)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			return {somali: $elm$core$Maybe$Nothing, english: 'Early ANC Coverage ≥80% (1st Trimester)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'EarlyUltrasoundCoverage':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Early Ultrasound Coverage (<20 W)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'EarlyUltrasoundCoverageSites':
@@ -15529,6 +15582,8 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			return {somali: $elm$core$Maybe$Nothing, english: 'month-by-month detail', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'NoActiveAlerts':
 			return {somali: $elm$core$Maybe$Nothing, english: 'No active alerts.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'NoInterventionSites':
+			return {somali: $elm$core$Maybe$Nothing, english: 'No intervention site has a pregnancy in the cohort yet.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'NotImplementedBadge':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Not implemented yet', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'OpenMonthByMonthDetailFor':
@@ -15561,6 +15616,10 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			return {somali: $elm$core$Maybe$Nothing, english: 'Return', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SelectKpiToPlot':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Select indicator to plot', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'SiteInCatchmentArea':
+			var site = label.a;
+			var area = label.b;
+			return {somali: $elm$core$Maybe$Nothing, english: site + (' (' + (area + ')')), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithDelayedBirthWeightRecording':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Sites with Delayed/Missing Birth Weight Recording (>5%)', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'SitesWithElevatedPretermOrSgaBirths':
@@ -15599,6 +15658,10 @@ var $author$project$Translate$translateDashboardLabel = function (label) {
 			var kpi = label.a;
 			var year = label.b;
 			return {somali: $elm$core$Maybe$Nothing, english: 'Line chart of ' + (kpi + (' by month for ' + (year + ', showing current performance.'))), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'TrendChartUnitPercent':
+			return {somali: $elm$core$Maybe$Nothing, english: 'Values are percentages.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'TrendChartUnitWeeks':
+			return {somali: $elm$core$Maybe$Nothing, english: 'Values are gestational weeks.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'Trends':
 			return {somali: $elm$core$Maybe$Nothing, english: 'Trends', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		case 'ValueColumn':
@@ -45822,6 +45885,22 @@ var $author$project$Pages$ScoreboardMenu$View$view = F3(
 var $author$project$Pages$Dashboard$Model$Program = {$: 'Program'};
 var $author$project$Pages$Dashboard$Model$Facility = {$: 'Facility'};
 var $author$project$Translate$WrongPage = {$: 'WrongPage'};
+var $author$project$Pages$Dashboard$Utils$activeSites = F2(
+	function (healthCenters, records) {
+		var withRecords = $elm$core$Set$fromList(
+			A2(
+				$elm$core$List$map,
+				function ($) {
+					return $.healthCenter;
+				},
+				records));
+		return A2(
+			$elm$core$List$filter,
+			function (healthCenter) {
+				return A2($elm$core$Set$member, healthCenter.id, withRecords);
+			},
+			healthCenters);
+	});
 var $elm_community$list_extra$List$Extra$find = F2(
 	function (predicate, list) {
 		find:
@@ -45843,7 +45922,8 @@ var $elm_community$list_extra$List$Extra$find = F2(
 			}
 		}
 	});
-var $author$project$Pages$Dashboard$Model$FilterSite = {$: 'FilterSite'};
+var $author$project$Pages$Dashboard$Model$OptionAll = {$: 'OptionAll'};
+var $author$project$Pages$Dashboard$View$pageClass = 'ehs-dashboard__page overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200';
 var $author$project$Pages$Dashboard$Model$FilterTime = {$: 'FilterTime'};
 var $author$project$Pages$Dashboard$Utils$drillYears = F2(
 	function (currentDate, firstCohortDate) {
@@ -45861,17 +45941,10 @@ var $author$project$Pages$Dashboard$Utils$drillYears = F2(
 		return $elm$core$List$reverse(
 			A2($elm$core$List$range, firstYear, currentYear));
 	});
-var $elm$core$List$sort = function (xs) {
-	return A2($elm$core$List$sortBy, $elm$core$Basics$identity, xs);
-};
 var $author$project$Pages$Dashboard$Model$Filter = F3(
 	function (key, options, selected) {
 		return {key: key, options: options, selected: selected};
 	});
-var $author$project$Pages$Dashboard$Model$OptionAll = {$: 'OptionAll'};
-var $author$project$Pages$Dashboard$Model$OptionName = function (a) {
-	return {$: 'OptionName', a: a};
-};
 var $author$project$Pages$Dashboard$Model$PeriodWeek = {$: 'PeriodWeek'};
 var $author$project$Pages$Dashboard$Model$PeriodYear = {$: 'PeriodYear'};
 var $author$project$Pages$Dashboard$Model$PeriodMonth = {$: 'PeriodMonth'};
@@ -45883,12 +45956,46 @@ var $author$project$Pages$Dashboard$Model$FilterLocation = {$: 'FilterLocation'}
 var $author$project$Pages$Dashboard$Model$OptionHealthCenter = function (a) {
 	return {$: 'OptionHealthCenter', a: a};
 };
-var $author$project$Pages$Dashboard$Utils$filtersFor = F3(
-	function (dashboard, site, healthCenters) {
-		var siteOptions = A2(
-			$elm$core$List$map,
-			$author$project$Pages$Dashboard$Model$OptionHealthCenter,
-			$author$project$Pages$Components$Utils$healthCentersByName(healthCenters));
+var $author$project$Pages$Dashboard$Model$OptionCatchmentArea = function (a) {
+	return {$: 'OptionCatchmentArea', a: a};
+};
+var $elm_community$maybe_extra$Maybe$Extra$filter = F2(
+	function (f, m) {
+		var _v0 = A2($elm$core$Maybe$map, f, m);
+		if ((_v0.$ === 'Just') && _v0.a) {
+			return m;
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Pages$Dashboard$Utils$selectedFilterValue = F2(
+	function (model, filter) {
+		return A2(
+			$elm$core$Maybe$withDefault,
+			filter.selected,
+			A2(
+				$elm_community$maybe_extra$Maybe$Extra$filter,
+				function (option) {
+					return A2($elm$core$List$member, option, filter.options);
+				},
+				A2($pzp1997$assoc_list$AssocList$get, filter.key, model.selectedFilters)));
+	});
+var $author$project$Pages$Dashboard$Utils$filtersFor = F4(
+	function (dashboard, catchmentAreas, sites, model) {
+		var siteOptions = function (inSite) {
+			return A2(
+				$elm$core$List$map,
+				$author$project$Pages$Dashboard$Model$OptionHealthCenter,
+				A2(
+					$elm$core$List$filter,
+					A2(
+						$elm$core$Basics$composeR,
+						function ($) {
+							return $.id;
+						},
+						inSite),
+					$author$project$Pages$Components$Utils$healthCentersByName(sites)));
+		};
 		var timeFilter = A3(
 			$author$project$Pages$Dashboard$Model$Filter,
 			$author$project$Pages$Dashboard$Model$FilterTime,
@@ -45899,41 +46006,67 @@ var $author$project$Pages$Dashboard$Utils$filtersFor = F3(
 					[$author$project$Pages$Dashboard$Model$PeriodWeek, $author$project$Pages$Dashboard$Model$PeriodMonth, $author$project$Pages$Dashboard$Model$PeriodQuarter, $author$project$Pages$Dashboard$Model$PeriodYear])),
 			$author$project$Pages$Dashboard$Model$OptionPeriod($author$project$Pages$Dashboard$Model$PeriodMonth));
 		if (dashboard.$ === 'Facility') {
+			var options = siteOptions(
+				$elm$core$Basics$always(true));
 			return _List_fromArray(
 				[
 					A3(
 					$author$project$Pages$Dashboard$Model$Filter,
 					$author$project$Pages$Dashboard$Model$FilterSite,
-					siteOptions,
+					options,
 					A2(
 						$elm$core$Maybe$withDefault,
 						$author$project$Pages$Dashboard$Model$OptionAll,
-						$elm$core$List$head(siteOptions))),
+						$elm$core$List$head(options))),
 					timeFilter
 				]);
 		} else {
-			var districtOptions = A2(
+			var siteIds = A2(
 				$elm$core$List$map,
-				$author$project$Pages$Dashboard$Model$OptionName,
-				$elm$core$List$sort(
+				function ($) {
+					return $.id;
+				},
+				sites);
+			var areaOptions = A2(
+				$elm$core$List$map,
+				$author$project$Pages$Dashboard$Model$OptionCatchmentArea,
+				A2(
+					$elm$core$List$sortBy,
 					A2(
-						$elm$core$List$map,
+						$elm$core$Basics$composeR,
 						function ($) {
 							return $.name;
 						},
-						$pzp1997$assoc_list$AssocList$values(
-							$author$project$Utils$GeoLocation$getGeoDistricts(site)))));
+						$elm$core$String$toLower),
+					A2(
+						$elm$core$List$filter,
+						A2(
+							$elm$core$Basics$composeR,
+							function ($) {
+								return $.healthCenters;
+							},
+							$elm$core$List$any(
+								function (id) {
+									return A2($elm$core$List$member, id, siteIds);
+								})),
+						catchmentAreas)));
+			var locationFilter = A3(
+				$author$project$Pages$Dashboard$Model$Filter,
+				$author$project$Pages$Dashboard$Model$FilterLocation,
+				A2($elm$core$List$cons, $author$project$Pages$Dashboard$Model$OptionAll, areaOptions),
+				$author$project$Pages$Dashboard$Model$OptionAll);
 			return _List_fromArray(
 				[
-					A3(
-					$author$project$Pages$Dashboard$Model$Filter,
-					$author$project$Pages$Dashboard$Model$FilterLocation,
-					A2($elm$core$List$cons, $author$project$Pages$Dashboard$Model$OptionAll, districtOptions),
-					$author$project$Pages$Dashboard$Model$OptionAll),
+					locationFilter,
 					A3(
 					$author$project$Pages$Dashboard$Model$Filter,
 					$author$project$Pages$Dashboard$Model$FilterSite,
-					A2($elm$core$List$cons, $author$project$Pages$Dashboard$Model$OptionAll, siteOptions),
+					A2(
+						$elm$core$List$cons,
+						$author$project$Pages$Dashboard$Model$OptionAll,
+						siteOptions(
+							$author$project$Pages$Dashboard$Utils$inLocation(
+								A2($author$project$Pages$Dashboard$Utils$selectedFilterValue, model, locationFilter)))),
 					$author$project$Pages$Dashboard$Model$OptionAll),
 					timeFilter
 				]);
@@ -46172,23 +46305,33 @@ var $author$project$Pages$Dashboard$View$viewBanner = F4(
 						[
 							$elm$html$Html$Attributes$class('ehs-dashboard__actions flex items-center justify-start gap-6 md:justify-end')
 						]),
-					_List_fromArray(
-						[
-							A3($author$project$Pages$Dashboard$View$viewBannerAction, exportMsg, $author$project$Pages$Dashboard$Model$Export, language),
-							A3($author$project$Pages$Dashboard$View$viewBannerAction, $author$project$Pages$Dashboard$Model$PrintPage, $author$project$Pages$Dashboard$Model$Print, language),
-							A2(
-							$elm$html$Html$a,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$href('/user/logout'),
-									$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$bannerActionClass)
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text(
-									A2($author$project$Pages$Dashboard$View$translateLabel, language, $author$project$Pages$Dashboard$Model$LogOut))
-								]))
-						]))
+					_Utils_ap(
+						A3(
+							$elm_community$maybe_extra$Maybe$Extra$unwrap,
+							_List_Nil,
+							function (msg) {
+								return _List_fromArray(
+									[
+										A3($author$project$Pages$Dashboard$View$viewBannerAction, msg, $author$project$Pages$Dashboard$Model$Export, language)
+									]);
+							},
+							exportMsg),
+						_List_fromArray(
+							[
+								A3($author$project$Pages$Dashboard$View$viewBannerAction, $author$project$Pages$Dashboard$Model$PrintPage, $author$project$Pages$Dashboard$Model$Print, language),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$href('/user/logout'),
+										$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$bannerActionClass)
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text(
+										A2($author$project$Pages$Dashboard$View$translateLabel, language, $author$project$Pages$Dashboard$Model$LogOut))
+									]))
+							])))
 				]));
 	});
 var $author$project$Pages$Dashboard$Model$NotImplementedBadge = {$: 'NotImplementedBadge'};
@@ -46265,13 +46408,6 @@ var $author$project$Pages$Dashboard$View$viewTileRow = F2(
 				$author$project$Pages$Dashboard$View$viewTile(language),
 				tiles));
 	});
-var $author$project$Pages$Dashboard$Utils$dashboardSlug = function (dashboard) {
-	if (dashboard.$ === 'Facility') {
-		return 'facility';
-	} else {
-		return 'program';
-	}
-};
 var $elm$html$Html$h2 = _VirtualDom_node('h2');
 var $elm$html$Html$Attributes$id = $elm$html$Html$Attributes$stringProperty('id');
 var $author$project$Pages$Dashboard$Model$Return = {$: 'Return'};
@@ -46702,6 +46838,13 @@ var $author$project$Pages$Dashboard$Utils$filterLabel = function (key) {
 			return $author$project$Translate$DashboardLabel($author$project$Pages$Dashboard$Model$Time);
 	}
 };
+var $author$project$Pages$Dashboard$Utils$dashboardSlug = function (dashboard) {
+	if (dashboard.$ === 'Facility') {
+		return 'facility';
+	} else {
+		return 'program';
+	}
+};
 var $author$project$Pages$Dashboard$Utils$filterKeySlug = function (key) {
 	switch (key.$) {
 		case 'FilterLocation':
@@ -46719,12 +46862,12 @@ var $author$project$Pages$Dashboard$Utils$filterOptionLabel = F2(
 		switch (option.$) {
 			case 'OptionAll':
 				return A2($author$project$Translate$translate, language, $author$project$Translate$All);
+			case 'OptionCatchmentArea':
+				var area = option.a;
+				return area.name;
 			case 'OptionHealthCenter':
 				var healthCenter = option.a;
 				return healthCenter.name;
-			case 'OptionName':
-				var name = option.a;
-				return name;
 			default:
 				var period = option.a;
 				return A2(
@@ -46748,12 +46891,12 @@ var $author$project$Pages$Dashboard$Utils$filterOptionValue = function (option) 
 	switch (option.$) {
 		case 'OptionAll':
 			return 'all';
+		case 'OptionCatchmentArea':
+			var area = option.a;
+			return 'catchment-area-' + $elm$core$String$fromInt(area.id);
 		case 'OptionHealthCenter':
 			var healthCenter = option.a;
 			return 'health-center-' + $elm$core$String$fromInt(healthCenter.id);
-		case 'OptionName':
-			var name = option.a;
-			return 'name-' + name;
 		default:
 			var period = option.a;
 			switch (period.$) {
@@ -46768,13 +46911,6 @@ var $author$project$Pages$Dashboard$Utils$filterOptionValue = function (option) 
 			}
 	}
 };
-var $author$project$Pages$Dashboard$Utils$selectedFilterValue = F2(
-	function (model, filter) {
-		return A2(
-			$elm$core$Maybe$withDefault,
-			filter.selected,
-			A2($pzp1997$assoc_list$AssocList$get, filter.key, model.selectedFilters));
-	});
 var $author$project$Pages$Dashboard$View$viewFilterControl = F4(
 	function (language, dashboard, model, filter) {
 		var selectedOption = A2($author$project$Pages$Dashboard$Utils$selectedFilterValue, model, filter);
@@ -46874,9 +47010,46 @@ var $author$project$Pages$Dashboard$View$viewFilterRow = F4(
 					A3($author$project$Pages$Dashboard$View$viewFilterControl, language, dashboard, model),
 					filters)));
 	});
+var $author$project$Pages$Dashboard$View$dashboardClass = 'ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6';
+var $elm$core$String$map = _String_map;
 var $author$project$Gizra$NominalDate$formatYYYYMMDD = function (date) {
 	return A2($justinmimbs$date$Date$format, 'yyyy-MM-dd', date);
 };
+var $author$project$Pages$Dashboard$Utils$exportFileName = F4(
+	function (dashboard, names, content, date) {
+		var safe = function (_char) {
+			return (A2(
+				$elm$core$String$contains,
+				$elm$core$String$fromChar(_char),
+				'/\u005C:*?\u0022<>|') || ($elm$core$Char$toCode(_char) < 32)) ? _Utils_chr(' ') : _char;
+		};
+		var nameWords = A2(
+			$elm$core$List$concatMap,
+			A2(
+				$elm$core$Basics$composeR,
+				$elm$core$String$toLower,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$String$map(safe),
+					$elm$core$String$words)),
+			names);
+		return A2(
+			$elm$core$String$join,
+			'-',
+			_Utils_ap(
+				A2(
+					$elm$core$List$cons,
+					'healthystart',
+					A2(
+						$elm$core$List$cons,
+						$author$project$Pages$Dashboard$Utils$dashboardSlug(dashboard),
+						nameWords)),
+				_List_fromArray(
+					[
+						content,
+						$author$project$Gizra$NominalDate$formatYYYYMMDD(date)
+					]))) + '.csv';
+	});
 var $elm_community$list_extra$List$Extra$count = function (predicate) {
 	return A2(
 		$elm$core$List$foldl,
@@ -46889,15 +47062,6 @@ var $elm_community$list_extra$List$Extra$count = function (predicate) {
 var $author$project$Pages$Dashboard$Model$Tile = F3(
 	function (label, value, implementation) {
 		return {label: label, value: value, implementation: implementation};
-	});
-var $elm_community$maybe_extra$Maybe$Extra$filter = F2(
-	function (f, m) {
-		var _v0 = A2($elm$core$Maybe$map, f, m);
-		if ((_v0.$ === 'Just') && _v0.a) {
-			return m;
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
 	});
 var $author$project$Pages$Dashboard$Figures$inSpan = function (span) {
 	return A2($justinmimbs$date$Date$isBetween, span.start, span.end);
@@ -46916,8 +47080,6 @@ var $author$project$Pages$Dashboard$Figures$concludedIn = function (span) {
 			false,
 			$author$project$Pages$Dashboard$Figures$inSpan(span)));
 };
-var $author$project$Pages$Dashboard$Model$LostToFollowUp = {$: 'LostToFollowUp'};
-var $author$project$Pages$Dashboard$Model$NotImplemented = {$: 'NotImplemented'};
 var $author$project$Pages$Dashboard$Figures$gestationalAgeDays = F2(
 	function (record, date) {
 		return A2(
@@ -46927,6 +47089,17 @@ var $author$project$Pages$Dashboard$Figures$gestationalAgeDays = F2(
 			},
 			record.edd);
 	});
+var $author$project$Pages$Dashboard$Figures$inCareAgeDays = F2(
+	function (currentDate, record) {
+		return $elm_community$maybe_extra$Maybe$Extra$isJust(record.dateConcluded) ? $elm$core$Maybe$Nothing : A2(
+			$elm_community$maybe_extra$Maybe$Extra$filter,
+			function (days) {
+				return (days >= 0) && (days < 294);
+			},
+			A2($author$project$Pages$Dashboard$Figures$gestationalAgeDays, record, currentDate));
+	});
+var $author$project$Pages$Dashboard$Model$LostToFollowUp = {$: 'LostToFollowUp'};
+var $author$project$Pages$Dashboard$Model$NotImplemented = {$: 'NotImplemented'};
 var $author$project$Pages$Dashboard$Figures$firstTrimesterEndDays = 91;
 var $author$project$Pages$Dashboard$Figures$secondTrimesterEndDays = 196;
 var $author$project$Pages$Dashboard$Model$WomenCurrentlyInAncCare = {$: 'WomenCurrentlyInAncCare'};
@@ -46961,14 +47134,7 @@ var $author$project$Pages$Dashboard$Figures$tiles = F5(
 			records);
 		var inCare = A2(
 			$elm$core$List$filterMap,
-			function (record) {
-				return $elm_community$maybe_extra$Maybe$Extra$isJust(record.dateConcluded) ? $elm$core$Maybe$Nothing : A2(
-					$elm_community$maybe_extra$Maybe$Extra$filter,
-					function (days) {
-						return (days >= 0) && (days < 294);
-					},
-					A2($author$project$Pages$Dashboard$Figures$gestationalAgeDays, record, currentDate));
-			},
+			$author$project$Pages$Dashboard$Figures$inCareAgeDays(currentDate),
 			records);
 		var countInCare = function (isInTrimester) {
 			return A2($elm_community$list_extra$List$Extra$count, isInTrimester, inCare);
@@ -47082,37 +47248,31 @@ var $author$project$Pages$Dashboard$Figures$received = function (indicator) {
 };
 var $author$project$Pages$Dashboard$Model$SupplementCoverage = {$: 'SupplementCoverage'};
 var $author$project$Pages$Dashboard$Model$ProphylaxisCoverage = {$: 'ProphylaxisCoverage'};
-var $author$project$Pages$Dashboard$Figures$coverage = F2(
-	function (span, records) {
-		var seen = A2(
-			$elm$core$List$filter,
-			$author$project$Pages$Dashboard$Figures$seenIn(span),
-			records);
+var $author$project$Pages$Dashboard$Figures$coverage = F3(
+	function (currentDate, span, records) {
+		var calcium = A2(
+			$author$project$Pages$Dashboard$Figures$rate,
+			$author$project$Pages$Dashboard$Figures$received($author$project$Backend$Dashboard$Model$IndicatorCalcium),
+			A2(
+				$elm$core$List$filter,
+				A2(
+					$elm$core$Basics$composeR,
+					$author$project$Pages$Dashboard$Figures$inCareAgeDays(currentDate),
+					$elm_community$maybe_extra$Maybe$Extra$isJust),
+				records));
+		var aspirin = A2(
+			$author$project$Pages$Dashboard$Figures$rate,
+			$author$project$Pages$Dashboard$Figures$received($author$project$Backend$Dashboard$Model$IndicatorAspirin),
+			A2(
+				$elm$core$List$filter,
+				function (record) {
+					return record.preEclampsiaRisk && A2($author$project$Pages$Dashboard$Figures$seenIn, span, record);
+				},
+				records));
 		return _List_fromArray(
 			[
-				A4(
-				$author$project$Pages$Dashboard$Model$Coverage,
-				$author$project$Pages$Dashboard$Model$Aspirin,
-				$author$project$Pages$Dashboard$Model$ProphylaxisCoverage,
-				A2(
-					$author$project$Pages$Dashboard$Figures$rate,
-					$author$project$Pages$Dashboard$Figures$received($author$project$Backend$Dashboard$Model$IndicatorAspirin),
-					A2(
-						$elm$core$List$filter,
-						function ($) {
-							return $.preEclampsiaRisk;
-						},
-						seen)),
-				$author$project$Pages$Dashboard$Model$Implemented),
-				A4(
-				$author$project$Pages$Dashboard$Model$Coverage,
-				$author$project$Pages$Dashboard$Model$Calcium,
-				$author$project$Pages$Dashboard$Model$ProphylaxisCoverage,
-				A2(
-					$author$project$Pages$Dashboard$Figures$rate,
-					$author$project$Pages$Dashboard$Figures$received($author$project$Backend$Dashboard$Model$IndicatorCalcium),
-					seen),
-				$author$project$Pages$Dashboard$Model$Implemented),
+				A4($author$project$Pages$Dashboard$Model$Coverage, $author$project$Pages$Dashboard$Model$Aspirin, $author$project$Pages$Dashboard$Model$ProphylaxisCoverage, aspirin, $author$project$Pages$Dashboard$Model$Implemented),
+				A4($author$project$Pages$Dashboard$Model$Coverage, $author$project$Pages$Dashboard$Model$Calcium, $author$project$Pages$Dashboard$Model$ProphylaxisCoverage, calcium, $author$project$Pages$Dashboard$Model$Implemented),
 				A4($author$project$Pages$Dashboard$Model$Coverage, $author$project$Pages$Dashboard$Model$Sqlns, $author$project$Pages$Dashboard$Model$SupplementCoverage, $elm$core$Maybe$Nothing, $author$project$Pages$Dashboard$Model$NotImplemented)
 			]);
 	});
@@ -47188,6 +47348,11 @@ var $author$project$Pages$Dashboard$Figures$currentSpan = F3(
 			}
 		}();
 		return A2($author$project$Pages$Dashboard$Figures$Span, start, currentDate);
+	});
+var $author$project$Pages$Dashboard$Figures$alertWhenAny = F2(
+	function (toLabel, found) {
+		return (found > 0) ? $elm$core$Maybe$Just(
+			toLabel(found)) : $elm$core$Maybe$Nothing;
 	});
 var $author$project$Pages$Dashboard$Figures$previousSpan = F2(
 	function (period, span) {
@@ -47418,14 +47583,13 @@ var $author$project$Pages$Dashboard$Figures$earlyUltrasoundRate = function (span
 					function (weekTwenty) {
 						return A2($author$project$Pages$Dashboard$Figures$inSpan, span, weekTwenty) && A2(
 							$elm$core$List$any,
-							A2(
-								$elm$core$Basics$composeR,
-								function ($) {
-									return $.date;
-								},
-								$author$project$Pages$Dashboard$Figures$isBefore(
-									A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, weekTwenty))),
-							$author$project$Pages$Dashboard$Figures$antenatalVisits(record));
+							function (visit) {
+								return visit.nurse && A2(
+									$author$project$Pages$Dashboard$Figures$isBefore,
+									A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, weekTwenty),
+									visit.date);
+							},
+							record.visits);
 					},
 					$author$project$Pages$Dashboard$Figures$weekTwentyDate(record));
 			}),
@@ -47446,52 +47610,59 @@ var $author$project$Pages$Dashboard$Figures$earlyUltrasoundRate = function (span
 			}));
 };
 var $author$project$Pages$Dashboard$Model$SitesWithInadequateGwg = {$: 'SitesWithInadequateGwg'};
-var $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate = function (span) {
+var $author$project$Pages$Dashboard$Figures$bornIn = function (span) {
 	return A2(
 		$elm$core$Basics$composeR,
 		$elm$core$List$filterMap(
 			function ($) {
 				return $.child;
 			}),
-		A2(
-			$elm$core$Basics$composeR,
-			$elm$core$List$filter(
+		$elm$core$List$filter(
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.birthDate;
+				},
 				A2(
-					$elm$core$Basics$composeR,
-					function ($) {
-						return $.birthDate;
-					},
-					A2(
-						$elm_community$maybe_extra$Maybe$Extra$unwrap,
-						false,
-						$author$project$Pages$Dashboard$Figures$inSpan(span)))),
-			$author$project$Pages$Dashboard$Figures$rate(
-				function (child) {
-					return A2(
-						$elm$core$Maybe$withDefault,
-						true,
-						A3(
-							$elm$core$Maybe$map2,
-							F2(
-								function (birthDate, examDate) {
-									return A2($author$project$Gizra$NominalDate$diffDays, birthDate, examDate) > 1;
-								}),
-							child.birthDate,
-							child.birthWeightDate));
-				})));
+					$elm_community$maybe_extra$Maybe$Extra$unwrap,
+					false,
+					$author$project$Pages$Dashboard$Figures$inSpan(span)))));
 };
-var $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold = {
-	rate: $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate,
-	crosses: function (value) {
-		return value > 5;
-	}
+var $author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed = F2(
+	function (currentDate, child) {
+		return A3(
+			$elm_community$maybe_extra$Maybe$Extra$unwrap,
+			true,
+			function (birthDate) {
+				return A2(
+					$author$project$Gizra$NominalDate$diffDays,
+					birthDate,
+					A2($elm$core$Maybe$withDefault, currentDate, child.birthWeightDate)) > 1;
+			},
+			child.birthDate);
+	});
+var $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate = F2(
+	function (currentDate, span) {
+		return A2(
+			$elm$core$Basics$composeR,
+			$author$project$Pages$Dashboard$Figures$bornIn(span),
+			$author$project$Pages$Dashboard$Figures$rate(
+				$author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed(currentDate)));
+	});
+var $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold = function (currentDate) {
+	return {
+		rate: $author$project$Pages$Dashboard$Figures$delayedBirthWeightRate(currentDate),
+		crosses: function (value) {
+			return value > 5;
+		}
+	};
 };
 var $author$project$Pages$Dashboard$Model$EarlyUltrasoundCoverageSites = {$: 'EarlyUltrasoundCoverageSites'};
 var $author$project$Pages$Dashboard$Model$EarlyAncCoverageFirstTrimester = {$: 'EarlyAncCoverageFirstTrimester'};
 var $author$project$Pages$Dashboard$Model$SitesWithPoorChildGrowthOutcomes = {$: 'SitesWithPoorChildGrowthOutcomes'};
 var $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths = {$: 'SitesWithElevatedPretermOrSgaBirths'};
 var $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording = {$: 'SitesWithDelayedBirthWeightRecording'};
-var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
+var $author$project$Pages$Dashboard$Figures$programIndicators = function (currentDate) {
 	var indicator = F4(
 		function (id, label, implementation, threshold) {
 			return {
@@ -47544,7 +47715,12 @@ var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
 					return value > 10;
 				}
 			}),
-			A4(indicator, 'delayed-bw', $author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording, $author$project$Pages$Dashboard$Model$Implemented, $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold),
+			A4(
+			indicator,
+			'delayed-bw',
+			$author$project$Pages$Dashboard$Model$SitesWithDelayedBirthWeightRecording,
+			$author$project$Pages$Dashboard$Model$Implemented,
+			$author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold(currentDate)),
 			A4(indicator, 'preterm-sga', $author$project$Pages$Dashboard$Model$SitesWithElevatedPretermOrSgaBirths, $author$project$Pages$Dashboard$Model$PartlyImplemented, $author$project$Pages$Dashboard$Figures$pretermThreshold),
 			A4(
 			indicator,
@@ -47559,7 +47735,7 @@ var $author$project$Pages$Dashboard$Figures$programIndicators = function () {
 				crosses: $elm$core$Basics$always(false)
 			})
 		]);
-}();
+};
 var $author$project$Pages$Dashboard$Model$TotalDeliveriesProgram = {$: 'TotalDeliveriesProgram'};
 var $author$project$Pages$Dashboard$Model$AlertSitesWithPretermRate = function (a) {
 	return {$: 'AlertSitesWithPretermRate', a: a};
@@ -47572,12 +47748,13 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 		var span = A3($author$project$Pages$Dashboard$Figures$currentSpan, currentDate, firstCohortDate, period);
 		var alert = F2(
 			function (toLabel, threshold) {
-				var sites = A2(
-					$elm_community$list_extra$List$Extra$count,
-					threshold.crosses,
-					A3($author$project$Pages$Dashboard$Figures$siteRates, threshold, span, records));
-				return (sites > 0) ? $elm$core$Maybe$Just(
-					toLabel(sites)) : $elm$core$Maybe$Nothing;
+				return A2(
+					$author$project$Pages$Dashboard$Figures$alertWhenAny,
+					toLabel,
+					A2(
+						$elm_community$list_extra$List$Extra$count,
+						threshold.crosses,
+						A3($author$project$Pages$Dashboard$Figures$siteRates, threshold, span, records)));
 			});
 		var blocks = A6(
 			$author$project$Pages$Dashboard$Figures$indicatorFigures,
@@ -47589,7 +47766,7 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 				function (_v0, _v1) {
 					return $elm$core$Maybe$Nothing;
 				}),
-			$author$project$Pages$Dashboard$Figures$programIndicators);
+			$author$project$Pages$Dashboard$Figures$programIndicators(currentDate));
 		return {
 			kpis: blocks.kpis,
 			tiles: A5($author$project$Pages$Dashboard$Figures$tiles, currentDate, span, $author$project$Pages$Dashboard$Model$TotalDeliveriesProgram, $author$project$Pages$Dashboard$Figures$isBirth, records),
@@ -47598,13 +47775,33 @@ var $author$project$Pages$Dashboard$Figures$programFigures = F4(
 				$elm$core$Basics$identity,
 				_List_fromArray(
 					[
-						A2(alert, $author$project$Pages$Dashboard$Model$AlertSitesWithDelayedBirthWeightRecording, $author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold),
+						A2(
+						alert,
+						$author$project$Pages$Dashboard$Model$AlertSitesWithDelayedBirthWeightRecording,
+						$author$project$Pages$Dashboard$Figures$delayedBirthWeightThreshold(currentDate)),
 						A2(alert, $author$project$Pages$Dashboard$Model$AlertSitesWithPretermRate, $author$project$Pages$Dashboard$Figures$pretermThreshold)
 					])),
 			series: blocks.series,
-			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, records),
-			alertsImplementation: $author$project$Pages$Dashboard$Model$Implemented
+			coverage: A3($author$project$Pages$Dashboard$Figures$coverage, currentDate, span, records)
 		};
+	});
+var $author$project$Pages$Dashboard$Utils$programRecords = F2(
+	function (location, site) {
+		var counted = function (healthCenter) {
+			if (site.$ === 'OptionHealthCenter') {
+				var selected = site.a;
+				return _Utils_eq(healthCenter, selected.id);
+			} else {
+				return A2($author$project$Pages$Dashboard$Utils$inLocation, location, healthCenter);
+			}
+		};
+		return $elm$core$List$filter(
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.healthCenter;
+				},
+				counted));
 	});
 var $author$project$Pages$Dashboard$Model$OpenDrill = function (a) {
 	return {$: 'OpenDrill', a: a};
@@ -47956,11 +48153,40 @@ var $author$project$Pages$Dashboard$Model$AlertPretermRateExceeded = {$: 'AlertP
 var $author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight = function (a) {
 	return {$: 'AlertBirthsMissingBirthWeight', a: a};
 };
-var $author$project$Pages$Dashboard$Figures$facilityAlerts = _List_fromArray(
-	[
-		$author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight(3),
-		$author$project$Pages$Dashboard$Model$AlertPretermRateExceeded
-	]);
+var $author$project$Pages$Dashboard$Figures$facilityAlerts = F2(
+	function (currentDate, records) {
+		var lastSevenDays = A2(
+			$author$project$Pages$Dashboard$Figures$Span,
+			A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, -6, currentDate),
+			currentDate);
+		var monthSoFar = A2(
+			$author$project$Pages$Dashboard$Figures$Span,
+			A2($justinmimbs$date$Date$floor, $justinmimbs$date$Date$Month, currentDate),
+			currentDate);
+		return A2(
+			$elm$core$List$filterMap,
+			$elm$core$Basics$identity,
+			_List_fromArray(
+				[
+					A2(
+					$author$project$Pages$Dashboard$Figures$alertWhenAny,
+					$author$project$Pages$Dashboard$Model$AlertBirthsMissingBirthWeight,
+					A2(
+						$elm_community$list_extra$List$Extra$count,
+						$author$project$Pages$Dashboard$Figures$birthWeightMissingOrDelayed(currentDate),
+						A2($author$project$Pages$Dashboard$Figures$bornIn, lastSevenDays, records))),
+					A2(
+					$elm$core$Maybe$map,
+					$elm$core$Basics$always($author$project$Pages$Dashboard$Model$AlertPretermRateExceeded),
+					A2(
+						$elm_community$maybe_extra$Maybe$Extra$filter,
+						$author$project$Pages$Dashboard$Figures$pretermThreshold.crosses,
+						A2($author$project$Pages$Dashboard$Figures$pretermRate, monthSoFar, records)))
+				]));
+	});
+var $elm$core$List$sort = function (xs) {
+	return A2($elm$core$List$sortBy, $elm$core$Basics$identity, xs);
+};
 var $author$project$Pages$Dashboard$Figures$median = function (values) {
 	var sorted = $elm$core$List$sort(values);
 	var middle = ($elm$core$List$length(sorted) / 2) | 0;
@@ -48136,26 +48362,10 @@ var $author$project$Pages$Dashboard$Figures$facilityFigures = F5(
 					$elm$core$Basics$eq(
 						$elm$core$Maybe$Just($author$project$Backend$Dashboard$Model$FacilityDelivery))),
 				siteRecords),
-			alerts: $author$project$Pages$Dashboard$Figures$facilityAlerts,
+			alerts: A2($author$project$Pages$Dashboard$Figures$facilityAlerts, currentDate, siteRecords),
 			series: blocks.series,
-			coverage: A2($author$project$Pages$Dashboard$Figures$coverage, span, siteRecords),
-			alertsImplementation: $author$project$Pages$Dashboard$Model$NotImplemented
+			coverage: A3($author$project$Pages$Dashboard$Figures$coverage, currentDate, span, siteRecords)
 		};
-	});
-var $author$project$Pages$Dashboard$Model$ProgramLevel = {$: 'ProgramLevel'};
-var $author$project$Pages$Dashboard$View$resolveSiteName = F3(
-	function (language, dashboard, selectedOption) {
-		if (dashboard.$ === 'Facility') {
-			return A2(
-				$elm$core$Maybe$withDefault,
-				'',
-				A2(
-					$elm$core$Maybe$map,
-					$author$project$Pages$Dashboard$Utils$filterOptionLabel(language),
-					selectedOption($author$project$Pages$Dashboard$Model$FilterSite)));
-		} else {
-			return A2($author$project$Pages$Dashboard$View$translateLabel, language, $author$project$Pages$Dashboard$Model$ProgramLevel);
-		}
 	});
 var $author$project$Pages$Dashboard$View$viewAlert = F2(
 	function (language, alert) {
@@ -48190,8 +48400,8 @@ var $author$project$Pages$Dashboard$View$viewAlert = F2(
 	});
 var $author$project$Pages$Dashboard$Model$CriticalAlerts = {$: 'CriticalAlerts'};
 var $author$project$Pages$Dashboard$Model$NoActiveAlerts = {$: 'NoActiveAlerts'};
-var $author$project$Pages$Dashboard$View$viewAlertsPanel = F3(
-	function (language, implementation, alerts) {
+var $author$project$Pages$Dashboard$View$viewAlertsPanel = F2(
+	function (language, alerts) {
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -48219,7 +48429,6 @@ var $author$project$Pages$Dashboard$View$viewAlertsPanel = F3(
 						]),
 					_List_fromArray(
 						[
-							A2($author$project$Pages$Dashboard$View$viewImplementationBadge, language, implementation),
 							$elm$core$List$isEmpty(alerts) ? A2(
 							$elm$html$Html$p,
 							_List_fromArray(
@@ -48295,170 +48504,209 @@ var $author$project$Pages$Components$TrendChart$xLabel = F3(
 					$elm$svg$Svg$text(label)
 				]));
 	});
+var $elm$core$List$maximum = function (list) {
+	if (list.b) {
+		var x = list.a;
+		var xs = list.b;
+		return $elm$core$Maybe$Just(
+			A3($elm$core$List$foldl, $elm$core$Basics$max, x, xs));
+	} else {
+		return $elm$core$Maybe$Nothing;
+	}
+};
 var $author$project$Pages$Components$TrendChart$plotTop = 14;
 var $author$project$Pages$Components$TrendChart$plotHeight = $author$project$Pages$Components$TrendChart$plotBottom - $author$project$Pages$Components$TrendChart$plotTop;
-var $author$project$Pages$Components$TrendChart$yAt = function (value) {
-	return $author$project$Pages$Components$TrendChart$plotBottom - ((value / 100) * $author$project$Pages$Components$TrendChart$plotHeight);
-};
+var $author$project$Pages$Components$TrendChart$yAt = F2(
+	function (top, value) {
+		return $author$project$Pages$Components$TrendChart$plotBottom - ((value / top) * $author$project$Pages$Components$TrendChart$plotHeight);
+	});
 var $elm$svg$Svg$Attributes$points = _VirtualDom_attribute('points');
 var $elm$svg$Svg$polyline = $elm$svg$Svg$trustedNode('polyline');
 var $elm$svg$Svg$Attributes$strokeLinecap = _VirtualDom_attribute('stroke-linecap');
 var $elm$svg$Svg$Attributes$strokeLinejoin = _VirtualDom_attribute('stroke-linejoin');
 var $elm$svg$Svg$Attributes$strokeDasharray = _VirtualDom_attribute('stroke-dasharray');
-var $author$project$Pages$Components$TrendChart$seriesLayer = function (series) {
-	var pointCount = $elm$core$List$length(series.points);
-	var polyline = function (coordinates) {
-		return A2(
-			$elm$svg$Svg$polyline,
-			_List_fromArray(
-				[
-					$elm$svg$Svg$Attributes$points(
-					A2(
-						$elm$core$String$join,
-						' ',
+var $author$project$Pages$Components$TrendChart$seriesLayer = F2(
+	function (top, series) {
+		var pointCount = $elm$core$List$length(series.points);
+		var polyline = function (coordinates) {
+			return A2(
+				$elm$svg$Svg$polyline,
+				_List_fromArray(
+					[
+						$elm$svg$Svg$Attributes$points(
 						A2(
-							$elm$core$List$map,
-							function (_v6) {
-								var x = _v6.a;
-								var y = _v6.b;
-								return $elm$core$String$fromFloat(x) + (',' + $elm$core$String$fromFloat(y));
-							},
-							coordinates))),
-					$elm$svg$Svg$Attributes$fill('none'),
-					$elm$svg$Svg$Attributes$stroke(series.color),
-					$elm$svg$Svg$Attributes$strokeWidth('2.5'),
-					$elm$svg$Svg$Attributes$strokeDasharray(series.dash),
-					$elm$svg$Svg$Attributes$strokeLinejoin('round'),
-					$elm$svg$Svg$Attributes$strokeLinecap('round')
-				]),
-			_List_Nil);
-	};
-	var marker = function (_v5) {
-		var x = _v5.a;
-		var y = _v5.b;
-		return A2(
-			$elm$svg$Svg$circle,
-			_List_fromArray(
-				[
-					$elm$svg$Svg$Attributes$cx(
-					$elm$core$String$fromFloat(x)),
-					$elm$svg$Svg$Attributes$cy(
-					$elm$core$String$fromFloat(y)),
-					$elm$svg$Svg$Attributes$r('3.5'),
-					$elm$svg$Svg$Attributes$fill(series.color)
-				]),
-			_List_Nil);
-	};
-	var runs = A2(
-		$elm$core$List$filter,
-		A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty),
-		A3(
-			$elm$core$List$foldr,
-			F2(
-				function (point, acc) {
-					var _v0 = _Utils_Tuple2(point, acc);
-					if (_v0.a.$ === 'Just') {
-						if (_v0.b.b) {
-							var coordinate = _v0.a.a;
-							var _v1 = _v0.b;
-							var run = _v1.a;
-							var rest = _v1.b;
-							return A2(
-								$elm$core$List$cons,
-								A2($elm$core$List$cons, coordinate, run),
-								rest);
-						} else {
-							var coordinate = _v0.a.a;
-							return _List_fromArray(
-								[
-									_List_fromArray(
-									[coordinate])
-								]);
-						}
-					} else {
-						if (_v0.b.b && (!_v0.b.a.b)) {
-							var _v2 = _v0.a;
-							var _v3 = _v0.b;
-							return acc;
-						} else {
-							var _v4 = _v0.a;
-							return A2($elm$core$List$cons, _List_Nil, acc);
-						}
-					}
-				}),
-			_List_Nil,
-			A2(
-				$elm$core$List$indexedMap,
+							$elm$core$String$join,
+							' ',
+							A2(
+								$elm$core$List$map,
+								function (_v6) {
+									var x = _v6.a;
+									var y = _v6.b;
+									return $elm$core$String$fromFloat(x) + (',' + $elm$core$String$fromFloat(y));
+								},
+								coordinates))),
+						$elm$svg$Svg$Attributes$fill('none'),
+						$elm$svg$Svg$Attributes$stroke(series.color),
+						$elm$svg$Svg$Attributes$strokeWidth('2.5'),
+						$elm$svg$Svg$Attributes$strokeDasharray(series.dash),
+						$elm$svg$Svg$Attributes$strokeLinejoin('round'),
+						$elm$svg$Svg$Attributes$strokeLinecap('round')
+					]),
+				_List_Nil);
+		};
+		var marker = function (_v5) {
+			var x = _v5.a;
+			var y = _v5.b;
+			return A2(
+				$elm$svg$Svg$circle,
+				_List_fromArray(
+					[
+						$elm$svg$Svg$Attributes$cx(
+						$elm$core$String$fromFloat(x)),
+						$elm$svg$Svg$Attributes$cy(
+						$elm$core$String$fromFloat(y)),
+						$elm$svg$Svg$Attributes$r('3.5'),
+						$elm$svg$Svg$Attributes$fill(series.color)
+					]),
+				_List_Nil);
+		};
+		var runs = A2(
+			$elm$core$List$filter,
+			A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty),
+			A3(
+				$elm$core$List$foldr,
 				F2(
-					function (index, value) {
-						return A2(
-							$elm$core$Maybe$map,
-							function (present) {
-								return _Utils_Tuple2(
-									A2($author$project$Pages$Components$TrendChart$xAt, pointCount, index),
-									$author$project$Pages$Components$TrendChart$yAt(present));
-							},
-							value);
+					function (point, acc) {
+						var _v0 = _Utils_Tuple2(point, acc);
+						if (_v0.a.$ === 'Just') {
+							if (_v0.b.b) {
+								var coordinate = _v0.a.a;
+								var _v1 = _v0.b;
+								var run = _v1.a;
+								var rest = _v1.b;
+								return A2(
+									$elm$core$List$cons,
+									A2($elm$core$List$cons, coordinate, run),
+									rest);
+							} else {
+								var coordinate = _v0.a.a;
+								return _List_fromArray(
+									[
+										_List_fromArray(
+										[coordinate])
+									]);
+							}
+						} else {
+							if (_v0.b.b && (!_v0.b.a.b)) {
+								var _v2 = _v0.a;
+								var _v3 = _v0.b;
+								return acc;
+							} else {
+								var _v4 = _v0.a;
+								return A2($elm$core$List$cons, _List_Nil, acc);
+							}
+						}
 					}),
-				series.points)));
-	return _Utils_ap(
-		A2($elm$core$List$map, polyline, runs),
-		A2(
-			$elm$core$List$concatMap,
-			$elm$core$List$map(marker),
-			runs));
-};
+				_List_Nil,
+				A2(
+					$elm$core$List$indexedMap,
+					F2(
+						function (index, value) {
+							return A2(
+								$elm$core$Maybe$map,
+								function (present) {
+									return _Utils_Tuple2(
+										A2($author$project$Pages$Components$TrendChart$xAt, pointCount, index),
+										A2($author$project$Pages$Components$TrendChart$yAt, top, present));
+								},
+								value);
+						}),
+					series.points)));
+		return _Utils_ap(
+			A2($elm$core$List$map, polyline, runs),
+			A2(
+				$elm$core$List$concatMap,
+				$elm$core$List$map(marker),
+				runs));
+	});
 var $elm$svg$Svg$Attributes$x1 = _VirtualDom_attribute('x1');
 var $elm$svg$Svg$Attributes$x2 = _VirtualDom_attribute('x2');
 var $elm$svg$Svg$Attributes$y1 = _VirtualDom_attribute('y1');
 var $elm$svg$Svg$Attributes$y2 = _VirtualDom_attribute('y2');
 var $elm$svg$Svg$line = $elm$svg$Svg$trustedNode('line');
-var $author$project$Pages$Components$TrendChart$gridAndYAxis = A2(
-	$elm$core$List$concatMap,
-	function (value) {
-		var y = $author$project$Pages$Components$TrendChart$yAt(value);
-		return _List_fromArray(
-			[
+var $author$project$Pages$Components$TrendChart$gridAndYAxis = F2(
+	function (axis, top) {
+		return A2(
+			$elm$core$List$concatMap,
+			function (value) {
+				var y = A2($author$project$Pages$Components$TrendChart$yAt, top, value);
+				return _List_fromArray(
+					[
+						A2(
+						$elm$svg$Svg$line,
+						_List_fromArray(
+							[
+								$elm$svg$Svg$Attributes$x1(
+								$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft)),
+								$elm$svg$Svg$Attributes$y1(
+								$elm$core$String$fromFloat(y)),
+								$elm$svg$Svg$Attributes$x2(
+								$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotRight)),
+								$elm$svg$Svg$Attributes$y2(
+								$elm$core$String$fromFloat(y)),
+								$elm$svg$Svg$Attributes$stroke('#e2e8f0'),
+								$elm$svg$Svg$Attributes$strokeWidth('1')
+							]),
+						_List_Nil),
+						A2(
+						$elm$svg$Svg$text_,
+						_List_fromArray(
+							[
+								$elm$svg$Svg$Attributes$x(
+								$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft - 10)),
+								$elm$svg$Svg$Attributes$y(
+								$elm$core$String$fromFloat(y + 4)),
+								$elm$svg$Svg$Attributes$textAnchor('end'),
+								$elm$svg$Svg$Attributes$fontSize('12'),
+								$elm$svg$Svg$Attributes$fill('#475569')
+							]),
+						_List_fromArray(
+							[
+								$elm$svg$Svg$text(
+								axis.tickLabel(value))
+							]))
+					]);
+			},
+			A2(
+				$elm$core$List$map,
+				function (index) {
+					return index * axis.step;
+				},
 				A2(
-				$elm$svg$Svg$line,
-				_List_fromArray(
-					[
-						$elm$svg$Svg$Attributes$x1(
-						$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft)),
-						$elm$svg$Svg$Attributes$y1(
-						$elm$core$String$fromFloat(y)),
-						$elm$svg$Svg$Attributes$x2(
-						$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotRight)),
-						$elm$svg$Svg$Attributes$y2(
-						$elm$core$String$fromFloat(y)),
-						$elm$svg$Svg$Attributes$stroke('#e2e8f0'),
-						$elm$svg$Svg$Attributes$strokeWidth('1')
-					]),
-				_List_Nil),
-				A2(
-				$elm$svg$Svg$text_,
-				_List_fromArray(
-					[
-						$elm$svg$Svg$Attributes$x(
-						$elm$core$String$fromFloat($author$project$Pages$Components$TrendChart$plotLeft - 10)),
-						$elm$svg$Svg$Attributes$y(
-						$elm$core$String$fromFloat(y + 4)),
-						$elm$svg$Svg$Attributes$textAnchor('end'),
-						$elm$svg$Svg$Attributes$fontSize('12'),
-						$elm$svg$Svg$Attributes$fill('#475569')
-					]),
-				_List_fromArray(
-					[
-						$elm$svg$Svg$text(
-						$elm$core$String$fromInt(value))
-					]))
-			]);
-	},
-	_List_fromArray(
-		[0, 20, 40, 60, 80, 100]));
+					$elm$core$List$range,
+					0,
+					$elm$core$Basics$round(top / axis.step))));
+	});
 var $elm$svg$Svg$Attributes$preserveAspectRatio = _VirtualDom_attribute('preserveAspectRatio');
 var $author$project$Pages$Components$TrendChart$view = function (config) {
 	var labelCount = $elm$core$List$length(config.xLabels);
+	var highest = A2(
+		$elm$core$Maybe$withDefault,
+		0,
+		$elm$core$List$maximum(
+			A2(
+				$elm$core$List$concatMap,
+				A2(
+					$elm$core$Basics$composeR,
+					function ($) {
+						return $.points;
+					},
+					$elm$core$List$filterMap($elm$core$Basics$identity)),
+				config.series)));
+	var top = A2(
+		$elm$core$Basics$max,
+		config.axis.top,
+		$elm$core$Basics$ceiling(highest / config.axis.step) * config.axis.step);
 	return A2(
 		$elm$svg$Svg$svg,
 		_List_fromArray(
@@ -48470,19 +48718,54 @@ var $author$project$Pages$Components$TrendChart$view = function (config) {
 				$elm$svg$Svg$Attributes$preserveAspectRatio('xMidYMid meet')
 			]),
 		_Utils_ap(
-			$author$project$Pages$Components$TrendChart$gridAndYAxis,
+			A2($author$project$Pages$Components$TrendChart$gridAndYAxis, config.axis, top),
 			_Utils_ap(
 				A2(
 					$elm$core$List$indexedMap,
 					$author$project$Pages$Components$TrendChart$xLabel(labelCount),
 					config.xLabels),
-				A2($elm$core$List$concatMap, $author$project$Pages$Components$TrendChart$seriesLayer, config.series))));
+				A2(
+					$elm$core$List$concatMap,
+					$author$project$Pages$Components$TrendChart$seriesLayer(top),
+					config.series))));
 };
 var $author$project$Pages$Components$TrendChart$Series = F4(
 	function (color, label, dash, points) {
 		return {dash: dash, color: color, label: label, points: points};
 	});
 var $author$project$Pages$Dashboard$Model$Trends = {$: 'Trends'};
+var $author$project$Pages$Components$TrendChart$Axis = F3(
+	function (top, step, tickLabel) {
+		return {top: top, step: step, tickLabel: tickLabel};
+	});
+var $author$project$Pages$Dashboard$View$chartAxis = F2(
+	function (language, unit) {
+		if (unit.$ === 'UnitPercent') {
+			return A3(
+				$author$project$Pages$Components$TrendChart$Axis,
+				100,
+				20,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$Maybe$Just,
+					A2($author$project$Pages$Dashboard$View$formatValue, language, $author$project$Pages$Dashboard$Model$UnitPercent)));
+		} else {
+			return A3(
+				$author$project$Pages$Components$TrendChart$Axis,
+				42,
+				6,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$Basics$round,
+					A2(
+						$elm$core$Basics$composeR,
+						$elm$core$String$fromInt,
+						A2(
+							$elm$core$Basics$composeR,
+							$author$project$Pages$Dashboard$Model$ValueInWeeks,
+							$author$project$Pages$Dashboard$View$translateLabel(language)))));
+		}
+	});
 var $author$project$Pages$Dashboard$View$viewLegendItem = function (series) {
 	return A2(
 		$elm$html$Html$div,
@@ -48541,6 +48824,8 @@ var $author$project$Pages$Dashboard$Model$SelectTrendKpi = function (a) {
 	return {$: 'SelectTrendKpi', a: a};
 };
 var $author$project$Pages$Dashboard$Model$SelectKpiToPlot = {$: 'SelectKpiToPlot'};
+var $author$project$Pages$Dashboard$Model$TrendChartUnitWeeks = {$: 'TrendChartUnitWeeks'};
+var $author$project$Pages$Dashboard$Model$TrendChartUnitPercent = {$: 'TrendChartUnitPercent'};
 var $author$project$Pages$Dashboard$Model$TrendChartDescriptionProgram = F2(
 	function (a, b) {
 		return {$: 'TrendChartDescriptionProgram', a: a, b: b};
@@ -48559,44 +48844,50 @@ var $author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsFacility 
 	});
 var $author$project$Pages$Dashboard$View$chartDescription = F5(
 	function (language, dashboard, years, kpi, selection) {
+		var unitDescription = function () {
+			var _v7 = kpi.unit;
+			if (_v7.$ === 'UnitPercent') {
+				return $author$project$Pages$Dashboard$Model$TrendChartUnitPercent;
+			} else {
+				return $author$project$Pages$Dashboard$Model$TrendChartUnitWeeks;
+			}
+		}();
 		var yearList = A2(
 			$elm$core$String$join,
 			', ',
 			A2($elm$core$List$map, $elm$core$String$fromInt, years));
 		var kpiLabel = A2($author$project$Pages$Dashboard$View$translateLabel, language, kpi.label);
-		return A2(
-			$author$project$Pages$Dashboard$View$translateLabel,
-			language,
-			function () {
-				var _v0 = _Utils_Tuple2(selection, dashboard);
-				if (_v0.a.$ === 'AllYears') {
-					if (_v0.b.$ === 'Facility') {
-						var _v1 = _v0.a;
-						var _v2 = _v0.b;
-						return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsFacility, kpiLabel, yearList);
-					} else {
-						var _v3 = _v0.a;
-						var _v4 = _v0.b;
-						return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsProgram, kpiLabel, yearList);
-					}
+		var description = function () {
+			var _v0 = _Utils_Tuple2(selection, dashboard);
+			if (_v0.a.$ === 'AllYears') {
+				if (_v0.b.$ === 'Facility') {
+					var _v1 = _v0.a;
+					var _v2 = _v0.b;
+					return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsFacility, kpiLabel, yearList);
 				} else {
-					if (_v0.b.$ === 'Facility') {
-						var year = _v0.a.a;
-						var _v5 = _v0.b;
-						return A2(
-							$author$project$Pages$Dashboard$Model$TrendChartDescriptionFacility,
-							kpiLabel,
-							$elm$core$String$fromInt(year));
-					} else {
-						var year = _v0.a.a;
-						var _v6 = _v0.b;
-						return A2(
-							$author$project$Pages$Dashboard$Model$TrendChartDescriptionProgram,
-							kpiLabel,
-							$elm$core$String$fromInt(year));
-					}
+					var _v3 = _v0.a;
+					var _v4 = _v0.b;
+					return A2($author$project$Pages$Dashboard$Model$TrendChartDescriptionAllYearsProgram, kpiLabel, yearList);
 				}
-			}());
+			} else {
+				if (_v0.b.$ === 'Facility') {
+					var year = _v0.a.a;
+					var _v5 = _v0.b;
+					return A2(
+						$author$project$Pages$Dashboard$Model$TrendChartDescriptionFacility,
+						kpiLabel,
+						$elm$core$String$fromInt(year));
+				} else {
+					var year = _v0.a.a;
+					var _v6 = _v0.b;
+					return A2(
+						$author$project$Pages$Dashboard$Model$TrendChartDescriptionProgram,
+						kpiLabel,
+						$elm$core$String$fromInt(year));
+				}
+			}
+		}();
+		return A2($author$project$Pages$Dashboard$View$translateLabel, language, description) + (' ' + A2($author$project$Pages$Dashboard$View$translateLabel, language, unitDescription));
 	});
 var $author$project$Pages$Dashboard$Model$Year = function (a) {
 	return {$: 'Year', a: a};
@@ -48829,6 +49120,7 @@ var $author$project$Pages$Dashboard$View$viewTrends = F8(
 							A3($author$project$Pages$Dashboard$View$viewYearSelector, language, years, model.trendYear),
 							$author$project$Pages$Components$TrendChart$view(
 							{
+								axis: A2($author$project$Pages$Dashboard$View$chartAxis, language, selectedKpi.unit),
 								series: chartSeries,
 								xLabels: $author$project$Pages$Dashboard$Utils$monthLabels(language),
 								ariaLabel: A5($author$project$Pages$Dashboard$View$chartDescription, language, dashboard, years, selectedKpi, model.trendYear)
@@ -48871,6 +49163,61 @@ var $author$project$Pages$Dashboard$View$viewTrendsPanel = F6(
 					$elm_community$maybe_extra$Maybe$Extra$orElse,
 					$elm$core$List$head(kpis),
 					A2($author$project$Pages$Dashboard$Utils$kpiById, kpis, selectedId))));
+	});
+var $author$project$Pages$Dashboard$Model$ProgramLevel = {$: 'ProgramLevel'};
+var $author$project$Pages$Dashboard$Model$SiteInCatchmentArea = F2(
+	function (a, b) {
+		return {$: 'SiteInCatchmentArea', a: a, b: b};
+	});
+var $author$project$Pages$Dashboard$Utils$programScopeName = F2(
+	function (language, names) {
+		_v0$2:
+		while (true) {
+			if (names.b) {
+				if (names.b.b) {
+					if (!names.b.b.b) {
+						var areaName = names.a;
+						var _v1 = names.b;
+						var siteName = _v1.a;
+						return A2(
+							$author$project$Translate$translate,
+							language,
+							$author$project$Translate$DashboardLabel(
+								A2($author$project$Pages$Dashboard$Model$SiteInCatchmentArea, siteName, areaName)));
+					} else {
+						break _v0$2;
+					}
+				} else {
+					var name = names.a;
+					return name;
+				}
+			} else {
+				break _v0$2;
+			}
+		}
+		return A2(
+			$author$project$Translate$translate,
+			language,
+			$author$project$Translate$DashboardLabel($author$project$Pages$Dashboard$Model$ProgramLevel));
+	});
+var $author$project$Pages$Dashboard$Utils$programScopeNames = F2(
+	function (location, site) {
+		return A2(
+			$elm$core$List$filterMap,
+			function (option) {
+				switch (option.$) {
+					case 'OptionCatchmentArea':
+						var area = option.a;
+						return $elm$core$Maybe$Just(area.name);
+					case 'OptionHealthCenter':
+						var healthCenter = option.a;
+						return $elm$core$Maybe$Just(healthCenter.name);
+					default:
+						return $elm$core$Maybe$Nothing;
+				}
+			},
+			_List_fromArray(
+				[location, site]));
 	});
 var $author$project$Pages$Dashboard$Model$Indicators = {$: 'Indicators'};
 var $author$project$Pages$Dashboard$Model$ValueColumn = {$: 'ValueColumn'};
@@ -48978,9 +49325,9 @@ var $author$project$Pages$Dashboard$View$behindDrillDownAttributes = function (s
 			]);
 	}
 };
-var $author$project$Pages$Dashboard$View$viewFigures = F5(
-	function (language, currentDate, data, dashboard, model) {
-		var filters = A3($author$project$Pages$Dashboard$Utils$filtersFor, dashboard, data.menu.site, data.menu.healthCenters);
+var $author$project$Pages$Dashboard$View$viewFigures = F6(
+	function (language, currentDate, data, sites, dashboard, model) {
+		var filters = A4($author$project$Pages$Dashboard$Utils$filtersFor, dashboard, data.catchmentAreas, sites, model);
 		var selectedOption = function (key) {
 			return A2(
 				$elm$core$Maybe$map,
@@ -48992,64 +49339,68 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 					},
 					filters));
 		};
-		var siteName = A3($author$project$Pages$Dashboard$View$resolveSiteName, language, dashboard, selectedOption);
-		var exportFileName = function (content) {
-			var siteWords = function () {
-				if (dashboard.$ === 'Facility') {
-					return $elm$core$String$words(
-						$elm$core$String$toLower(siteName));
-				} else {
-					return _List_Nil;
-				}
-			}();
+		var selectedOrAll = function (key) {
 			return A2(
-				$elm$core$String$join,
-				'-',
-				_Utils_ap(
-					A2(
-						$elm$core$List$cons,
-						'healthystart',
-						A2(
-							$elm$core$List$cons,
-							$author$project$Pages$Dashboard$Utils$dashboardSlug(dashboard),
-							siteWords)),
-					_List_fromArray(
-						[
-							content,
-							$author$project$Gizra$NominalDate$formatYYYYMMDD(currentDate)
-						]))) + '.csv';
+				$elm$core$Maybe$withDefault,
+				$author$project$Pages$Dashboard$Model$OptionAll,
+				selectedOption(key));
 		};
+		var location = selectedOrAll($author$project$Pages$Dashboard$Model$FilterLocation);
 		var period = function () {
-			var _v3 = selectedOption($author$project$Pages$Dashboard$Model$FilterTime);
-			if ((_v3.$ === 'Just') && (_v3.a.$ === 'OptionPeriod')) {
-				var selected = _v3.a.a;
+			var _v5 = selectedOption($author$project$Pages$Dashboard$Model$FilterTime);
+			if ((_v5.$ === 'Just') && (_v5.a.$ === 'OptionPeriod')) {
+				var selected = _v5.a.a;
 				return selected;
 			} else {
 				return $author$project$Pages$Dashboard$Model$PeriodMonth;
 			}
 		}();
+		var years = A2($author$project$Pages$Dashboard$Utils$drillYears, currentDate, data.firstCohortDate);
+		var site = selectedOrAll($author$project$Pages$Dashboard$Model$FilterSite);
 		var figures = function () {
 			if (dashboard.$ === 'Facility') {
-				var site = function () {
-					var _v2 = selectedOption($author$project$Pages$Dashboard$Model$FilterSite);
-					if ((_v2.$ === 'Just') && (_v2.a.$ === 'OptionHealthCenter')) {
-						var healthCenter = _v2.a.a;
+				var siteId = function () {
+					if (site.$ === 'OptionHealthCenter') {
+						var healthCenter = site.a;
 						return $elm$core$Maybe$Just(healthCenter.id);
 					} else {
 						return $elm$core$Maybe$Nothing;
 					}
 				}();
-				return A5($author$project$Pages$Dashboard$Figures$facilityFigures, currentDate, data.firstCohortDate, data.records, site, period);
+				return A5($author$project$Pages$Dashboard$Figures$facilityFigures, currentDate, data.firstCohortDate, data.records, siteId, period);
 			} else {
-				return A4($author$project$Pages$Dashboard$Figures$programFigures, currentDate, data.firstCohortDate, data.records, period);
+				return A4(
+					$author$project$Pages$Dashboard$Figures$programFigures,
+					currentDate,
+					data.firstCohortDate,
+					A3($author$project$Pages$Dashboard$Utils$programRecords, location, site, data.records),
+					period);
 			}
 		}();
-		var years = A2($author$project$Pages$Dashboard$Utils$drillYears, currentDate, data.firstCohortDate);
+		var _v0 = function () {
+			if (dashboard.$ === 'Facility') {
+				var name = A2($author$project$Pages$Dashboard$Utils$filterOptionLabel, language, site);
+				return _Utils_Tuple2(
+					name,
+					_List_fromArray(
+						[name]));
+			} else {
+				var names = A2($author$project$Pages$Dashboard$Utils$programScopeNames, location, site);
+				return _Utils_Tuple2(
+					A2($author$project$Pages$Dashboard$Utils$programScopeName, language, names),
+					names);
+			}
+		}();
+		var siteName = _v0.a;
+		var scopeNames = _v0.b;
+		var fileName = function (content) {
+			return A4($author$project$Pages$Dashboard$Utils$exportFileName, dashboard, scopeNames, content, currentDate);
+		};
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class('ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6')
+					$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$dashboardClass)
 				]),
 			_List_fromArray(
 				[
@@ -49057,7 +49408,7 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 					$elm$html$Html$div,
 					A2(
 						$elm$core$List$cons,
-						$elm$html$Html$Attributes$class('ehs-dashboard__page overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200'),
+						$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$pageClass),
 						$author$project$Pages$Dashboard$View$behindDrillDownAttributes(model.screen)),
 					_List_fromArray(
 						[
@@ -49066,16 +49417,17 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 							language,
 							dashboard,
 							siteName,
-							A6(
-								$author$project$Pages$Dashboard$View$dashboardExportMsg,
-								language,
-								dashboard,
-								exportFileName(
-									$author$project$Pages$Dashboard$Utils$filterOptionValue(
-										$author$project$Pages$Dashboard$Model$OptionPeriod(period))),
-								figures.tiles,
-								figures.kpis,
-								figures.coverage)),
+							$elm$core$Maybe$Just(
+								A6(
+									$author$project$Pages$Dashboard$View$dashboardExportMsg,
+									language,
+									dashboard,
+									fileName(
+										$author$project$Pages$Dashboard$Utils$filterOptionValue(
+											$author$project$Pages$Dashboard$Model$OptionPeriod(period))),
+									figures.tiles,
+									figures.kpis,
+									figures.coverage))),
 							A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -49101,22 +49453,22 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 											_List_fromArray(
 												[
 													A6($author$project$Pages$Dashboard$View$viewTrendsPanel, language, dashboard, years, figures.kpis, figures.series, model),
-													A3($author$project$Pages$Dashboard$View$viewAlertsPanel, language, figures.alertsImplementation, figures.alerts)
+													A2($author$project$Pages$Dashboard$View$viewAlertsPanel, language, figures.alerts)
 												]))
 										]))
 								]))
 						])),
 					function () {
-					var _v0 = model.screen;
-					if (_v0.$ === 'DashboardScreen') {
+					var _v2 = model.screen;
+					if (_v2.$ === 'DashboardScreen') {
 						return $author$project$Gizra$Html$emptyNode;
 					} else {
-						var kpi = _v0.a;
+						var kpi = _v2.a;
 						return A6(
 							$author$project$Pages$Dashboard$View$viewDrillDown,
 							language,
 							dashboard,
-							exportFileName(kpi.id),
+							fileName(kpi.id),
 							years,
 							kpi,
 							figures.series(kpi));
@@ -49124,22 +49476,61 @@ var $author$project$Pages$Dashboard$View$viewFigures = F5(
 				}()
 				]));
 	});
-var $author$project$Pages$Dashboard$View$viewDashboard = F5(
-	function (language, currentDate, data, dashboard, model) {
-		return $author$project$Pages$Components$Utils$isSyncComplete(data.remainingForDownload) ? A5($author$project$Pages$Dashboard$View$viewFigures, language, currentDate, data, dashboard, model) : A2(
+var $author$project$Pages$Dashboard$Model$NoInterventionSites = {$: 'NoInterventionSites'};
+var $author$project$Pages$Dashboard$View$viewNoSites = F2(
+	function (language, dashboard) {
+		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class('ehs-dashboard mx-auto w-full max-w-[1440px] px-3 py-4 md:px-6')
+					$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$dashboardClass)
 				]),
 			_List_fromArray(
 				[
-					A3(
-					$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
-					language,
-					$elm$core$List$length(data.records),
-					data.remainingForDownload)
+					A2(
+					$elm$html$Html$div,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$pageClass)
+						]),
+					_List_fromArray(
+						[
+							A4($author$project$Pages$Dashboard$View$viewBanner, language, dashboard, '', $elm$core$Maybe$Nothing),
+							A2(
+							$elm$html$Html$p,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('ehs-dashboard__empty px-4 py-8 text-center text-base text-slate-600 md:px-6')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(
+									A2($author$project$Pages$Dashboard$View$translateLabel, language, $author$project$Pages$Dashboard$Model$NoInterventionSites))
+								]))
+						]))
 				]));
+	});
+var $author$project$Pages$Dashboard$View$viewDashboard = F5(
+	function (language, currentDate, data, dashboard, model) {
+		if ($author$project$Pages$Components$Utils$isSyncComplete(data.remainingForDownload)) {
+			var sites = A2($author$project$Pages$Dashboard$Utils$activeSites, data.menu.healthCenters, data.records);
+			return $elm$core$List$isEmpty(sites) ? A2($author$project$Pages$Dashboard$View$viewNoSites, language, dashboard) : A6($author$project$Pages$Dashboard$View$viewFigures, language, currentDate, data, sites, dashboard, model);
+		} else {
+			return A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class($author$project$Pages$Dashboard$View$dashboardClass)
+					]),
+				_List_fromArray(
+					[
+						A3(
+						$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
+						language,
+						$elm$core$List$length(data.records),
+						data.remainingForDownload)
+					]));
+		}
 	});
 var $author$project$Pages$Dashboard$View$view = F5(
 	function (language, currentDate, modelBackend, dashboard, model) {

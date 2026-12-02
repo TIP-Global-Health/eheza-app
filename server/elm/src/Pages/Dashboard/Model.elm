@@ -26,6 +26,7 @@ the one on screen.
 
 import AssocList as Dict exposing (Dict)
 import Backend.Components.Model exposing (HealthCenterData)
+import Backend.Dashboard.Model exposing (CatchmentArea)
 
 
 {-| Facility covers a single intervention site; Program aggregates across all
@@ -76,6 +77,7 @@ type DashboardLabel
     | MedianGaAtFirstAnc
     | MonthByMonthDetail
     | NoActiveAlerts
+    | NoInterventionSites
     | NotImplementedBadge
     | OpenMonthByMonthDetailFor
     | PartlyImplementedBadge
@@ -92,6 +94,7 @@ type DashboardLabel
     | Quarter
     | Return
     | SelectKpiToPlot
+    | SiteInCatchmentArea String String
     | SitesWithDelayedBirthWeightRecording
     | SitesWithElevatedPretermOrSgaBirths
     | SitesWithInadequateGwg
@@ -107,6 +110,8 @@ type DashboardLabel
     | TrendChartDescriptionAllYearsProgram String String
     | TrendChartDescriptionFacility String String
     | TrendChartDescriptionProgram String String
+    | TrendChartUnitPercent
+    | TrendChartUnitWeeks
     | Trends
     | ValueColumn
     | ValueInWeeks String
@@ -132,13 +137,13 @@ type alias Filter =
     }
 
 
-{-| One entry of a filter dropdown: "All", a health center, a district name, or
-a span of time.
+{-| One entry of a filter dropdown: "All", a catchment area, a health center,
+or a span of time.
 -}
 type FilterOption
     = OptionAll
+    | OptionCatchmentArea CatchmentArea
     | OptionHealthCenter HealthCenterData
-    | OptionName String
     | OptionPeriod TimePeriod
 
 
@@ -159,7 +164,6 @@ type alias Figures =
     , kpis : List Kpi
     , coverage : List Coverage
     , alerts : List DashboardLabel
-    , alertsImplementation : Implementation
     , series : Kpi -> KpiSeries
     }
 

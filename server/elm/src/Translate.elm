@@ -4137,7 +4137,7 @@ translateDashboardLabel label =
             }
 
         Dashboard.EarlyAncCoverageFirstTrimester ->
-            { english = "Early ANC Coverage >80 (1st Trimester)"
+            { english = "Early ANC Coverage ≥80% (1st Trimester)"
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing
@@ -4281,6 +4281,13 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.NoInterventionSites ->
+            { english = "No intervention site has a pregnancy in the cohort yet."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.NotImplementedBadge ->
             { english = "Not implemented yet"
             , kinyarwanda = Nothing
@@ -4393,6 +4400,13 @@ translateDashboardLabel label =
             , somali = Nothing
             }
 
+        Dashboard.SiteInCatchmentArea site area ->
+            { english = site ++ " (" ++ area ++ ")"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
         Dashboard.SitesWithDelayedBirthWeightRecording ->
             { english = "Sites with Delayed/Missing Birth Weight Recording (>5%)"
             , kinyarwanda = Nothing
@@ -4493,6 +4507,20 @@ translateDashboardLabel label =
 
         Dashboard.TrendChartDescriptionProgram kpi year ->
             { english = "Line chart of " ++ kpi ++ " by month for " ++ year ++ ", showing current performance."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        Dashboard.TrendChartUnitPercent ->
+            { english = "Values are percentages."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        Dashboard.TrendChartUnitWeeks ->
+            { english = "Values are gestational weeks."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing
