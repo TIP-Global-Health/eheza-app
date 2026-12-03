@@ -304,20 +304,29 @@ function hedley_restful_file_download_access($file_item, $entity_type, $entity) 
  *   Field names, as the sync upload sends them.
  */
 function hedley_restful_name_fields() {
-  return ['label', 'first_name', 'second_name'];
+  return ['first_name', 'second_name', 'spouse_name', 'next_of_kin_name'];
 }
 
 /**
  * The name stored for a name typed on the device.
  *
+ * Keeps letters of any alphabet, accents and apostrophes. Removes emoji,
+ * symbols, invisible characters and "bold" letters, mostly unstorable in utf8.
+ *
  * @param string $value
- *   The name as uploaded.
+ *   The name as uploaded, e.g. "Désiré 😀".
  *
  * @return string
- *   The name to store.
+ *   The name to store, e.g. "Désiré".
  */
 function hedley_restful_sanitize_name($value) {
-  return trim(preg_replace('/[^a-zA-Z0-9_ -]/s', '', $value));
+  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}\p{So}\p{Cc}\p{Cf}\x{FE00}-\x{FE0F}]/u', '', $value);
+  if ($sanitized === NULL) {
+    // Not valid UTF-8: keep the printable ASCII characters only.
+    $sanitized = preg_replace('/[^\x20-\x7E]/', '', $value);
+  }
+
+  return trim($sanitized);
 }
 
 /**
