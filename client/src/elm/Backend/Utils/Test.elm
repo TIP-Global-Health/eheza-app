@@ -1248,7 +1248,7 @@ resolveMeasurementSlotTests =
                         |> applyRevisions [ deletionOf duplicate, edited ]
                         |> Expect.equal (Just edited)
             ]
-        , describe "when the measurement the device shows is itself deleted, it disappears from the encounter, as today"
+        , describe "when the measurement the device shows is itself deleted, it disappears from the encounter"
             [ test "the shown copy's deletion empties the field" <|
                 \_ ->
                     Just kept

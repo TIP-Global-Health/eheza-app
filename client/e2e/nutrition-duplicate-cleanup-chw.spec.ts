@@ -159,7 +159,7 @@ test.describe('CHW: Nutrition encounter open during the duplicate measurement cl
   });
 
   // Scenario: the clean-up deletes the copy the device shows, and no other
-  // copy exists. Expected, as today: MUAC goes back to pending.
+  // copy exists. Expected: MUAC goes back to pending.
   test('the MUAC the device shows disappears from the encounter when it is itself deleted', async ({
     page,
   }) => {
