@@ -310,9 +310,8 @@ function hedley_restful_name_fields() {
 /**
  * The name stored for a name typed on the device.
  *
- * Removes emoji, "bold" letters and control characters; utf8 columns cannot
- * store 4-byte characters. Keeps everything else, accents and apostrophes
- * included.
+ * Keeps letters of any alphabet with accents, digits, spaces, apostrophes,
+ * hyphens and underscores, except 4-byte characters utf8 cannot store.
  *
  * @param string $value
  *   The name as uploaded, e.g. "Désiré 😀".
@@ -321,14 +320,17 @@ function hedley_restful_name_fields() {
  *   The name to store, e.g. "Désiré".
  */
 function hedley_restful_sanitize_name($value) {
-  // An emoji takes the joiners and variation selectors that follow it along.
-  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}\p{So}][\x{200D}\x{FE00}-\x{FE0F}\x{20E3}]*|\p{Cc}/u', '', $value);
+  // Any kind of space becomes a plain one, so it survives the next step.
+  $sanitized = preg_replace('/[\s\p{Z}]/u', ' ', $value);
   if ($sanitized === NULL) {
-    // Not valid UTF-8: keep the printable ASCII characters only.
-    return trim(preg_replace('/[^\x20-\x7E]/', '', $value));
+    // Not valid UTF-8: keep the characters the old ASCII rule kept.
+    return trim(preg_replace('/[^a-zA-Z0-9_ \'-]/', '', $value));
   }
 
-  return preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $sanitized);
+  // Variation selectors and the keycap mark count as accents (\p{M}).
+  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{10000}-\x{10FFFF}\x{FE00}-\x{FE0F}\x{20E3}]/u', '', $sanitized);
+
+  return trim($sanitized);
 }
 
 /**
