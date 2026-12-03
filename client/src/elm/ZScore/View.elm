@@ -206,6 +206,21 @@ zeroToTwoChartsMaxDays =
     792
 
 
+{-| The 0-5 charts are shown until 60 months. The day before the 5th birthday
+can be day 1826, when two leap days fall in those five years.
+-}
+zeroToFiveChartsMaxDays : Float
+zeroToFiveChartsMaxDays =
+    1826
+
+
+{-| Whether a value lies inside the chart's horizontal range.
+-}
+withinXRange : PlotConfig x y -> Float -> Bool
+withinXRange config x =
+    x >= config.input.minX && x <= config.input.maxX
+
+
 {-| The frame width a span of x values takes at the plotting scale. For
 example, 72 months on a chart showing 60 months is 1.2 frames.
 -}
@@ -255,7 +270,7 @@ heightForAgeConfig0To5 : PlotConfig Days Centimetres
 heightForAgeConfig0To5 =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 45, maxY = 125, minX = 0, maxX = 365 * 5 }
+    , input = { minY = 45, maxY = 125, minX = 0, maxX = zeroToFiveChartsMaxDays }
     , output = { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = False
     , paintLevels = True
@@ -340,7 +355,7 @@ weightForAge0To5Config : PlotConfig Days Kilograms
 weightForAge0To5Config =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Kilograms kg) -> kg
-    , input = { minY = 2, maxY = 30, minX = 0, maxX = 365 * 5 }
+    , input = { minY = 2, maxY = 30, minX = 0, maxX = zeroToFiveChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = False
     , paintLevels = True
@@ -512,7 +527,7 @@ headCircumferenceForAge0To5Config : PlotConfig Days Centimetres
 headCircumferenceForAge0To5Config =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 25, maxY = 60, minX = 0, maxX = 365 * 5 }
+    , input = { minY = 25, maxY = 60, minX = 0, maxX = zeroToFiveChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = True
     , paintLevels = True
@@ -672,7 +687,7 @@ plotReferenceData config zscoreList =
                         -- We have more data in the numeric tables than we
                         -- chart, so don't plot points that are out of
                         -- bounds
-                        if result.x >= config.input.minX && result.x <= config.input.maxX then
+                        if withinXRange config result.x then
                             Just result
 
                         else
@@ -835,7 +850,7 @@ plotChildData config data =
 plotChildDataPoints : PlotConfig x y -> List ( x, y ) -> List ( Float, Float )
 plotChildDataPoints config data =
     let
-        -- A measurement at an age outside the chart belongs on another chart.
+        -- A measurement at an age outside the chart is not drawn.
         -- A height or value beyond the scale is still drawn, at the edge.
         drawnOnChart point =
             case config.xAxis.xAxisType of
@@ -843,7 +858,7 @@ plotChildDataPoints config data =
                     True
 
                 _ ->
-                    point.x >= config.input.minX && point.x <= config.input.maxX
+                    withinXRange config point.x
     in
     data
         |> List.map
