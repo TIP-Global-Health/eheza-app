@@ -310,8 +310,9 @@ function hedley_restful_name_fields() {
 /**
  * The name stored for a name typed on the device.
  *
- * Keeps letters of any alphabet, accents and apostrophes. Removes emoji,
- * symbols, invisible characters and "bold" letters, mostly unstorable in utf8.
+ * Removes emoji, "bold" letters and control characters; utf8 columns cannot
+ * store 4-byte characters. Keeps everything else, accents and apostrophes
+ * included.
  *
  * @param string $value
  *   The name as uploaded, e.g. "Désiré 😀".
@@ -320,13 +321,14 @@ function hedley_restful_name_fields() {
  *   The name to store, e.g. "Désiré".
  */
 function hedley_restful_sanitize_name($value) {
-  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}\p{So}\p{Cc}\p{Cf}\x{FE00}-\x{FE0F}]/u', '', $value);
+  // An emoji takes the joiners and variation selectors that follow it along.
+  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}\p{So}][\x{200D}\x{FE00}-\x{FE0F}\x{20E3}]*|\p{Cc}/u', '', $value);
   if ($sanitized === NULL) {
     // Not valid UTF-8: keep the printable ASCII characters only.
-    $sanitized = preg_replace('/[^\x20-\x7E]/', '', $value);
+    return trim(preg_replace('/[^\x20-\x7E]/', '', $value));
   }
 
-  return trim($sanitized);
+  return preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $sanitized);
 }
 
 /**
