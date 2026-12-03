@@ -119,6 +119,7 @@ type TranslationId
     | Diagnostics
     | District
     | DownloadCSV
+    | DownloadFailedExplanation String
     | DownloadingExplanation
     | EmptyString
     | Encounters
@@ -854,6 +855,13 @@ translationSet transId =
 
         DownloadCSV ->
             { english = "Download CSV"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        DownloadFailedExplanation reason ->
+            { english = "The download from the server failed: " ++ reason ++ ". Reload the page to try again."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

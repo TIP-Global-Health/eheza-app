@@ -1,5 +1,6 @@
 module Utils.WebData exposing
-    ( viewError
+    ( errorString
+    , viewError
     , whenNotAsked
     )
 

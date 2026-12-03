@@ -11,8 +11,10 @@ import App.Types exposing (Language)
 import Html exposing (Html, div, text)
 import Html.Attributes exposing (class)
 import Http
+import Maybe.Extra exposing (isJust)
 import Pages.Components.Types exposing (PopulationSelectionOption(..))
 import Translate exposing (translate)
+import Utils.WebData exposing (errorString)
 
 
 populationSelectionOptionToString : PopulationSelectionOption -> String
@@ -54,19 +56,27 @@ Completion sums the ten encounter-list lengths) and the current
 
 -}
 syncStatusAndProgress : Int -> Maybe Int -> Maybe Http.Error -> ( String, String )
-syncStatusAndProgress downloaded maybeRemaining _ =
-    maybeRemaining
-        |> Maybe.map
-            (\remainingForDownload ->
-                ( if remainingForDownload == 0 then
-                    "COMPLETED"
+syncStatusAndProgress downloaded maybeRemaining downloadError =
+    let
+        ( status, progress ) =
+            maybeRemaining
+                |> Maybe.map
+                    (\remainingForDownload ->
+                        ( if remainingForDownload == 0 then
+                            "COMPLETED"
 
-                  else
-                    "IN PROCESS"
-                , String.fromInt downloaded ++ " / " ++ String.fromInt (downloaded + remainingForDownload)
-                )
-            )
-        |> Maybe.withDefault ( "PENDING", "0 / 0" )
+                          else
+                            "IN PROCESS"
+                        , String.fromInt downloaded ++ " / " ++ String.fromInt (downloaded + remainingForDownload)
+                        )
+                    )
+                |> Maybe.withDefault ( "PENDING", "0 / 0" )
+    in
+    if isJust downloadError then
+        ( "FAILED", progress )
+
+    else
+        ( status, progress )
 
 
 {-| True iff the page's paginated sync has finished downloading every record.
@@ -110,5 +120,10 @@ viewSyncingPlaceholder language downloaded maybeRemaining downloadError =
 {-| The text under the download-status badge.
 -}
 syncExplanation : Language -> Maybe Http.Error -> String
-syncExplanation language _ =
-    translate language Translate.DownloadingExplanation
+syncExplanation language downloadError =
+    case downloadError of
+        Just error ->
+            translate language (Translate.DownloadFailedExplanation (errorString language error))
+
+        Nothing ->
+            translate language Translate.DownloadingExplanation
