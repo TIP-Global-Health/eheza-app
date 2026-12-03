@@ -834,6 +834,17 @@ plotChildData config data =
 -}
 plotChildDataPoints : PlotConfig x y -> List ( x, y ) -> List ( Float, Float )
 plotChildDataPoints config data =
+    let
+        -- A measurement at an age outside the chart belongs on another chart.
+        -- A height or value beyond the scale is still drawn, at the edge.
+        drawnOnChart point =
+            case config.xAxis.xAxisType of
+                Height ->
+                    True
+
+                _ ->
+                    point.x >= config.input.minX && point.x <= config.input.maxX
+    in
     data
         |> List.map
             (\( x, y ) ->
@@ -841,6 +852,7 @@ plotChildDataPoints config data =
                 , y = config.toFloatY y
                 }
             )
+        |> List.filter drawnOnChart
         |> List.sortBy .x
         |> plotPoints config
 
