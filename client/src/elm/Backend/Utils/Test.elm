@@ -3,7 +3,7 @@ module Backend.Utils.Test exposing (all)
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (..)
 import Backend.Fetch exposing (shouldFetch)
-import Backend.Measurement.Model exposing (AhezaMother, FollowUpMeasurements, ImageUrl(..), NutritionFollowUp, StockUpdate, StockUpdateType(..), VillageStockManagementMeasurements)
+import Backend.Measurement.Model exposing (AdministrationNote(..), AhezaMother, ChildScoreboardBCGImmunisation, DangerSign(..), DangerSigns, DangerSignsValue, FamilyNutritionMuacChild, FamilyNutritionMuacMother, FamilyPlanningSign(..), FollowUpMeasurements, HIVHealthEducation, HIVHealthEducationSign(..), HIVHealthEducationValue, HeightInCm(..), ImageUrl(..), MalariaTesting, Measurement, MuacInCm(..), NCDFamilyPlanning, NCDFamilyPlanningValue, NutritionFeeding, NutritionFeedingSign(..), NutritionFeedingValue, NutritionFollowUp, NutritionHeight, NutritionSupplementType(..), RapidTestResult(..), StockUpdate, StockUpdateType(..), TuberculosisDOT, TuberculosisDOTSign(..), TuberculosisDOTValue, VaccinationValue, VaccineDose(..), VillageStockManagementMeasurements, WellChildMuac)
 import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
 import Backend.NCDEncounter.Decoder exposing (decodeNCDEncounter)
 import Backend.NCDEncounter.Types exposing (NCDDiagnosis(..))
@@ -12,7 +12,7 @@ import Backend.Person.Utils exposing (isPersonAnAdult)
 import Backend.PrenatalEncounter.Decoder exposing (decodePrenatalEncounter)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Backend.StockUpdate.Utils exposing (resolveVillageStockManagementData)
-import Backend.Utils exposing (clearFinishedPost, isPostInFlight, mapFollowUpMeasurements, storedDiagnosesEqual, updatePersonCaches, updateVillageStockManagementCaches)
+import Backend.Utils exposing (clearFinishedPost, isPostInFlight, mapFollowUpMeasurements, resolveMeasurementSlot, storedDiagnosesEqual, updatePersonCaches, updateVillageStockManagementCaches)
 import Backend.Village.Model exposing (Village)
 import Backend.Village.Utils exposing (resolveVillageResidents)
 import Date
@@ -27,7 +27,7 @@ import Pages.GlobalCaseManagement.Utils exposing (filterFollowUpsOfResidents)
 import Pages.StockManagement.Fetch
 import Pages.StockManagement.Model exposing (StockManagementContext(..))
 import RemoteData exposing (RemoteData(..), WebData)
-import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
+import Restful.Endpoint exposing (EntityUuid, fromEntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
 import TestFixtures exposing (testChild, testPerson)
 import Time
@@ -38,6 +38,7 @@ all =
     describe "Backend.Utils"
         [ isPostInFlightTests
         , clearFinishedPostTests
+        , resolveMeasurementSlotTests
         , storedDiagnosesEqualTests
         , updatePersonCachesTests
         ]
@@ -1086,3 +1087,374 @@ freshStartTests =
                         , issuedInFebruary >> Expect.equal (Just 8)
                         ]
         ]
+
+
+{-| The nightly server clean-up keeps the newest copy of a duplicated
+measurement and marks the other copies deleted. A device with the encounter
+open then downloads both the kept copy and the deletion, in either order.
+`resolveMeasurementSlot` decides what the encounter's measurement field holds
+after each downloaded revision; these scenarios replay the revisions in the
+order a sync delivers them.
+-}
+resolveMeasurementSlotTests : Test
+resolveMeasurementSlotTests =
+    let
+        -- The kept copy holds 87.5 cm; the duplicate the server deletes holds
+        -- 86 cm, so a test can tell which value the encounter would show.
+        kept =
+            heightCopy "kept" (HeightInCm 87.5)
+
+        duplicate =
+            heightCopy "duplicate" (HeightInCm 86)
+
+        secondDuplicate =
+            heightCopy "second-duplicate" (HeightInCm 85)
+
+        shownValue =
+            Maybe.map (Tuple.second >> .value)
+
+        shownId =
+            Maybe.map (Tuple.first >> fromEntityUuid)
+    in
+    describe "resolveMeasurementSlot"
+        [ test "with an encounter open, a sync that brings the deletion of a duplicate leaves the kept measurement shown as done, with its value" <|
+            \_ ->
+                -- The device shows the kept copy; the deletion of the other
+                -- copy arrives.
+                Just kept
+                    |> applyRevisions [ deletionOf duplicate ]
+                    |> Expect.equal (Just kept)
+        , describe "this holds whether the deletion arrives before or after the kept copy"
+            [ test "the deletion arrives after the kept copy, on a device that showed the duplicate" <|
+                \_ ->
+                    -- The order the issue reports: the device showed the copy
+                    -- that is later deleted, the kept copy arrives, then the
+                    -- deletion.
+                    Just duplicate
+                        |> applyRevisions [ kept, deletionOf duplicate ]
+                        |> Expect.equal (Just kept)
+            , test "the deletion arrives before the kept copy, on a device that showed the duplicate" <|
+                \_ ->
+                    Just duplicate
+                        |> applyRevisions [ deletionOf duplicate, kept ]
+                        |> Expect.equal (Just kept)
+            , test "the deletion arrives after the kept copy, on a device that showed nothing yet" <|
+                \_ ->
+                    -- First encounter with both copies: the encounter was
+                    -- opened before either reached the device.
+                    Nothing
+                        |> applyRevisions [ kept, deletionOf duplicate ]
+                        |> Expect.equal (Just kept)
+            , test "the deletion arrives before the kept copy, on a device that showed nothing yet" <|
+                \_ ->
+                    Nothing
+                        |> applyRevisions [ deletionOf duplicate, kept ]
+                        |> Expect.equal (Just kept)
+            , test "the deletion arrives before the kept copy is downloaded again, on a device that already showed it" <|
+                \_ ->
+                    Just kept
+                        |> applyRevisions [ deletionOf duplicate, kept ]
+                        |> Expect.equal (Just kept)
+            , test "several duplicates deleted after the kept copy arrives leave the kept copy" <|
+                \_ ->
+                    -- Three copies on the server: the clean-up deletes two.
+                    Just duplicate
+                        |> applyRevisions [ kept, deletionOf duplicate, deletionOf secondDuplicate ]
+                        |> Expect.equal (Just kept)
+            , test "the same deletion downloaded twice leaves the kept copy" <|
+                \_ ->
+                    Just kept
+                        |> applyRevisions [ deletionOf duplicate, deletionOf duplicate ]
+                        |> Expect.equal (Just kept)
+            ]
+        , describe "it holds for every encounter type"
+            [ test "Prenatal: danger signs" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (dangerSignsCopy "kept" (dangerSignsValue Convulsions))
+                        (dangerSignsCopy "duplicate" (dangerSignsValue AbdominalPain))
+            , test "Acute Illness: malaria testing" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (malariaTestingCopy "kept" RapidTestPositive)
+                        (malariaTestingCopy "duplicate" RapidTestNegative)
+            , test "Nutrition: height" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion kept duplicate
+            , test "Well Child: MUAC" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (wellChildMuacCopy "kept" (MuacInCm 13.5))
+                        (wellChildMuacCopy "duplicate" (MuacInCm 12))
+            , test "NCD: family planning" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (ncdFamilyPlanningCopy "kept" (EverySet.singleton Condoms))
+                        (ncdFamilyPlanningCopy "duplicate" (EverySet.singleton CycleBeads))
+            , test "HIV: health education" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (hivHealthEducationCopy "kept" (EverySet.singleton EducationPositiveResult))
+                        (hivHealthEducationCopy "duplicate" (EverySet.singleton EducationSaferSexPractices))
+            , test "Tuberculosis: DOT" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (tuberculosisDOTCopy "kept" { sign = DOTPositive, medicationDistributionSign = DOTPositive })
+                        (tuberculosisDOTCopy "duplicate" { sign = DOTNegativeTakenToday, medicationDistributionSign = DOTNegativeTakenToday })
+            , test "Child Scoreboard: BCG immunisation" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (bcgImmunisationCopy "kept" (vaccinationValue AdministeredToday))
+                        (bcgImmunisationCopy "duplicate" (vaccinationValue AdministeredPreviously))
+            , test "Home Visit: feeding" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (feedingCopy "kept" { signs = EverySet.singleton ReceiveSupplement, supplementType = Rutf, sachetsPerDay = 2 })
+                        (feedingCopy "duplicate" { signs = EverySet.singleton RationPresentAtHome, supplementType = FortifiedPorridge, sachetsPerDay = 1 })
+            , test "Family Nutrition: the mother's MUAC" <|
+                \_ ->
+                    keptCopySurvivesDuplicateDeletion
+                        (muacMotherCopy "kept" (MuacInCm 24))
+                        (muacMotherCopy "duplicate" (MuacInCm 22))
+            , familyNutritionChildEntriesTests
+            ]
+        , test "the progress report and the Patient Record keep showing the kept value" <|
+            \_ ->
+                -- Both read the measurement the encounter holds. After the
+                -- kept copy and then the deletion of the duplicate, that is
+                -- the kept 87.5 cm, not the deleted 86 cm and not nothing.
+                Just duplicate
+                    |> applyRevisions [ kept, deletionOf duplicate ]
+                    |> shownValue
+                    |> Expect.equal (Just (HeightInCm 87.5))
+        , describe "a save made in that encounter afterwards runs its assessments with the kept value"
+            [ test "after the deletion of a duplicate the encounter still holds the kept copy, by its id and value" <|
+                \_ ->
+                    -- A save runs its assessments over the measurements the
+                    -- encounter holds, so the kept copy must still be there.
+                    Just kept
+                        |> applyRevisions [ deletionOf duplicate ]
+                        |> Expect.all
+                            [ shownId >> Expect.equal (Just "kept")
+                            , shownValue >> Expect.equal (Just (HeightInCm 87.5))
+                            ]
+            , test "an edit of the kept copy arriving after the deletion is what the encounter then holds" <|
+                \_ ->
+                    let
+                        edited =
+                            heightCopy "kept" (HeightInCm 88)
+                    in
+                    Just kept
+                        |> applyRevisions [ deletionOf duplicate, edited ]
+                        |> Expect.equal (Just edited)
+            ]
+        , describe "when the measurement the device shows is itself deleted, it disappears from the encounter, as today"
+            [ test "the shown copy's deletion empties the field" <|
+                \_ ->
+                    Just kept
+                        |> applyRevisions [ deletionOf kept ]
+                        |> Expect.equal Nothing
+            , test "the shown copy's deletion empties the field even when the stored copy was edited since" <|
+                \_ ->
+                    -- The device holds 87.5 cm; the deleted revision carries
+                    -- an older value of the same measurement.
+                    Just kept
+                        |> applyRevisions [ deletionOf (heightCopy "kept" (HeightInCm 80)) ]
+                        |> Expect.equal Nothing
+            , test "the shown copy's deletion after a duplicate's deletion empties the field" <|
+                \_ ->
+                    Just kept
+                        |> applyRevisions [ deletionOf duplicate, deletionOf kept ]
+                        |> Expect.equal Nothing
+            , test "a deletion arriving when the field is empty leaves it empty" <|
+                \_ ->
+                    Nothing
+                        |> applyRevisions [ deletionOf duplicate ]
+                        |> Expect.equal Nothing
+            , test "a copy that is not deleted fills an empty field" <|
+                \_ ->
+                    Nothing
+                        |> applyRevisions [ kept ]
+                        |> Expect.equal (Just kept)
+            , test "an edit of the shown copy replaces it" <|
+                \_ ->
+                    let
+                        edited =
+                            heightCopy "kept" (HeightInCm 88)
+                    in
+                    Just kept
+                        |> applyRevisions [ edited ]
+                        |> Expect.equal (Just edited)
+            ]
+        ]
+
+
+{-| Family Nutrition keeps a child measurement per participant, and each
+downloaded revision updates the participant's entry with
+`Dict.update participantId (resolveMeasurementSlot uuid data)`.
+-}
+familyNutritionChildEntriesTests : Test
+familyNutritionChildEntriesTests =
+    let
+        firstChild =
+            toEntityUuid "first-child"
+
+        secondChild =
+            toEntityUuid "second-child"
+
+        firstChildKept =
+            muacChildCopy "first-child-kept" (MuacInCm 13)
+
+        firstChildDuplicate =
+            muacChildCopy "first-child-duplicate" (MuacInCm 11)
+
+        secondChildShown =
+            muacChildCopy "second-child-shown" (MuacInCm 14)
+
+        applyChildRevisions participantId revisions entries =
+            List.foldl
+                (\( uuid, data ) ->
+                    Dict.update participantId (resolveMeasurementSlot uuid data)
+                )
+                entries
+                revisions
+    in
+    describe "Family Nutrition: the children's MUAC"
+        [ test "the deletion of a child's duplicate after the kept copy leaves the kept copy" <|
+            \_ ->
+                Dict.fromList [ ( firstChild, firstChildDuplicate ) ]
+                    |> applyChildRevisions firstChild [ firstChildKept, deletionOf firstChildDuplicate ]
+                    |> Expect.equal (Dict.fromList [ ( firstChild, firstChildKept ) ])
+        , test "the deletion of a child's duplicate leaves the other children's entries" <|
+            \_ ->
+                Dict.fromList [ ( firstChild, firstChildKept ), ( secondChild, secondChildShown ) ]
+                    |> applyChildRevisions firstChild [ deletionOf firstChildDuplicate ]
+                    |> Expect.equal (Dict.fromList [ ( firstChild, firstChildKept ), ( secondChild, secondChildShown ) ])
+        , test "the deletion of a duplicate for a child with no entry adds no entry" <|
+            \_ ->
+                Dict.fromList [ ( secondChild, secondChildShown ) ]
+                    |> applyChildRevisions firstChild [ deletionOf firstChildDuplicate ]
+                    |> Expect.equal (Dict.fromList [ ( secondChild, secondChildShown ) ])
+        , test "the deletion of the copy a child's entry shows removes only that child's entry" <|
+            \_ ->
+                Dict.fromList [ ( firstChild, firstChildKept ), ( secondChild, secondChildShown ) ]
+                    |> applyChildRevisions firstChild [ deletionOf firstChildKept ]
+                    |> Expect.equal (Dict.fromList [ ( secondChild, secondChildShown ) ])
+        ]
+
+
+{-| Replays downloaded revisions, oldest first, over what a measurement field
+held before them.
+-}
+applyRevisions :
+    List ( id, { a | deleted : Bool } )
+    -> Maybe ( id, { a | deleted : Bool } )
+    -> Maybe ( id, { a | deleted : Bool } )
+applyRevisions revisions slot =
+    List.foldl (\( uuid, data ) -> resolveMeasurementSlot uuid data) slot revisions
+
+
+{-| The revision the clean-up produces for a copy it deletes: the same
+measurement, marked deleted.
+-}
+deletionOf : ( id, { a | deleted : Bool } ) -> ( id, { a | deleted : Bool } )
+deletionOf =
+    Tuple.mapSecond (\data -> { data | deleted = True })
+
+
+{-| The device shows the duplicate; the kept copy arrives, then the deletion of
+the duplicate. The field must end up holding the kept copy.
+-}
+keptCopySurvivesDuplicateDeletion : ( id, { a | deleted : Bool } ) -> ( id, { a | deleted : Bool } ) -> Expectation
+keptCopySurvivesDuplicateDeletion kept duplicate =
+    Just duplicate
+        |> applyRevisions [ kept, deletionOf duplicate ]
+        |> Expect.equal (Just kept)
+
+
+{-| A live copy of a measurement taken in one encounter. Copies of the same
+measurement differ only in their uuid and value.
+-}
+measurementCopy : String -> value -> ( EntityUuid idType, Measurement (EntityUuid encounterType) value )
+measurementCopy uuid value =
+    ( toEntityUuid uuid
+    , { dateMeasured = Date.fromCalendarDate 2026 Time.Nov 30
+      , nurse = Nothing
+      , healthCenter = Nothing
+      , participantId = toEntityUuid "participant"
+      , deleted = False
+      , encounterId = Just (toEntityUuid "encounter")
+      , value = value
+      }
+    )
+
+
+bcgImmunisationCopy : String -> VaccinationValue -> ( ChildScoreboardBCGImmunisationId, ChildScoreboardBCGImmunisation )
+bcgImmunisationCopy =
+    measurementCopy
+
+
+dangerSignsCopy : String -> DangerSignsValue -> ( DangerSignsId, DangerSigns )
+dangerSignsCopy =
+    measurementCopy
+
+
+dangerSignsValue : DangerSign -> DangerSignsValue
+dangerSignsValue sign =
+    { signs = EverySet.singleton sign
+    , postpartumMother = EverySet.empty
+    , postpartumChild = EverySet.empty
+    }
+
+
+feedingCopy : String -> NutritionFeedingValue -> ( NutritionFeedingId, NutritionFeeding )
+feedingCopy =
+    measurementCopy
+
+
+heightCopy : String -> HeightInCm -> ( NutritionHeightId, NutritionHeight )
+heightCopy =
+    measurementCopy
+
+
+hivHealthEducationCopy : String -> HIVHealthEducationValue -> ( HIVHealthEducationId, HIVHealthEducation )
+hivHealthEducationCopy =
+    measurementCopy
+
+
+malariaTestingCopy : String -> RapidTestResult -> ( MalariaTestingId, MalariaTesting )
+malariaTestingCopy =
+    measurementCopy
+
+
+muacChildCopy : String -> MuacInCm -> ( FamilyNutritionMuacChildId, FamilyNutritionMuacChild )
+muacChildCopy =
+    measurementCopy
+
+
+muacMotherCopy : String -> MuacInCm -> ( FamilyNutritionMuacMotherId, FamilyNutritionMuacMother )
+muacMotherCopy =
+    measurementCopy
+
+
+ncdFamilyPlanningCopy : String -> NCDFamilyPlanningValue -> ( NCDFamilyPlanningId, NCDFamilyPlanning )
+ncdFamilyPlanningCopy =
+    measurementCopy
+
+
+tuberculosisDOTCopy : String -> TuberculosisDOTValue -> ( TuberculosisDOTId, TuberculosisDOT )
+tuberculosisDOTCopy =
+    measurementCopy
+
+
+vaccinationValue : AdministrationNote -> VaccinationValue
+vaccinationValue note =
+    { administeredDoses = EverySet.singleton VaccineDoseFirst
+    , administrationDates = EverySet.singleton (Date.fromCalendarDate 2026 Time.Nov 30)
+    , administrationNote = note
+    }
+
+
+wellChildMuacCopy : String -> MuacInCm -> ( WellChildMuacId, WellChildMuac )
+wellChildMuacCopy =
+    measurementCopy
