@@ -138,6 +138,10 @@ test.describe('CHW: Nutrition encounter open during the duplicate measurement cl
     // The progress report keeps showing the kept value: the MUAC row of the
     // fill-the-blanks table holds a red "t" for 11 cm.
     const report = await openReport(page, 'nutrition');
+    // The report opens on "Standard Pediatric Report"; the fill-the-blanks
+    // table is on the "Child Scorecard" tab.
+    await click(report.locator('div.ui.segment.tabs button.ui.button', { hasText: 'Child Scorecard' }), page);
+    await report.locator('div.pane.fill-the-blanks').waitFor({ timeout: 10000 });
     const muacRow = report.locator('.table-row', {
       has: page.locator('.activity', { hasText: /^MUAC$/ }),
     });
