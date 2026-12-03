@@ -520,7 +520,7 @@ familyNutritionEnabled =
     EverySet.member FeatureFamilyNutrition
 
 
-{-| A single-record measurement field after a downloaded revision. A deletion
+{-| A single-record measurement field after a revision. A deletion
 clears the field only when it deletes the record held there, so a deleted
 duplicate leaves the kept copy.
 -}

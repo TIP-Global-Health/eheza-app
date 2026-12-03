@@ -6739,7 +6739,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
         PrenatalAspirinRevision uuid data ->
             ( mapPrenatalMeasurements
                 data.encounterId
-                (\measurements -> { measurements | aspirin = Just ( uuid, data ) })
+                (\measurements -> { measurements | aspirin = resolveMeasurementSlot uuid data measurements.aspirin })
                 model
             , recalc
             )
@@ -6814,7 +6814,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
         PrenatalFefolRevision uuid data ->
             ( mapPrenatalMeasurements
                 data.encounterId
-                (\measurements -> { measurements | fefol = Just ( uuid, data ) })
+                (\measurements -> { measurements | fefol = resolveMeasurementSlot uuid data measurements.fefol })
                 model
             , recalc
             )
