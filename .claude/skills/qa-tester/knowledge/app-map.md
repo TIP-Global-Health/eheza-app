@@ -962,6 +962,18 @@ flag simply does not appear.
   `page.setViewportSize({ width: 1280, height: 1000 })` shows them, in the video too.
 - A server-only PR (module, compiled `hedley_general/js/elm-main.js`, `elm.css`) is live once the files are
   overlaid in the main tree and `ddev drush cc all` runs; gulp is not involved. Leave `server/elm/src` alone.
+  For an admin Elm change the bundle alone is enough; check the page's `script[src*=elm-main]` text holds a string the PR adds.
+- **Report downloads**: Statistical Queries, Completion and the Scoreboard each POST `/api/reports-data` (`app_type` `reports` / `completion` / `scoreboard`,
+  `base_revision`, the scope) until `data.total_remaining` is 0; the reply also holds `data.batch` and `data.last`. A batch is 50,000 records, so local data
+  comes in one. Meanwhile the page shows `.sync-placeholder` (`.sync-status`, `.explanation`, `.progress`) and no inputs; it is removed when the download ends.
+- A second batch without more data: in `page.route('**/api/reports-data')`, `route.fetch()` the first reply and fulfil it with half of `batch`, `last` = the last
+  kept record's `id` and `total_remaining` = the rest (Statistical Queries records carry `id`, and the server sends what follows). Completion and Scoreboard
+  records have no id: set only `total_remaining`; the real second reply is then empty.
+- Real server errors for that request: `route.continue({ postData })` without `app_type` gives a 400 with a JSON `title`; `route.continue({ url: <missing path> })`
+  a 404 with no status text (the site answers over HTTP/2). `route.fulfill({ status })` always adds a status text ("Gateway Timeout").
+- Scope menus: `.page-content select.select-input` in order, then the button in `.actions` (Load Data; the Scoreboard's is Generate Report). The Scoreboard menu is
+  `/admin/reports/aggregated-ncda` (Province, District, … ; a district is enough). Its data is empty until
+  `ddev drush scr profiles/hedley/modules/custom/hedley_ncda/scripts/generate-data-for-all.php` runs (~20 s, 338 children on 2026-12-03).
 - Sign in with `h.reports.drupalLogin(page)`. Pick the report with the first `select.select-input`
   (`prenatal-contacts` is ANC Contact), then `h.reports.setDateRange`. Read rows with
   `h.reports.readPrenatalContactsTable` and `findSimpleRow`.

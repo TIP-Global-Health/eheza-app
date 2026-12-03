@@ -1344,3 +1344,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Wrong conclusion:** none; the video was deleted and the run repeated.
 - **Rule:** make the runner script exit before recording when any body file is missing (`[ -f "$f" ] || exit 2`).
 
+
+## Report dates set by the helper, never read back
+
+- **Symptom:** a hold row's Demographics and Completion texts differed between develop and the PR only in the date lines: "01/01/2018" for 2026, "25/11/2026" for the 30th (PR #2646).
+- **Wrong conclusion:** the PR changes the report, or the two runs used the same range.
+- **Rule:** `h.reports.setDateRange` and `setCompletionDateRange` sometimes miss the year or the day. Set each date with a 400 ms pause after year, month and day, read the input's text back, and retry until it shows the date wanted.
+
+## Cutting a reply in two before checking it holds records
+
+- **Symptom:** a Scoreboard "second batch fails" control stayed on PENDING; the route handler had thrown on an empty `batch` (PR #2646).
+- **Wrong conclusion:** develop never reaches IN PROCESS on the Scoreboard.
+- **Rule:** read the real reply first. The local Scoreboard has no records until the NCDA data script runs (app-map), and its records carry no `id`. Log every error a route handler catches, and read that log before the page.
