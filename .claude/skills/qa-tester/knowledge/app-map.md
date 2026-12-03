@@ -653,13 +653,19 @@ flag simply does not appear.
 - Chart SVG for geometry checks: the child's dots are `circle` without a class (`circle.z-score-white` are label
   backgrounds), joined by `polyline.child-data`; reference curves are `polyline.*-line-new` in the order −3, −2, (−1), 0,
   (+1), +2, +3; x-axis `line.unit-line` (labels `text.st20`) and `line.unit-breakdown-line` (labels at y 516.5436);
-  z-score labels are `text.st23`. The plot runs x 110.9 to 715.4; a point outside the age range is drawn on that edge.
+  z-score labels are `text.st23`. The plot runs x 110.9 to 715.4. Since #2648 a measurement at an age outside an age chart's range is not drawn
+  (before, it sat on the nearest edge); a value beyond the scale, or a length beyond a weight-for-length chart, is still drawn on the edge.
+  The 0–5 age charts run to day 1826 since then: points sit up to 0.33 px left of the older build's and each curve holds 1827 points.
 - Age-chart fixtures: register with the exact birth date by hand (`h.common.setDate` on `.date-input`); the helpers take
   whole months only. WHO −2 SD values come from `client/src/assets/z-score/*anthro.txt` (M·(1+L·S·z)^(1/L)).
   `registerChild(… { ageMonths })` keeps today's day of the month, so 60, 72 or 120 months is a birthday; it stops on the participant page.
 - Over-5 charts plot by whole months (`diffMonths`). Year labels are `text.st20` at the line's x − 2 (− 5 from "10"); month labels sit at y 516.5436, x − 2.
   Since #2637 they start at 60 months with the 0-5 table's day-1826 row, and a birthday dot is on its year line (weight "6" at 231.8; develop: dot 223.6, line 231.73).
   The first month of the upper weight curves then makes a small hook (boys +3: 27.86 kg, then 27.77 kg): WHO's two tables do not meet at 5 years.
+- A child with a history of visits (about 30 s a visit, unrecorded): register on the real date, then for each visit set `localStorage.qaDateOffset`
+  (the every-call clock, The QA driver), wait 12 s, reach the participant page from the menu and run `completeNutritionAssessment`. No reload is needed:
+  `location.hash = ''` returns to the main menu. The measurements carry the shifted dates on the server. A shifted date also shows an over-five
+  child the 0–5 charts (page date before the 5th birthday). Seven such children with 26 visits took about 15 minutes.
 - A Patient Record draws its charts before the child's measurements load; the dots come seconds later. One fixture per chart set, read on develop and then on
   a fresh device with the PR build, lets whole `svg.outerHTML` strings be compared (seven children, both builds, about 15 minutes).
 - Well Child Next Visit shows the earlier of the ECD date and the medication date. From 6 months Vitamin A puts the medication date six months on, so the ECD date shows only where it comes first (the 15-month rung).

@@ -1356,3 +1356,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a Scoreboard "second batch fails" control stayed on PENDING; the route handler had thrown on an empty `batch` (PR #2646).
 - **Wrong conclusion:** develop never reaches IN PROCESS on the Scoreboard.
 - **Rule:** read the real reply first. The local Scoreboard has no records until the NCDA data script runs (app-map), and its records carry no `id`. Log every error a route handler catches, and read that log before the page.
+
+## A new comparison check first run inside a recording
+
+- **Symptom:** test 1's video stopped before the charts were shown: a check written for "same curve as develop" failed because the PR's 0-5 curves hold one more day (1827 points). The failed reply also carried no value to study (PR #2648).
+- **Wrong conclusion:** the PR changes the reference curves wrongly.
+- **Rule:** run a test's read and checks once unrecorded before recording it, and put the pointing and screenshots before the checks that only compare numbers. A changed range constant changes the curves' point count too.
+
+## Editing a body file with `sed` just before a recorded run
+
+- **Symptom:** two recordings of 0.2 s, "missing ) after argument list": a `sed` rewrite of a check's label dropped the backslash before an apostrophe (PR #2648).
+- **Wrong conclusion:** none; the videos were deleted and the run repeated.
+- **Rule:** after any scripted edit of a body file, compile the chain once (`new AsyncFunction('page','h','qa', source)` in node) before starting a recording.
+
+## Ending the turn on a `run_in_background` chain (met again)
+
+- **Symptom:** the run ended its turn to wait for a background fixture chain, and stopped; the loop had to restart it (PR #2648).
+- **Wrong conclusion:** a `run_in_background` Bash job keeps a subagent's run alive until its notice.
+- **Rule:** in a watch-mode subagent never end the turn while anything is building. Start the chain in the background, then wait in the foreground with loops capped under 175 s (`for i in $(seq 1 34); do grep -q DONE out && break; sleep 5; done`), repeated.
