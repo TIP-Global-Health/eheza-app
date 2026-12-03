@@ -674,6 +674,9 @@ B-673	4	READY	LOW		2637	B-659	Growth charts 0 to 5 (height, weight, head circumf
 B-674	4	READY	LOW		2637	B-659	Progress report › growth charts over 5: measurements taken before 5 years (or after 10 on weight-for-age) are drawn stac
 B-675	4	READY	LOW		2639	B-623	Translations: "Not referred to Ultrasound" has a Kirundi typo and a Somali text that says "computer"; the Kinyarwanda AS
 B-676	4	READY	LOW		2639	B-623	Translations: the Kirundi "Non-intractable Vomiting" may read as vomiting that cannot be treated
+B-677	4	READY	LOW		2644	B-611	Sync upload: a 4-byte character (emoji, "bold" letter) in any text field other than a person's names still fails the who
+B-678	4	READY	LOW		2644	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
+B-679	4	READY	LOW		2645	B-522	Family Nutrition: an encounter loaded while two copies of a measurement are live may hold the older copy, so the nightly
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
