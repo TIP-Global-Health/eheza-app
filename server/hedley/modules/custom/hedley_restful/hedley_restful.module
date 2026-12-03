@@ -298,6 +298,29 @@ function hedley_restful_file_download_access($file_item, $entity_type, $entity) 
 }
 
 /**
+ * The person fields holding a name typed on the device.
+ *
+ * @return array
+ *   Field names, as the sync upload sends them.
+ */
+function hedley_restful_name_fields() {
+  return ['label', 'first_name', 'second_name'];
+}
+
+/**
+ * The name stored for a name typed on the device.
+ *
+ * @param string $value
+ *   The name as uploaded.
+ *
+ * @return string
+ *   The name to store.
+ */
+function hedley_restful_sanitize_name($value) {
+  return trim(preg_replace('/[^a-zA-Z0-9_ -]/s', '', $value));
+}
+
+/**
  * Implements hook_ctools_plugin_directory().
  */
 function hedley_restful_ctools_plugin_directory($module, $plugin) {
