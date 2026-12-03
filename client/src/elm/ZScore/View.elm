@@ -11,6 +11,7 @@ module ZScore.View exposing
     , headCircumferenceForAge0To2Config
     , heightForAgeConfig
     , heightForAgeConfig5To19
+    , plotChildDataPoints
     , plotPoints
     , viewHeadCircumferenceForAge0To13WeeksBoys
     , viewHeadCircumferenceForAge0To13WeeksGirls
@@ -814,15 +815,7 @@ plotChildData : PlotConfig x y -> List ( x, y ) -> List (Svg any)
 plotChildData config data =
     let
         dataPoints =
-            data
-                |> List.map
-                    (\( x, y ) ->
-                        { x = config.toFloatX x
-                        , y = config.toFloatY y
-                        }
-                    )
-                |> List.sortBy .x
-                |> plotPoints config
+            plotChildDataPoints config data
 
         pointsList =
             plotDataPoints dataPoints
@@ -835,6 +828,21 @@ plotChildData config data =
         ]
         []
         :: drawPoints "#06B9FF" dataPoints
+
+
+{-| Where the child's measurements are drawn on the chart, in order of age.
+-}
+plotChildDataPoints : PlotConfig x y -> List ( x, y ) -> List ( Float, Float )
+plotChildDataPoints config data =
+    data
+        |> List.map
+            (\( x, y ) ->
+                { x = config.toFloatX x
+                , y = config.toFloatY y
+                }
+            )
+        |> List.sortBy .x
+        |> plotPoints config
 
 
 viewHeightForAgeBoys : Language -> Model -> List ( Days, Centimetres ) -> Html any
