@@ -1325,3 +1325,22 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** none here; caught while planning (PR #2637). On develop a 60-month point is drawn on the chart's left edge, where the "5" line also is.
 - **Wrong conclusion:** the issue's first-line case shows the defect on develop.
 - **Rule:** a value outside a chart's range is drawn on its edge (app-map), so an edge case can look right on the broken build. Take the control from an age inside the range (the 6th birthday), and keep the edge as a boundary row.
+
+## `syncAndWait` on an upload that is meant to fail
+
+- **Symptom:** a develop control whose upload the server refuses (HTTP 500) sat in `syncAndWait` for its full 300 s and the Bash call moved to the background (PR #2644).
+- **Wrong conclusion:** a try / catch around the helper makes a failing sync cheap.
+- **Rule:** for a control expected to fail, press `span.sync-icon` yourself, poll Nyange's `.sync-status` for about 20 s, and read the watchdog (`type = 'restful'`) for the reason.
+
+## A PR fixture named like its develop control
+
+- **Symptom:** test 2's video opened the edit form of the same-named person registered for the develop control; both were listed as "Spouse Emoji" (PR #2644).
+- **Wrong conclusion:** the first row with the expected name is the test's person.
+- **Rule:** when control and test store the same name, hide the control's person first (`field_deleted` 1, no measurements) or check the opened URL holds the test's uuid before reading.
+
+## A runner that carries on when a body file is missing
+
+- **Symptom:** a recorded preparation was given a file name that did not exist; `cat` complained, the rest ran from the wrong page and left a dead 10 s video (PR #2644).
+- **Wrong conclusion:** none; the video was deleted and the run repeated.
+- **Rule:** make the runner script exit before recording when any body file is missing (`[ -f "$f" ] || exit 2`).
+

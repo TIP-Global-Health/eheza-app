@@ -53,6 +53,10 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   lock lacks a package) in `server/www/sites/default/files/composer`, inside ddev.
 - A PR that adds a Features field instance: overlay its `server/` files and run `ddev drush cc all`; that alone created the instance
   (`field_config_instance`), and `drush fr <module>.field_instance` then reported "already matches defaults". Restoring the files leaves the unused instance behind.
+- A server-only PR's files can be overlaid one module at a time (`drush cc all` after each): the half still on develop is the control for its own row
+  (PR #2644: upload handler first, the CSV export module later). A file the PR adds is untracked after `git reset`; delete it when restoring.
+- Person name columns (`node.title`, first, second, spouse, next-of-kin names) are `utf8` locally, as on live: a 4-byte character in an uncleaned field
+  fails the upload with HTTP 500 (watchdog `1366 Incorrect string value`). Device Status then reads "Status: Error" with "Remaining for Upload: 0".
 - Re-pairing an already-paired device needs super user mode
   (`ddev drush vset hedley_super_user_mode 1`, back to 0 after).
 - `node_delete` on the server fails with "Content deletion is forbidden!" unless super user mode is on; hide a stray record with `field_deleted` 1 instead.
@@ -225,6 +229,12 @@ flag simply does not appear.
   and Registering Health Center; the CHW's form has no address section.
 - Fields depend on the date of birth: "Mode of delivery" appears for a child, "Level of
   Education" / "Marital Status" for an adult. Set the date first.
+- Without an encounter: Participant Directory → REGISTER A NEW PARTICIPANT (`#person/directory/new`, `.page-person-create`); Save is
+  `button.ui.button.primary.fluid` and lands on `#person/<uuid>/directory`. The name inputs take any character, emoji included.
+- Contact inputs are `fieldset.contact-info input[type=text]`: own phone, spouse name, spouse phone, next-of-kin name, next-of-kin phone
+  (Rwanda adult; a child has next of kin only; other sites have neither section). The edit form shows the stored values.
+- Since #2644 the server keeps letters of any alphabet, accents, digits, spaces, apostrophes, hyphens and underscores in the four names and removes the rest.
+  A first name of only removed characters is stored empty, title "<second name> " (B-678).
 - The local Rwanda Province list is the blank option plus Amajyaruguru, Iburasirazuba, Umujyi wa kigali; Amajyaruguru's districts are Gakenke and Rulindo.
   The address lists come from the site the device stores; since #2571 they are built at app start, and rebuilt when a general sync brings another site.
 - Address values: Amajyaruguru 2755 → Gakenke 2756 → Coko 2803 → Mbirima 2809 → Akanduga
@@ -961,6 +971,10 @@ flag simply does not appear.
 - **Completion report**: `/admin/reports/completion/health-center/4` (`h.reports.navigateToCompletionReportPage`, then type, Taken By, dates).
   It sums each encounter's stored `field_reports_data` (`expected|completed` codes; the mapping is in `hedley_reports_generate_completion_data_for_prenatal`).
   Rebuild one pregnancy with that function (`node_load($participant)`, `FALSE`). A narrow date range then shows only the run's fixtures.
+- **Historical Child** (`/admin/measurement-historical-child`): group-session child measurements with child and parent names. Filters `#edit-title` (child),
+  `#edit-title-1` (mother); the date range opens on 1 Apr–31 Dec 2025, so set both years (`#edit-field-date-measured-value-min-year`) before Apply.
+  Export CSV (`a.use-ajax`) queues `export_view`: run `ddev drush advancedqueue-process-queue export_view --timeout=6`, then read the newest
+  `private://hedley_view_export/…csv` (`file_managed`) at `/system/files/hedley_view_export/<name>` with `fetch` in the admin page. It is the only view with this export.
 - Prenatal data sits under `individual.antenatal`. Each encounter is `date|nurse|<diagnosis codes>|<indicator codes>`;
   the codes are in `hedley_reports_prenatal_*_mapping()` (for example `h` is intra-uterine death).
 
@@ -996,6 +1010,8 @@ flag simply does not appear.
   fail as denied. Chromium caches fixes (see pitfalls).
 - Commands run one at a time. `qa.sh` waits up to 600 s for a reply (`QA_TIMEOUT`); a long
   wait inside a command (`syncAndWait` allows 300 s) needs the Bash call's own timeout raised.
+- A command body can run shell steps: `const cp = await import('node:child_process'); cp.execSync('cd /var/www/html/ihangane && ddev drush …')`.
+  That keeps a drush step (a queue run) inside one recording.
 - A driver started from a worktree loads that worktree's helpers, which is how to try a new
   helper before it merges. Start it with `E2E_DDEV_PROJECT=/var/www/html/ihangane`, or the
   drush-backed helpers (`qa.freshDevice`, backdating) run `ddev` inside the worktree and fail.
