@@ -4,7 +4,7 @@ module Pages.Components.Test exposing (all)
 Statistical Queries and Scoreboard pages.
 
 The expected reasons are the phrases `Utils.WebData.errorString` gives for
-each error, written out because that module does not expose it.
+each error, written out.
 
 -}
 

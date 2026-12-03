@@ -39,7 +39,12 @@ errorString language error =
                                 err
 
                             Err _ ->
-                                response.status.message
+                                -- Over HTTP/2 the status message is empty.
+                                if String.isEmpty response.status.message then
+                                    String.fromInt response.status.code
+
+                                else
+                                    response.status.message
 
 
 {-| Provide some `Html` to view an error message.

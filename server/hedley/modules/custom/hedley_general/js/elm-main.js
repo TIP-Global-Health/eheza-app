@@ -14958,7 +14958,7 @@ var $author$project$Utils$WebData$errorString = F2(
 									var err = _v1.a;
 									return err;
 								} else {
-									return response.status.message;
+									return $elm$core$String$isEmpty(response.status.message) ? $elm$core$String$fromInt(response.status.code) : response.status.message;
 								}
 							}())));
 		}
@@ -20023,6 +20023,11 @@ var $author$project$Pages$Reports$View$viewDemographicsReport = F6(
 							A3($author$project$Pages$Reports$View$viewDownloadCSVButton, language, csvFileName, csvContent)
 						]))));
 	});
+var $elm$core$String$endsWith = _String_endsWith;
+var $elm$core$String$dropRight = F2(
+	function (n, string) {
+		return (n < 1) ? string : A3($elm$core$String$slice, 0, -n, string);
+	});
 var $author$project$Translate$DownloadingExplanation = {$: 'DownloadingExplanation'};
 var $author$project$Translate$DownloadFailedExplanation = function (a) {
 	return {$: 'DownloadFailedExplanation', a: a};
@@ -20031,11 +20036,13 @@ var $author$project$Pages$Components$Utils$syncExplanation = F2(
 	function (language, downloadError) {
 		if (downloadError.$ === 'Just') {
 			var error = downloadError.a;
+			var reason = $elm$core$String$trim(
+				A2($author$project$Utils$WebData$errorString, language, error));
+			var reasonWithoutStop = A2($elm$core$String$endsWith, '.', reason) ? A2($elm$core$String$dropRight, 1, reason) : reason;
 			return A2(
 				$author$project$Translate$translate,
 				language,
-				$author$project$Translate$DownloadFailedExplanation(
-					A2($author$project$Utils$WebData$errorString, language, error)));
+				$author$project$Translate$DownloadFailedExplanation(reasonWithoutStop));
 		} else {
 			return A2($author$project$Translate$translate, language, $author$project$Translate$DownloadingExplanation);
 		}
