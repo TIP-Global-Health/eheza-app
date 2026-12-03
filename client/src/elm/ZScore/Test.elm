@@ -3298,11 +3298,15 @@ childPointsTest =
         ]
 
 
-{-| The charts for children under five are given measurements that fit them,
-and draw each one. A length or age just outside a chart is drawn on its
-nearest edge, as it is today; for example, a premature newborn measured at
-44 cm is drawn on the left edge of the weight-for-length chart, which starts
-at 45 cm.
+{-| The charts for children under five draw each measurement taken at an age
+the chart covers, as they do today, including a value beyond the chart's scale,
+which is drawn at its top or bottom edge.
+
+The weight-for-length and weight-for-height charts are drawn by length or
+height, not age: a length or height outside the chart is drawn at its nearest
+edge, as it is today. For example, a premature newborn measured at 44 cm is
+drawn on the left edge of the weight-for-length chart, which starts at 45 cm.
+
 -}
 childPointsUnderFiveTest : Test
 childPointsUnderFiveTest =
@@ -3320,53 +3324,58 @@ childPointsUnderFiveTest =
         rightEdge config value =
             ( config.output.maxX, Tuple.second (framePosition config ( config.input.minX, value )) )
     in
-    describe "The charts for children under five draw every measurement they draw now"
-        [ test "The charts for children under five draw every measurement they draw now: length-for-age 0-2" <|
+    describe "The charts for children under five draw every measurement taken at ages the chart covers, and every height beyond the weight-for-height scale at its edge, as they do now"
+        [ -- Ages from birth to the chart's last day, 792 days, arriving out of order.
+          test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: length-for-age 0-2" <|
             \_ ->
                 days [ ( 400, Centimetres 76 ), ( 0, Centimetres 50 ), ( 792, Centimetres 88 ), ( 180, Centimetres 66 ) ]
                     |> plotChildDataPoints heightForAgeConfig
                     |> expectDrawnPoints (at heightForAgeConfig [ ( 0, 50 ), ( 180, 66 ), ( 400, 76 ), ( 792, 88 ) ])
-        , test "The charts for children under five draw every measurement they draw now: weight-for-age 0-2" <|
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: weight-for-age 0-2" <|
             \_ ->
                 days [ ( 400, Kilograms 9.5 ), ( 0, Kilograms 3.2 ), ( 792, Kilograms 12.4 ), ( 180, Kilograms 7.6 ) ]
                     |> plotChildDataPoints weightForAgeConfig
                     |> expectDrawnPoints (at weightForAgeConfig [ ( 0, 3.2 ), ( 180, 7.6 ), ( 400, 9.5 ), ( 792, 12.4 ) ])
-        , test "The charts for children under five draw every measurement they draw now: head circumference 0-2" <|
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: head circumference 0-2" <|
             \_ ->
                 days [ ( 400, Centimetres 46 ), ( 0, Centimetres 34 ), ( 792, Centimetres 48.5 ), ( 180, Centimetres 43 ) ]
                     |> plotChildDataPoints headCircumferenceForAge0To2Config
                     |> expectDrawnPoints (at headCircumferenceForAge0To2Config [ ( 0, 34 ), ( 180, 43 ), ( 400, 46 ), ( 792, 48.5 ) ])
-        , test "The charts for children under five draw every measurement they draw now: weight-for-length 0-2" <|
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: weight-for-length 0-2, lengths inside the chart" <|
             \_ ->
                 [ ( Length 75, Kilograms 9.5 ), ( Length 50, Kilograms 3.3 ), ( Length 62, Kilograms 6.4 ) ]
                     |> plotChildDataPoints weightForHeightConfig
                     |> expectDrawnPoints (at weightForHeightConfig [ ( 50, 3.3 ), ( 62, 6.4 ), ( 75, 9.5 ) ])
-        , test "The charts for children under five draw every measurement they draw now: weight-for-height 0-5" <|
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: weight-for-height 0-5, heights inside the chart" <|
             \_ ->
                 [ ( Height 105, Kilograms 17 ), ( Height 80, Kilograms 10.5 ), ( Height 92, Kilograms 13.6 ) ]
                     |> plotChildDataPoints weightForHeight0To5Config
                     |> expectDrawnPoints (at weightForHeight0To5Config [ ( 80, 10.5 ), ( 92, 13.6 ), ( 105, 17 ) ])
         , -- A premature newborn measured shorter than the chart's 45 cm
           -- start is still drawn, on the left edge, ahead of the later points.
-          test "weight-for-length 0-2: a newborn measured at 44 cm, shorter than the chart, is still drawn on the left edge" <|
+          test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-length 0-2, a newborn at 44 cm on the left edge" <|
             \_ ->
                 [ ( Length 60, Kilograms 5.8 ), ( Length 44, Kilograms 2.1 ) ]
                     |> plotChildDataPoints weightForHeightConfig
                     |> expectDrawnPoints [ leftEdge weightForHeightConfig 2.1, framePosition weightForHeightConfig ( 60, 5.8 ) ]
-        , test "weight-for-height 0-5: a child measured at 44 cm, shorter than the chart, is still drawn on the left edge" <|
+        , -- The weight-for-length chart ends at 110 cm.
+          test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-length 0-2, a child at 112 cm on the right edge" <|
+            \_ ->
+                [ ( Length 112, Kilograms 19 ), ( Length 100, Kilograms 15.5 ) ]
+                    |> plotChildDataPoints weightForHeightConfig
+                    |> expectDrawnPoints [ framePosition weightForHeightConfig ( 100, 15.5 ), rightEdge weightForHeightConfig 19 ]
+        , test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-height 0-5, a child at 44 cm on the left edge" <|
             \_ ->
                 [ ( Height 70, Kilograms 8 ), ( Height 44, Kilograms 2.1 ) ]
                     |> plotChildDataPoints weightForHeight0To5Config
                     |> expectDrawnPoints [ leftEdge weightForHeight0To5Config 2.1, framePosition weightForHeight0To5Config ( 70, 8 ) ]
-        , -- The app moves a child to the 0-5 charts before 793 days, so this
-          -- age is not expected on the 0-2 charts; today it is drawn on the
-          -- right edge all the same.
-          test "length-for-age 0-2: a measurement at 800 days, past the chart's end, is still drawn on the right edge" <|
+        , -- The weight-for-height 0-5 chart ends at 120 cm.
+          test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-height 0-5, a child at 122 cm on the right edge" <|
             \_ ->
-                days [ ( 800, Centimetres 89 ), ( 700, Centimetres 86 ) ]
-                    |> plotChildDataPoints heightForAgeConfig
-                    |> expectDrawnPoints [ framePosition heightForAgeConfig ( 700, 86 ), rightEdge heightForAgeConfig 89 ]
-        , test "weight-for-age 0-2: a value beyond the chart's scale is still drawn, at the top or bottom edge" <|
+                [ ( Height 122, Kilograms 23 ), ( Height 110, Kilograms 18.5 ) ]
+                    |> plotChildDataPoints weightForHeight0To5Config
+                    |> expectDrawnPoints [ framePosition weightForHeight0To5Config ( 110, 18.5 ), rightEdge weightForHeight0To5Config 23 ]
+        , test "weight-for-age 0-2: a value beyond the chart's scale, at an age the chart covers, is still drawn, at the top or bottom edge" <|
             \_ ->
                 -- 1.2 kg is below the chart's 1.4 kg, 18.5 kg above its 17.8 kg.
                 days [ ( 0, Kilograms 1.2 ), ( 700, Kilograms 18.5 ) ]
