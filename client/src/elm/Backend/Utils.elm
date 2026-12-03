@@ -1,4 +1,4 @@
-module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updatePersonCaches, updateVillageStockManagementCaches)
+module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, resolveMeasurementSlot, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updatePersonCaches, updateVillageStockManagementCaches)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (..)
@@ -517,3 +517,15 @@ healthyStartEnabled =
 familyNutritionEnabled : EverySet SiteFeature -> Bool
 familyNutritionEnabled =
     EverySet.member FeatureFamilyNutrition
+
+
+{-| What a measurement field that holds one record contains after a downloaded
+revision of that measurement type.
+-}
+resolveMeasurementSlot : id -> { a | deleted : Bool } -> Maybe ( id, { a | deleted : Bool } ) -> Maybe ( id, { a | deleted : Bool } )
+resolveMeasurementSlot uuid data _ =
+    if data.deleted then
+        Nothing
+
+    else
+        Just ( uuid, data )
