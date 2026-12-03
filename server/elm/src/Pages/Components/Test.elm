@@ -151,9 +151,38 @@ explanationTests =
         ]
 
 
+{-| A server error with neither a JSON title nor a status message, as over
+HTTP/2, or with a blank title.
+-}
+serverErrorWithoutMessageTests : Test
+serverErrorWithoutMessageTests =
+    let
+        error body =
+            Http.BadStatus
+                { url = "http://localhost/api/reports-data"
+                , status = { code = 504, message = "" }
+                , headers = Dict.empty
+                , body = body
+                }
+    in
+    describe "A server error with no message"
+        [ test "gives the status code as the reason" <|
+            \_ ->
+                syncExplanation English (Just (error "<html>Gateway Timeout</html>"))
+                    |> String.contains "The server answered with error 504"
+                    |> Expect.equal True
+        , test "with a blank title also gives the status code" <|
+            \_ ->
+                syncExplanation English (Just (error "{\"title\": \" \"}"))
+                    |> String.contains "The server answered with error 504"
+                    |> Expect.equal True
+        ]
+
+
 all : Test
 all =
     describe "Pages.Components.Utils"
         [ statusTests
+        , serverErrorWithoutMessageTests
         , explanationTests
         ]

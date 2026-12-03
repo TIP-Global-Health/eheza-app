@@ -10004,31 +10004,6 @@ var $author$project$Backend$Components$Decoder$decodeSyncResponse = function (de
 					$elm$json$Json$Decode$succeed($author$project$Backend$Components$Model$SyncResponse)))));
 };
 var $author$project$Backend$Reports$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Reports$Decoder$decodePatientData);
-var $author$project$Error$Model$Http = function (a) {
-	return {$: 'Http', a: a};
-};
-var $author$project$Error$Model$Error = F3(
-	function (module_, location, error) {
-		return {error: error, module_: module_, location: location};
-	});
-var $author$project$Error$Utils$httpError = F3(
-	function (module_, location, error) {
-		return $elm$core$Maybe$Just(
-			A3(
-				$author$project$Error$Model$Error,
-				module_,
-				location,
-				$author$project$Error$Model$Http(error)));
-	});
-var $author$project$Error$Utils$maybeHttpError = F3(
-	function (webdata, module_, location) {
-		if (webdata.$ === 'Failure') {
-			var error = webdata.a;
-			return A3($author$project$Error$Utils$httpError, module_, location, error);
-		} else {
-			return $author$project$Error$Utils$noError;
-		}
-	});
 var $author$project$Backend$Components$Sync$handleSyncResponse = F3(
 	function (config, data, model) {
 		var updateData = function (func) {
@@ -10073,7 +10048,7 @@ var $author$project$Backend$Components$Sync$handleSyncResponse = F3(
 								});
 						}),
 					$elm$core$Platform$Cmd$none,
-					A3($author$project$Error$Utils$maybeHttpError, data, 'Backend.Components.Sync', 'handleSyncResponse'),
+					$author$project$Error$Utils$noError,
 					_List_Nil);
 			default:
 				return A4($author$project$Backend$Types$BackendReturn, model, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil);
@@ -12663,6 +12638,14 @@ var $author$project$Translate$translateHttpError = function (transId) {
 		case 'ErrorBadStatus':
 			var err = transId.a;
 			return {somali: $elm$core$Maybe$Nothing, english: err, kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'ErrorBadStatusCode':
+			var code = transId.a;
+			return {
+				somali: $elm$core$Maybe$Nothing,
+				english: 'The server answered with error ' + ($elm$core$String$fromInt(code) + '.'),
+				kirundi: $elm$core$Maybe$Nothing,
+				kinyarwanda: $elm$core$Maybe$Nothing
+			};
 		case 'ErrorNetworkError':
 			return {somali: $elm$core$Maybe$Nothing, english: 'There was a network error.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		default:
@@ -14909,6 +14892,15 @@ var $author$project$Translate$translate = F2(
 		}
 	});
 var $author$project$Translate$ErrorBadUrl = {$: 'ErrorBadUrl'};
+var $elm$core$Result$withDefault = F2(
+	function (def, result) {
+		if (result.$ === 'Ok') {
+			var a = result.a;
+			return a;
+		} else {
+			return def;
+		}
+	});
 var $author$project$Translate$ErrorTimeout = {$: 'ErrorTimeout'};
 var $author$project$Translate$ErrorBadStatus = function (a) {
 	return {$: 'ErrorBadStatus', a: a};
@@ -14917,6 +14909,9 @@ var $author$project$Translate$ErrorBadPayload = function (a) {
 	return {$: 'ErrorBadPayload', a: a};
 };
 var $author$project$Translate$ErrorNetworkError = {$: 'ErrorNetworkError'};
+var $author$project$Translate$ErrorBadStatusCode = function (a) {
+	return {$: 'ErrorBadStatusCode', a: a};
+};
 var $author$project$Utils$WebData$errorString = F2(
 	function (language, error) {
 		switch (error.$) {
@@ -14944,23 +14939,27 @@ var $author$project$Utils$WebData$errorString = F2(
 					$author$project$Translate$HttpError($author$project$Translate$ErrorTimeout));
 			default:
 				var response = error.a;
-				return A2(
+				var title = $elm$core$String$trim(
+					A2(
+						$elm$core$Result$withDefault,
+						'',
+						A2(
+							$elm$json$Json$Decode$decodeString,
+							A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
+							response.body)));
+				return (!$elm$core$String$isEmpty(title)) ? A2(
 					$author$project$Translate$translate,
 					language,
 					$author$project$Translate$HttpError(
-						$author$project$Translate$ErrorBadStatus(
-							function () {
-								var _v1 = A2(
-									$elm$json$Json$Decode$decodeString,
-									A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
-									response.body);
-								if (_v1.$ === 'Ok') {
-									var err = _v1.a;
-									return err;
-								} else {
-									return $elm$core$String$isEmpty(response.status.message) ? $elm$core$String$fromInt(response.status.code) : response.status.message;
-								}
-							}())));
+						$author$project$Translate$ErrorBadStatus(title))) : ((!$elm$core$String$isEmpty(response.status.message)) ? A2(
+					$author$project$Translate$translate,
+					language,
+					$author$project$Translate$HttpError(
+						$author$project$Translate$ErrorBadStatus(response.status.message))) : A2(
+					$author$project$Translate$translate,
+					language,
+					$author$project$Translate$HttpError(
+						$author$project$Translate$ErrorBadStatusCode(response.status.code))));
 		}
 	});
 var $author$project$Utils$WebData$viewError = F2(
@@ -16471,15 +16470,6 @@ var $justinmimbs$date$Pattern$patternHelp = function (tokens) {
 				})
 			]));
 };
-var $elm$core$Result$withDefault = F2(
-	function (def, result) {
-		if (result.$ === 'Ok') {
-			var a = result.a;
-			return a;
-		} else {
-			return def;
-		}
-	});
 var $justinmimbs$date$Pattern$fromString = function (str) {
 	return A2(
 		$elm$core$Result$withDefault,
@@ -20062,7 +20052,9 @@ var $author$project$Pages$Components$Utils$syncStatusAndProgress = F3(
 				maybeRemaining));
 		var status = _v0.a;
 		var progress = _v0.b;
-		return $elm_community$maybe_extra$Maybe$Extra$isJust(downloadError) ? _Utils_Tuple2('FAILED', progress) : _Utils_Tuple2(status, progress);
+		return $elm_community$maybe_extra$Maybe$Extra$isJust(downloadError) ? _Utils_Tuple2(
+			'FAILED',
+			$elm_community$maybe_extra$Maybe$Extra$isNothing(maybeRemaining) ? $elm$core$String$fromInt(downloaded) : progress) : _Utils_Tuple2(status, progress);
 	});
 var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F4(
 	function (language, downloaded, maybeRemaining, downloadError) {

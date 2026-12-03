@@ -21,7 +21,7 @@ import Backend.Components.Encoder exposing (encodeReportParams)
 import Backend.Components.Model exposing (ReportParams, SyncResponse)
 import Backend.Model exposing (ModelBackend)
 import Backend.Types exposing (BackendReturn)
-import Error.Utils exposing (maybeHttpError, noError)
+import Error.Utils exposing (noError)
 import Http
 import HttpBuilder exposing (withExpectJson, withHeader, withJsonBody)
 import Json.Decode exposing (Decoder, Value, decodeValue)
@@ -112,10 +112,7 @@ handleSyncResponse config data model =
                 handleSendRequest config (config.getLastIdSynced response) modelUpdated
 
         Failure error ->
-            BackendReturn (updateData (\d -> { d | downloadError = Just error }))
-                Cmd.none
-                (maybeHttpError data "Backend.Components.Sync" "handleSyncResponse")
-                []
+            BackendReturn (updateData (\d -> { d | downloadError = Just error })) Cmd.none noError []
 
         _ ->
             BackendReturn model Cmd.none noError []

@@ -11,7 +11,7 @@ import App.Types exposing (Language)
 import Html exposing (Html, div, text)
 import Html.Attributes exposing (class)
 import Http
-import Maybe.Extra exposing (isJust)
+import Maybe.Extra exposing (isJust, isNothing)
 import Pages.Components.Types exposing (PopulationSelectionOption(..))
 import Translate exposing (translate)
 import Utils.WebData exposing (errorString)
@@ -68,7 +68,14 @@ syncStatusAndProgress downloaded maybeRemaining downloadError =
                 |> Maybe.withDefault ( "PENDING", "0 / 0" )
     in
     if isJust downloadError then
-        ( "FAILED", progress )
+        ( "FAILED"
+        , if isNothing maybeRemaining then
+            -- No batch arrived, so the total is not known.
+            String.fromInt downloaded
+
+          else
+            progress
+        )
 
     else
         ( status, progress )

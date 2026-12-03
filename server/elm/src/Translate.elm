@@ -74,6 +74,7 @@ type StringIdHttpError
     = ErrorBadUrl
     | ErrorBadPayload String
     | ErrorBadStatus String
+    | ErrorBadStatusCode Int
     | ErrorNetworkError
     | ErrorTimeout
 
@@ -3791,6 +3792,13 @@ translateHttpError transId =
 
         ErrorBadStatus err ->
             { english = err
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        ErrorBadStatusCode code ->
+            { english = "The server answered with error " ++ String.fromInt code ++ "."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing
