@@ -22,6 +22,7 @@ import Backend.Components.Model exposing (ReportParams, SyncResponse)
 import Backend.Model exposing (ModelBackend)
 import Backend.Types exposing (BackendReturn)
 import Error.Utils exposing (noError)
+import Http
 import HttpBuilder exposing (withExpectJson, withHeader, withJsonBody)
 import Json.Decode exposing (Decoder, Value, decodeValue)
 import Json.Encode exposing (object, string)
@@ -89,7 +90,7 @@ handleSendRequest config fromPersonId model =
     BackendReturn model cmd noError []
 
 
-handleSyncResponse : Config data sr msg -> WebData sr -> ModelBackend -> BackendReturn msg
+handleSyncResponse : Config { data | downloadError : Maybe Http.Error } sr msg -> WebData sr -> ModelBackend -> BackendReturn msg
 handleSyncResponse config data model =
     RemoteData.toMaybe data
         |> Maybe.map

@@ -84,7 +84,7 @@ viewScoreboardData language currentDate data model =
                 ]
 
             else
-                [ viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload ]
+                [ viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload data.downloadError ]
     in
     div [ class "page-content" ]
         (topBar :: panes)

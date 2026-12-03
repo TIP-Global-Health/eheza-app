@@ -2,12 +2,15 @@ module Pages.Components.Utils exposing
     ( isSyncComplete
     , populationSelectionOptionFromString
     , populationSelectionOptionToString
+    , syncExplanation
+    , syncStatusAndProgress
     , viewSyncingPlaceholder
     )
 
 import App.Types exposing (Language)
 import Html exposing (Html, div, text)
 import Html.Attributes exposing (class)
+import Http
 import Pages.Components.Types exposing (PopulationSelectionOption(..))
 import Translate exposing (translate)
 
@@ -50,19 +53,20 @@ Completion sums the ten encounter-list lengths) and the current
 `remainingForDownload`.
 
 -}
-syncStatusAndProgress : Int -> Maybe Int -> ( String, String )
-syncStatusAndProgress downloaded =
-    Maybe.map
-        (\remainingForDownload ->
-            ( if remainingForDownload == 0 then
-                "COMPLETED"
+syncStatusAndProgress : Int -> Maybe Int -> Maybe Http.Error -> ( String, String )
+syncStatusAndProgress downloaded maybeRemaining _ =
+    maybeRemaining
+        |> Maybe.map
+            (\remainingForDownload ->
+                ( if remainingForDownload == 0 then
+                    "COMPLETED"
 
-              else
-                "IN PROCESS"
-            , String.fromInt downloaded ++ " / " ++ String.fromInt (downloaded + remainingForDownload)
+                  else
+                    "IN PROCESS"
+                , String.fromInt downloaded ++ " / " ++ String.fromInt (downloaded + remainingForDownload)
+                )
             )
-        )
-        >> Maybe.withDefault ( "PENDING", "0 / 0" )
+        |> Maybe.withDefault ( "PENDING", "0 / 0" )
 
 
 {-| True iff the page's paginated sync has finished downloading every record.
@@ -90,14 +94,21 @@ would (so the user has a single, prominent indicator while syncing) plus
 a translated explanatory line.
 
 -}
-viewSyncingPlaceholder : Language -> Int -> Maybe Int -> Html msg
-viewSyncingPlaceholder language downloaded maybeRemaining =
+viewSyncingPlaceholder : Language -> Int -> Maybe Int -> Maybe Http.Error -> Html msg
+viewSyncingPlaceholder language downloaded maybeRemaining downloadError =
     let
         ( syncStatus, progress ) =
-            syncStatusAndProgress downloaded maybeRemaining
+            syncStatusAndProgress downloaded maybeRemaining downloadError
     in
     div [ class "sync-placeholder" ]
         [ div [ class "sync-status" ] [ text syncStatus ]
-        , div [ class "explanation" ] [ text <| translate language Translate.DownloadingExplanation ]
+        , div [ class "explanation" ] [ text <| syncExplanation language downloadError ]
         , div [ class "progress" ] [ text progress ]
         ]
+
+
+{-| The text under the download-status badge.
+-}
+syncExplanation : Language -> Maybe Http.Error -> String
+syncExplanation language _ =
+    translate language Translate.DownloadingExplanation
