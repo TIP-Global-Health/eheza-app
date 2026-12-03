@@ -4,7 +4,7 @@ import { test, expect, Page } from '@playwright/test';
 import { click, setupDevice } from './helpers/auth';
 import { installCursorScript } from './helpers/cursor';
 import { drushEnv, resetDevice } from './helpers/device';
-import { WAIT, expectActivityInTab, syncAndWait } from './helpers/common';
+import { WAIT, expectActivityInTab, openEncounterTab, syncAndWait } from './helpers/common';
 import {
   createChildAndStartEncounter,
   enterMuac,
@@ -150,6 +150,9 @@ test.describe('CHW: Nutrition encounter open during the duplicate measurement cl
       'progress report should still show the kept MUAC in the red zone',
     ).toBeVisible({ timeout: 10000 });
     await closeReport(page, 'nutrition');
+    // Closing the report leaves the encounter on its "Progress Report" tab;
+    // the Nutrition activity is on "To Do".
+    await openEncounterTab(page, 'pending');
 
     // A save made in that encounter afterwards runs its assessments with the
     // kept value: Nutrition is the last mandatory activity, and MUAC 11 cm
