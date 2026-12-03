@@ -29,6 +29,7 @@ import Backend.Person.Model exposing (Person)
 import Backend.Village.Utils exposing (getVillageById, isVillageResident)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Maybe.Extra
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (ReadWriteEndPoint, applyBackendUrl, toCmd, withoutDecoder)
 import SyncManager.Model exposing (SiteFeature(..))
@@ -519,13 +520,14 @@ familyNutritionEnabled =
     EverySet.member FeatureFamilyNutrition
 
 
-{-| What a measurement field that holds one record contains after a downloaded
-revision of that measurement type.
+{-| A single-record measurement field after a downloaded revision. A deletion
+clears the field only when it deletes the record held there, so a deleted
+duplicate leaves the kept copy.
 -}
 resolveMeasurementSlot : id -> { a | deleted : Bool } -> Maybe ( id, { a | deleted : Bool } ) -> Maybe ( id, { a | deleted : Bool } )
-resolveMeasurementSlot uuid data _ =
+resolveMeasurementSlot uuid data stored =
     if data.deleted then
-        Nothing
+        Maybe.Extra.filter (Tuple.first >> (/=) uuid) stored
 
     else
         Just ( uuid, data )
