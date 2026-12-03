@@ -46,14 +46,9 @@ populationSelectionOptionFromString selectionOption =
             Nothing
 
 
-{-| Returns the (status, progress) pair shown in the top-right
-download-status badge.
-
-Takes the running count of records the page has accumulated so far
-(Reports / Scoreboard derive that from `List.length data.records`;
-Completion sums the ten encounter-list lengths), the current
-`remainingForDownload` and `downloadError`. A download error shows FAILED.
-
+{-| The (status, progress) pair on the download badge, from the records
+downloaded so far, `remainingForDownload` and `downloadError`. A download
+error shows FAILED.
 -}
 syncStatusAndProgress : Int -> Maybe Int -> Maybe Http.Error -> ( String, String )
 syncStatusAndProgress downloaded maybeRemaining downloadError =
@@ -79,32 +74,17 @@ syncStatusAndProgress downloaded maybeRemaining downloadError =
         ( status, progress )
 
 
-{-| True iff the page's paginated sync has finished downloading every record.
-
-The sync loop in `Backend.Components.Sync` populates `remainingForDownload`:
-
-  - `Nothing` -- initial state, no batch has come back yet (PENDING).
-  - `Just n` where `n > 0` -- batches in flight (IN PROCESS).
-  - `Just 0` -- final batch returned, every record is local (COMPLETED).
-
-A failed batch sets `downloadError` and stops the loop (FAILED).
-
-Pages use this predicate to gate input controls so the user can't pick a
-report against a half-loaded dataset.
-
+{-| True once every batch has arrived (`remainingForDownload` is `Just 0`).
+Pages show their inputs only then. A failed batch stops the download with
+`downloadError` set, so this stays False.
 -}
 isSyncComplete : Maybe Int -> Bool
 isSyncComplete remaining =
     remaining == Just 0
 
 
-{-| Centered placeholder shown in place of a page's input + content area
-while sync is in progress or has failed.
-
-Renders the same status / progress strings that the top-right badge
-would (so the user has a single, prominent indicator while syncing) plus
-a translated explanatory line.
-
+{-| Shown in place of a page's inputs and content while the download runs,
+or after it failed.
 -}
 viewSyncingPlaceholder : Language -> Int -> Maybe Int -> Maybe Http.Error -> Html msg
 viewSyncingPlaceholder language downloaded maybeRemaining downloadError =
