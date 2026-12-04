@@ -298,6 +298,42 @@ function hedley_restful_file_download_access($file_item, $entity_type, $entity) 
 }
 
 /**
+ * The person fields holding a name typed on the device.
+ *
+ * @return array
+ *   Field names, as the sync upload sends them.
+ */
+function hedley_restful_name_fields() {
+  return ['first_name', 'second_name', 'spouse_name', 'next_of_kin_name'];
+}
+
+/**
+ * The name stored for a name typed on the device.
+ *
+ * Keeps letters of any alphabet with accents, digits, spaces, apostrophes,
+ * hyphens and underscores, except 4-byte characters utf8 cannot store.
+ *
+ * @param string $value
+ *   The name as uploaded, e.g. "Désiré 😀".
+ *
+ * @return string
+ *   The name to store, e.g. "Désiré".
+ */
+function hedley_restful_sanitize_name($value) {
+  // Any kind of space becomes a plain one, so it survives the next step.
+  $sanitized = preg_replace('/[\s\p{Z}]/u', ' ', $value);
+  if ($sanitized === NULL) {
+    // Not valid UTF-8: keep the characters the old ASCII rule kept.
+    return trim(preg_replace('/[^a-zA-Z0-9_ \'-]/', '', $value));
+  }
+
+  // Variation selectors and the keycap mark count as accents (\p{M}).
+  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{10000}-\x{10FFFF}\x{FE00}-\x{FE0F}\x{20E3}]/u', '', $sanitized);
+
+  return trim($sanitized);
+}
+
+/**
  * Implements hook_ctools_plugin_directory().
  */
 function hedley_restful_ctools_plugin_directory($module, $plugin) {

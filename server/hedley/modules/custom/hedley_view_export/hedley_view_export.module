@@ -321,8 +321,11 @@ function hedley_view_export_export_batch_worker($item) {
  */
 function hedley_view_export_print_csv(array $row) {
   $out = fopen('php://output', 'w');
-  // Strip html tags from all values.
-  $row = array_map('strip_tags', $row);
+  // Values come rendered as HTML: strip the tags and decode entities, so
+  // "N&#039;Gabo" is written as "N'Gabo".
+  $row = array_map(function ($value) {
+    return decode_entities(strip_tags($value));
+  }, $row);
   fputcsv($out, $row);
   fclose($out);
 }
