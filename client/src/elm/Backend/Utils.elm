@@ -1,4 +1,4 @@
-module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updatePersonCaches, updateVillageStockManagementCaches)
+module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, resolveMeasurementSlot, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updatePersonCaches, updateVillageStockManagementCaches)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (..)
@@ -29,6 +29,7 @@ import Backend.Person.Model exposing (Person)
 import Backend.Village.Utils exposing (getVillageById, isVillageResident)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Maybe.Extra
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (ReadWriteEndPoint, applyBackendUrl, toCmd, withoutDecoder)
 import SyncManager.Model exposing (SiteFeature(..))
@@ -517,3 +518,16 @@ healthyStartEnabled =
 familyNutritionEnabled : EverySet SiteFeature -> Bool
 familyNutritionEnabled =
     EverySet.member FeatureFamilyNutrition
+
+
+{-| A single-record measurement field after a revision. A deletion
+clears the field only when it deletes the record held there, so a deleted
+duplicate leaves the kept copy.
+-}
+resolveMeasurementSlot : id -> { a | deleted : Bool } -> Maybe ( id, { a | deleted : Bool } ) -> Maybe ( id, { a | deleted : Bool } )
+resolveMeasurementSlot uuid data stored =
+    if data.deleted then
+        Maybe.Extra.filter (Tuple.first >> (/=) uuid) stored
+
+    else
+        Just ( uuid, data )
