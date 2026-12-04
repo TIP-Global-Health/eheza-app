@@ -33,6 +33,7 @@ decodeReportsData =
             )
             Nothing
         |> hardcoded Nothing
+        |> hardcoded Nothing
 
 
 decodeSyncResponse : Decoder (SyncResponse PatientData)

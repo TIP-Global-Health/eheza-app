@@ -209,7 +209,7 @@ viewReportsData language currentDate themePath data model =
                         ++ [ content ]
 
             else
-                viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload
+                viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload data.downloadError
     in
     div [ class "page-content reports" ]
         [ generateReportsHeaderImage themePath

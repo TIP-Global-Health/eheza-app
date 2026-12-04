@@ -28,6 +28,7 @@ decodeCompletionData =
         |> hardcoded []
         |> hardcoded []
         |> hardcoded Nothing
+        |> hardcoded Nothing
 
 
 decodeSyncResponse : Decoder SyncResponse
