@@ -10,7 +10,6 @@ import Device.Encoder
 import Device.Model exposing (Device)
 import Editable
 import Error.Utils exposing (decoderError, maybeHttpError, noError)
-import GeoLocation.Utils exposing (getGeoInfo, getReverseGeoInfo)
 import Http exposing (Error)
 import HttpBuilder exposing (withExpectJson, withJsonBody, withQueryParams)
 import Json.Decode exposing (Value, decodeValue)
@@ -547,92 +546,107 @@ update currentTime activePage dbVersion device msg model =
                                 |> sequenceSubModelReturn (update currentTime activePage dbVersion device) extraMsgs
 
         BackendFetchMain ->
-            case model.syncStatus of
-                SyncIdle ->
-                    determineSyncStatus
-                        -- We send state report when we begin the sync.
-                        |> sequenceSubModelReturn (update currentTime activePage dbVersion device) [ QueryIndexDb IndexDbQueryGetTotalEntriesToUpload ]
+            let
+                -- On a photo page a held stage sends nothing new; a request already
+                -- sent finishes. An idle tick still runs, and stays idle there.
+                stageHeld =
+                    case model.syncStatus of
+                        SyncIdle ->
+                            False
 
-                SyncUploadPhoto _ _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendPhotoUpload
-                        model
+                        _ ->
+                            SyncManager.Utils.syncHeldOnPage activePage model
+            in
+            if stageHeld then
+                noChange
 
-                SyncUploadScreenshot _ _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendScreenshotUpload
-                        model
+            else
+                case model.syncStatus of
+                    SyncIdle ->
+                        determineSyncStatus
+                            -- We send state report when we begin the sync.
+                            |> sequenceSubModelReturn (update currentTime activePage dbVersion device) [ QueryIndexDb IndexDbQueryGetTotalEntriesToUpload ]
 
-                SyncUploadGeneral _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        FetchFromIndexDbUploadGeneral
-                        model
+                    SyncUploadPhoto _ _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendPhotoUpload
+                            model
 
-                SyncUploadWhatsApp _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        FetchFromIndexDbUploadWhatsApp
-                        model
+                    SyncUploadScreenshot _ _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendScreenshotUpload
+                            model
 
-                SyncUploadAuthority _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        FetchFromIndexDbUploadAuthority
-                        model
+                    SyncUploadGeneral _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            FetchFromIndexDbUploadGeneral
+                            model
 
-                SyncDownloadGeneral _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendGeneralFetch
-                        model
+                    SyncUploadWhatsApp _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            FetchFromIndexDbUploadWhatsApp
+                            model
 
-                SyncDownloadAuthority _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendAuthorityFetch
-                        model
+                    SyncUploadAuthority _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            FetchFromIndexDbUploadAuthority
+                            model
 
-                SyncDownloadAuthorityDashboardStats _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendAuthorityDashboardStatsFetch
-                        model
+                    SyncDownloadGeneral _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendGeneralFetch
+                            model
 
-                SyncReportIncident incidentType ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        (BackendReportSyncIncident incidentType)
-                        model
+                    SyncDownloadAuthority _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendAuthorityFetch
+                            model
+
+                    SyncDownloadAuthorityDashboardStats _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendAuthorityDashboardStatsFetch
+                            model
+
+                    SyncReportIncident incidentType ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            (BackendReportSyncIncident incidentType)
+                            model
 
         BackendFetchPhotos ->
             case model.downloadPhotosStatus of
@@ -898,21 +912,23 @@ update currentTime activePage dbVersion device msg model =
                                             }
                                        )
 
+                            -- The location lists are rebuilt only when general sync
+                            -- brings a different site.
+                            updateGeoInfoOnSiteChange =
+                                if syncInfoGeneral.site /= model.syncInfoGeneral.site then
+                                    SyncManager.Utils.updateGeoInfo
+
+                                else
+                                    identity
+
                             modelWithSyncStatus =
-                                let
-                                    -- At general sync we get site param,
-                                    -- Theoretically, it may change, and therefore,
-                                    -- we recalculate geo info data.
-                                    geoInfo =
-                                        getGeoInfo syncInfoGeneral.site
-                                in
                                 SyncManager.Utils.determineSyncStatus activePage
-                                    { model
-                                        | syncStatus = SyncDownloadGeneral model.downloadGeneralResponse
-                                        , syncInfoGeneral = syncInfoGeneral
-                                        , geoInfo = geoInfo
-                                        , reverseGeoInfo = getReverseGeoInfo geoInfo
-                                    }
+                                    (updateGeoInfoOnSiteChange
+                                        { model
+                                            | syncStatus = SyncDownloadGeneral model.downloadGeneralResponse
+                                            , syncInfoGeneral = syncInfoGeneral
+                                        }
+                                    )
                         in
                         SubModelReturn
                             modelWithSyncStatus
@@ -1208,24 +1224,13 @@ update currentTime activePage dbVersion device msg model =
                         noChange
 
                     else
-                        let
-                            -- This is first step of sync.
-                            -- When device is offline, we may not get any further,
-                            -- therefore, we need to generate and store geo info data here.
-                            geoInfo =
-                                getGeoInfo model.syncInfoGeneral.site
-                        in
                         update
                             currentTime
                             activePage
                             dbVersion
                             device
                             (QueryIndexDb IndexDbQueryUploadPhoto)
-                            { model
-                                | syncStatus = SyncUploadPhoto errorsCount RemoteData.Loading
-                                , geoInfo = geoInfo
-                                , reverseGeoInfo = getReverseGeoInfo geoInfo
-                            }
+                            { model | syncStatus = SyncUploadPhoto errorsCount RemoteData.Loading }
 
                 _ ->
                     noChange

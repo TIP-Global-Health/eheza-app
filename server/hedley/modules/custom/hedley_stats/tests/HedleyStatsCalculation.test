@@ -86,6 +86,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   5. Stats-blob sync with cache-hash invalidation.
    *   6. Soft-deleted measurements are excluded from stats aggregates (B-032).
    *   7. Soft-deleted persons are excluded from group education stats (B-033).
+   *   8. Persons marked deleted are left out of case management, the Nutrition
+   *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
     // 1. Total encounters.
@@ -222,119 +224,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $this->setBirthDate($child, '2016-01-15');
     $this->assertEqual(['2016-01-15', '2018-03-15'], $this->participationDates($participation), 'Correcting the child\'s birth date moves enrolment to it, graduating 26 months later.');
 
-    // 5. Sync handler with cache-hash invalidation.
-    $this->resetHealthCenter();
-    $this->createGroupNutritionData();
-    $this->createIndividualNutritionEncounterData();
-    $this->createNcdEncounterData();
-    $this->createPrenatalEncounterData();
-    $this->createAcuteIllnessEncounterData();
-    $this->createChildScorecardEncounterData();
-    $this->createWellChildEncounterData();
-
-    $health_center_wrapper = entity_metadata_wrapper('node', $this->healthCenterId);
-
-    /** @var RestfulEntityBaseNode $handler */
-    $handler = restful_get_restful_handler('sync');
-
-    // Make sure anonymous user doesn't get the content.
-    $handler->setAccount($this->nurse);
-    $request = [
-      'base_revision' => 0,
-      'db_version' => HEDLEY_RESTFUL_CLIENT_SIDE_INDEXEDDB_SCHEMA_VERSION,
-    ];
-
-    // First request will create the AQ item and get all the data for the HC.
-    $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    $this->processAqItem($aq_item);
-
-    // Then, send the second request to get the stats.
-    $results = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $stats = end($results['batch']);
-
-    if (!is_array($stats)) {
-      // No need to check the rest if it's not an array, the above test will
-      // fail and this will be enough to know something went wrong.
-      return;
-    }
-
-    // Check that we got the stats.
-    $this->assertEqual($stats['type'], 'statistics');
-
-    // Check that the stats are not empty.
-    $this->assertEqual($stats['uuid'], $health_center_wrapper->field_uuid->value());
-    $this->assertFalse(empty($stats['case_management']));
-    $this->assertFalse(empty($stats['children_beneficiaries']));
-    $this->assertFalse(empty($stats['good_nutrition']));
-    $this->assertFalse(empty($stats['total_encounters']));
-    $this->assertFalse(empty($stats['nutrition_group_data']));
-    $this->assertFalse(empty($stats['nutrition_individual_data']));
-    $this->assertFalse(empty($stats['ncd_data']));
-    $this->assertFalse(empty($stats['prenatal_data']));
-    $this->assertFalse(empty($stats['acute_illness_data']));
-
-    // One encounter recorded a temperature of 38.5 alongside a reading below
-    // the fever threshold, the other five days of fever alongside a report of
-    // none. Both are a fever.
-    $acute_illness_encounters = $stats['acute_illness_data'][0]['encounters'];
-    $this->assertEqual(count($acute_illness_encounters), 2);
-    foreach ($acute_illness_encounters as $acute_illness_encounter) {
-      $this->assertTrue($acute_illness_encounter['fever']);
-    }
-
-    // Two MUAC readings were recorded at the prenatal encounter, and two HIV
-    // tests at the NCD encounter. Each is reported as one value, since a list
-    // of them fails the dashboard's decoder.
-    $prenatal_encounter = $stats['prenatal_data'][0]['encounters'][0];
-    $this->assertTrue(in_array($prenatal_encounter['muac'], ['23.5', '24.5']));
-
-    $ncd_encounter = reset($stats['ncd_data'][0]['encounters']);
-    $this->assertTrue(in_array($ncd_encounter['hiv_test_result'], ['positive', 'negative']));
-    $this->assertTrue(in_array($ncd_encounter['hiv_test_execution_note'], ['test-performed', 'test-performed-today']));
-    $this->assertFalse(empty($stats['child_scoreboard_data']));
-    $this->assertFalse(empty($stats['spv_data']));
-
-    // Call again with cache hash to make sure we don't get the results this
-    // time.
-    $request['stats_cache_hash'] = $stats['stats_cache_hash'];
-    $results2 = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    // Check the results are empty which means that it is cached and won't sent
-    // it again to the frontend.
-    $stats2 = end($results2['batch']);
-    // We establish this by making sure the stats are not an array and therefore
-    // they are an entity from the sync, so it was not sent back this time.
-    $this->assertFalse(is_array($stats2));
-
-    // Send with a random hash to dummy an old cache hash.
-    $request['stats_cache_hash'] = 'some-old-cache';
-    $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    $this->processAqItem($aq_item);
-
-    $results3 = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-    $stats3 = end($results3['batch']);
-
-    // Check that we got the stats.
-    $this->assertEqual($stats3['type'], 'statistics');
-    $this->assertEqual($stats3['uuid'], $health_center_wrapper->field_uuid->value());
-
-    // Remove the cache hash and expect to get the stats again.
-    unset($request['stats_cache_hash']);
-    $handler->get($health_center_wrapper->field_uuid->value(), $request);
-
-    $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
-    $this->processAqItem($aq_item);
-
-    $results4 = $handler->get($health_center_wrapper->field_uuid->value(), $request);
-    $stats4 = end($results4['batch']);
-
-    // Check that we got the stats.
-    $this->assertTrue(is_array($stats4));
+    // 5. Stats-blob sync with cache-hash invalidation.
+    $this->assertStatsSync();
 
     // 6. Soft-deleted measurements are excluded from stats aggregates (B-032).
     //
@@ -398,6 +289,515 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $after = $this->extractEducationParticipants(hedley_stats_get_group_education_data($this->healthCenterId, $patients_details));
     $this->assertEqual([$live], $after, 'The soft-deleted attendee is no longer counted.');
     $this->assertTrue(empty($patients_details[$duplicate]), 'The soft-deleted attendee\'s name is not shipped to the dashboard.');
+
+    // 8. Persons marked deleted are left out of the other dashboard figures.
+    // Last, as it is the longest scenario.
+    $this->assertDeletedPersonsLeftOut();
+  }
+
+  /**
+   * Persons marked deleted are left out of the dashboard statistics.
+   *
+   * One FBF group, three children:
+   *
+   *   - $child: live, with a live mother. Measured at a group session 40 days
+   *     ago and at an individual nutrition encounter a week ago.
+   *   - $deleted_child: the same mother, measured in the same two places, then
+   *     marked deleted.
+   *   - $motherless_child: live, measured at the group session; their own
+   *     mother is marked deleted.
+   *
+   * The session attendance figures only look at periods the participation
+   * was already running in, and the participation counts as joined when it is
+   * created, which is now. So only the current month is looked at. All three
+   * graduate on its first day, and a session is held that day which none of
+   * them attends: each is listed as missing this month's session and as
+   * completing the program this month. Both dates come from the month the
+   * function computes, so this holds on any day, the 1st included.
+   *
+   * The statistics are calculated once with everyone live, then again after
+   * the two deletions, and the second result is compared with the first.
+   *
+   * "Marked as deleted" is the person's field_deleted flag, set while the node
+   * stays published and its participations, measurements and encounters stay
+   * live. Saving the person through node_save() would not give that state:
+   * hedley_person refuses to mark a person with measurements deleted, and
+   * soft-deletes their participations when it does. The dashboard has to
+   * cope with persons whose flag is set while content still points at them,
+   * so the flag is written to storage on the person alone.
+   */
+  protected function assertDeletedPersonsLeftOut() {
+    $this->resetHealthCenter();
+
+    $mother = $this->createMother($this->clinicId);
+    $deleted_mother = $this->createMother($this->clinicId);
+    $birth_date = strtotime('-12 months');
+    $child = $this->createChild($mother, $this->healthCenterId, $birth_date);
+    $deleted_child = $this->createChild($mother, $this->healthCenterId, $birth_date);
+    $motherless_child = $this->createChild($deleted_mother, $this->healthCenterId, $birth_date);
+
+    // Phone numbers are shipped for the adults of a group participation.
+    $phones = [
+      $mother => '0788100001',
+      $deleted_mother => '0788100002',
+    ];
+    foreach ($phones as $mother_id => $phone) {
+      $wrapper = entity_metadata_wrapper('node', $mother_id);
+      $wrapper->field_phone_number->set($phone);
+      $wrapper->save();
+    }
+    $this->shardToHealthCenter([
+      $mother,
+      $deleted_mother,
+      $child,
+      $deleted_child,
+      $motherless_child,
+    ]);
+
+    $this_month = hedley_stats_get_range_for_period(HEDLEY_STATS_PERIOD_THIS_MONTH);
+    $mothers_of_children = [
+      $child => $mother,
+      $deleted_child => $mother,
+      $motherless_child => $deleted_mother,
+    ];
+    foreach ($mothers_of_children as $child_id => $mother_id) {
+      $this->createPMTCT($child_id, $mother_id, $this->clinicId, $this_month['start']);
+    }
+
+    $measured_on = strtotime('-40 days');
+    $past_session = $this->createSession($this->clinicId, $measured_on);
+    $this->createSession($this->clinicId, $this_month['start']);
+    foreach (array_keys($mothers_of_children) as $child_id) {
+      $this->createWeight('weight', $past_session, $child_id, 8, $measured_on);
+      $this->createHeight('height', $past_session, $child_id, 72, $measured_on);
+      $this->createMuac('muac', $past_session, $child_id, 12, $measured_on);
+      $this->createNutrition('nutrition', $past_session, $child_id, 'edema', $measured_on);
+    }
+    foreach ([$child, $deleted_child] as $child_id) {
+      $this->createIndividualNutritionEncounter($child_id, strtotime('-7 days'));
+    }
+
+    $deleted_names = [
+      $deleted_child => node_load($deleted_child, NULL, TRUE)->title,
+      $deleted_mother => node_load($deleted_mother, NULL, TRUE)->title,
+    ];
+
+    // Baseline, everyone live. These check the scenario reaches every figure
+    // the deleted persons are later expected to leave.
+    $before = $this->calculateDashboardPersonStats();
+
+    $this->assertTrue(
+      $this->personRows($before['case_management']['fbf'], $deleted_child) && $this->personRows($before['case_management']['individual'], $deleted_child),
+      'Scenario: before deletion, the child is listed in the group and individual Case Management tables.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['group_beneficiaries']['fbf'], $deleted_child) && $this->personRows($before['individual_beneficiaries'], $deleted_child),
+      'Scenario: before deletion, the child is counted among the group and individual beneficiaries.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['missed_session'], $deleted_child) && $this->personRows($before['completed_program'], $deleted_child),
+      'Scenario: before deletion, the child is counted in the missed-session and completed-program figures.'
+    );
+    $this->assertTrue(
+      !empty($before['patients_details'][$deleted_child]['name']) && !empty($before['patients_details'][$deleted_mother]['name']) && !empty($before['patients_details'][$deleted_mother]['phone_number']),
+      'Scenario: before deletion, the child\'s and the mother\'s details are shipped, the mother\'s with her phone number.'
+    );
+    $this->assertTrue(
+      !empty($before['case_management']['fbf']) && !empty($before['case_management']['individual']),
+      'Scenario: before deletion, the Case Management tables carry figures.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['nutrition_group_data'], $deleted_child) && $this->personRows($before['nutrition_individual_data'], $deleted_child),
+      'Scenario: before deletion, the child\'s readings are in the Nutrition pages\' group and individual data.'
+    );
+    $this->assertTrue(
+      $this->personRows($before['nutrition_group_data'], $child) && $this->personRows($before['nutrition_individual_data'], $child),
+      'Scenario: before deletion, the live child\'s readings are in the Nutrition pages\' group and individual data.'
+    );
+
+    $this->markDeletedOnPersonOnly($deleted_child);
+    $this->markDeletedOnPersonOnly($deleted_mother);
+
+    $after = $this->calculateDashboardPersonStats();
+
+    // A person marked as deleted, including a duplicate removed by a patient
+    // merge, is not listed in the dashboard's Case Management tables.
+    $listed_in = [];
+    foreach ($after['case_management'] as $program_type => $rows) {
+      if ($this->personRows($rows, $deleted_child)) {
+        $listed_in[] = $program_type;
+      }
+    }
+    $this->assertEqual([], $listed_in, 'A person marked as deleted, including a duplicate removed by a patient merge, is not listed in the dashboard\'s Case Management tables.');
+
+    // Their measurements are not counted in the dashboard's nutrition figures:
+    // stunting, underweight, wasting, MUAC and nutrition signs. Per table, the
+    // figures left are exactly those of the people still live.
+    foreach (['fbf', 'individual'] as $program_type) {
+      $expected = $this->nutritionFiguresById($before['case_management'][$program_type]);
+      unset($expected[$deleted_child]);
+      $this->assertEqual(
+        $expected,
+        $this->nutritionFiguresById($after['case_management'][$program_type]),
+        format_string('The deleted person\'s measurements are not counted in the dashboard\'s nutrition figures (stunting, underweight, wasting, MUAC and nutrition signs) of the @type table.', ['@type' => $program_type])
+      );
+    }
+
+    // The same holds for the Nutrition pages, built from the group sessions'
+    // and the individual encounters' readings: the deleted child's readings
+    // are gone, and the live children's are unchanged.
+    $nutrition_pages = [
+      'nutrition_group_data' => 'group',
+      'nutrition_individual_data' => 'individual',
+    ];
+    foreach ($nutrition_pages as $figure => $label) {
+      $this->assertEqual(
+        [],
+        $this->personRows($after[$figure], $deleted_child),
+        format_string('The deleted child\'s readings do not appear in the Nutrition pages\' @label data.', ['@label' => $label])
+      );
+      foreach ([$child, $motherless_child] as $person_id) {
+        $this->assertEqual(
+          $this->personRows($before[$figure], $person_id),
+          $this->personRows($after[$figure], $person_id),
+          format_string('A live child\'s readings (node @nid) are unchanged in the Nutrition pages\' @label data.', ['@nid' => $person_id, '@label' => $label])
+        );
+      }
+    }
+
+    // A deleted child is not counted among the group or individual
+    // beneficiaries.
+    $counted_in = [];
+    foreach ($after['group_beneficiaries'] as $clinic_type => $rows) {
+      if ($this->personRows($rows, $deleted_child)) {
+        $counted_in[] = $clinic_type;
+      }
+    }
+    $this->assertEqual([], $counted_in, 'A deleted child is not counted among the group beneficiaries.');
+    $this->assertEqual([], $this->personRows($after['individual_beneficiaries'], $deleted_child), 'A deleted child is not counted among the individual beneficiaries.');
+
+    // A deleted child is not counted in a group's attendance or missed-session
+    // figures.
+    $this->assertEqual([], $this->personRows($after['missed_session'], $deleted_child), 'A deleted child is not counted in a group\'s missed-session figures.');
+    $this->assertEqual([], $this->personRows($after['completed_program'], $deleted_child), 'A deleted child is not counted in a group\'s attendance figures (completing the program).');
+
+    // A deleted person's name and phone number appear nowhere on the
+    // dashboard. The patients details are where names and phone numbers are
+    // shipped; the whole of what is calculated is searched too.
+    $this->assertTrue(empty($after['patients_details'][$deleted_child]), 'A deleted child\'s name appears nowhere on the dashboard: no patients details are shipped for them.');
+    $this->assertTrue(empty($after['patients_details'][$deleted_mother]), 'A deleted mother\'s name and phone number appear nowhere on the dashboard: no patients details are shipped for her.');
+    $everything = json_encode($after);
+    foreach ($deleted_names as $nid => $name) {
+      $this->assertTrue(strpos($everything, $name) === FALSE, format_string('A deleted person\'s name (@name, node @nid) appears nowhere in the dashboard statistics.', ['@name' => $name, '@nid' => $nid]));
+    }
+    $this->assertTrue(strpos($everything, $phones[$deleted_mother]) === FALSE, 'A deleted person\'s phone number appears nowhere in the dashboard statistics.');
+
+    // A child whose mother is marked deleted is still counted. The deleted
+    // mother's name is not shown.
+    $this->assertTrue(
+      $this->personRows($after['group_beneficiaries']['fbf'], $motherless_child) && $this->personRows($after['missed_session'], $motherless_child) && $this->personRows($after['completed_program'], $motherless_child),
+      'A child whose mother is marked deleted is still counted among the group beneficiaries, and in the missed-session and attendance figures.'
+    );
+    $this->assertTrue(
+      (bool) $this->personRows($after['case_management']['fbf'], $motherless_child),
+      'A child whose mother is marked deleted is still listed in the Case Management table.'
+    );
+    $this->assertEqual($before['patients_details'][$motherless_child], $after['patients_details'][$motherless_child], 'A child whose mother is marked deleted keeps their own details.');
+    $this->assertTrue(empty($after['patients_details'][$deleted_mother]['name']), 'The deleted mother\'s name is not shown.');
+
+    // People who are not deleted are listed and counted exactly as before.
+    // $child and their live mother are untouched by both deletions.
+    foreach (['fbf', 'individual'] as $program_type) {
+      $this->assertEqual(
+        $this->personRows($before['case_management'][$program_type], $child),
+        $this->personRows($after['case_management'][$program_type], $child),
+        format_string('People who are not deleted are listed in the @type Case Management table exactly as before.', ['@type' => $program_type])
+      );
+    }
+    foreach (['group_beneficiaries', 'missed_session', 'completed_program'] as $figure) {
+      $rows_before = $figure == 'group_beneficiaries' ? $before[$figure]['fbf'] : $before[$figure];
+      $rows_after = $figure == 'group_beneficiaries' ? $after[$figure]['fbf'] : $after[$figure];
+      $this->assertEqual(
+        $this->personRows($rows_before, $child),
+        $this->personRows($rows_after, $child),
+        format_string('People who are not deleted are counted in @figure exactly as before.', ['@figure' => $figure])
+      );
+    }
+    $this->assertEqual(
+      $this->personRows($before['individual_beneficiaries'], $child),
+      $this->personRows($after['individual_beneficiaries'], $child),
+      'People who are not deleted are counted among the individual beneficiaries exactly as before.'
+    );
+    foreach ([$child, $mother] as $person_id) {
+      $this->assertEqual(
+        $before['patients_details'][$person_id],
+        $after['patients_details'][$person_id],
+        format_string('A person who is not deleted (node @nid) keeps exactly the same details, phone number included.', ['@nid' => $person_id])
+      );
+    }
+  }
+
+  /**
+   * Calculate the dashboard figures that name persons, from scratch.
+   *
+   * @return array
+   *   Case management for the past year, group and individual beneficiaries,
+   *   the completed-program and missed-session lists, the Nutrition pages'
+   *   group and individual data, and the patients details they filled in.
+   */
+  protected function calculateDashboardPersonStats() {
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_CASE_MANAGEMENT, $this->healthCenterId, HEDLEY_STATS_PERIOD_ONE_YEAR);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_SESSION_ATTENDANCE, $this->healthCenterId);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA, $this->healthCenterId);
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA, $this->healthCenterId);
+
+    $patients_details = [];
+    $case_management = hedley_stats_get_case_management_for_period($this->healthCenterId, $patients_details);
+    $group_beneficiaries = hedley_stats_get_children_beneficiaries_group_stats($this->healthCenterId, $patients_details);
+    $individual_beneficiaries = hedley_stats_get_children_beneficiaries_individual_stats($this->healthCenterId, $patients_details);
+    [$completed_program, $missed_session] = hedley_stats_get_session_attendance_stats_by_health_center($this->healthCenterId, [$this->clinicId], $patients_details);
+
+    return [
+      'case_management' => $case_management,
+      'group_beneficiaries' => $group_beneficiaries,
+      'individual_beneficiaries' => $individual_beneficiaries,
+      'completed_program' => $completed_program,
+      'missed_session' => $missed_session,
+      'nutrition_group_data' => hedley_stats_get_nutrition_group_data($this->healthCenterId),
+      'nutrition_individual_data' => hedley_stats_get_nutrition_individual_data($this->healthCenterId),
+      'patients_details' => $patients_details,
+    ];
+  }
+
+  /**
+   * The rows of a stats list that belong to a person.
+   *
+   * @param array $rows
+   *   A list of stats rows, each with an 'id' holding a person node ID.
+   * @param int $person_id
+   *   The person node ID.
+   *
+   * @return array
+   *   The person's rows, in their original order.
+   */
+  protected function personRows(array $rows, $person_id) {
+    return array_values(array_filter($rows, function ($row) use ($person_id) {
+      return $row['id'] == $person_id;
+    }));
+  }
+
+  /**
+   * The nutrition figures of a Case Management table, keyed by person.
+   *
+   * @param array $rows
+   *   The table's rows.
+   *
+   * @return array
+   *   Each row's 'nutrition' figures, keyed by person node ID.
+   */
+  protected function nutritionFiguresById(array $rows) {
+    $figures = [];
+    foreach ($rows as $row) {
+      $figures[$row['id']] = $row['nutrition'];
+    }
+    ksort($figures);
+
+    return $figures;
+  }
+
+  /**
+   * Set a person's field_deleted flag in storage, and nothing else.
+   *
+   * Writes the field without node_save(), so the person stays published and
+   * no node hook runs: their participations, encounters and measurements stay
+   * live and keep pointing at them.
+   *
+   * @param int $nid
+   *   The person node ID.
+   */
+  protected function markDeletedOnPersonOnly($nid) {
+    $node = node_load($nid, NULL, TRUE);
+    $node->field_deleted[LANGUAGE_NONE] = [['value' => 1]];
+    field_attach_update('node', $node);
+    entity_get_controller('node')->resetCache([$nid]);
+
+    $stored = node_load($nid, NULL, TRUE);
+    $this->assertTrue(
+      !empty($stored->field_deleted[LANGUAGE_NONE][0]['value']) && $stored->status == NODE_PUBLISHED,
+      format_string('Scenario: person @nid is marked deleted and stays published.', ['@nid' => $nid])
+    );
+  }
+
+  /**
+   * Stats-blob sync through the sync handler, with cache-hash invalidation.
+   *
+   * Stops at any missing stats payload, after failing on it, so the checks
+   * that read a payload never run on nothing.
+   */
+  protected function assertStatsSync() {
+    $this->resetHealthCenter();
+    $this->createGroupNutritionData();
+    $this->createIndividualNutritionEncounterData();
+    $this->createNcdEncounterData();
+    $this->createPrenatalEncounterData();
+    $this->createAcuteIllnessEncounterData();
+    $this->createChildScorecardEncounterData();
+    $this->createWellChildEncounterData();
+
+    $health_center_uuid = entity_metadata_wrapper('node', $this->healthCenterId)->field_uuid->value();
+
+    /** @var RestfulEntityBaseNode $handler */
+    $handler = restful_get_restful_handler('sync');
+    $handler->setAccount($this->nurse);
+
+    // The client asks for the stats with the `statistics` key. Without it, the
+    // handler returns ordinary content.
+    $request = [
+      'db_version' => HEDLEY_RESTFUL_CLIENT_SIDE_INDEXEDDB_SCHEMA_VERSION,
+      'statistics' => TRUE,
+    ];
+
+    // Runs the stats calculation the last request queued.
+    $process_queued_calculation = function () {
+      $aq_item = $this->loadAqItemByTitle(HEDLEY_STATS_CALCULATE_STATS . '_' . $this->healthCenterId);
+      if ($this->assertTrue($aq_item && $aq_item->status == ADVANCEDQUEUE_STATUS_QUEUED, 'A new stats calculation is queued.')) {
+        $this->processAqItem($aq_item);
+      }
+    };
+
+    // Nothing is calculated yet, so the first request schedules the
+    // calculation and returns no stats.
+    $this->assertFalse($this->requestStats($handler, $health_center_uuid, $request), 'No stats are returned before they are calculated.');
+    $process_queued_calculation();
+
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    if (!$this->assertTrue(is_array($stats), 'The calculated stats are returned.')) {
+      return;
+    }
+
+    $this->assertEqual($stats['type'], 'statistics');
+    $this->assertEqual($stats['uuid'], $health_center_uuid);
+    $this->assertFalse(empty($stats['stats_cache_hash']), 'The stats hold stats_cache_hash.');
+    $this->assertFalse(empty($stats['case_management']), 'The stats hold case_management.');
+    $this->assertFalse(empty($stats['children_beneficiaries']), 'The stats hold children_beneficiaries.');
+    $this->assertFalse(empty($stats['total_encounters']), 'The stats hold total_encounters.');
+    $this->assertFalse(empty($stats['nutrition_group_data']), 'The stats hold nutrition_group_data.');
+    $this->assertFalse(empty($stats['nutrition_individual_data']), 'The stats hold nutrition_individual_data.');
+    $this->assertFalse(empty($stats['ncd_data']), 'The stats hold ncd_data.');
+    $this->assertFalse(empty($stats['prenatal_data']), 'The stats hold prenatal_data.');
+    $this->assertFalse(empty($stats['acute_illness_data']), 'The stats hold acute_illness_data.');
+
+    // One encounter recorded a temperature of 38.5 alongside a reading below
+    // the fever threshold, the other five days of fever alongside a report of
+    // none. Both are a fever.
+    $acute_illness_encounters = $stats['acute_illness_data'][0]['encounters'];
+    $this->assertEqual(count($acute_illness_encounters), 2);
+    foreach ($acute_illness_encounters as $acute_illness_encounter) {
+      $this->assertTrue($acute_illness_encounter['fever']);
+    }
+
+    // Two MUAC readings were recorded at the prenatal encounter, and two HIV
+    // tests at the NCD encounter. Each is reported as one value, since a list
+    // of them fails the dashboard's decoder.
+    $prenatal_encounter = $stats['prenatal_data'][0]['encounters'][0];
+    $this->assertTrue(in_array($prenatal_encounter['muac'], ['23.5', '24.5']));
+
+    $ncd_encounter = reset($stats['ncd_data'][0]['encounters']);
+    $this->assertTrue(in_array($ncd_encounter['hiv_test_result'], ['positive', 'negative']));
+    $this->assertTrue(in_array($ncd_encounter['hiv_test_execution_note'], ['test-performed', 'test-performed-today']));
+    $this->assertFalse(empty($stats['child_scoreboard_data']), 'The stats hold child_scoreboard_data.');
+    $this->assertFalse(empty($stats['spv_data']), 'The stats hold spv_data.');
+
+    // A client already holding these stats sends their hash, and gets nothing.
+    $hash = $stats['stats_cache_hash'];
+    $request['stats_cache_hash'] = $hash;
+    $this->assertFalse($this->requestStats($handler, $health_center_uuid, $request), 'Stats the client already holds are not sent again.');
+
+    // A client holding older stats, or none, gets the current ones.
+    $request['stats_cache_hash'] = 'some-old-cache';
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    if (!$this->assertCurrentStats($stats, $hash, $health_center_uuid, 'A client with older stats gets the current ones.')) {
+      return;
+    }
+
+    unset($request['stats_cache_hash']);
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    if (!$this->assertCurrentStats($stats, $hash, $health_center_uuid, 'A client with no stats gets the current ones.')) {
+      return;
+    }
+
+    // Schedule a recalculation directly; saving content does it only outside
+    // the command line. The hash is made from the time, so wait a second.
+    sleep(1);
+    hedley_stats_schedule_statistics_calculation_for_health_center($this->healthCenterId);
+    $process_queued_calculation();
+
+    // Stats are sent for an earlier hash only, so getting them proves the
+    // recalculation gave a new one.
+    $request['stats_cache_hash'] = $hash;
+    $stats = $this->requestStats($handler, $health_center_uuid, $request);
+    $this->assertTrue(is_array($stats), 'After a recalculation, a client with the earlier stats gets the new ones.');
+  }
+
+  /**
+   * Assert a payload is the health center's current stats.
+   *
+   * @param array|bool $stats
+   *   The payload, or FALSE when none was returned.
+   * @param string $hash
+   *   The current stats hash.
+   * @param string $health_center_uuid
+   *   The health center UUID.
+   * @param string $message
+   *   The assertion message.
+   *
+   * @return bool
+   *   Whether the assertion passed.
+   */
+  protected function assertCurrentStats($stats, $hash, $health_center_uuid, $message) {
+    return $this->assertTrue(
+      is_array($stats)
+        && $stats['type'] === 'statistics'
+        && $stats['uuid'] === $health_center_uuid
+        && $stats['stats_cache_hash'] === $hash,
+      $message
+    );
+  }
+
+  /**
+   * Request the stats through the sync handler.
+   *
+   * @param object $handler
+   *   The sync handler.
+   * @param string $health_center_uuid
+   *   The health center UUID.
+   * @param array $request
+   *   The request.
+   *
+   * @return array|bool
+   *   The stats payload, or FALSE when none was returned.
+   */
+  protected function requestStats($handler, $health_center_uuid, array $request) {
+    $results = $handler->get($health_center_uuid, $request);
+    return empty($results['batch']) ? FALSE : end($results['batch']);
+  }
+
+  /**
+   * Give persons the current health center as their shard.
+   *
+   * The person helpers save the person a second time, and on that update its
+   * shards come from group enrolments, so they stay empty. Participants,
+   * encounters and measurements take their shards from the person.
+   *
+   * @param int[] $person_ids
+   *   The person node IDs.
+   */
+  protected function shardToHealthCenter(array $person_ids) {
+    foreach ($person_ids as $person_id) {
+      $wrapper = entity_metadata_wrapper('node', $person_id);
+      $wrapper->field_shards->set([$this->healthCenterId]);
+      $wrapper->save();
+    }
   }
 
   /**
@@ -629,9 +1029,32 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   and 'nutrition'.
    */
   protected function createIndividualNutritionEncounterData($timestamp = '-7 days', $muac_value = 11, $nutrition_sign = 'edema', $weight_value = 9) {
-    $date = strtotime($timestamp);
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
+
+    return $this->createIndividualNutritionEncounter($child_id, strtotime($timestamp), $muac_value, $nutrition_sign, $weight_value);
+  }
+
+  /**
+   * Enrol a child in individual Nutrition and record one encounter for them.
+   *
+   * @param int $child_id
+   *   The child node ID, already sharded to the current health center.
+   * @param int $date
+   *   The date of the encounter, as a timestamp.
+   * @param float $muac_value
+   *   MUAC value to record.
+   * @param string $nutrition_sign
+   *   Nutrition sign value to record.
+   * @param float $weight_value
+   *   Weight value to record.
+   *
+   * @return array
+   *   The created node IDs, keyed by 'encounter', 'muac', 'height', 'weight'
+   *   and 'nutrition'.
+   */
+  protected function createIndividualNutritionEncounter($child_id, $date, $muac_value = 11, $nutrition_sign = 'edema', $weight_value = 9) {
     $participant = $this->createIndividualParticipant($child_id, $date, 'nutrition');
 
     $encounter = (object) [
@@ -690,8 +1113,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       ],
     ];
 
+    // The group data covers the past six months, so one session falls in it.
     $attendance = 40;
-    $sessions = $this->createSessionsWithAttendance($attendance, $attendance);
+    $sessions = $this->createSessionsWithAttendance($attendance, $attendance, '-18 months', '-2 months');
 
     foreach ($sessions as $session) {
       if (empty($session['session_data'])) {
@@ -718,6 +1142,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function createNcdEncounterData() {
     $date = strtotime('-1 month');
     $mother_id = $this->createMother($this->clinicId);
+    $this->shardToHealthCenter([$mother_id]);
     $participant = $this->createIndividualParticipant($mother_id, $date, 'ncd');
 
     $encounter = (object) [
@@ -761,7 +1186,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    */
   protected function createAcuteIllnessEncounterData() {
     $date = strtotime('-2 weeks');
-    $child_id = $this->createChild($this->clinicId);
+    $mother_id = $this->createMother($this->clinicId);
+    $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'acute-illness');
 
     $encounter = (object) [
@@ -826,6 +1253,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   protected function createPrenatalEncounterData() {
     $date = strtotime('-1 week');
     $mother_id = $this->createMother($this->clinicId);
+    $this->shardToHealthCenter([$mother_id]);
     $participant = $this->createIndividualParticipant($mother_id, $date, 'antenatal');
 
     $encounter = (object) [
@@ -865,6 +1293,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-3 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'child-scoreboard');
 
     $encounter = (object) [
@@ -898,6 +1327,7 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $date = strtotime('-4 weeks');
     $mother_id = $this->createMother($this->clinicId);
     $child_id = $this->createChild($mother_id, $this->healthCenterId);
+    $this->shardToHealthCenter([$mother_id, $child_id]);
     $participant = $this->createIndividualParticipant($child_id, $date, 'well-child');
 
     $encounter = (object) [

@@ -7639,11 +7639,11 @@ var $author$project$Backend$Components$Sync$handleSetData = F3(
 				model));
 	});
 var $elm$json$Json$Decode$list = _Json_decodeList;
+var $elm$json$Json$Decode$oneOf = _Json_oneOf;
 var $elm$json$Json$Decode$string = _Json_decodeString;
 var $elm$json$Json$Decode$succeed = _Json_succeed;
 var $elm$json$Json$Decode$map = _Json_map1;
 var $elm$json$Json$Decode$null = _Json_decodeNull;
-var $elm$json$Json$Decode$oneOf = _Json_oneOf;
 var $elm$json$Json$Decode$nullable = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
 		_List_fromArray(
@@ -7732,9 +7732,9 @@ var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt = F4(
 				fallback),
 			decoder);
 	});
-var $author$project$Backend$Reports$Model$ReportsData = F8(
-	function (site, features, entityName, entityType, params, records, nutritionReportData, remainingForDownload) {
-		return {site: site, params: params, records: records, features: features, entityName: entityName, entityType: entityType, nutritionReportData: nutritionReportData, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Reports$Model$ReportsData = F9(
+	function (site, features, entityName, entityType, params, records, nutritionReportData, remainingForDownload, downloadError) {
+		return {site: site, params: params, records: records, features: features, entityName: entityName, entityType: entityType, downloadError: downloadError, nutritionReportData: nutritionReportData, remainingForDownload: remainingForDownload};
 	});
 var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional = F4(
 	function (key, valDecoder, fallback, decoder) {
@@ -7886,6 +7886,61 @@ var $author$project$Backend$Components$Decoder$decodeSelectedEntity = A2(
 		}
 	},
 	$elm$json$Json$Decode$string);
+var $author$project$Backend$Reports$Decoder$decodeOldNutritionReportData = A2(
+	$elm$json$Json$Decode$map,
+	$elm$core$Basics$always($elm$core$Maybe$Nothing),
+	$elm$json$Json$Decode$list(
+		A2(
+			$elm$json$Json$Decode$field,
+			'stunting_moderate',
+			$elm$json$Json$Decode$list($elm$json$Json$Decode$string))));
+var $elm$json$Json$Decode$index = _Json_decodeIndex;
+var $author$project$Backend$Reports$Model$NutritionRate = F2(
+	function (count, total) {
+		return {count: count, total: total};
+	});
+var $author$project$Backend$Reports$Decoder$decodeNutritionRate = A3(
+	$elm$json$Json$Decode$map2,
+	$author$project$Backend$Reports$Model$NutritionRate,
+	A2($elm$json$Json$Decode$index, 0, $elm$json$Json$Decode$int),
+	A2($elm$json$Json$Decode$index, 1, $elm$json$Json$Decode$int));
+var $author$project$Backend$Reports$Model$NutritionMetricsResults = F8(
+	function (stuntingModerate, stuntingSevere, wastingModerate, wastingSevere, underweightModerate, underweightSevere, acuteMalnutritionMam, acuteMalnutritionSam) {
+		return {wastingSevere: wastingSevere, stuntingSevere: stuntingSevere, wastingModerate: wastingModerate, stuntingModerate: stuntingModerate, underweightSevere: underweightSevere, underweightModerate: underweightModerate, acuteMalnutritionMam: acuteMalnutritionMam, acuteMalnutritionSam: acuteMalnutritionSam};
+	});
+var $author$project$Backend$Reports$Decoder$decodeNutritionMetricsResults = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'acute_malnutrition_sam',
+	$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+		'acute_malnutrition_mam',
+		$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'underweight_severe',
+			$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'underweight_moderate',
+				$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+				A3(
+					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+					'wasting_severe',
+					$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+					A3(
+						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+						'wasting_moderate',
+						$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+						A3(
+							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+							'stunting_severe',
+							$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+							A3(
+								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+								'stunting_moderate',
+								$author$project$Backend$Reports$Decoder$decodeNutritionRate,
+								$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$NutritionMetricsResults)))))))));
 var $author$project$Backend$Reports$Model$NutritionTablePrevalanceOneOrMore = {$: 'NutritionTablePrevalanceOneOrMore'};
 var $author$project$Backend$Reports$Model$NutritionTablePrevalanceTwoOrMore = {$: 'NutritionTablePrevalanceTwoOrMore'};
 var $author$project$Backend$Reports$Model$NutritionTableIncidenceYearOneOrMore = {$: 'NutritionTableIncidenceYearOneOrMore'};
@@ -7919,102 +7974,65 @@ var $author$project$Backend$Reports$Decoder$decodeNutritionReportTableType = A2(
 		}
 	},
 	$elm$json$Json$Decode$string);
-var $author$project$Backend$Reports$Model$BackendGeneratedNutritionReportTableDate = function (tableType) {
-	return function (captions) {
-		return function (stuntingModerate) {
-			return function (stuntingSevere) {
-				return function (wastingModerate) {
-					return function (wastingSevere) {
-						return function (underweightModerate) {
-							return function (underweightSevere) {
-								return function (acuteMalnutritionMam) {
-									return function (acuteMalnutritionSam) {
-										return {captions: captions, tableType: tableType, wastingSevere: wastingSevere, stuntingSevere: stuntingSevere, wastingModerate: wastingModerate, stuntingModerate: stuntingModerate, underweightSevere: underweightSevere, underweightModerate: underweightModerate, acuteMalnutritionMam: acuteMalnutritionMam, acuteMalnutritionSam: acuteMalnutritionSam};
-									};
-								};
-							};
-						};
-					};
-				};
-			};
-		};
-	};
-};
+var $author$project$Backend$Reports$Model$BackendGeneratedNutritionReportTableDate = F3(
+	function (tableType, captions, results) {
+		return {results: results, captions: captions, tableType: tableType};
+	});
 var $author$project$Backend$Reports$Decoder$decodeBackendGeneratedNutritionReportTableDate = A3(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-	'acute_malnutrition_sam',
-	$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+	'results',
+	$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeNutritionMetricsResults),
 	A3(
 		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-		'acute_malnutrition_mam',
+		'period',
 		$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 		A3(
 			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-			'underweight_severe',
-			$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-			A3(
-				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-				'underweight_moderate',
-				$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-				A3(
-					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-					'wasting_severe',
-					$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-					A3(
-						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'wasting_moderate',
-						$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-						A3(
-							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-							'stunting_severe',
-							$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-							A3(
-								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-								'stunting_moderate',
-								$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-								A3(
-									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-									'period',
-									$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
-									A3(
-										$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-										'type',
-										$author$project$Backend$Reports$Decoder$decodeNutritionReportTableType,
-										$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$BackendGeneratedNutritionReportTableDate)))))))))));
+			'type',
+			$author$project$Backend$Reports$Decoder$decodeNutritionReportTableType,
+			$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$BackendGeneratedNutritionReportTableDate))));
 var $author$project$Backend$Reports$Decoder$decodeReportsData = A2(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 	$elm$core$Maybe$Nothing,
-	A4(
-		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt,
-		_List_fromArray(
-			['additional', 'nutrition_report_data']),
-		$elm$json$Json$Decode$nullable(
-			$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeBackendGeneratedNutritionReportTableDate)),
+	A2(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 		$elm$core$Maybe$Nothing,
-		A2(
-			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-			_List_Nil,
-			A3(
-				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-				'params',
-				$author$project$Backend$Components$Decoder$decodeReportParams,
+		A4(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt,
+			_List_fromArray(
+				['additional', 'nutrition_report_data']),
+			$elm$json$Json$Decode$oneOf(
+				_List_fromArray(
+					[
+						$elm$json$Json$Decode$nullable(
+						$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeBackendGeneratedNutritionReportTableDate)),
+						$author$project$Backend$Reports$Decoder$decodeOldNutritionReportData
+					])),
+			$elm$core$Maybe$Nothing,
+			A2(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+				_List_Nil,
 				A3(
 					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-					'entity_type',
-					$author$project$Backend$Components$Decoder$decodeSelectedEntity,
+					'params',
+					$author$project$Backend$Components$Decoder$decodeReportParams,
 					A3(
 						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'entity_name',
-						$elm$json$Json$Decode$string,
+						'entity_type',
+						$author$project$Backend$Components$Decoder$decodeSelectedEntity,
 						A3(
 							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-							'features',
-							$author$project$Backend$Decoder$decodeSiteFeatures,
+							'entity_name',
+							$elm$json$Json$Decode$string,
 							A3(
 								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-								'site',
-								$author$project$Backend$Decoder$decodeSite,
-								$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$ReportsData)))))))));
+								'features',
+								$author$project$Backend$Decoder$decodeSiteFeatures,
+								A3(
+									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+									'site',
+									$author$project$Backend$Decoder$decodeSite,
+									$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$ReportsData))))))))));
 var $author$project$Backend$Components$Sync$mergeSyncResponse = F2(
 	function (response, data) {
 		return _Utils_update(
@@ -9986,68 +10004,55 @@ var $author$project$Backend$Components$Decoder$decodeSyncResponse = function (de
 					$elm$json$Json$Decode$succeed($author$project$Backend$Components$Model$SyncResponse)))));
 };
 var $author$project$Backend$Reports$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Reports$Decoder$decodePatientData);
-var $krisajenkins$remotedata$RemoteData$NotAsked = {$: 'NotAsked'};
-var $krisajenkins$remotedata$RemoteData$map = F2(
-	function (f, data) {
-		switch (data.$) {
-			case 'Success':
-				var value = data.a;
-				return $krisajenkins$remotedata$RemoteData$Success(
-					f(value));
-			case 'Loading':
-				return $krisajenkins$remotedata$RemoteData$Loading;
-			case 'NotAsked':
-				return $krisajenkins$remotedata$RemoteData$NotAsked;
-			default:
-				var error = data.a;
-				return $krisajenkins$remotedata$RemoteData$Failure(error);
-		}
-	});
-var $krisajenkins$remotedata$RemoteData$withDefault = F2(
-	function (_default, data) {
-		if (data.$ === 'Success') {
-			var x = data.a;
-			return x;
-		} else {
-			return _default;
-		}
-	});
-var $krisajenkins$remotedata$RemoteData$toMaybe = A2(
-	$elm$core$Basics$composeR,
-	$krisajenkins$remotedata$RemoteData$map($elm$core$Maybe$Just),
-	$krisajenkins$remotedata$RemoteData$withDefault($elm$core$Maybe$Nothing));
 var $author$project$Backend$Components$Sync$handleSyncResponse = F3(
 	function (config, data, model) {
-		return A2(
-			$elm$core$Maybe$withDefault,
-			A4($author$project$Backend$Types$BackendReturn, model, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil),
-			A2(
-				$elm$core$Maybe$map,
-				function (response) {
-					var modelUpdated = A2(
-						$elm$core$Maybe$withDefault,
-						model,
-						A2(
-							$elm$core$Maybe$map,
-							function (d) {
-								return A2(
-									config.setData,
-									$elm$core$Maybe$Just(
-										$elm$core$Result$Ok(
-											A2(config.mergeResponse, response, d))),
-									model);
-							},
-							A2(
-								$elm$core$Maybe$andThen,
-								$elm$core$Result$toMaybe,
-								config.getData(model))));
-					return (!config.getRemaining(response)) ? A4($author$project$Backend$Types$BackendReturn, modelUpdated, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil) : A3(
-						$author$project$Backend$Components$Sync$handleSendRequest,
-						config,
-						config.getLastIdSynced(response),
-						modelUpdated);
-				},
-				$krisajenkins$remotedata$RemoteData$toMaybe(data)));
+		var updateData = function (func) {
+			return A2(
+				$elm$core$Maybe$withDefault,
+				model,
+				A2(
+					$elm$core$Maybe$map,
+					function (d) {
+						return A2(
+							config.setData,
+							$elm$core$Maybe$Just(
+								$elm$core$Result$Ok(
+									func(d))),
+							model);
+					},
+					A2(
+						$elm$core$Maybe$andThen,
+						$elm$core$Result$toMaybe,
+						config.getData(model))));
+		};
+		switch (data.$) {
+			case 'Success':
+				var response = data.a;
+				var modelUpdated = updateData(
+					config.mergeResponse(response));
+				return (!config.getRemaining(response)) ? A4($author$project$Backend$Types$BackendReturn, modelUpdated, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil) : A3(
+					$author$project$Backend$Components$Sync$handleSendRequest,
+					config,
+					config.getLastIdSynced(response),
+					modelUpdated);
+			case 'Failure':
+				var error = data.a;
+				return A4(
+					$author$project$Backend$Types$BackendReturn,
+					updateData(
+						function (d) {
+							return _Utils_update(
+								d,
+								{
+									downloadError: $elm$core$Maybe$Just(error)
+								});
+						}),
+					$elm$core$Platform$Cmd$none,
+					$author$project$Error$Utils$noError,
+					_List_Nil);
+			default:
+				return A4($author$project$Backend$Types$BackendReturn, model, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil);
+		}
 	});
 var $author$project$Backend$Reports$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
@@ -10986,7 +10991,9 @@ var $author$project$Backend$Completion$Model$CompletionData = function (site) {
 												return function (tuberculosisData) {
 													return function (wellChildData) {
 														return function (remainingForDownload) {
-															return {site: site, params: params, hivData: hivData, ncdData: ncdData, entityName: entityName, entityType: entityType, prenatalData: prenatalData, homeVisitData: homeVisitData, wellChildData: wellChildData, acuteIllnessData: acuteIllnessData, tuberculosisData: tuberculosisData, nutritionGroupData: nutritionGroupData, childScoreboardData: childScoreboardData, remainingForDownload: remainingForDownload, nutritionIndividualData: nutritionIndividualData};
+															return function (downloadError) {
+																return {site: site, params: params, hivData: hivData, ncdData: ncdData, entityName: entityName, entityType: entityType, prenatalData: prenatalData, downloadError: downloadError, homeVisitData: homeVisitData, wellChildData: wellChildData, acuteIllnessData: acuteIllnessData, tuberculosisData: tuberculosisData, nutritionGroupData: nutritionGroupData, childScoreboardData: childScoreboardData, remainingForDownload: remainingForDownload, nutritionIndividualData: nutritionIndividualData};
+															};
 														};
 													};
 												};
@@ -11007,7 +11014,7 @@ var $author$project$Backend$Completion$Decoder$decodeCompletionData = A2(
 	$elm$core$Maybe$Nothing,
 	A2(
 		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-		_List_Nil,
+		$elm$core$Maybe$Nothing,
 		A2(
 			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 			_List_Nil,
@@ -11035,23 +11042,26 @@ var $author$project$Backend$Completion$Decoder$decodeCompletionData = A2(
 										A2(
 											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 											_List_Nil,
-											A3(
-												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-												'params',
-												$author$project$Backend$Components$Decoder$decodeReportParams,
+											A2(
+												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+												_List_Nil,
 												A3(
 													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-													'entity_type',
-													$author$project$Backend$Components$Decoder$decodeSelectedEntity,
+													'params',
+													$author$project$Backend$Components$Decoder$decodeReportParams,
 													A3(
 														$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-														'entity_name',
-														$elm$json$Json$Decode$string,
+														'entity_type',
+														$author$project$Backend$Components$Decoder$decodeSelectedEntity,
 														A3(
 															$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-															'site',
-															$author$project$Backend$Decoder$decodeSite,
-															$elm$json$Json$Decode$succeed($author$project$Backend$Completion$Model$CompletionData))))))))))))))));
+															'entity_name',
+															$elm$json$Json$Decode$string,
+															A3(
+																$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+																'site',
+																$author$project$Backend$Decoder$decodeSite,
+																$elm$json$Json$Decode$succeed($author$project$Backend$Completion$Model$CompletionData)))))))))))))))));
 var $author$project$Backend$Completion$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -11596,33 +11606,36 @@ var $author$project$Backend$Scoreboard$Decoder$decodePatientData = A4(
 						$author$project$Gizra$NominalDate$decodeYYYYMMDD,
 						$elm$json$Json$Decode$succeed($author$project$Backend$Scoreboard$Model$PatientData)))))));
 var $author$project$Backend$Scoreboard$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Scoreboard$Decoder$decodePatientData);
-var $author$project$Backend$Scoreboard$Model$ScoreboardData = F6(
-	function (site, entityName, entityType, params, records, remainingForDownload) {
-		return {site: site, params: params, records: records, entityName: entityName, entityType: entityType, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Scoreboard$Model$ScoreboardData = F7(
+	function (site, entityName, entityType, params, records, remainingForDownload, downloadError) {
+		return {site: site, params: params, records: records, entityName: entityName, entityType: entityType, downloadError: downloadError, remainingForDownload: remainingForDownload};
 	});
 var $author$project$Backend$Scoreboard$Decoder$decodeScoreboardData = A2(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 	$elm$core$Maybe$Nothing,
 	A2(
 		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-		_List_Nil,
-		A3(
-			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-			'params',
-			$author$project$Backend$Components$Decoder$decodeReportParams,
+		$elm$core$Maybe$Nothing,
+		A2(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+			_List_Nil,
 			A3(
 				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-				'entity_type',
-				$author$project$Backend$Components$Decoder$decodeSelectedEntity,
+				'params',
+				$author$project$Backend$Components$Decoder$decodeReportParams,
 				A3(
 					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-					'entity_name',
-					$elm$json$Json$Decode$string,
+					'entity_type',
+					$author$project$Backend$Components$Decoder$decodeSelectedEntity,
 					A3(
 						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'site',
-						$author$project$Backend$Decoder$decodeSite,
-						$elm$json$Json$Decode$succeed($author$project$Backend$Scoreboard$Model$ScoreboardData)))))));
+						'entity_name',
+						$elm$json$Json$Decode$string,
+						A3(
+							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+							'site',
+							$author$project$Backend$Decoder$decodeSite,
+							$elm$json$Json$Decode$succeed($author$project$Backend$Scoreboard$Model$ScoreboardData))))))));
 var $author$project$Backend$Scoreboard$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -12218,6 +12231,7 @@ var $author$project$Backend$ScoreboardMenu$Model$SetData = function (a) {
 };
 var $author$project$App$Types$English = {$: 'English'};
 var $author$project$App$Types$NotFound = {$: 'NotFound'};
+var $krisajenkins$remotedata$RemoteData$NotAsked = {$: 'NotAsked'};
 var $author$project$Pages$Reports$Model$emptyModel = {limitDate: $elm$core$Maybe$Nothing, startDate: $elm$core$Maybe$Nothing, reportType: $elm$core$Maybe$Nothing, nutritionReportData: $krisajenkins$remotedata$RemoteData$NotAsked, limitDateSelectorPopupState: $elm$core$Maybe$Nothing, startDateSelectorPopupState: $elm$core$Maybe$Nothing};
 var $author$project$Pages$Completion$Model$emptyModel = {takenBy: $elm$core$Maybe$Nothing, limitDate: $elm$core$Maybe$Nothing, startDate: $elm$core$Maybe$Nothing, reportType: $elm$core$Maybe$Nothing, limitDateSelectorPopupState: $elm$core$Maybe$Nothing, startDateSelectorPopupState: $elm$core$Maybe$Nothing};
 var $author$project$Pages$Scoreboard$Model$ModeValues = {$: 'ModeValues'};
@@ -12624,6 +12638,14 @@ var $author$project$Translate$translateHttpError = function (transId) {
 		case 'ErrorBadStatus':
 			var err = transId.a;
 			return {somali: $elm$core$Maybe$Nothing, english: err, kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'ErrorBadStatusCode':
+			var code = transId.a;
+			return {
+				somali: $elm$core$Maybe$Nothing,
+				english: 'The server answered with error ' + ($elm$core$String$fromInt(code) + '.'),
+				kirundi: $elm$core$Maybe$Nothing,
+				kinyarwanda: $elm$core$Maybe$Nothing
+			};
 		case 'ErrorNetworkError':
 			return {somali: $elm$core$Maybe$Nothing, english: 'There was a network error.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		default:
@@ -13005,12 +13027,17 @@ var $author$project$Translate$translationSet = function (transId) {
 				return {somali: $elm$core$Maybe$Nothing, english: 'Total # delivery outcomes documented', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'Demographics':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Demographics', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			case 'Denominator':
+				return {somali: $elm$core$Maybe$Nothing, english: 'Denominator', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'Diagnostics':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Diagnostics', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'District':
 				return {somali: $elm$core$Maybe$Nothing, english: 'District', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'DownloadCSV':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Download CSV', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			case 'DownloadFailedExplanation':
+				var reason = transId.a;
+				return {somali: $elm$core$Maybe$Nothing, english: 'The download from the server failed: ' + (reason + '. Reload the page to try again.'), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'DownloadingExplanation':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Downloading data from the server. Please wait until the download completes before selecting a report.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'EmptyString':
@@ -13507,6 +13534,8 @@ var $author$project$Translate$translationSet = function (transId) {
 				});
 			case 'NumberOfVisitsLabel':
 				return {somali: $elm$core$Maybe$Nothing, english: '# Visits', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			case 'Numerator':
+				return {somali: $elm$core$Maybe$Nothing, english: 'Numerator', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'Nutrition':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Nutrition', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'NutritionChildActivity':
@@ -13573,6 +13602,28 @@ var $author$project$Translate$translationSet = function (transId) {
 				return {somali: $elm$core$Maybe$Nothing, english: 'Nutrition Individual', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'NutritionGroup':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Nutrition Group', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			case 'NutritionReportPreparedOvernight':
+				return {somali: $elm$core$Maybe$Nothing, english: 'The Nutrition report for this area is prepared overnight, and is not ready yet. Please check again tomorrow.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			case 'NutritionReportTableNote':
+				var tableType = transId.a;
+				switch (tableType.$) {
+					case 'NutritionTablePrevalanceOneOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: children with the condition / children measured that month. A child measured several times in the month counts once.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					case 'NutritionTablePrevalanceTwoOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: children with the condition / children measured that month who have had two or more visits. A child measured several times in the month counts once.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					case 'NutritionTableIncidenceMonthOneOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: new cases / children measured in the three months before. A new case is one of those children who was not at that level or worse then.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					case 'NutritionTableIncidenceMonthTwoOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: new cases / children measured in the three months before who have had two or more visits. A new case is one of those children who was not at that level or worse then.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					case 'NutritionTableIncidenceQuarterOneOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: new cases / children measured in the quarter before. A new case is one of those children who was not at that level or worse then.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					case 'NutritionTableIncidenceQuarterTwoOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: new cases / children measured in the quarter before who have had two or more visits. A new case is one of those children who was not at that level or worse then.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					case 'NutritionTableIncidenceYearOneOrMore':
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: new cases / children measured in the year before. A new case is one of those children who was not at that level or worse then.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+					default:
+						return {somali: $elm$core$Maybe$Nothing, english: 'Each cell shows a percentage, then the counts behind it: new cases / children measured in the year before who have had two or more visits. A new case is one of those children who was not at that level or worse then.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+				}
 			case 'NutritionReportTableType':
 				var tableType = transId.a;
 				switch (tableType.$) {
@@ -14841,6 +14892,15 @@ var $author$project$Translate$translate = F2(
 		}
 	});
 var $author$project$Translate$ErrorBadUrl = {$: 'ErrorBadUrl'};
+var $elm$core$Result$withDefault = F2(
+	function (def, result) {
+		if (result.$ === 'Ok') {
+			var a = result.a;
+			return a;
+		} else {
+			return def;
+		}
+	});
 var $author$project$Translate$ErrorTimeout = {$: 'ErrorTimeout'};
 var $author$project$Translate$ErrorBadStatus = function (a) {
 	return {$: 'ErrorBadStatus', a: a};
@@ -14849,6 +14909,9 @@ var $author$project$Translate$ErrorBadPayload = function (a) {
 	return {$: 'ErrorBadPayload', a: a};
 };
 var $author$project$Translate$ErrorNetworkError = {$: 'ErrorNetworkError'};
+var $author$project$Translate$ErrorBadStatusCode = function (a) {
+	return {$: 'ErrorBadStatusCode', a: a};
+};
 var $author$project$Utils$WebData$errorString = F2(
 	function (language, error) {
 		switch (error.$) {
@@ -14876,23 +14939,27 @@ var $author$project$Utils$WebData$errorString = F2(
 					$author$project$Translate$HttpError($author$project$Translate$ErrorTimeout));
 			default:
 				var response = error.a;
-				return A2(
+				var title = $elm$core$String$trim(
+					A2(
+						$elm$core$Result$withDefault,
+						'',
+						A2(
+							$elm$json$Json$Decode$decodeString,
+							A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
+							response.body)));
+				return (!$elm$core$String$isEmpty(title)) ? A2(
 					$author$project$Translate$translate,
 					language,
 					$author$project$Translate$HttpError(
-						$author$project$Translate$ErrorBadStatus(
-							function () {
-								var _v1 = A2(
-									$elm$json$Json$Decode$decodeString,
-									A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
-									response.body);
-								if (_v1.$ === 'Ok') {
-									var err = _v1.a;
-									return err;
-								} else {
-									return response.status.message;
-								}
-							}())));
+						$author$project$Translate$ErrorBadStatus(title))) : ((!$elm$core$String$isEmpty(response.status.message)) ? A2(
+					$author$project$Translate$translate,
+					language,
+					$author$project$Translate$HttpError(
+						$author$project$Translate$ErrorBadStatus(response.status.message))) : A2(
+					$author$project$Translate$translate,
+					language,
+					$author$project$Translate$HttpError(
+						$author$project$Translate$ErrorBadStatusCode(response.status.code))));
 		}
 	});
 var $author$project$Utils$WebData$viewError = F2(
@@ -16080,6 +16147,10 @@ var $elm$core$String$replace = F3(
 			after,
 			A2($elm$core$String$split, before, string));
 	});
+var $elm$core$List$singleton = function (value) {
+	return _List_fromArray(
+		[value]);
+};
 var $elm$html$Html$Attributes$classList = function (classes) {
 	return $elm$html$Html$Attributes$class(
 		A2(
@@ -16090,11 +16161,11 @@ var $elm$html$Html$Attributes$classList = function (classes) {
 				$elm$core$Tuple$first,
 				A2($elm$core$List$filter, $elm$core$Tuple$second, classes))));
 };
-var $author$project$Pages$Components$View$viewCustomCells = F2(
+var $author$project$Pages$Components$View$viewCellsContent = F2(
 	function (labelClass, valueClass) {
 		return $elm$core$List$indexedMap(
 			F2(
-				function (index, cellText) {
+				function (index, content) {
 					return A2(
 						$elm$html$Html$div,
 						_List_fromArray(
@@ -16107,11 +16178,16 @@ var $author$project$Pages$Components$View$viewCustomCells = F2(
 										_Utils_Tuple2(valueClass, !(!index))
 									]))
 							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text(cellText)
-							]));
+						content);
 				}));
+	});
+var $author$project$Pages$Components$View$viewCustomCells = F2(
+	function (labelClass, valueClass) {
+		return A2(
+			$elm$core$Basics$composeR,
+			$elm$core$List$map(
+				A2($elm$core$Basics$composeR, $elm$html$Html$text, $elm$core$List$singleton)),
+			A2($author$project$Pages$Components$View$viewCellsContent, labelClass, valueClass));
 	});
 var $author$project$Pages$Components$View$viewStandardCells = A2($author$project$Pages$Components$View$viewCustomCells, 'label', 'value');
 var $author$project$Pages$Components$View$viewStandardRow = A2(
@@ -16394,15 +16470,6 @@ var $justinmimbs$date$Pattern$patternHelp = function (tokens) {
 				})
 			]));
 };
-var $elm$core$Result$withDefault = F2(
-	function (def, result) {
-		if (result.$ === 'Ok') {
-			var a = result.a;
-			return a;
-		} else {
-			return def;
-		}
-	});
 var $justinmimbs$date$Pattern$fromString = function (str) {
 	return A2(
 		$elm$core$Result$withDefault,
@@ -17593,47 +17660,164 @@ var $author$project$Pages$Reports$View$viewPrenatalReport = F4(
 						A3($author$project$Pages$Reports$View$viewDownloadCSVButton, language, csvFileName, csvContent)
 					])));
 	});
-var $author$project$Pages$Components$View$viewMetricsResultsTable = function (data) {
-	var captionsRow = A2(
-		$elm$html$Html$div,
+var $author$project$Pages$Reports$View$ratePercentage = function (rate) {
+	return A2($author$project$Pages$Utils$calculatePercentage, rate.count, rate.total);
+};
+var $author$project$Pages$Components$View$viewCustomMetricsResultsTable = F3(
+	function (heading, captions, rows) {
+		var viewRow = A2(
+			$elm$core$Basics$composeR,
+			A2($author$project$Pages$Components$View$viewCellsContent, 'row-label', 'value'),
+			$elm$html$Html$div(
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('row')
+					])));
+		return _List_fromArray(
+			[
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('section heading')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text(heading)
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('table wide')
+					]),
+				A2(
+					$elm$core$List$cons,
+					A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('row')
+							]),
+						A3($author$project$Pages$Components$View$viewCustomCells, 'row-label', 'heading', captions)),
+					A2($elm$core$List$map, viewRow, rows)))
+			]);
+	});
+var $author$project$Pages$Reports$View$viewNutritionTable = function (table) {
+	var viewRate = function (rate) {
+		return _List_fromArray(
+			[
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('percentage')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text(
+						$author$project$Pages$Reports$View$ratePercentage(rate))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('counts')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text(
+						$elm$core$String$fromInt(rate.count) + (' / ' + $elm$core$String$fromInt(rate.total)))
+					]))
+			]);
+	};
+	return _Utils_ap(
+		A3(
+			$author$project$Pages$Components$View$viewCustomMetricsResultsTable,
+			table.heading,
+			table.captions,
+			A2(
+				$elm$core$List$map,
+				function (_v0) {
+					var label = _v0.a;
+					var rates = _v0.b;
+					return A2(
+						$elm$core$List$cons,
+						_List_fromArray(
+							[
+								$elm$html$Html$text(label)
+							]),
+						A2($elm$core$List$map, viewRate, rates));
+				},
+				table.rows)),
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('row')
-			]),
-		A3($author$project$Pages$Components$View$viewCustomCells, 'row-label', 'heading', data.captions));
-	var viewRow = function (cells) {
-		return A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('row')
-				]),
-			A3($author$project$Pages$Components$View$viewCustomCells, 'row-label', 'value', cells));
-	};
-	return _List_fromArray(
-		[
-			A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('section heading')
-				]),
-			_List_fromArray(
-				[
-					$elm$html$Html$text(data.heading)
-				])),
-			A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('table wide')
-				]),
-			A2(
-				$elm$core$List$cons,
-				captionsRow,
-				A2($elm$core$List$map, viewRow, data.rows)))
-		]);
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('table-note')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text(table.note)
+					]))
+			]));
 };
+var $author$project$Translate$Numerator = {$: 'Numerator'};
+var $author$project$Translate$Denominator = {$: 'Denominator'};
+var $author$project$Pages$Reports$View$nutritionTableToCSVData = F2(
+	function (language, table) {
+		var denominatorLabel = ' - ' + A2($author$project$Translate$translate, language, $author$project$Translate$Denominator);
+		var numeratorLabel = ' - ' + A2($author$project$Translate$translate, language, $author$project$Translate$Numerator);
+		var rateRows = function (_v0) {
+			var label = _v0.a;
+			var rates = _v0.b;
+			return _List_fromArray(
+				[
+					A2(
+					$elm$core$List$cons,
+					label,
+					A2($elm$core$List$map, $author$project$Pages$Reports$View$ratePercentage, rates)),
+					A2(
+					$elm$core$List$cons,
+					_Utils_ap(label, numeratorLabel),
+					A2(
+						$elm$core$List$map,
+						A2(
+							$elm$core$Basics$composeR,
+							function ($) {
+								return $.count;
+							},
+							$elm$core$String$fromInt),
+						rates)),
+					A2(
+					$elm$core$List$cons,
+					_Utils_ap(label, denominatorLabel),
+					A2(
+						$elm$core$List$map,
+						A2(
+							$elm$core$Basics$composeR,
+							function ($) {
+								return $.total;
+							},
+							$elm$core$String$fromInt),
+						rates))
+				]);
+		};
+		return {
+			rows: _Utils_ap(
+				A2($elm$core$List$concatMap, rateRows, table.rows),
+				_List_fromArray(
+					[
+						_List_fromArray(
+						[table.note])
+					])),
+			heading: table.heading,
+			captions: table.captions
+		};
+	});
+var $author$project$Translate$NutritionReportPreparedOvernight = {$: 'NutritionReportPreparedOvernight'};
 var $pzp1997$assoc_list$AssocList$map = F2(
 	function (alter, _v0) {
 		var alist = _v0.a;
@@ -17692,135 +17876,97 @@ var $author$project$Translate$UnderweightSevere = {$: 'UnderweightSevere'};
 var $author$project$Translate$UnderweightModerate = {$: 'UnderweightModerate'};
 var $author$project$Translate$AcuteMalnutritionMam = {$: 'AcuteMalnutritionMam'};
 var $author$project$Translate$AcuteMalnutritionSam = {$: 'AcuteMalnutritionSam'};
-var $author$project$Pages$Reports$View$toMetricsResultsTableData = F3(
-	function (language, heading, data) {
-		var generateRow = function (label) {
-			return A2(
-				$elm$core$Basics$composeR,
-				$elm$core$List$map(
-					function (value) {
-						return A2($myrho$elm_round$Round$round, 3, value) + '%';
-					}),
-				$elm$core$List$append(
-					_List_fromArray(
-						[
-							A2($author$project$Translate$translate, language, label)
-						])));
-		};
-		var captions = A2(
-			$elm$core$List$append,
-			_List_fromArray(
-				['']),
-			A2(
-				$elm$core$List$map,
-				function (_v0) {
-					var label = _v0.a;
-					return A2($author$project$Translate$translate, language, label);
-				},
-				data));
+var $author$project$Translate$NutritionReportTableNote = function (a) {
+	return {$: 'NutritionReportTableNote', a: a};
+};
+var $author$project$Translate$NutritionReportTableType = function (a) {
+	return {$: 'NutritionReportTableType', a: a};
+};
+var $author$project$Pages$Reports$View$toNutritionTableData = F3(
+	function (language, tableType, columns) {
+		var row = F2(
+			function (label, rateOf) {
+				return _Utils_Tuple2(
+					A2($author$project$Translate$translate, language, label),
+					A2(
+						$elm$core$List$map,
+						A2($elm$core$Basics$composeR, $elm$core$Tuple$second, rateOf),
+						columns));
+			});
 		return {
+			note: A2(
+				$author$project$Translate$translate,
+				language,
+				$author$project$Translate$NutritionReportTableNote(tableType)),
 			rows: _List_fromArray(
 				[
 					A2(
-					generateRow,
+					row,
 					$author$project$Translate$StuntingModerate,
+					function ($) {
+						return $.stuntingModerate;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.stuntingModerate;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$StuntingSevere,
+					function ($) {
+						return $.stuntingSevere;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.stuntingSevere;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$WastingModerate,
+					function ($) {
+						return $.wastingModerate;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.wastingModerate;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$WastingSevere,
+					function ($) {
+						return $.wastingSevere;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.wastingSevere;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$UnderweightModerate,
+					function ($) {
+						return $.underweightModerate;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.underweightModerate;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$UnderweightSevere,
+					function ($) {
+						return $.underweightSevere;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.underweightSevere;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$AcuteMalnutritionMam,
+					function ($) {
+						return $.acuteMalnutritionMam;
+					}),
 					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.acuteMalnutritionMam;
-							}),
-						data)),
-					A2(
-					generateRow,
+					row,
 					$author$project$Translate$AcuteMalnutritionSam,
-					A2(
-						$elm$core$List$map,
-						A2(
-							$elm$core$Basics$composeR,
-							$elm$core$Tuple$second,
-							function ($) {
-								return $.acuteMalnutritionSam;
-							}),
-						data))
+					function ($) {
+						return $.acuteMalnutritionSam;
+					})
 				]),
-			heading: A2($author$project$Translate$translate, language, heading) + ':',
-			captions: captions
+			heading: A2(
+				$author$project$Translate$translate,
+				language,
+				$author$project$Translate$NutritionReportTableType(tableType)) + ':',
+			captions: A2(
+				$elm$core$List$cons,
+				'',
+				A2($elm$core$List$map, $elm$core$Tuple$first, columns))
 		};
+	});
+var $author$project$Pages$Reports$View$periodColumnsToNutritionTableData = F2(
+	function (language, tableType) {
+		return A2(
+			$elm$core$Basics$composeR,
+			$elm$core$List$map(
+				$elm$core$Tuple$mapFirst(
+					$author$project$Translate$translate(language))),
+			A2($author$project$Pages$Reports$View$toNutritionTableData, language, tableType));
 	});
 var $elm$core$Dict$foldl = F3(
 	function (func, acc, dict) {
@@ -17928,17 +18074,6 @@ var $elm_community$list_extra$List$Extra$uniqueHelp = F4(
 	});
 var $elm_community$list_extra$List$Extra$unique = function (list) {
 	return A4($elm_community$list_extra$List$Extra$uniqueHelp, $elm$core$Basics$identity, _List_Nil, list, _List_Nil);
-};
-var $elm$core$Dict$isEmpty = function (dict) {
-	if (dict.$ === 'RBEmpty_elm_builtin') {
-		return true;
-	} else {
-		return false;
-	}
-};
-var $elm$core$Set$isEmpty = function (_v0) {
-	var dict = _v0.a;
-	return $elm$core$Dict$isEmpty(dict);
 };
 var $elm$core$Set$empty = $elm$core$Set$Set_elm_builtin($elm$core$Dict$empty);
 var $elm$core$Set$insert = F2(
@@ -18069,47 +18204,50 @@ var $author$project$Pages$Reports$Utils$generateIncidenceNutritionMetricsResults
 			$elm$core$Set$intersect,
 			$elm$core$Set$fromList(currentPeriodMetric.wastingModerate),
 			previousPeriodWastingTotal);
-		var calculatePercentage = F2(
+		var countChildren = F2(
 			function (nominator, total) {
-				return $elm$core$Set$isEmpty(total) ? 0 : (($elm$core$Set$size(nominator) / $elm$core$Set$size(total)) * 100);
+				return {
+					count: $elm$core$Set$size(nominator),
+					total: $elm$core$Set$size(total)
+				};
 			});
 		return {
 			wastingSevere: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, wastingSevereTestedInPreviousPeriod, wastingSevereNotIdentifiedInPreviousPeriod),
 				previousPeriodWastingTotal),
 			stuntingSevere: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, stuntingSevereTestedInPreviousPeriod, stuntingSevereNotIdentifiedInPreviousPeriod),
 				previousPeriodStuntingTotal),
 			wastingModerate: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, wastingModerateTestedInPreviousPeriod, wastingModerateNotIdentifiedInPreviousPeriod),
 				previousPeriodWastingTotal),
 			stuntingModerate: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, stuntingModerateTestedInPreviousPeriod, stuntingModerateNotIdentifiedInPreviousPeriod),
 				previousPeriodStuntingTotal),
 			underweightSevere: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, underweightSevereTestedInPreviousPeriod, underweightSevereNotIdentifiedInPreviousPeriod),
 				previousPeriodUnderweightTotal),
 			underweightModerate: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, underweightModerateTestedInPreviousPeriod, underweightModerateNotIdentifiedInPreviousPeriod),
 				previousPeriodUnderweightTotal),
 			acuteMalnutritionMam: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, acuteMalnutritionMamTestedInPreviousPeriod, acuteMalnutritionMamNotIdentifiedInPreviousPeriod),
 				previousPeriodAcuteMalnutritionTotal),
 			acuteMalnutritionSam: A2(
-				calculatePercentage,
+				countChildren,
 				A2($elm$core$Set$intersect, acuteMalnutritionSamTestedInPreviousPeriod, acuteMalnutritionSamNotIdentifiedInPreviousPeriod),
 				previousPeriodAcuteMalnutritionTotal)
 		};
 	});
 var $author$project$Pages$Reports$View$generateYearlyIncidenceTableData = F4(
-	function (language, currentDate, heading, encountersByMonth) {
+	function (language, currentDate, tableType, encountersByMonth) {
 		var dataSetsByYear = A2(
 			$elm$core$List$map,
 			function (index) {
@@ -18117,9 +18255,9 @@ var $author$project$Pages$Reports$View$generateYearlyIncidenceTableData = F4(
 			},
 			A2($elm$core$List$range, 1, 3));
 		return A3(
-			$author$project$Pages$Reports$View$toMetricsResultsTableData,
+			$author$project$Pages$Reports$View$periodColumnsToNutritionTableData,
 			language,
-			heading,
+			tableType,
 			A2(
 				$elm$core$List$map,
 				function (index) {
@@ -18157,11 +18295,11 @@ var $author$project$Translate$MonthYear = F3(
 		return {$: 'MonthYear', a: a, b: b, c: c};
 	});
 var $author$project$Pages$Reports$View$generateMonthlyTableData = F4(
-	function (language, currentDate, heading, resolveMetricsResultsForMonth) {
+	function (language, currentDate, tableType, resolveMetricsResultsForMonth) {
 		return A3(
-			$author$project$Pages$Reports$View$toMetricsResultsTableData,
+			$author$project$Pages$Reports$View$periodColumnsToNutritionTableData,
 			language,
-			heading,
+			tableType,
 			A2(
 				$elm$core$List$map,
 				function (index) {
@@ -18187,12 +18325,12 @@ var $author$project$Pages$Reports$Utils$resolvePreviousDataSetForMonth = F3(
 				A2($elm$core$List$range, 1, 3)));
 	});
 var $author$project$Pages$Reports$View$generateMonthlyIncidenceTableData = F4(
-	function (language, currentDate, heading, encountersByMonth) {
+	function (language, currentDate, tableType, encountersByMonth) {
 		return A4(
 			$author$project$Pages$Reports$View$generateMonthlyTableData,
 			language,
 			currentDate,
-			heading,
+			tableType,
 			function (index) {
 				return A2(
 					$author$project$Pages$Reports$Utils$generateIncidenceNutritionMetricsResults,
@@ -18205,12 +18343,6 @@ var $author$project$Pages$Reports$Utils$generatePrevalenceNutritionMetricsResult
 		_Utils_ap(
 			metrics.acuteMalnutritionMam,
 			_Utils_ap(metrics.acuteMalnutritionSam, metrics.acuteMalnutritionNormal)));
-	var calculatePercentage = F2(
-		function (nominator, total) {
-			var totalChildren = $elm_community$list_extra$List$Extra$unique(total);
-			return $elm$core$List$isEmpty(totalChildren) ? 0 : (($elm$core$List$length(
-				$elm_community$list_extra$List$Extra$unique(nominator)) / $elm$core$List$length(totalChildren)) * 100);
-		});
 	var underweightTotal = $elm_community$list_extra$List$Extra$unique(
 		_Utils_ap(
 			metrics.underweightModerate,
@@ -18219,28 +18351,37 @@ var $author$project$Pages$Reports$Utils$generatePrevalenceNutritionMetricsResult
 		_Utils_ap(
 			metrics.stuntingModerate,
 			_Utils_ap(metrics.stuntingSevere, metrics.stuntingNormal)));
+	var countChildren = F2(
+		function (nominator, total) {
+			return {
+				count: $elm$core$List$length(
+					$elm_community$list_extra$List$Extra$unique(nominator)),
+				total: $elm$core$List$length(
+					$elm_community$list_extra$List$Extra$unique(total))
+			};
+		});
 	var wastingTotal = $elm_community$list_extra$List$Extra$unique(
 		_Utils_ap(
 			metrics.wastingModerate,
 			_Utils_ap(metrics.wastingSevere, metrics.wastingNormal)));
 	return {
-		wastingSevere: A2(calculatePercentage, metrics.wastingSevere, wastingTotal),
-		stuntingSevere: A2(calculatePercentage, metrics.stuntingSevere, stuntingTotal),
-		wastingModerate: A2(calculatePercentage, metrics.wastingModerate, wastingTotal),
-		stuntingModerate: A2(calculatePercentage, metrics.stuntingModerate, stuntingTotal),
-		underweightSevere: A2(calculatePercentage, metrics.underweightSevere, underweightTotal),
-		underweightModerate: A2(calculatePercentage, metrics.underweightModerate, underweightTotal),
-		acuteMalnutritionMam: A2(calculatePercentage, metrics.acuteMalnutritionMam, acuteMalnutritionTotal),
-		acuteMalnutritionSam: A2(calculatePercentage, metrics.acuteMalnutritionSam, acuteMalnutritionTotal)
+		wastingSevere: A2(countChildren, metrics.wastingSevere, wastingTotal),
+		stuntingSevere: A2(countChildren, metrics.stuntingSevere, stuntingTotal),
+		wastingModerate: A2(countChildren, metrics.wastingModerate, wastingTotal),
+		stuntingModerate: A2(countChildren, metrics.stuntingModerate, stuntingTotal),
+		underweightSevere: A2(countChildren, metrics.underweightSevere, underweightTotal),
+		underweightModerate: A2(countChildren, metrics.underweightModerate, underweightTotal),
+		acuteMalnutritionMam: A2(countChildren, metrics.acuteMalnutritionMam, acuteMalnutritionTotal),
+		acuteMalnutritionSam: A2(countChildren, metrics.acuteMalnutritionSam, acuteMalnutritionTotal)
 	};
 };
 var $author$project$Pages$Reports$View$generateMonthlyPrevalenceTableData = F4(
-	function (language, currentDate, heading, encountersByMonth) {
+	function (language, currentDate, tableType, encountersByMonth) {
 		return A4(
 			$author$project$Pages$Reports$View$generateMonthlyTableData,
 			language,
 			currentDate,
-			heading,
+			tableType,
 			function (index) {
 				return $author$project$Pages$Reports$Utils$generatePrevalenceNutritionMetricsResults(
 					A3($author$project$Pages$Reports$Utils$resolveDataSetForMonth, currentDate, index, encountersByMonth));
@@ -18286,7 +18427,7 @@ var $author$project$Pages$Reports$Utils$resolveDataSetForQuarter = F3(
 					$author$project$Pages$Reports$Utils$quarterToMonths(quarter))));
 	});
 var $author$project$Pages$Reports$View$generateQuarterlyIncidenceTableData = F4(
-	function (language, currentDate, heading, encountersByMonth) {
+	function (language, currentDate, tableType, encountersByMonth) {
 		var dataSetsByQuarter = A2(
 			$elm$core$List$map,
 			function (index) {
@@ -18294,9 +18435,9 @@ var $author$project$Pages$Reports$View$generateQuarterlyIncidenceTableData = F4(
 			},
 			A2($elm$core$List$range, 1, 5));
 		return A3(
-			$author$project$Pages$Reports$View$toMetricsResultsTableData,
+			$author$project$Pages$Reports$View$periodColumnsToNutritionTableData,
 			language,
-			heading,
+			tableType,
 			A2(
 				$elm$core$List$map,
 				function (index) {
@@ -18321,10 +18462,10 @@ var $author$project$Pages$Reports$View$generareNutritionReportDataFromRawData = 
 	function (language, currentDate, reportData) {
 		if (reportData.$ === 'Success') {
 			var data = reportData.a;
-			var incidenceByQuarterOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateQuarterlyIncidenceTableData, language, currentDate, $author$project$Translate$IncidenceByQuarterOneVisitOrMore, data.encountersByMonth);
-			var prevalenceByMonthOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyPrevalenceTableData, language, currentDate, $author$project$Translate$PrevalenceByMonthOneVisitOrMore, data.encountersByMonth);
-			var incidenceByMonthOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyIncidenceTableData, language, currentDate, $author$project$Translate$IncidenceByMonthOneVisitOrMore, data.encountersByMonth);
-			var incidenceByYearOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateYearlyIncidenceTableData, language, currentDate, $author$project$Translate$IncidenceByYearOneVisitOrMore, data.encountersByMonth);
+			var incidenceByQuarterOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateQuarterlyIncidenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTableIncidenceQuarterOneOrMore, data.encountersByMonth);
+			var prevalenceByMonthOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyPrevalenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTablePrevalanceOneOrMore, data.encountersByMonth);
+			var incidenceByMonthOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyIncidenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTableIncidenceMonthOneOrMore, data.encountersByMonth);
+			var incidenceByYearOneVisitOrMoreData = A4($author$project$Pages$Reports$View$generateYearlyIncidenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTableIncidenceYearOneOrMore, data.encountersByMonth);
 			var encountersByMonthForImpacted = A2(
 				$pzp1997$assoc_list$AssocList$map,
 				F2(
@@ -18407,10 +18548,10 @@ var $author$project$Pages$Reports$View$generareNutritionReportDataFromRawData = 
 							});
 					}),
 				data.encountersByMonth);
-			var incidenceByYearTwoVisitsOrMore = A4($author$project$Pages$Reports$View$generateYearlyIncidenceTableData, language, currentDate, $author$project$Translate$IncidenceByYearTwoVisitsOrMore, encountersByMonthForImpacted);
-			var incidenceByMonthTwoVisitsOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyIncidenceTableData, language, currentDate, $author$project$Translate$IncidenceByMonthTwoVisitsOrMore, encountersByMonthForImpacted);
-			var prevalenceByMonthTwoVisitsOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyPrevalenceTableData, language, currentDate, $author$project$Translate$PrevalenceByMonthTwoVisitsOrMore, encountersByMonthForImpacted);
-			var incidenceByQuarterTwoVisitsOrMoreData = A4($author$project$Pages$Reports$View$generateQuarterlyIncidenceTableData, language, currentDate, $author$project$Translate$IncidenceByQuarterTwoVisitsOrMore, encountersByMonthForImpacted);
+			var incidenceByYearTwoVisitsOrMore = A4($author$project$Pages$Reports$View$generateYearlyIncidenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTableIncidenceYearTwoOrMore, encountersByMonthForImpacted);
+			var incidenceByMonthTwoVisitsOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyIncidenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTableIncidenceMonthTwoOrMore, encountersByMonthForImpacted);
+			var prevalenceByMonthTwoVisitsOrMoreData = A4($author$project$Pages$Reports$View$generateMonthlyPrevalenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTablePrevalanceTwoOrMore, encountersByMonthForImpacted);
+			var incidenceByQuarterTwoVisitsOrMoreData = A4($author$project$Pages$Reports$View$generateQuarterlyIncidenceTableData, language, currentDate, $author$project$Backend$Reports$Model$NutritionTableIncidenceQuarterTwoOrMore, encountersByMonthForImpacted);
 			return _List_fromArray(
 				[prevalenceByMonthOneVisitOrMoreData, prevalenceByMonthTwoVisitsOrMoreData, incidenceByMonthOneVisitOrMoreData, incidenceByMonthTwoVisitsOrMoreData, incidenceByQuarterOneVisitOrMoreData, incidenceByQuarterTwoVisitsOrMoreData, incidenceByYearOneVisitOrMoreData, incidenceByYearTwoVisitsOrMore]);
 		} else {
@@ -18432,10 +18573,7 @@ var $elm$core$Maybe$map2 = F3(
 			}
 		}
 	});
-var $author$project$Translate$NutritionReportTableType = function (a) {
-	return {$: 'NutritionReportTableType', a: a};
-};
-var $author$project$Pages$Reports$View$backendGeneratedNutritionReportTableDateToMetricsResultsTableData = F2(
+var $author$project$Pages$Reports$View$backendGeneratedNutritionReportTableDateToNutritionTableData = F2(
 	function (language, backendTableData) {
 		var translateCaption = function (caption) {
 			if (A2(
@@ -18507,51 +18645,15 @@ var $author$project$Pages$Reports$View$backendGeneratedNutritionReportTableDateT
 				}
 			}
 		};
-		return {
-			rows: _List_fromArray(
-				[
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$StuntingModerate),
-					backendTableData.stuntingModerate),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$StuntingSevere),
-					backendTableData.stuntingSevere),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$WastingModerate),
-					backendTableData.wastingModerate),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$WastingSevere),
-					backendTableData.wastingSevere),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$UnderweightModerate),
-					backendTableData.underweightModerate),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$UnderweightSevere),
-					backendTableData.underweightSevere),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$AcuteMalnutritionMam),
-					backendTableData.acuteMalnutritionMam),
-					A2(
-					$elm$core$List$cons,
-					A2($author$project$Translate$translate, language, $author$project$Translate$AcuteMalnutritionSam),
-					backendTableData.acuteMalnutritionSam)
-				]),
-			heading: A2(
-				$author$project$Translate$translate,
-				language,
-				$author$project$Translate$NutritionReportTableType(backendTableData.tableType)),
-			captions: A2(
-				$elm$core$List$cons,
-				'',
-				A2($elm$core$List$map, translateCaption, backendTableData.captions))
-		};
+		return A3(
+			$author$project$Pages$Reports$View$toNutritionTableData,
+			language,
+			backendTableData.tableType,
+			A3(
+				$elm$core$List$map2,
+				$elm$core$Tuple$pair,
+				A2($elm$core$List$map, translateCaption, backendTableData.captions),
+				backendTableData.results));
 	});
 var $author$project$Pages$Reports$View$generareNutritionReportDataFromBackendGeneratedData = F2(
 	function (language, data) {
@@ -18577,7 +18679,7 @@ var $author$project$Pages$Reports$View$generareNutritionReportDataFromBackendGen
 		};
 		return A2(
 			$elm$core$List$map,
-			$author$project$Pages$Reports$View$backendGeneratedNutritionReportTableDateToMetricsResultsTableData(language),
+			$author$project$Pages$Reports$View$backendGeneratedNutritionReportTableDateToNutritionTableData(language),
 			A2(
 				$elm$core$List$sortBy,
 				A2(
@@ -18588,30 +18690,57 @@ var $author$project$Pages$Reports$View$generareNutritionReportDataFromBackendGen
 					nutritionTableTypeToNumber),
 				data));
 	});
-var $author$project$Pages$Reports$View$viewNutritionReport = F5(
-	function (language, currentDate, scopeLabel, mBackendGeneratedData, reportData) {
-		var generatedData = A2(
-			$elm$core$Maybe$withDefault,
-			A3($author$project$Pages$Reports$View$generareNutritionReportDataFromRawData, language, currentDate, reportData),
-			A2(
-				$elm$core$Maybe$map,
-				$author$project$Pages$Reports$View$generareNutritionReportDataFromBackendGeneratedData(language),
-				mBackendGeneratedData));
-		var csvFileName = 'nutrition-report-' + ($elm$core$String$toLower(
-			A3($elm$core$String$replace, ' ', '-', scopeLabel)) + ('-' + (A2($author$project$Gizra$NominalDate$customFormatDDMMYYYY, '-', currentDate) + '.csv')));
-		var csvContent = $author$project$Pages$Reports$View$reportTablesDataToCSV(generatedData);
-		return A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('report nutrition')
-				]),
-			_Utils_ap(
-				A2($elm$core$List$concatMap, $author$project$Pages$Components$View$viewMetricsResultsTable, generatedData),
+var $author$project$Pages$Reports$View$viewNutritionReport = F6(
+	function (language, currentDate, scopeLabel, wideScope, mBackendGeneratedData, reportData) {
+		if (wideScope && $elm_community$maybe_extra$Maybe$Extra$isNothing(mBackendGeneratedData)) {
+			return A2(
+				$elm$html$Html$div,
 				_List_fromArray(
 					[
-						A3($author$project$Pages$Reports$View$viewDownloadCSVButton, language, csvFileName, csvContent)
-					])));
+						$elm$html$Html$Attributes$class('report nutrition')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('table-note')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text(
+								A2($author$project$Translate$translate, language, $author$project$Translate$NutritionReportPreparedOvernight))
+							]))
+					]));
+		} else {
+			var generatedData = A2(
+				$elm$core$Maybe$withDefault,
+				A3($author$project$Pages$Reports$View$generareNutritionReportDataFromRawData, language, currentDate, reportData),
+				A2(
+					$elm$core$Maybe$map,
+					$author$project$Pages$Reports$View$generareNutritionReportDataFromBackendGeneratedData(language),
+					mBackendGeneratedData));
+			var csvFileName = 'nutrition-report-' + ($elm$core$String$toLower(
+				A3($elm$core$String$replace, ' ', '-', scopeLabel)) + ('-' + (A2($author$project$Gizra$NominalDate$customFormatDDMMYYYY, '-', currentDate) + '.csv')));
+			var csvContent = $author$project$Pages$Reports$View$reportTablesDataToCSV(
+				A2(
+					$elm$core$List$map,
+					$author$project$Pages$Reports$View$nutritionTableToCSVData(language),
+					generatedData));
+			return A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('report nutrition')
+					]),
+				_Utils_ap(
+					A2($elm$core$List$concatMap, $author$project$Pages$Reports$View$viewNutritionTable, generatedData),
+					_List_fromArray(
+						[
+							A3($author$project$Pages$Reports$View$viewDownloadCSVButton, language, csvFileName, csvContent)
+						])));
+		}
 	});
 var $elm$html$Html$Events$alwaysStop = function (x) {
 	return _Utils_Tuple2(x, true);
@@ -19884,22 +20013,52 @@ var $author$project$Pages$Reports$View$viewDemographicsReport = F6(
 							A3($author$project$Pages$Reports$View$viewDownloadCSVButton, language, csvFileName, csvContent)
 						]))));
 	});
-var $author$project$Pages$Components$Utils$syncStatusAndProgress = function (downloaded) {
-	return A2(
-		$elm$core$Basics$composeR,
-		$elm$core$Maybe$map(
-			function (remainingForDownload) {
-				return _Utils_Tuple2(
-					(!remainingForDownload) ? 'COMPLETED' : 'IN PROCESS',
-					$elm$core$String$fromInt(downloaded) + (' / ' + $elm$core$String$fromInt(downloaded + remainingForDownload)));
-			}),
-		$elm$core$Maybe$withDefault(
-			_Utils_Tuple2('PENDING', '0 / 0')));
-};
+var $elm$core$String$endsWith = _String_endsWith;
+var $elm$core$String$dropRight = F2(
+	function (n, string) {
+		return (n < 1) ? string : A3($elm$core$String$slice, 0, -n, string);
+	});
 var $author$project$Translate$DownloadingExplanation = {$: 'DownloadingExplanation'};
-var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F3(
-	function (language, downloaded, maybeRemaining) {
-		var _v0 = A2($author$project$Pages$Components$Utils$syncStatusAndProgress, downloaded, maybeRemaining);
+var $author$project$Translate$DownloadFailedExplanation = function (a) {
+	return {$: 'DownloadFailedExplanation', a: a};
+};
+var $author$project$Pages$Components$Utils$syncExplanation = F2(
+	function (language, downloadError) {
+		if (downloadError.$ === 'Just') {
+			var error = downloadError.a;
+			var reason = $elm$core$String$trim(
+				A2($author$project$Utils$WebData$errorString, language, error));
+			var reasonWithoutStop = A2($elm$core$String$endsWith, '.', reason) ? A2($elm$core$String$dropRight, 1, reason) : reason;
+			return A2(
+				$author$project$Translate$translate,
+				language,
+				$author$project$Translate$DownloadFailedExplanation(reasonWithoutStop));
+		} else {
+			return A2($author$project$Translate$translate, language, $author$project$Translate$DownloadingExplanation);
+		}
+	});
+var $author$project$Pages$Components$Utils$syncStatusAndProgress = F3(
+	function (downloaded, maybeRemaining, downloadError) {
+		var _v0 = A2(
+			$elm$core$Maybe$withDefault,
+			_Utils_Tuple2('PENDING', '0 / 0'),
+			A2(
+				$elm$core$Maybe$map,
+				function (remainingForDownload) {
+					return _Utils_Tuple2(
+						(!remainingForDownload) ? 'COMPLETED' : 'IN PROCESS',
+						$elm$core$String$fromInt(downloaded) + (' / ' + $elm$core$String$fromInt(downloaded + remainingForDownload)));
+				},
+				maybeRemaining));
+		var status = _v0.a;
+		var progress = _v0.b;
+		return $elm_community$maybe_extra$Maybe$Extra$isJust(downloadError) ? _Utils_Tuple2(
+			'FAILED',
+			$elm_community$maybe_extra$Maybe$Extra$isNothing(maybeRemaining) ? $elm$core$String$fromInt(downloaded) : progress) : _Utils_Tuple2(status, progress);
+	});
+var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F4(
+	function (language, downloaded, maybeRemaining, downloadError) {
+		var _v0 = A3($author$project$Pages$Components$Utils$syncStatusAndProgress, downloaded, maybeRemaining, downloadError);
 		var syncStatus = _v0.a;
 		var progress = _v0.b;
 		return A2(
@@ -19929,7 +20088,7 @@ var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F3(
 					_List_fromArray(
 						[
 							$elm$html$Html$text(
-							A2($author$project$Translate$translate, language, $author$project$Translate$DownloadingExplanation))
+							A2($author$project$Pages$Components$Utils$syncExplanation, language, downloadError))
 						])),
 					A2(
 					$elm$html$Html$div,
@@ -20007,9 +20166,55 @@ var $Gizra$elm_all_set$EverySet$union = F2(
 		return $Gizra$elm_all_set$EverySet$EverySet(
 			A2($pzp1997$assoc_list$AssocList$union, d1, d2));
 	});
+var $Gizra$elm_all_set$EverySet$filter = F2(
+	function (p, _v0) {
+		var d = _v0.a;
+		return $Gizra$elm_all_set$EverySet$EverySet(
+			A2(
+				$pzp1997$assoc_list$AssocList$filter,
+				F2(
+					function (k, _v1) {
+						return p(k);
+					}),
+				d));
+	});
+var $elm$core$Set$member = F2(
+	function (key, _v0) {
+		var dict = _v0.a;
+		return A2($elm$core$Dict$member, key, dict);
+	});
 var $author$project$Gizra$NominalDate$diffWeeks = F2(
 	function (low, high) {
 		return A3($justinmimbs$date$Date$diff, $justinmimbs$date$Date$Weeks, low, high);
+	});
+var $elm_community$list_extra$List$Extra$minimumBy = F2(
+	function (f, ls) {
+		var minBy = F2(
+			function (x, _v1) {
+				var y = _v1.a;
+				var fy = _v1.b;
+				var fx = f(x);
+				return (_Utils_cmp(fx, fy) < 0) ? _Utils_Tuple2(x, fx) : _Utils_Tuple2(y, fy);
+			});
+		if (ls.b) {
+			if (!ls.b.b) {
+				var l_ = ls.a;
+				return $elm$core$Maybe$Just(l_);
+			} else {
+				var l_ = ls.a;
+				var ls_ = ls.b;
+				return $elm$core$Maybe$Just(
+					A3(
+						$elm$core$List$foldl,
+						minBy,
+						_Utils_Tuple2(
+							l_,
+							f(l_)),
+						ls_).a);
+			}
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
 	});
 var $author$project$Gizra$NominalDate$diffMonths = F2(
 	function (low, high) {
@@ -20307,8 +20512,34 @@ var $author$project$Translate$UpToDateWithImmunization11To15WeeksLabel = {$: 'Up
 var $author$project$Translate$UpToDateWithImmunization10To19MonthsLabel = {$: 'UpToDateWithImmunization10To19MonthsLabel'};
 var $author$project$Translate$UpToDateWithImmunization19To24MonthsLabel = {$: 'UpToDateWithImmunization19To24MonthsLabel'};
 var $author$project$Translate$UpToDateWithImmunization15WeeksTo10MonthsLabel = {$: 'UpToDateWithImmunization15WeeksTo10MonthsLabel'};
-var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
-	function (language, site, limitDate, records) {
+var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
+	function (language, site, limitDate, scopeRecords, records) {
+		var childrenVisitedInRange = $elm$core$Set$fromList(
+			A2(
+				$elm$core$List$map,
+				function ($) {
+					return $.id;
+				},
+				A2(
+					$elm$core$List$filter,
+					A2(
+						$elm$core$Basics$composeR,
+						function ($) {
+							return $.wellChildData;
+						},
+						A2(
+							$elm$core$Basics$composeR,
+							$elm$core$Maybe$map(
+								$elm$core$List$any(
+									A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty))),
+							$elm$core$Maybe$withDefault(false))),
+					records)));
+		var scopeRecordsVisitedInRange = A2(
+			$elm$core$List$filter,
+			function (patientData) {
+				return A2($elm$core$Set$member, patientData.id, childrenVisitedInRange);
+			},
+			scopeRecords);
 		var birthDatesOfUpToDateWithImmunizationPatients = A2(
 			$elm$core$List$filterMap,
 			function (patientData) {
@@ -20318,7 +20549,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
 						var vaccinationProgressDict = A2(
 							$pzp1997$assoc_list$AssocList$map,
 							F2(
-								function (_v1, value) {
+								function (_v5, value) {
 									return $author$project$Backend$Scoreboard$Utils$generateVaccinationProgressForVaccine(value);
 								}),
 							A3(
@@ -20347,13 +20578,24 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
 											$pzp1997$assoc_list$AssocList$empty);
 									}),
 								$pzp1997$assoc_list$AssocList$empty,
-								$elm_community$maybe_extra$Maybe$Extra$values(
-									A2(
-										$elm$core$List$map,
-										function ($) {
-											return $.immunisationData;
-										},
-										$elm$core$List$concat(wellChildData)))));
+								A2(
+									$elm$core$List$map,
+									$pzp1997$assoc_list$AssocList$map(
+										function (_v4) {
+											return $Gizra$elm_all_set$EverySet$filter(
+												function (date) {
+													return !_Utils_eq(
+														A2($justinmimbs$date$Date$compare, date, limitDate),
+														$elm$core$Basics$GT);
+												});
+										}),
+									$elm_community$maybe_extra$Maybe$Extra$values(
+										A2(
+											$elm$core$List$map,
+											function ($) {
+												return $.immunisationData;
+											},
+											$elm$core$List$concat(wellChildData))))));
 						var futureVaccinations = A4(
 							$author$project$Pages$Scoreboard$Utils$generateFutureVaccinationsData,
 							site,
@@ -20382,7 +20624,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
 					},
 					patientData.wellChildData);
 			},
-			records);
+			scopeRecordsVisitedInRange);
 		var totalUpToDateWithImmunizationInRange = A3(
 			$elm$core$List$foldl,
 			F2(
@@ -20415,12 +20657,52 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
 				}),
 			{inRange7To11Weeks: 0, inRange11To15Weeks: 0, inRange10To19Months: 0, inRange19To24Months: 0, inRange15WeeksTo10Months: 0},
 			birthDatesOfUpToDateWithImmunizationPatients);
+		var generateRow = F2(
+			function (label, value) {
+				return _List_fromArray(
+					[
+						A2($author$project$Translate$translate, language, label),
+						$elm$core$String$fromInt(value)
+					]);
+			});
+		var firstVisit = function (patientData) {
+			return A2(
+				$elm$core$Maybe$andThen,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$List$concat,
+					A2(
+						$elm$core$Basics$composeR,
+						$elm_community$list_extra$List$Extra$minimumBy(
+							A2(
+								$elm$core$Basics$composeR,
+								function ($) {
+									return $.startDate;
+								},
+								$justinmimbs$date$Date$toRataDie)),
+						$elm$core$Maybe$map(
+							function (encounter) {
+								return _Utils_Tuple2(patientData, encounter);
+							}))),
+				patientData.wellChildData);
+		};
+		var firstVisitsInRange = $elm$core$Set$fromList(
+			A2(
+				$elm$core$List$map,
+				function (_v3) {
+					var patientData = _v3.a;
+					var encounter = _v3.b;
+					return _Utils_Tuple2(
+						patientData.id,
+						$justinmimbs$date$Date$toRataDie(encounter.startDate));
+				},
+				A2($elm$core$List$filterMap, firstVisit, records)));
 		var totalEncountersWithin24HoursOfBirth = $elm$core$List$length(
 			A2(
 				$elm$core$List$filter,
-				function (_v0) {
-					var birthDate = _v0.a;
-					var encounter = _v0.b;
+				function (_v2) {
+					var birthDate = _v2.a;
+					var encounter = _v2.b;
 					return _Utils_eq(
 						A2($justinmimbs$date$Date$compare, birthDate, encounter.startDate),
 						$elm$core$Basics$EQ) || _Utils_eq(
@@ -20431,36 +20713,25 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
 						$elm$core$Basics$EQ);
 				},
 				A2(
-					$elm$core$List$filterMap,
-					function (patientData) {
-						return A2(
-							$elm$core$Maybe$andThen,
-							function (wellChildData) {
-								return A2(
-									$elm$core$Maybe$map,
-									function (firstEncounter) {
-										return _Utils_Tuple2(patientData.birthDate, firstEncounter);
-									},
-									$elm$core$List$head(
-										A2(
-											$elm$core$List$sortWith,
-											$author$project$Gizra$NominalDate$sortByDate(
-												function ($) {
-													return $.startDate;
-												}),
-											$elm$core$List$concat(wellChildData))));
-							},
-							patientData.wellChildData);
+					$elm$core$List$map,
+					function (_v1) {
+						var patientData = _v1.a;
+						var encounter = _v1.b;
+						return _Utils_Tuple2(patientData.birthDate, encounter);
 					},
-					records)));
-		var generateRow = F2(
-			function (label, value) {
-				return _List_fromArray(
-					[
-						A2($author$project$Translate$translate, language, label),
-						$elm$core$String$fromInt(value)
-					]);
-			});
+					A2(
+						$elm$core$List$filter,
+						function (_v0) {
+							var patientData = _v0.a;
+							var encounter = _v0.b;
+							return A2(
+								$elm$core$Set$member,
+								_Utils_Tuple2(
+									patientData.id,
+									$justinmimbs$date$Date$toRataDie(encounter.startDate)),
+								firstVisitsInRange);
+						},
+						A2($elm$core$List$filterMap, firstVisit, scopeRecordsVisitedInRange)))));
 		return {
 			rows: _List_fromArray(
 				[
@@ -20479,11 +20750,11 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F4(
 				])
 		};
 	});
-var $author$project$Pages$Reports$View$viewPostnatalCareReport = F5(
-	function (language, site, limitDate, scopeLabel, records) {
+var $author$project$Pages$Reports$View$viewPostnatalCareReport = F6(
+	function (language, site, limitDate, scopeLabel, scopeRecords, recordsTillLimitDate) {
 		var csvFileName = 'postnatal-care-report-' + ($elm$core$String$toLower(
 			A3($elm$core$String$replace, ' ', '-', scopeLabel)) + ('-' + (A2($author$project$Gizra$NominalDate$customFormatDDMMYYYY, '-', limitDate) + '.csv')));
-		var data = A4($author$project$Pages$Reports$View$generatePostnatalCareReportData, language, site, limitDate, records);
+		var data = A5($author$project$Pages$Reports$View$generatePostnatalCareReportData, language, site, limitDate, scopeRecords, recordsTillLimitDate);
 		var csvContent = $author$project$Pages$Reports$View$reportTableDataToCSV(data);
 		var captionsRow = A2(
 			$elm$html$Html$div,
@@ -21528,11 +21799,18 @@ var $author$project$Pages$Reports$View$viewReportsData = F5(
 											case 'ReportFBFDistribution':
 												return A5($author$project$Pages$Reports$View$viewFBFDistributionReport, language, data.features, limitDate, scopeLabel, recordsTillLimitDate);
 											case 'ReportNutrition':
-												return A5($author$project$Pages$Reports$View$viewNutritionReport, language, limitDate, scopeLabel, data.nutritionReportData, model.nutritionReportData);
+												return A6(
+													$author$project$Pages$Reports$View$viewNutritionReport,
+													language,
+													limitDate,
+													scopeLabel,
+													$author$project$Pages$Reports$Utils$isWideScope(data.entityType),
+													data.nutritionReportData,
+													model.nutritionReportData);
 											case 'ReportPeripartum':
 												return A6($author$project$Pages$Reports$View$viewPeripartumReport, language, startDate, limitDate, scopeLabel, data.records, recordsTillLimitDate);
 											case 'ReportPostnatalCare':
-												return A5($author$project$Pages$Reports$View$viewPostnatalCareReport, language, data.site, limitDate, scopeLabel, recordsTillLimitDate);
+												return A6($author$project$Pages$Reports$View$viewPostnatalCareReport, language, data.site, limitDate, scopeLabel, data.records, recordsTillLimitDate);
 											case 'ReportPrenatal':
 												return A4($author$project$Pages$Reports$View$viewPrenatalReport, language, limitDate, scopeLabel, recordsTillLimitDate);
 											case 'ReportPrenatalContacts':
@@ -21583,11 +21861,12 @@ var $author$project$Pages$Reports$View$viewReportsData = F5(
 							_List_fromArray(
 								[content]))));
 			} else {
-				return A3(
+				return A4(
 					$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
 					language,
 					$elm$core$List$length(data.records),
-					data.remainingForDownload);
+					data.remainingForDownload,
+					data.downloadError);
 			}
 		}();
 		var topBar = A2(
@@ -21787,6 +22066,17 @@ var $author$project$Pages$Completion$View$generateReportData = F5(
 			captions: $author$project$Pages$Completion$View$generateCaptionsList(language)
 		};
 	});
+var $author$project$Pages$Components$View$viewMetricsResultsTable = function (data) {
+	return A3(
+		$author$project$Pages$Components$View$viewCustomMetricsResultsTable,
+		data.heading,
+		data.captions,
+		A2(
+			$elm$core$List$map,
+			$elm$core$List$map(
+				A2($elm$core$Basics$composeR, $elm$html$Html$text, $elm$core$List$singleton)),
+			data.rows));
+};
 var $author$project$Pages$Completion$Utils$eliminateEmptyEncounters = $elm$core$List$filter(
 	A2(
 		$elm$core$Basics$composeR,
@@ -22330,7 +22620,7 @@ var $author$project$Pages$Completion$View$viewCompletionData = F4(
 								[content]))));
 			} else {
 				var downloadedCount = (((((((($elm$core$List$length(data.acuteIllnessData) + $elm$core$List$length(data.childScoreboardData)) + $elm$core$List$length(data.hivData)) + $elm$core$List$length(data.homeVisitData)) + $elm$core$List$length(data.ncdData)) + $elm$core$List$length(data.nutritionIndividualData)) + $elm$core$List$length(data.nutritionGroupData)) + $elm$core$List$length(data.prenatalData)) + $elm$core$List$length(data.tuberculosisData)) + $elm$core$List$length(data.wellChildData);
-				return A3($author$project$Pages$Components$Utils$viewSyncingPlaceholder, language, downloadedCount, data.remainingForDownload);
+				return A4($author$project$Pages$Components$Utils$viewSyncingPlaceholder, language, downloadedCount, data.remainingForDownload, data.downloadError);
 			}
 		}();
 		var topBar = function () {
@@ -23777,11 +24067,12 @@ var $author$project$Pages$Scoreboard$View$viewScoreboardData = F4(
 			} else {
 				return _List_fromArray(
 					[
-						A3(
+						A4(
 						$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
 						language,
 						$elm$core$List$length(data.records),
-						data.remainingForDownload)
+						data.remainingForDownload,
+						data.downloadError)
 					]);
 			}
 		}();
@@ -43730,7 +44021,14 @@ var $author$project$Utils$GeoLocation$getGeoVillagesForRwanda = $pzp1997$assoc_l
 													$author$project$Utils$GeoLocation$GeoLocation,
 													'Nyamyitima',
 													$elm$core$Maybe$Just(
-														$author$project$Backend$Entities$toEntityId(5525))))
+														$author$project$Backend$Entities$toEntityId(5525)))),
+												_Utils_Tuple2(
+												$author$project$Backend$Entities$toEntityId(5532),
+												A2(
+													$author$project$Utils$GeoLocation$GeoLocation,
+													'Byimana',
+													$elm$core$Maybe$Just(
+														$author$project$Backend$Entities$toEntityId(5113))))
 											])))))))))));
 var $author$project$Utils$GeoLocation$getGeoVillagesForBurundi = $pzp1997$assoc_list$AssocList$fromList(
 	_List_fromArray(
@@ -43837,7 +44135,7 @@ var $author$project$Utils$GeoLocation$getGeoVillagesForBurundi = $pzp1997$assoc_
 			$author$project$Backend$Entities$toEntityId(38),
 			A2(
 				$author$project$Utils$GeoLocation$GeoLocation,
-				'Busebw',
+				'Busebwa',
 				$elm$core$Maybe$Just(
 					$author$project$Backend$Entities$toEntityId(37)))),
 			_Utils_Tuple2(

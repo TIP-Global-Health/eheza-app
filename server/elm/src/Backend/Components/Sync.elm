@@ -22,10 +22,11 @@ import Backend.Components.Model exposing (ReportParams, SyncResponse)
 import Backend.Model exposing (ModelBackend)
 import Backend.Types exposing (BackendReturn)
 import Error.Utils exposing (noError)
+import Http
 import HttpBuilder exposing (withExpectJson, withHeader, withJsonBody)
 import Json.Decode exposing (Decoder, Value, decodeValue)
 import Json.Encode exposing (object, string)
-import RemoteData exposing (WebData)
+import RemoteData exposing (RemoteData(..), WebData)
 
 
 type alias Config data syncResponse msg =
@@ -89,25 +90,29 @@ handleSendRequest config fromPersonId model =
     BackendReturn model cmd noError []
 
 
-handleSyncResponse : Config data sr msg -> WebData sr -> ModelBackend -> BackendReturn msg
+handleSyncResponse : Config { data | downloadError : Maybe Http.Error } sr msg -> WebData sr -> ModelBackend -> BackendReturn msg
 handleSyncResponse config data model =
-    RemoteData.toMaybe data
-        |> Maybe.map
-            (\response ->
-                let
-                    modelUpdated =
-                        config.getData model
-                            |> Maybe.andThen Result.toMaybe
-                            |> Maybe.map
-                                (\d ->
-                                    config.setData (Just (Ok (config.mergeResponse response d))) model
-                                )
-                            |> Maybe.withDefault model
-                in
-                if config.getRemaining response == 0 then
-                    BackendReturn modelUpdated Cmd.none noError []
+    let
+        updateData func =
+            config.getData model
+                |> Maybe.andThen Result.toMaybe
+                |> Maybe.map (\d -> config.setData (Just (Ok (func d))) model)
+                |> Maybe.withDefault model
+    in
+    case data of
+        Success response ->
+            let
+                modelUpdated =
+                    updateData (config.mergeResponse response)
+            in
+            if config.getRemaining response == 0 then
+                BackendReturn modelUpdated Cmd.none noError []
 
-                else
-                    handleSendRequest config (config.getLastIdSynced response) modelUpdated
-            )
-        |> Maybe.withDefault (BackendReturn model Cmd.none noError [])
+            else
+                handleSendRequest config (config.getLastIdSynced response) modelUpdated
+
+        Failure error ->
+            BackendReturn (updateData (\d -> { d | downloadError = Just error })) Cmd.none noError []
+
+        _ ->
+            BackendReturn model Cmd.none noError []

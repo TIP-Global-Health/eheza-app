@@ -5,6 +5,7 @@ import AssocList as Dict exposing (Dict)
 import Backend.Components.Model exposing (PersonId, ReportParams, SelectedEntity, SyncResponse)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Http
 import Json.Encode exposing (Value)
 import RemoteData exposing (WebData)
 
@@ -16,6 +17,7 @@ type alias ScoreboardData =
     , params : ReportParams
     , records : List PatientData
     , remainingForDownload : Maybe Int
+    , downloadError : Maybe Http.Error
     }
 
 

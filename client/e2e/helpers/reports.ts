@@ -5,6 +5,7 @@ import { resolve } from 'path';
 import { getClientPort } from './client-port';
 import { WAIT } from './common';
 import { drushEnv } from './device';
+import { setFeatureFlag } from './features';
 
 // ---------------------------------------------------------------------------
 // DDEV URL resolution
@@ -127,17 +128,9 @@ export function ensurePrenatalMedicationsVariable() {
 /**
  * Ensure the NCDA feature flag is enabled.
  * Required before generating NCDA person data or running scoreboard tests.
- * The input is hardcoded (no user-provided data), so shell injection
- * is not a concern.
  */
 export function ensureNCDAFeatureEnabled() {
-  const { drushCmd, cwd } = drushEnv();
-  console.log('Enabling NCDA feature flag...');
-  execSync(
-    `${drushCmd} vset hedley_admin_feature_ncda_enabled 1`,
-    { cwd, timeout: 15000, encoding: 'utf-8', stdio: 'pipe' },
-  );
-  console.log('NCDA feature flag enabled.');
+  setFeatureFlag('ncda', '1');
 }
 
 /**
@@ -1206,7 +1199,8 @@ export async function readNutritionTable(
     const valCount = await valueCells.count();
     const values: number[] = [];
     for (let j = 0; j < valCount; j++) {
-      const text = (await valueCells.nth(j).textContent()) ?? '0';
+      // A cell holds the percentage, then its counts like "1 / 2".
+      const text = (await valueCells.nth(j).locator('.percentage').textContent()) ?? '0';
       values.push(parseFloat(text.replace('%', '').trim()) || 0);
     }
     rows.push({ label, values });

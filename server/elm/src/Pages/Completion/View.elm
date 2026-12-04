@@ -228,7 +228,7 @@ viewCompletionData language currentDate data model =
                             + List.length data.tuberculosisData
                             + List.length data.wellChildData
                 in
-                viewSyncingPlaceholder language downloadedCount data.remainingForDownload
+                viewSyncingPlaceholder language downloadedCount data.remainingForDownload data.downloadError
     in
     div [ class "page-content completion" ]
         [ topBar

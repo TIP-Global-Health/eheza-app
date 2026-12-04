@@ -1,9 +1,10 @@
-module Backend.Utils exposing (editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantsForPerson, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updateVillageStockManagementCaches)
+module Backend.Utils exposing (clearFinishedPost, editMeasurementCmd, everySetsEqual, familyNutritionEnabled, gpsCoordinatesEnabled, groupEducationEnabled, healthyStartEnabled, hivManagementEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, ncdaEnabled, reportToWhatsAppEnabled, resolveFamilyParticipantForPerson, resolveFamilyParticipantsForPerson, resolveIndividualParticipantForPerson, resolveIndividualParticipantWithDuplicates, resolveIndividualParticipantsForPerson, resolveMeasurementSlot, saveMeasurementCmd, stockManagementHCEnabled, stockManagementVillageEnabled, storedDiagnosesEqual, sw, tuberculosisManagementEnabled, updatePersonCaches, updateVillageStockManagementCaches)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (..)
 import Backend.FamilyEncounterParticipant.Model exposing (FamilyEncounterType)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType)
+import Backend.IndividualEncounterParticipant.Utils exposing (resolveMainParticipant)
 import Backend.Measurement.Model
     exposing
         ( AcuteIllnessMeasurements
@@ -24,8 +25,11 @@ import Backend.Measurement.Model
         , WellChildMeasurements
         )
 import Backend.Model exposing (ModelIndexedDb)
+import Backend.Person.Model exposing (Person)
+import Backend.Village.Utils exposing (getVillageById, isVillageResident)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Maybe.Extra
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (ReadWriteEndPoint, applyBackendUrl, toCmd, withoutDecoder)
 import SyncManager.Model exposing (SiteFeature(..))
@@ -53,6 +57,18 @@ isPostInFlight key dict =
     Dict.get key dict
         |> Maybe.map RemoteData.isLoading
         |> Maybe.withDefault False
+
+
+{-| Forget a finished save for this key, so a page opened again does
+not show its result. A save still on its way is kept: it blocks a second one.
+-}
+clearFinishedPost : k -> Dict k (RemoteData e a) -> Dict k (RemoteData e a)
+clearFinishedPost key dict =
+    if isPostInFlight key dict then
+        dict
+
+    else
+        Dict.remove key dict
 
 
 mapChildMeasurements : PersonId -> (ChildMeasurementList -> ChildMeasurementList) -> ModelIndexedDb -> ModelIndexedDb
@@ -228,6 +244,65 @@ mapStockManagementMeasurements id func model =
             model
 
 
+{-| Call after `people` is updated with a person revision. Brings the person
+searches and the village residents lists up to date with that person.
+-}
+updatePersonCaches : PersonId -> Person -> ModelIndexedDb -> ModelIndexedDb
+updatePersonCaches personId person model =
+    let
+        -- Whether the person lives in the village now. Unknown while the
+        -- village record is not loaded.
+        residesIn villageId =
+            getVillageById model villageId
+                |> Maybe.map (\village -> not person.deleted && isVillageResident person village)
+
+        -- Each loaded residents list gains, keeps or loses the person, paired
+        -- with whether its membership changed.
+        updated =
+            Dict.map
+                (\villageId data ->
+                    case ( data, residesIn villageId ) of
+                        ( Success residents, Just resident ) ->
+                            let
+                                wasResident =
+                                    Dict.member personId residents
+                            in
+                            if resident then
+                                ( Success (Dict.insert personId person residents), not wasResident )
+
+                            else if wasResident then
+                                ( Success (Dict.remove personId residents), True )
+
+                            else
+                                ( data, False )
+
+                        -- An answer still on its way may be from before this
+                        -- person was saved, so it is asked for again.
+                        ( Loading, Just True ) ->
+                            ( NotAsked, False )
+
+                        _ ->
+                            ( data, False )
+                )
+                model.peopleInVillage
+
+        -- Village stock counts Aheza given to residents, so it is calculated
+        -- again when a residents list changed.
+        villageStockManagementData =
+            if List.any Tuple.second (Dict.values updated) then
+                Dict.empty
+
+            else
+                model.villageStockManagementData
+    in
+    { model
+        | personSearchesByName = Dict.empty
+        , personSearchesByNationalId = Dict.empty
+        , peopleInVillage = Dict.map (\_ -> Tuple.first) updated
+        , villageStockManagementData = villageStockManagementData
+    }
+
+
 {-| A revision that affects village stock management: merge it into the
 village measurements cache and mark the village data for recalculation,
 the way the health-center caches are kept current.
@@ -315,10 +390,32 @@ resolveIndividualParticipantsForPerson personId encounterType db =
         |> Maybe.withDefault []
 
 
+{-| The participant that new encounters go on, for programmes with one
+participant per person (Nutrition, Home Visit, Well Child, Child Scoreboard,
+NCD). Other programmes pick their open participant instead.
+-}
 resolveIndividualParticipantForPerson : PersonId -> IndividualEncounterType -> ModelIndexedDb -> Maybe IndividualEncounterParticipantId
 resolveIndividualParticipantForPerson personId encounterType db =
-    resolveIndividualParticipantsForPerson personId encounterType db
-        |> List.head
+    Dict.get personId db.individualParticipantsByPerson
+        |> Maybe.andThen RemoteData.toMaybe
+        |> Maybe.andThen (resolveMainParticipant encounterType)
+
+
+{-| The participant followed by the other participants of its person and
+type. A second participant of a one-per-person programme is a duplicate
+holding part of the history.
+-}
+resolveIndividualParticipantWithDuplicates : IndividualEncounterParticipantId -> ModelIndexedDb -> List IndividualEncounterParticipantId
+resolveIndividualParticipantWithDuplicates participantId db =
+    Dict.get participantId db.individualParticipants
+        |> Maybe.andThen RemoteData.toMaybe
+        |> Maybe.map
+            (\participant ->
+                resolveIndividualParticipantsForPerson participant.person participant.encounterType db
+                    |> List.filter ((/=) participantId)
+            )
+        |> Maybe.withDefault []
+        |> (::) participantId
 
 
 resolveFamilyParticipantsForPerson : PersonId -> FamilyEncounterType -> ModelIndexedDb -> List FamilyEncounterParticipantId
@@ -421,3 +518,16 @@ healthyStartEnabled =
 familyNutritionEnabled : EverySet SiteFeature -> Bool
 familyNutritionEnabled =
     EverySet.member FeatureFamilyNutrition
+
+
+{-| A single-record measurement field after a revision. A deletion
+clears the field only when it deletes the record held there, so a deleted
+duplicate leaves the kept copy.
+-}
+resolveMeasurementSlot : id -> { a | deleted : Bool } -> Maybe ( id, { a | deleted : Bool } ) -> Maybe ( id, { a | deleted : Bool } )
+resolveMeasurementSlot uuid data stored =
+    if data.deleted then
+        Maybe.Extra.filter (Tuple.first >> (/=) uuid) stored
+
+    else
+        Just ( uuid, data )

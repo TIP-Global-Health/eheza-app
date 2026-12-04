@@ -3,6 +3,7 @@ module Backend.Completion.Model exposing (ActivitiesCompletionData, AcuteIllness
 import App.Types exposing (Site)
 import Backend.Components.Model exposing (ReportParams, SelectedEntity)
 import Gizra.NominalDate exposing (NominalDate)
+import Http
 import Json.Encode exposing (Value)
 import RemoteData exposing (WebData)
 
@@ -23,6 +24,7 @@ type alias CompletionData =
     , tuberculosisData : List (EncounterData TuberculosisActivity)
     , wellChildData : List WellChildEncounterData
     , remainingForDownload : Maybe Int
+    , downloadError : Maybe Http.Error
     }
 
 
