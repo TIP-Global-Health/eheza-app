@@ -15,7 +15,7 @@ This skill deploys a chosen **git branch** to a Pantheon **multidev** (review/fe
 
 You (Claude) **drive every step except the deploy command itself** — that one needs a human to review the change-set.
 
-- 🟢 **You run** (via Bash on the host): git prep, all preflight checks, `ddev restart`, `ddev auth ssh`, `ddev gulp publish`, and the terminus auth check/login. (The deploy command itself runs the post-deploy `cc`/`updb`/`fra`/`uli`.) None of these are destructive, and on a normal ddev setup they're non-interactive (SSH keys are already in the agent, `TERMINUS_MACHINE_TOKEN` is in the env). Only hand `ddev auth ssh` to the user if it actually prompts for a key passphrase.
+- 🟢 **You run** (via Bash on the host): git prep, all preflight checks, `ddev restart`, `ddev auth ssh`, `ddev composer install`, `ddev gulp publish`, and the terminus auth check/login. (The deploy command itself runs the post-deploy `cc`/`updb`/`fra`/`uli`.) None of these are destructive, and on a normal ddev setup they're non-interactive (SSH keys are already in the agent, `TERMINUS_MACHINE_TOKEN` is in the env). Only hand `ddev auth ssh` to the user if it actually prompts for a key passphrase.
 - 🔴 **User runs — only `ddev robo deploy:pantheon <env>`.** It prints a `git status` of the Pantheon clone and an interactive **"Commit changes and deploy?"** prompt, so a human must review the change-set before confirming. **Offer it tee'd to a log** so you read the outcome yourself instead of asking for a paste:
   ```bash
   ddev robo deploy:pantheon <env> 2>&1 | tee /tmp/deploy-<env>.log
@@ -76,7 +76,8 @@ Report a ✅/❌ checklist. **Stop and surface any ❌.**
    - **Yes:** uncomment the entire commented `post-start` block (see *Reinstall-on-restart toggle* in the shared reference) so the restart runs `site-install` + migrations + feature flags for the selected `$EHEZA_SITE`. Re-comment afterward if future restarts shouldn't reinstall.
    Then run `ddev restart` (local-only and safe to run; the reinstall answer is the confirmation for the destructive local-DB wipe a reinstall performs).
 3. 🟢 You run: `ddev auth ssh` — injects SSH keys so the deploy can push to Pantheon. (Hand to the user only if it prompts for a key passphrase.)
-4. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client from the checked-out branch. Long (allow several minutes); let it finish before deploying.
+4. 🟢 You run: `ddev composer install -d server/www/sites/default/files/composer` — installs the PHP packages the composer_manager `composer.lock` lists, so the deploy's vendor check passes. Plain `ddev composer install` fails: the repo root has no `composer.json`. If the deploy still says the vendor tree does not match, tell the user: `composer.lock` is older than `composer.json` and needs a `composer update` in a PR.
+5. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client from the checked-out branch. Long (allow several minutes); let it finish before deploying.
 
 ## Step 3 — Deploy to the multidev env
 
