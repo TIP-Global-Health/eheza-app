@@ -29,7 +29,7 @@ error output.
 - Three catchment areas and four health centers: HS Test Site A and B in HS Test Area 1, C in
   Area 2, D in Area 3.
 - "HS Test Site D (no pregnancies)" has no pregnancy, so no dashboard filter lists it or its area.
-- 46 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
+- 50 pregnancies as real nodes: mothers, visits, measurements, outcomes, newborns, birth weights
   and child visits. Mothers carry the second name `HSTEST`.
 - Their records, written by the same code that writes every pregnancy's record.
 - One of them, A20, registered before the first cohort date. Its record is written anyway, as if
@@ -46,7 +46,12 @@ Each case tests one rule, and its name says which. The list is `hs_scenario_case
   it, aspirin with and without its risk, and every outcome.
 - Site A, calcium: three recipients. Only the one at 41 weeks 6 days counts; the one who gave
   birth and the one at 42 weeks are out of ANC care.
+- Site A, no EDD: seen 3 days ago. Left out of every figure that needs gestational age, such as
+  Early ANC Booking and Median GA; counted in the High-Risk denominator.
 - Site B: one high-risk criterion per pregnancy, and two controls just inside the age limits.
+- Site B, history forms: a C-section ticked in the past, one in the previous delivery, both with
+  the tablet's count of -1, and HIV in the infectious diseases.
+- B01 holds an older entry's C-section count alone. B24's mother has a negative HIV status.
 - Site B, age on the exact days: first visit the day before the 18th birthday (at risk), on it
   (not), on the 41st (over 40), the day before it (not).
 - Birth dates there follow the calendar, so leap days count. A 29 February birthday falls on the

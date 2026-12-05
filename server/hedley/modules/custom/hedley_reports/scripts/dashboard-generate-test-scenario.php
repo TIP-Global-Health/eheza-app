@@ -116,9 +116,9 @@ function hs_scenario_sites() {
 }
 
 /**
- * The pregnancies. Days count back from the day the scenario is generated.
+ * The pregnancies, dated back from the day the scenario is generated.
  *
- * `ga` is the gestational age in days that day. `risk`, `pe` and
+ * `ga` is days of gestation that day, NULL without an EDD. `risk`, `pe` and
  * `before_cohort` are stated, not derived.
  *
  * @return array
@@ -260,6 +260,8 @@ function hs_scenario_cases() {
     ],
     $case('A', 'A18 calcium, 41w6d, not concluded', 293, [$visit(60, $calcium)]),
     $case('A', 'A19 calcium, 42w0d, not concluded', 294, [$visit(60, $calcium)]),
+    // Without an EDD: out of the figures that need gestational age only.
+    $case('A', 'A21 no EDD, seen 3 days ago', NULL, [$visit(3)]),
     // Site C: few pregnancies, so its rates cross the Program thresholds.
     $case('C', 'C01 booked today 10w', 70, [$visit(0)]),
     $case('C', 'C02 booked late', 170, [$visit(20, ['gwg' => 'adequate'])]),
@@ -298,7 +300,7 @@ function hs_scenario_cases() {
 
   // Site B: one high-risk criterion each, and two controls.
   $risks = [
-    'B01 prior caesarean' => ['csections' => 1],
+    'B01 prior caesarean, older count' => ['csections' => 1],
     'B02 diabetes in history' => ['history' => ['diabetes']],
     'B03 underweight MUAC 20' => ['muac' => 20],
     'B04 severe anaemia' => ['dx' => ['severe-anemia']],
@@ -309,8 +311,11 @@ function hs_scenario_cases() {
     'B09 mother aged 41' => [],
     'B10 control aged 18' => [],
     'B11 control aged 40, MUAC 21' => ['muac' => 21],
+    'B22 prior caesarean ticked in the past' => ['previous_delivery' => ['c-section-in-past']],
+    'B23 prior caesarean ticked in previous delivery' => ['previous_delivery' => ['c-section-in-previous-delivery']],
+    'B24 HIV in infectious disease history' => ['history' => ['none'], 'infectious' => ['hiv']],
   ];
-  $ago = [0, 2, 9, 20, 45, 80, 150, 250, 2, 9, 20];
+  $ago = [0, 2, 9, 20, 45, 80, 150, 250, 2, 9, 20, 5, 15, 30];
   $index = 0;
   foreach ($risks as $name => $extra) {
     $cases[] = [
@@ -529,7 +534,7 @@ function hs_scenario_create_case(array $case, $site, $anchor, array &$state) {
   $pregnancy_fields = [
     'field_person' => $mother->nid,
     'field_encounter_type' => 'antenatal',
-    'field_expected_date_concluded' => $date($case['ga'] - 280),
+    'field_expected_date_concluded' => $case['ga'] === NULL ? [] : $date($case['ga'] - 280),
     'field_shards' => $site,
   ];
   if ($case['outcome']) {
@@ -573,11 +578,19 @@ function hs_scenario_create_case(array $case, $site, $anchor, array &$state) {
         $measurement("prenatal_$medication", ['field_administration_note' => 'administered-today']);
       }
     }
-    if (isset($visit['csections'])) {
-      $measurement('obstetric_history_step2', ['field_c_sections' => $visit['csections']]);
+    // The tablet ticks a previous C-section and sends -1 for the count it no
+    // longer asks; older entries hold the count alone.
+    if (isset($visit['csections']) || isset($visit['previous_delivery'])) {
+      $measurement('obstetric_history_step2', [
+        'field_c_sections' => $visit['csections'] ?? -1,
+        'field_previous_delivery' => $visit['previous_delivery'] ?? [],
+      ]);
     }
     if (isset($visit['history'])) {
-      $measurement('medical_history', ['field_medical_history' => $visit['history']]);
+      $measurement('medical_history', [
+        'field_medical_history' => $visit['history'],
+        'field_infectious_disease_history' => $visit['infectious'] ?? [],
+      ]);
     }
     if (isset($visit['muac'])) {
       $measurement('prenatal_nutrition', [
@@ -722,8 +735,8 @@ function hs_scenario_facts($anchor) {
     return [
       'name' => $case['name'],
       'site' => $case['site'],
-      'lmp' => $day($case['ga']),
-      'week20' => $day($case['ga'] - 140),
+      'lmp' => $case['ga'] === NULL ? NULL : $day($case['ga']),
+      'week20' => $case['ga'] === NULL ? NULL : $day($case['ga'] - 140),
       'antenatal' => $antenatal,
       'nurse' => $nurse,
       'scans' => $scans,
@@ -847,8 +860,12 @@ function hs_scenario_figures(array $facts, array $span, $today) {
     return [count(array_filter($items, $is_met)), count($items)];
   };
   $births = ['live-at-term', 'live-pre-term', 'still-at-term', 'still-pre-term'];
+  // The figures that need gestational age skip pregnancies without an LMP.
+  $dated = array_filter($facts, function ($fact) {
+    return $fact['lmp'] !== NULL;
+  });
 
-  $in_care = array_filter($facts, function ($fact) use ($today) {
+  $in_care = array_filter($dated, function ($fact) use ($today) {
     $ga = hs_scenario_days($fact['lmp'], $today);
     return !$fact['concluded'] && $ga >= 0 && $ga < 294;
   });
@@ -858,7 +875,7 @@ function hs_scenario_figures(array $facts, array $span, $today) {
       return $ga >= $from && $ga < $to;
     }));
   };
-  $booked = array_filter($facts, function ($fact) use ($in) {
+  $booked = array_filter($dated, function ($fact) use ($in) {
     return $fact['antenatal'] && $in($fact['antenatal'][0]);
   });
   $seen = array_filter($facts, function ($fact) use ($any_in) {
@@ -904,7 +921,7 @@ function hs_scenario_figures(array $facts, array $span, $today) {
       return hs_scenario_days($fact['lmp'], $fact['antenatal'][0]) < 91;
     }),
     'Median GA at First ANC' => $median,
-    'Early Ultrasound Coverage' => $ratio(array_filter($facts, function ($fact) use ($in) {
+    'Early Ultrasound Coverage' => $ratio(array_filter($dated, function ($fact) use ($in) {
       return $in($fact['week20']) && $fact['nurse'] && min($fact['nurse']) <= $fact['week20'];
     }), function ($fact) {
       return $fact['scans'] && min($fact['scans']) < $fact['week20'];
@@ -1550,7 +1567,7 @@ function hs_scenario_markdown(array $expected, array $facts) {
     $child = $fact['child']
       ? "born {$fact['child']['born']}, weighed " . ($fact['child']['weighed'] ?: 'never') . ', visits ' . (implode(', ', $fact['child']['visits']) ?: 'none')
       : '';
-    $lines[] = "| {$fact['name']} | {$fact['lmp']} | " . implode(', ', $fact['antenatal']) . ' | ' . implode(', ', $fact['scans'])
+    $lines[] = "| {$fact['name']} | " . ($fact['lmp'] ?: 'none') . ' | ' . implode(', ', $fact['antenatal']) . ' | ' . implode(', ', $fact['scans'])
       . ' | ' . ($fact['concluded'] ? "{$fact['concluded']} {$fact['outcome']}, {$fact['location']}" : '') . " | $child |";
   }
 
