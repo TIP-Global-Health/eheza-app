@@ -327,11 +327,7 @@ facilityIndicators =
       , unit = UnitWeeks
       , target = "≤ 12 wk"
       , targetValue = Just 12
-      , value =
-            \span ->
-                List.filter (bookedIn span)
-                    >> List.filterMap (firstAntenatalAgeDays >> Maybe.map (\days -> toFloat days / 7))
-                    >> median
+      , value = \span -> firstAntenatalAgesIn span >> List.map (\days -> toFloat days / 7) >> median
       , implementation = Implemented
       }
     , { id = "ultrasound"
@@ -424,11 +420,11 @@ siteRates threshold span =
 
 
 {-| Of the pregnancies first seen in the span, those seen under 13 weeks.
+A pregnancy without an EDD is left out.
 -}
 earlyBookingRate : Span -> List PregnancyRecord -> Maybe Float
 earlyBookingRate span =
-    List.filter (bookedIn span)
-        >> rate (firstAntenatalAgeDays >> Maybe.Extra.unwrap False (\days -> days < firstTrimesterEndDays))
+    firstAntenatalAgesIn span >> rate (\days -> days < firstTrimesterEndDays)
 
 
 {-| Of the pregnancies that reached 20 weeks in the span and saw a nurse by
@@ -602,6 +598,15 @@ firstAntenatalAgeDays : PregnancyRecord -> Maybe Int
 firstAntenatalAgeDays record =
     List.head (antenatalVisits record)
         |> Maybe.andThen (.date >> gestationalAgeDays record)
+
+
+{-| Gestational age at the first antenatal visit of each pregnancy first seen
+in the span. Pregnancies without an EDD give none.
+-}
+firstAntenatalAgesIn : Span -> List PregnancyRecord -> List Int
+firstAntenatalAgesIn span =
+    List.filter (bookedIn span)
+        >> List.filterMap firstAntenatalAgeDays
 
 
 weekTwentyDate : PregnancyRecord -> Maybe NominalDate
