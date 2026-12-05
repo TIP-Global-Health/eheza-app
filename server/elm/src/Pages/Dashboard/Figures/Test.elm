@@ -320,6 +320,23 @@ facilityIndicatorsTest =
                 facility [ bookedAtAge 90, { blank | edd = Just (october 1), visits = [ postpartumVisit (october 10) ] } ]
                     |> kpiCurrent "anc-booking"
                     |> expectValue 100
+        , test "Early booking leaves out a pregnancy without an EDD first seen in the period" <|
+            \_ ->
+                facility [ bookedAtAge 90, bookedAtAge 91, seenOn (october 10) ]
+                    |> kpiCurrent "anc-booking"
+                    |> expectValue 50
+        , test "Early booking with only pregnancies without an EDD shows no rate" <|
+            \_ ->
+                facility [ seenOn (october 10) ]
+                    |> kpiCurrent "anc-booking"
+                    |> Expect.equal Nothing
+        , test "Early booking's inter-site average leaves out pregnancies without an EDD" <|
+            \_ ->
+                facility (bookedAtAge 90 :: List.map (atSite 2) [ bookedAtAge 90, seenOn (october 10) ])
+                    |> .kpis
+                    |> List.Extra.find (.id >> (==) "anc-booking")
+                    |> Maybe.andThen .average
+                    |> expectValue 100
         , test "Median GA of an odd count is the middle value" <|
             \_ ->
                 facility (List.map bookedAtAge [ 105, 70, 84 ])
@@ -445,6 +462,11 @@ programBlocksTest =
         [ test "Early ANC counts a site at 80%, not one at 75%, and leaves out a site with no rate" <|
             \_ ->
                 program (siteOf 1 4 (bookedAtAge 90) 1 (bookedAtAge 91) ++ siteOf 2 3 (bookedAtAge 90) 1 (bookedAtAge 91) ++ [ atSite 3 (seenOn (september 3)) ])
+                    |> kpiCurrent "anc-cov80"
+                    |> expectValue 50
+        , test "Early ANC leaves out pregnancies without an EDD from a site's rate" <|
+            \_ ->
+                program (siteOf 1 3 (bookedAtAge 90) 1 (seenOn (october 10)) ++ siteOf 2 3 (bookedAtAge 90) 1 (bookedAtAge 91))
                     |> kpiCurrent "anc-cov80"
                     |> expectValue 50
         , test "Early ultrasound counts a site at 85%, not one at 80%" <|

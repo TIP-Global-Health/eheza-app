@@ -47532,21 +47532,21 @@ var $author$project$Pages$Dashboard$Figures$firstAntenatalAgeDays = function (re
 		$elm$core$List$head(
 			$author$project$Pages$Dashboard$Figures$antenatalVisits(record)));
 };
-var $author$project$Pages$Dashboard$Figures$earlyBookingRate = function (span) {
+var $author$project$Pages$Dashboard$Figures$firstAntenatalAgesIn = function (span) {
 	return A2(
 		$elm$core$Basics$composeR,
 		$elm$core$List$filter(
 			$author$project$Pages$Dashboard$Figures$bookedIn(span)),
+		$elm$core$List$filterMap($author$project$Pages$Dashboard$Figures$firstAntenatalAgeDays));
+};
+var $author$project$Pages$Dashboard$Figures$earlyBookingRate = function (span) {
+	return A2(
+		$elm$core$Basics$composeR,
+		$author$project$Pages$Dashboard$Figures$firstAntenatalAgesIn(span),
 		$author$project$Pages$Dashboard$Figures$rate(
-			A2(
-				$elm$core$Basics$composeR,
-				$author$project$Pages$Dashboard$Figures$firstAntenatalAgeDays,
-				A2(
-					$elm_community$maybe_extra$Maybe$Extra$unwrap,
-					false,
-					function (days) {
-						return _Utils_cmp(days, $author$project$Pages$Dashboard$Figures$firstTrimesterEndDays) < 0;
-					}))));
+			function (days) {
+				return _Utils_cmp(days, $author$project$Pages$Dashboard$Figures$firstTrimesterEndDays) < 0;
+			}));
 };
 var $author$project$Pages$Dashboard$Model$PartlyImplemented = {$: 'PartlyImplemented'};
 var $author$project$Pages$Dashboard$Figures$inadequateGwgRate = function (span) {
@@ -48227,18 +48227,13 @@ var $author$project$Pages$Dashboard$Figures$facilityIndicators = _List_fromArray
 		value: function (span) {
 			return A2(
 				$elm$core$Basics$composeR,
-				$elm$core$List$filter(
-					$author$project$Pages$Dashboard$Figures$bookedIn(span)),
+				$author$project$Pages$Dashboard$Figures$firstAntenatalAgesIn(span),
 				A2(
 					$elm$core$Basics$composeR,
-					$elm$core$List$filterMap(
-						A2(
-							$elm$core$Basics$composeR,
-							$author$project$Pages$Dashboard$Figures$firstAntenatalAgeDays,
-							$elm$core$Maybe$map(
-								function (days) {
-									return days / 7;
-								}))),
+					$elm$core$List$map(
+						function (days) {
+							return days / 7;
+						}),
 					$author$project$Pages$Dashboard$Figures$median));
 		},
 		target: '≤ 12 wk',
