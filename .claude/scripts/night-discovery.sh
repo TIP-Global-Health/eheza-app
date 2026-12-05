@@ -80,6 +80,14 @@ recent_max () {
   awk -F'\t' -v c="$1" 'NR>1 && $8==0 && $c!="" && $c>=0 {v[++n]=$c} END {m=""; for (i=n; i>n-3 && i>0; i--) if (m=="" || v[i]>m) m=v[i]; print m}' "$COSTS"
 }
 
+# Scout runs leave a branch behind. The safe delete skips a branch that holds
+# unmerged work or is checked out in a worktree.
+prune_scout_branches () {
+  git -C "$REPO" worktree prune 2>/dev/null
+  git -C "$REPO" branch --list 'worktree-agent*' --format='%(refname:short)' \
+    | xargs -r git -C "$REPO" branch -d > /dev/null 2>&1
+}
+
 count_items () { find "$REPO/.claude/backlog/items" -maxdepth 1 -name '*.md' | wc -l; }
 
 # Tonight's ceiling on the weekly figure, by the weekday the run starts on.
@@ -169,6 +177,7 @@ while :; do
   launched=$(( launched + 1 ))
   spent=$(( ($(date +%s) - t0) / 60 ))
   new_items=$(( $(count_items) - items_before ))
+  prune_scout_branches
 
   # A meter that reset during the round cannot be subtracted; record no cost.
   w_cost=""; s_cost=""
