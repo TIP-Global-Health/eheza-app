@@ -22,6 +22,9 @@ fi
 # Load the colors
 source "$ROOT"/scripts/helper-colors.sh
 
+# Forget which make files www was built from until this build finishes.
+"$ROOT"/scripts/www-checksum.sh clear
+
 
 
 # Drush executable.
@@ -54,6 +57,11 @@ source "$ROOT"/scripts/helper-colors.sh
     mkdir -p www/sites/default
   fi
   chmod +w www/sites/* || true
+
+  # Keep the repository's www/.gitignore, which drush make replaces.
+  if [ -f www/.gitignore ]; then
+    mv www/.gitignore gitignore-backup
+  fi
   rm -Rf www || true
 
   # Build core.
@@ -67,6 +75,10 @@ source "$ROOT"/scripts/helper-colors.sh
     echo
   fi
 
+  if [ -f gitignore-backup ]; then
+    mv gitignore-backup www/.gitignore
+  fi
+
   # Move the profile in place.
   echo
   echo -e "${LBLUE}> Create symbolic link to the $PROFILE_NAME profile${RESTORE}"
@@ -74,3 +86,6 @@ source "$ROOT"/scripts/helper-colors.sh
   ln -s ../../"$PROFILE_NAME" "$PROFILE_NAME"
   cd "$ROOT"
 )
+
+# Record the make files this build used, which the deploy checks.
+"$ROOT"/scripts/www-checksum.sh save
