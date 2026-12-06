@@ -19,6 +19,7 @@ import Backend.Measurement.Model
         , LaboratoryTest(..)
         , NonReferralSign(..)
         , ObstetricalExamValue
+        , PhaseRecorded
         , PrenatalMeasurements
         , PrenatalReferralValue
         , ReasonForNonReferral(..)
@@ -2581,6 +2582,19 @@ changedYesNoReferralTest =
                                     |> Expect.equal (notReferredAnswer ClientUnableToAffordFees)
                     )
                     labResultsHospitalYesRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": answered No with a reason, then Yes, and saved: the record holds the referral and no hospital reason") <|
+                            \_ ->
+                                referralSavedBy labResultsPart
+                                    saved
+                                    (placeNo labResultsPart hospitalPlace NoAmbulance ++ placeYes labResultsPart hospitalPlace)
+                                    |> storedAnswerFor hospitalPlace
+                                    |> Expect.equal (referredAnswer hospitalPlace)
+                    )
+                    [ ( "exam did not refer", examNotReferred hospitalPlace )
+                    , ( "exam referred", examReferred hospitalPlace )
+                    ]
                 ++ [ test "lab results, on the exam record answering every place, hospital not referred there and then changed to Yes: every other place keeps the exam's answer" <|
                         \_ ->
                             referralSavedBy labResultsPart (labResultsHospitalNotReferred examAllPlaces) (placeYes labResultsPart hospitalPlace)
@@ -2626,7 +2640,32 @@ changedYesNoReferralTest =
                                     |> Expect.equal True
                     )
                     records
+                ++ [ test "precondition: a hospital referral given by lab results is marked differently from one given at the exam" <|
+                        \_ ->
+                            hospitalReferralPhaseOf labResultsReferredWithStaleReason
+                                /= hospitalReferralPhaseOf (examReferred hospitalPlace)
+                                |> Expect.equal True
+                   , test "exam, record from an earlier release with the hospital referred by lab results and a stale hospital reason: saved again unchanged, the hospital answer stays marked as given by lab results, so the lab results Referral does not open again" <|
+                        \_ ->
+                            examPart.save labResultsReferredWithStaleReason emptyReferralForm
+                                |> hospitalReferralPhaseOf
+                                |> Expect.equal (hospitalReferralPhaseOf labResultsReferredWithStaleReason)
+                   ]
         ]
+
+
+{-| A hospital referral given by lab results, on a record from an earlier
+release that also kept a reason for not referring to the hospital.
+-}
+labResultsReferredWithStaleReason : Maybe PrenatalReferralValue
+labResultsReferredWithStaleReason =
+    labResultsHospitalReferred Nothing
+        |> Maybe.map (\value -> { value | facilityNonReferralReasons = Just (EverySet.singleton (NonReferralReasonHospital ClientRefused)) })
+
+
+hospitalReferralPhaseOf : Maybe PrenatalReferralValue -> Maybe PhaseRecorded
+hospitalReferralPhaseOf =
+    Maybe.andThen .hospitalReferralPhase
 
 
 
