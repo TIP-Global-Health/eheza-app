@@ -9,19 +9,24 @@ cd "$(dirname "$0")/.."
 
 SAVED=.www-checksum
 
-current() {
-  cat hedley/drupal-org.make hedley/drupal-org-core.make | sha256sum | cut -d ' ' -f 1
-}
+# macOS has shasum but no sha256sum.
+if command -v sha256sum > /dev/null; then
+  SHA="sha256sum"
+else
+  SHA="shasum -a 256"
+fi
+
+CURRENT=$(cat hedley/drupal-org.make hedley/drupal-org-core.make | $SHA | cut -d ' ' -f 1)
 
 case "$1" in
   save)
-    current > "$SAVED"
+    echo "$CURRENT" > "$SAVED"
     ;;
   clear)
     rm -f "$SAVED"
     ;;
   check)
-    if [ ! -f "$SAVED" ] || [ "$(cat "$SAVED")" != "$(current)" ]; then
+    if [ ! -f "$SAVED" ] || [ "$(cat "$SAVED")" != "$CURRENT" ]; then
       echo "server/www was not built from the current make files. Run ./scripts/build in server/."
       exit 1
     fi

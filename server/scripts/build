@@ -30,6 +30,11 @@ source "$ROOT"/scripts/helper-colors.sh
 # Drush executable.
 [[ $DRUSH && ${DRUSH-x} ]] || DRUSH=drush
 
+# Empty the profile's contrib folders, so a project dropped from
+# drupal-org.make does not stay behind.
+PROFILE_DIR="$ROOT/${PROFILE_NAME:?}"
+rm -Rf "$PROFILE_DIR"/modules/contrib "$PROFILE_DIR"/modules/development "$PROFILE_DIR"/themes/contrib "$PROFILE_DIR"/libraries
+
 # Build the profile itself.
 (
   cd $PROFILE_NAME
@@ -58,7 +63,7 @@ source "$ROOT"/scripts/helper-colors.sh
   fi
   chmod +w www/sites/* || true
 
-  # Keep the repository's www/.gitignore, which drush make replaces.
+  # Keep the repository's www/.gitignore, which the rebuild below replaces.
   if [ -f www/.gitignore ]; then
     mv www/.gitignore gitignore-backup
   fi
