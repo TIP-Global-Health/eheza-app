@@ -3006,7 +3006,7 @@ changedYesNoReferralTest =
                                     |> (\value -> ( hasSigns [ ReferToHospital, ReferralFormHospital ] value, hospitalReasonFor value ))
                                     |> Expect.equal ( True, Nothing )
                     )
-                    firstPartAnswers
+                    (firstPartAnswers ++ bothPartsAnswers)
                 ++ [ -- Not in the criteria for NCD, which already clears the
                      -- Yes follow-up answers on a change to No: kept here as a
                      -- guard for the lab results part.

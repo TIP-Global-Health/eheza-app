@@ -2592,9 +2592,12 @@ changedYesNoReferralTest =
                                     |> storedAnswerFor hospitalPlace
                                     |> Expect.equal (referredAnswer hospitalPlace)
                     )
-                    [ ( "exam did not refer", examNotReferred hospitalPlace )
-                    , ( "exam referred", examReferred hospitalPlace )
-                    ]
+                    ([ ( "exam did not refer", examNotReferred hospitalPlace )
+                     , ( "exam referred", examReferred hospitalPlace )
+                     ]
+                        ++ labResultsHospitalNoRecords
+                        ++ labResultsHospitalYesRecords
+                    )
                 ++ [ test "lab results, on the exam record answering every place, hospital not referred there and then changed to Yes: every other place keeps the exam's answer" <|
                         \_ ->
                             referralSavedBy labResultsPart (labResultsHospitalNotReferred examAllPlaces) (placeYes labResultsPart hospitalPlace)
