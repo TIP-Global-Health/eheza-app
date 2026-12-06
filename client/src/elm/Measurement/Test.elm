@@ -92,6 +92,7 @@ import Measurement.Utils
         , rdtTestPerformedUpdate
         , sendToHCFormWithDefault
         , setNCDAStep
+        , setOutsideCareGivenNewDiagnosis
         , showNCDAMeasurementOutOfRange
         , toHIVTestValueUniversalWithDefault
         , toHIVTestValueWithDefault
@@ -3570,18 +3571,6 @@ sameListMembers xs ys =
     List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
 
 
-{-| The nurse answers "new diagnosis", as the Outside Care form sets it.
--}
-setGivenNewDiagnosis : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
-setGivenNewDiagnosis value form =
-    { form
-        | givenNewDiagnosis = Just value
-        , givenMedicine = Nothing
-        , diagnoses = Nothing
-        , diagnosesDirty = True
-    }
-
-
 givenMedicineStored : Maybe (OutsideCareValue diagnosis) -> Bool
 givenMedicineStored =
     Maybe.map (.signs >> EverySet.member GivenMedicine) >> Maybe.withDefault False
@@ -3738,12 +3727,12 @@ outsideCareGivenMedicineChangedTest =
         , describe "Outside Care (Prenatal and NCD): changing \"new diagnosis\" from \"Yes\" to \"No\" and saving stores neither \"given medicine\" nor any medicines."
             [ test "Prenatal: new diagnosis changed to No on the reopened form and saved: the record says no medicine given and lists no medicines" <|
                 \_ ->
-                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setGivenNewDiagnosis False emptyOutsideCareForm)
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
                         |> (\value -> ( givenMedicineStored value, outsideCareMedicinesStored value ))
                         |> Expect.equal ( False, [] )
             , test "NCD: new diagnosis changed to No on the reopened form and saved: the record says no medicine given and lists no medicines" <|
                 \_ ->
-                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setGivenNewDiagnosis False emptyOutsideCareForm)
+                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
                         |> (\value -> ( givenMedicineStored value, outsideCareMedicinesStored value ))
                         |> Expect.equal ( False, [] )
             ]

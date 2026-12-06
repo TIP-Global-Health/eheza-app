@@ -2643,9 +2643,8 @@ changedYesNoReferralTest =
                 ++ [ test "precondition: a hospital referral given by lab results is marked differently from one given at the exam" <|
                         \_ ->
                             hospitalReferralPhaseOf labResultsReferredWithStaleReason
-                                /= hospitalReferralPhaseOf (examReferred hospitalPlace)
-                                |> Expect.equal True
-                   , test "exam, record from an earlier release with the hospital referred by lab results and a stale hospital reason: saved again unchanged, the hospital answer stays marked as given by lab results, so the lab results Referral does not open again" <|
+                                |> Expect.notEqual (hospitalReferralPhaseOf (examReferred hospitalPlace))
+                   , test "exam, record from an earlier release with the hospital referred by lab results and a stale hospital reason: saved again unchanged, the hospital answer stays marked as given by lab results" <|
                         \_ ->
                             examPart.save labResultsReferredWithStaleReason emptyReferralForm
                                 |> hospitalReferralPhaseOf
