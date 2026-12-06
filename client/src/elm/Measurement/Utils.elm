@@ -1828,7 +1828,7 @@ outsideCareFormWithDefault form saved =
                             value.medications
 
                     -- Each question is asked only after a Yes to the one above it:
-                    -- seen elsewhere, then new diagnosis, then medicine given.
+                    -- seen elsewhere, then new diagnosis, then follow-up and medicine given.
                     seenAtAnotherFacility =
                         or form.seenAtAnotherFacility (EverySet.member SeenAtAnotherFacility value.signs |> Just)
 
@@ -1846,7 +1846,9 @@ outsideCareFormWithDefault form saved =
                 { seenAtAnotherFacility = seenAtAnotherFacility
                 , givenNewDiagnosis = givenNewDiagnosis
                 , givenMedicine = givenMedicine
-                , plannedFollowUp = or form.plannedFollowUp (EverySet.member PlannedFollowUpCareWithSpecialist value.signs |> Just)
+                , plannedFollowUp =
+                    whenAnsweredYes givenNewDiagnosis
+                        (or form.plannedFollowUp (EverySet.member PlannedFollowUpCareWithSpecialist value.signs |> Just))
                 , diagnoses = maybeValueConsideringIsDirtyField form.diagnosesDirty form.diagnoses (value.diagnoses |> Maybe.map EverySet.toList)
                 , diagnosesDirty = form.diagnosesDirty
                 , malariaMedications = medicationsWhenGiven form.malariaMedications malariaMedications

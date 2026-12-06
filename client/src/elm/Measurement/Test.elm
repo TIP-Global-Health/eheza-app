@@ -3563,11 +3563,12 @@ type alias OutsideCareAnswers =
     , givenMedicine : Bool
     , medicines : List OutsideCareMedication
     , diagnosesStored : Bool
+    , followUp : Bool
     }
 
 
 {-| What a saved record holds for "new diagnosis", "given medicine", the
-medicines and the diagnoses. Nothing when no record is saved.
+medicines, the diagnoses and the planned follow-up. Nothing when no record is saved.
 -}
 answersAfterNoNewDiagnosis : Maybe (OutsideCareValue diagnosis) -> Maybe OutsideCareAnswers
 answersAfterNoNewDiagnosis =
@@ -3577,13 +3578,14 @@ answersAfterNoNewDiagnosis =
             , givenMedicine = givenMedicineStored (Just value)
             , medicines = outsideCareMedicinesStored (Just value)
             , diagnosesStored = value.diagnoses /= Nothing
+            , followUp = EverySet.member PlannedFollowUpCareWithSpecialist value.signs
             }
         )
 
 
 noNewDiagnosisAnswers : OutsideCareAnswers
 noNewDiagnosisAnswers =
-    { newDiagnosis = False, givenMedicine = False, medicines = [], diagnosesStored = False }
+    { newDiagnosis = False, givenMedicine = False, medicines = [], diagnosesStored = False, followUp = False }
 
 
 givenMedicineStored : Maybe (OutsideCareValue diagnosis) -> Bool
@@ -3739,17 +3741,22 @@ outsideCareGivenMedicineChangedTest =
                            )
                         |> Expect.equal ( True, True )
             ]
-        , describe "Outside Care (Prenatal and NCD): changing \"new diagnosis\" from \"Yes\" to \"No\" and saving stores neither \"given medicine\" nor any medicines."
-            [ test "precondition: the NCD record saved with Yes lists its medicines" <|
+        , describe "Outside Care (Prenatal and NCD): changing \"new diagnosis\" from \"Yes\" to \"No\" and saving stores neither \"given medicine\", any medicines, nor a planned follow-up."
+            [ test "precondition: the Prenatal record saved with Yes plans a follow-up with a specialist" <|
+                \_ ->
+                    answersAfterNoNewDiagnosis prenatalGivenMedicine
+                        |> Maybe.map .followUp
+                        |> Expect.equal (Just True)
+            , test "precondition: the NCD record saved with Yes lists its medicines" <|
                 \_ ->
                     ( givenMedicineStored ncdGivenMedicine, List.length (outsideCareMedicinesStored ncdGivenMedicine) )
                         |> Expect.equal ( True, 3 )
-            , test "Prenatal: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis and no medicine given, and lists no diagnoses and no medicines" <|
+            , test "Prenatal: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis, no medicine given and no planned follow-up, and lists no diagnoses and no medicines" <|
                 \_ ->
                     toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
                         |> answersAfterNoNewDiagnosis
                         |> Expect.equal (Just noNewDiagnosisAnswers)
-            , test "NCD: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis and no medicine given, and lists no diagnoses and no medicines" <|
+            , test "NCD: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis, no medicine given and no planned follow-up, and lists no diagnoses and no medicines" <|
                 \_ ->
                     toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
                         |> answersAfterNoNewDiagnosis
