@@ -22,7 +22,7 @@ fi
 # Load the colors
 source "$ROOT"/scripts/helper-colors.sh
 
-# Forget which make files www was built from until this build finishes.
+# Forget what www was built from until this build finishes.
 "$ROOT"/scripts/www-checksum.sh clear
 
 
@@ -62,11 +62,6 @@ rm -Rf "$PROFILE_DIR"/modules/contrib "$PROFILE_DIR"/modules/development "$PROFI
     mkdir -p www/sites/default
   fi
   chmod +w www/sites/* || true
-
-  # Keep the repository's www/.gitignore, which the rebuild below replaces.
-  if [ -f www/.gitignore ]; then
-    mv www/.gitignore gitignore-backup
-  fi
   rm -Rf www || true
 
   # Build core.
@@ -80,9 +75,8 @@ rm -Rf "$PROFILE_DIR"/modules/contrib "$PROFILE_DIR"/modules/development "$PROFI
     echo
   fi
 
-  if [ -f gitignore-backup ]; then
-    mv gitignore-backup www/.gitignore
-  fi
+  # Core brings its own www/.gitignore in place of the repository's one.
+  git checkout -- www/.gitignore
 
   # Move the profile in place.
   echo
@@ -92,5 +86,5 @@ rm -Rf "$PROFILE_DIR"/modules/contrib "$PROFILE_DIR"/modules/development "$PROFI
   cd "$ROOT"
 )
 
-# Record the make files this build used, which the deploy checks.
+# Record what this build used, which the deploy checks.
 "$ROOT"/scripts/www-checksum.sh save

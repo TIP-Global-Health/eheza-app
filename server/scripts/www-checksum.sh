@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Records which make files server/www was built from, so a deploy can refuse
-# an old build. Usage: www-checksum.sh save|check|clear
+# Records which make files and build script server/www was built from, so a
+# deploy can refuse an old build. Usage: www-checksum.sh save|check|clear
 
 set -eo pipefail
 
@@ -16,7 +16,7 @@ else
   SHA="shasum -a 256"
 fi
 
-CURRENT=$(cat hedley/drupal-org.make hedley/drupal-org-core.make | $SHA | cut -d ' ' -f 1)
+CURRENT=$(cat hedley/drupal-org.make hedley/drupal-org-core.make scripts/build | $SHA | cut -d ' ' -f 1)
 
 case "$1" in
   save)
@@ -27,7 +27,7 @@ case "$1" in
     ;;
   check)
     if [ ! -f "$SAVED" ] || [ "$(cat "$SAVED")" != "$CURRENT" ]; then
-      echo "server/www was not built from the current make files. Run ./scripts/build in server/."
+      echo "server/www was not built from the current make files and build script. Run ./scripts/build in server/."
       exit 1
     fi
     ;;

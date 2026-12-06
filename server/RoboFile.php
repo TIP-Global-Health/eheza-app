@@ -72,14 +72,14 @@ class RoboFile extends Tasks {
     // lacks, so a package left out locally disappears from the site.
     $this->assertVendorIsUpToDate('www/sites/default/files/composer');
 
-    // The rsync below copies core and contrib as built locally, so a build
-    // from older make files would downgrade them on Pantheon.
+    // The rsync below copies core and contrib as built locally, so an older
+    // build would downgrade them on Pantheon.
     $result = $this
       ->taskExec('scripts/www-checksum.sh check')
       ->run();
 
     if (!$result->wasSuccessful()) {
-      throw new Exception('The local www build does not match drupal-org.make and drupal-org-core.make.');
+      throw new Exception('The local www build does not match the make files and scripts/build.');
     }
 
     $result = $this
