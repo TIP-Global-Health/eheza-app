@@ -129,6 +129,27 @@ export async function login(
 }
 
 /**
+ * Sign in on the PIN page, choosing the location when asked, and wait for
+ * the dashboard.
+ */
+export async function signIn(page: Page, pin: string, location: string) {
+  const selectLocation = page.locator('p.select-location');
+  const logoutButton = page.locator('button.ui.button.logout');
+
+  await page.locator('input[name="pincode"]').fill(pin);
+  await click(page.getByRole('button', { name: 'Sign In' }), page);
+  await Promise.race([
+    selectLocation.waitFor({ timeout: 30000 }),
+    logoutButton.waitFor({ timeout: 30000 }),
+  ]);
+  if (await selectLocation.isVisible().catch(() => false)) {
+    await click(page.locator('button.ui.primary.button', { hasText: location }), page);
+  }
+  // Sign Out is on the location page too, so wait for the dashboard's cards.
+  await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
+}
+
+/**
  * Full device setup: login, navigate to Device Status page,
  * start syncing for Nyange Health Center, and wait for sync
  * to complete.

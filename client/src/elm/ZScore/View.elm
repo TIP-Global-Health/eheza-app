@@ -7,6 +7,12 @@ module ZScore.View exposing
     , XAxisTypes
     , YAxisConfig
     , YAxisSpaceType
+    , fromFiveYears
+    , headCircumferenceForAge0To2Config
+    , heightForAgeConfig
+    , heightForAgeConfig5To19
+    , plotChildDataPoints
+    , plotPoints
     , viewHeadCircumferenceForAge0To13WeeksBoys
     , viewHeadCircumferenceForAge0To13WeeksGirls
     , viewHeadCircumferenceForAge0To2Boys
@@ -30,6 +36,12 @@ module ZScore.View exposing
     , viewWeightForHeight0To5Girls
     , viewWeightForHeightBoys
     , viewWeightForHeightGirls
+    , weightForAge5To10Config
+    , weightForAgeConfig
+    , weightForHeight0To5Config
+    , weightForHeightConfig
+    , xAxisLines
+    , yAxisLines
     )
 
 {-| Ultimately, the idea is that we've got information in the `Model` that we
@@ -47,7 +59,6 @@ far it doesn't seem to be a performance problem, so no premature optimization!
 -}
 
 import Backend.Measurement.Model exposing (Gender(..))
-import Float.Extra
 import Gizra.Html exposing (emptyNode)
 import Html exposing (Html)
 import Maybe.Extra
@@ -59,7 +70,7 @@ import Svg exposing (..)
 import Svg.Attributes exposing (..)
 import Translate exposing (ChartPhrase, Language, TranslationId(..), translate)
 import Utils.AllDict as AllDict
-import ZScore.Model exposing (Centimetres(..), ChartAgeRange(..), Days, Height, Kilograms(..), Length(..), Model, Months, ZScoreEntry)
+import ZScore.Model exposing (ByDaysAndMonths, Centimetres(..), ChartAgeRange(..), Days(..), Height, Kilograms(..), Length(..), Model, Months(..), ZScoreEntry)
 import ZScore.Utils exposing (valueForZScore)
 
 
@@ -187,24 +198,63 @@ areaColorToClass areaColor =
             "red"
 
 
+{-| The 0-2 charts are shown until a child graduates at 26 months, so they run
+to the oldest age in days a child under 26 months can have.
+-}
+zeroToTwoChartsMaxDays : Float
+zeroToTwoChartsMaxDays =
+    792
+
+
+{-| The 0-5 charts are shown until 60 months. The day before the 5th birthday
+can be day 1826, when two leap days fall in those five years.
+-}
+zeroToFiveChartsMaxDays : Float
+zeroToFiveChartsMaxDays =
+    1826
+
+
+{-| Whether a value lies inside the chart's horizontal range.
+-}
+withinXRange : PlotConfig x y -> Float -> Bool
+withinXRange config x =
+    x >= config.input.minX && x <= config.input.maxX
+
+
+{-| The frame width a span of x values takes at the plotting scale. For
+example, 72 months on a chart showing 60 months is 1.2 frames.
+-}
+widthAtPlottingScale : Float -> Bounds -> Bounds -> Float
+widthAtPlottingScale span input output =
+    span * (output.maxX - output.minX) / (input.maxX - input.minX)
+
+
+{-| The x-axis of the 0-2 charts: years, with a line for each month, up to
+two years and two months.
+-}
+zeroToTwoChartsXAxis : XAxisConfig
+zeroToTwoChartsXAxis =
+    -- Each of the three year lines is 365 days of the frame apart.
+    { width = 3 * 365 * (715.4 - 110.9) / zeroToTwoChartsMaxDays
+    , minAgeUnit = 0
+    , maxAgeUnit = 2
+    , ageUnitBreakdown = List.range 1 11
+    , innerLinesNumber = 0
+    , minLength = 0
+    , maxLength = 0
+    , xAxisType = AgeYears
+    }
+
+
 heightForAgeConfig : PlotConfig Days Centimetres
 heightForAgeConfig =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 42, maxY = 99, minX = 0, maxX = 365 * 2 }
+    , input = { minY = 42, maxY = 99, minX = 0, maxX = zeroToTwoChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = False
     , paintLevels = True
-    , xAxis =
-        { width = 908
-        , minAgeUnit = 0
-        , maxAgeUnit = 2
-        , ageUnitBreakdown = List.range 1 11
-        , innerLinesNumber = 0
-        , minLength = 0
-        , maxLength = 0
-        , xAxisType = AgeYears
-        }
+    , xAxis = zeroToTwoChartsXAxis
     , yAxis =
         { yAxisIntervals = 5
         , innerLinesNumber = 4
@@ -220,7 +270,7 @@ heightForAgeConfig0To5 : PlotConfig Days Centimetres
 heightForAgeConfig0To5 =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 45, maxY = 125, minX = 0, maxX = 365 * 5 }
+    , input = { minY = 45, maxY = 125, minX = 0, maxX = zeroToFiveChartsMaxDays }
     , output = { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = False
     , paintLevels = True
@@ -247,14 +297,21 @@ heightForAgeConfig0To5 =
 
 heightForAgeConfig5To19 : PlotConfig Months Centimetres
 heightForAgeConfig5To19 =
+    let
+        input =
+            { minY = 90, maxY = 200, minX = 60, maxX = 228 }
+
+        output =
+            { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    in
     { toFloatX = \(ZScore.Model.Months months) -> toFloat months
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 90, maxY = 200, minX = 61, maxX = 228 }
-    , output = { minX = 111, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    , input = input
+    , output = output
     , drawSD1 = True
     , paintLevels = True
     , xAxis =
-        { width = 647
+        { width = widthAtPlottingScale (15 * 12) input output
         , minAgeUnit = 5
         , maxAgeUnit = 19
         , ageUnitBreakdown = [ 3, 6, 9 ]
@@ -278,25 +335,16 @@ weightForAgeConfig : PlotConfig Days Kilograms
 weightForAgeConfig =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Kilograms kg) -> kg
-    , input = { minY = 1.4, maxY = 17.8, minX = 0, maxX = 365 * 2 }
+    , input = { minY = 1.4, maxY = 17.8, minX = 0, maxX = zeroToTwoChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = False
     , paintLevels = True
-    , xAxis =
-        { width = 908
-        , minAgeUnit = 0
-        , maxAgeUnit = 2
-        , ageUnitBreakdown = List.range 1 11
-        , innerLinesNumber = 0
-        , minLength = 0
-        , maxLength = 0
-        , xAxisType = AgeYears
-        }
+    , xAxis = zeroToTwoChartsXAxis
     , yAxis =
         { yAxisIntervals = 1
         , innerLinesNumber = 4
         , spaceType = SpaceAround
-        , decimalPointsForText = 2
+        , decimalPointsForText = 0
         }
     , neg2ToNeg3Color = AreaOrange
     , abovePos3Color = AreaGreen
@@ -307,7 +355,7 @@ weightForAge0To5Config : PlotConfig Days Kilograms
 weightForAge0To5Config =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Kilograms kg) -> kg
-    , input = { minY = 2, maxY = 30, minX = 0, maxX = 365 * 5 }
+    , input = { minY = 2, maxY = 30, minX = 0, maxX = zeroToFiveChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = False
     , paintLevels = True
@@ -334,14 +382,21 @@ weightForAge0To5Config =
 
 weightForAge5To10Config : PlotConfig Months Kilograms
 weightForAge5To10Config =
+    let
+        input =
+            { minY = 10, maxY = 60, minX = 60, maxX = 120 }
+
+        output =
+            { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    in
     { toFloatX = \(ZScore.Model.Months months) -> toFloat months
     , toFloatY = \(Kilograms kg) -> kg
-    , input = { minY = 10, maxY = 60, minX = 61, maxX = 120 }
-    , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
+    , input = input
+    , output = output
     , drawSD1 = True
     , paintLevels = True
     , xAxis =
-        { width = 725
+        { width = widthAtPlottingScale (6 * 12) input output
         , minAgeUnit = 5
         , maxAgeUnit = 10
         , ageUnitBreakdown = [ 3, 6, 9 ]
@@ -452,20 +507,11 @@ headCircumferenceForAge0To2Config : PlotConfig Days Centimetres
 headCircumferenceForAge0To2Config =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 25, maxY = 55, minX = 0, maxX = 365 * 2 }
+    , input = { minY = 25, maxY = 55, minX = 0, maxX = zeroToTwoChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = True
     , paintLevels = True
-    , xAxis =
-        { width = 908
-        , minAgeUnit = 0
-        , maxAgeUnit = 2
-        , ageUnitBreakdown = List.range 1 11
-        , innerLinesNumber = 0
-        , minLength = 0
-        , maxLength = 0
-        , xAxisType = AgeYears
-        }
+    , xAxis = zeroToTwoChartsXAxis
     , yAxis =
         { yAxisIntervals = 1
         , innerLinesNumber = 29
@@ -481,7 +527,7 @@ headCircumferenceForAge0To5Config : PlotConfig Days Centimetres
 headCircumferenceForAge0To5Config =
     { toFloatX = \(ZScore.Model.Days days) -> toFloat days
     , toFloatY = \(Centimetres cm) -> cm
-    , input = { minY = 25, maxY = 60, minX = 0, maxX = 365 * 5 }
+    , input = { minY = 25, maxY = 60, minX = 0, maxX = zeroToFiveChartsMaxDays }
     , output = { minX = 110.9, maxX = 715.4, minY = 119.9, maxY = 506.7 }
     , drawSD1 = True
     , paintLevels = True
@@ -583,25 +629,46 @@ plotPoints config =
             (config.output.maxX - config.output.minX)
                 / (config.input.maxX - config.input.minX)
 
-        scaleY =
-            (config.output.maxY - config.output.minY)
-                / (config.input.maxY - config.input.minY)
-
         plotX x =
             config.output.minX
                 + ((x - config.input.minX) * scaleX)
                 |> clamp config.output.minX config.output.maxX
 
-        plotY y =
-            -- Y is a bit different, because SVG has its origin at the top
-            config.output.maxY
-                - ((y - config.input.minY) * scaleY)
-                |> clamp config.output.minY config.output.maxY
+        plotY =
+            valuePositionY config
     in
     List.map
         (\{ x, y } ->
             ( plotX x, plotY y )
         )
+
+
+{-| Where a value is drawn on the y-axis. The plotted points and the y-axis
+gridlines both use it, so a gridline labelled 45 sits where 45 is plotted.
+-}
+valuePositionY : PlotConfig x y -> Float -> Float
+valuePositionY config =
+    let
+        scaleY =
+            (config.output.maxY - config.output.minY)
+                / (config.input.maxY - config.input.minY)
+    in
+    \y ->
+        -- Y is a bit different, because SVG has its origin at the top
+        config.output.maxY
+            - ((y - config.input.minY) * scaleY)
+            |> clamp config.output.minY config.output.maxY
+
+
+{-| The reference rows of a chart that starts at 5 years. The 5-19 tables
+start at 61 months, so the 0-5 row for 60 months (day 1826) comes first.
+-}
+fromFiveYears : ByDaysAndMonths value -> List ( Months, ZScoreEntry value )
+fromFiveYears tables =
+    AllDict.get (Days 1826) tables.byDay
+        |> Maybe.map (\entry -> [ ( Months 60, entry ) ])
+        |> Maybe.withDefault []
+        |> (\fiveYears -> fiveYears ++ AllDict.toList tables.byMonth)
 
 
 plotReferenceData : PlotConfig x y -> List ( x, ZScoreEntry y ) -> Svg any
@@ -620,7 +687,7 @@ plotReferenceData config zscoreList =
                         -- We have more data in the numeric tables than we
                         -- chart, so don't plot points that are out of
                         -- bounds
-                        if result.x >= config.input.minX && result.x <= config.input.maxX then
+                        if withinXRange config result.x then
                             Just result
 
                         else
@@ -763,15 +830,7 @@ plotChildData : PlotConfig x y -> List ( x, y ) -> List (Svg any)
 plotChildData config data =
     let
         dataPoints =
-            data
-                |> List.map
-                    (\( x, y ) ->
-                        { x = config.toFloatX x
-                        , y = config.toFloatY y
-                        }
-                    )
-                |> List.sortBy .x
-                |> plotPoints config
+            plotChildDataPoints config data
 
         pointsList =
             plotDataPoints dataPoints
@@ -784,6 +843,33 @@ plotChildData config data =
         ]
         []
         :: drawPoints "#06B9FF" dataPoints
+
+
+{-| Where the child's measurements are drawn on the chart, in order of age.
+-}
+plotChildDataPoints : PlotConfig x y -> List ( x, y ) -> List ( Float, Float )
+plotChildDataPoints config data =
+    let
+        -- A measurement at an age outside the chart is not drawn.
+        -- A height or value beyond the scale is still drawn, at the edge.
+        drawnOnChart point =
+            case config.xAxis.xAxisType of
+                Height ->
+                    True
+
+                _ ->
+                    withinXRange config point.x
+    in
+    data
+        |> List.map
+            (\( x, y ) ->
+                { x = config.toFloatX x
+                , y = config.toFloatY y
+                }
+            )
+        |> List.filter drawnOnChart
+        |> List.sortBy .x
+        |> plotPoints config
 
 
 viewHeightForAgeBoys : Language -> Model -> List ( Days, Centimetres ) -> Html any
@@ -827,7 +913,7 @@ viewHeightForAgeBoys5To19 language model data =
         , xAxisLinesAndText heightForAgeConfig5To19
         , zScoreLabelsHeightForAgeBoys5To19
         , model.lengthHeightForAge
-            |> RemoteData.map (.male >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.male >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData heightForAgeConfig5To19
         ]
@@ -875,7 +961,7 @@ viewHeightForAgeGirls5To19 language model data =
         , xAxisLinesAndText heightForAgeConfig5To19
         , zScoreLabelsHeightForAgeGirls5To19
         , model.lengthHeightForAge
-            |> RemoteData.map (.female >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.female >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData heightForAgeConfig5To19
         ]
@@ -923,7 +1009,7 @@ viewWeightForAgeBoys5To10 language model data =
         , xAxisLinesAndText weightForAge5To10Config
         , zScoreLabelsWeightForAge5To10Boys
         , model.weightForAge
-            |> RemoteData.map (.male >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.male >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData weightForAge5To10Config
         ]
@@ -971,7 +1057,7 @@ viewWeightForAgeGirls5To10 language model data =
         , xAxisLinesAndText weightForAge5To10Config
         , zScoreLabelsWeightForAge5To10Girls
         , model.weightForAge
-            |> RemoteData.map (.female >> .byMonth >> AllDict.toList)
+            |> RemoteData.map (.female >> fromFiveYears)
             |> RemoteData.withDefault []
             |> plotReferenceData weightForAge5To10Config
         ]
@@ -1218,11 +1304,11 @@ zScoreLabelsHeightForAgeBoys : Svg any
 zScoreLabelsHeightForAgeBoys =
     g
         []
-        [ text_ [ transform "matrix(1 0 0 1 720.9237 240.2482)", class "two-line z-score-semibold st23" ] [ text "-2" ]
-        , text_ [ transform "matrix(1 0 0 1 720.7001 260.0353)", class "z-score-semibold st23" ] [ text "-3" ]
-        , text_ [ transform "matrix(1 0 0 1 722.0057 141.1564)", class "z-score-semibold st23" ] [ text "3" ]
-        , text_ [ transform "matrix(1 0 0 1 722.4686 200.841)", class "zero-line z-score-semibold st23" ] [ text "0" ]
-        , text_ [ transform "matrix(1 0 0 1 722.0448 161.738)", class "two-line z-score-semibold st23" ] [ text "2" ]
+        [ text_ [ transform "matrix(1 0 0 1 720.9237 234.9794)", class "two-line z-score-semibold st23" ] [ text "-2" ]
+        , text_ [ transform "matrix(1 0 0 1 720.7001 255.5984)", class "z-score-semibold st23" ] [ text "-3" ]
+        , text_ [ transform "matrix(1 0 0 1 722.0057 131.7282)", class "z-score-semibold st23" ] [ text "3" ]
+        , text_ [ transform "matrix(1 0 0 1 722.4686 193.9085)", class "zero-line z-score-semibold st23" ] [ text "0" ]
+        , text_ [ transform "matrix(1 0 0 1 722.0448 153.1417)", class "two-line z-score-semibold st23" ] [ text "2" ]
         ]
 
 
@@ -1281,11 +1367,11 @@ zScoreLabelsHeightForAgeGirls5To19 =
 zScoreLabelsWeightForAgeBoys : Svg any
 zScoreLabelsWeightForAgeBoys =
     g []
-        [ text_ [ transform "matrix(1 0 0 1 719.923 315.5098)", class "two-line z-score-semibold st23" ] [ text "-2" ]
-        , text_ [ transform "matrix(1 0 0 1 719.6994 339.3469)", class "z-score-semibold st23" ] [ text "-3" ]
-        , text_ [ transform "matrix(1 0 0 1 721.6105 182.8234)", class "two-line z-score-semibold st23" ] [ text "2" ]
-        , text_ [ transform "matrix(1 0 0 1 722.4973 254.3636)", class "zero-line z-score-semibold st23" ] [ text "0" ]
-        , text_ [ transform "matrix(1 0 0 1 722.1398 136.3553)", class "z-score-semibold st23" ] [ text "3" ]
+        [ text_ [ transform "matrix(1 0 0 1 719.923 308.4527)", class "two-line z-score-semibold st23" ] [ text "-2" ]
+        , text_ [ transform "matrix(1 0 0 1 719.6994 333.2261)", class "z-score-semibold st23" ] [ text "-3" ]
+        , text_ [ transform "matrix(1 0 0 1 721.6105 169.89)", class "two-line z-score-semibold st23" ] [ text "2" ]
+        , text_ [ transform "matrix(1 0 0 1 722.4973 244.8728)", class "zero-line z-score-semibold st23" ] [ text "0" ]
+        , text_ [ transform "matrix(1 0 0 1 722.1398 130.1)", class "z-score-semibold st23" ] [ text "3" ]
         ]
 
 
@@ -1317,11 +1403,11 @@ zScoreLabelsHeightForAgeGirls : Svg any
 zScoreLabelsHeightForAgeGirls =
     g
         []
-        [ text_ [ transform "matrix(1 0 0 1 720.9238 251.8845)", class "two-line z-score-semibold st23" ] [ text "-2" ]
-        , text_ [ transform "matrix(1 0 0 1 720.7002 273.9982)", class "z-score-semibold st23" ] [ text "-3" ]
-        , text_ [ transform "matrix(1 0 0 1 722.29 142.5744)", class "z-score-semibold st23" ] [ text "3" ]
-        , text_ [ transform "matrix(1 0 0 1 722.4688 208.1066)", class "zero-line z-score-semibold st23" ] [ text "0" ]
-        , text_ [ transform "matrix(1 0 0 1 722.0449 165.1994)", class "two-line z-score-semibold st23" ] [ text "2" ]
+        [ text_ [ transform "matrix(1 0 0 1 720.9238 246.113)", class "two-line z-score-semibold st23" ] [ text "-2" ]
+        , text_ [ transform "matrix(1 0 0 1 720.7002 268.947)", class "z-score-semibold st23" ] [ text "-3" ]
+        , text_ [ transform "matrix(1 0 0 1 722.29 133.2014)", class "z-score-semibold st23" ] [ text "3" ]
+        , text_ [ transform "matrix(1 0 0 1 722.4688 200.8945)", class "zero-line z-score-semibold st23" ] [ text "0" ]
+        , text_ [ transform "matrix(1 0 0 1 722.0449 156.5467)", class "two-line z-score-semibold st23" ] [ text "2" ]
         ]
 
 
@@ -1329,11 +1415,11 @@ zScoreLabelsWeightForAgeGirls : Svg any
 zScoreLabelsWeightForAgeGirls =
     g
         []
-        [ text_ [ transform "matrix(1 0 0 1 720.9238 329.1916)", class "two-line z-score-semibold st23" ] [ text "-2" ]
-        , text_ [ transform "matrix(1 0 0 1 720.7002 351.9709)", class "z-score-semibold st23" ] [ text "-3" ]
-        , text_ [ transform "matrix(1 0 0 1 723.707 141.6711)", class "z-score-semibold st23" ] [ text "3" ]
-        , text_ [ transform "matrix(1 0 0 1 723.4619 190.8845)", class "two-line z-score-semibold st23" ] [ text "2" ]
-        , text_ [ transform "matrix(1 0 0 1 723.498 272.1838)", class "zero-line z-score-semibold st23" ] [ text "0" ]
+        [ text_ [ transform "matrix(1 0 0 1 720.9238 321.475)", class "two-line z-score-semibold st23" ] [ text "-2" ]
+        , text_ [ transform "matrix(1 0 0 1 720.7002 345.1266)", class "z-score-semibold st23" ] [ text "-3" ]
+        , text_ [ transform "matrix(1 0 0 1 723.707 130.1)", class "z-score-semibold st23" ] [ text "3" ]
+        , text_ [ transform "matrix(1 0 0 1 723.4619 177.4332)", class "two-line z-score-semibold st23" ] [ text "2" ]
+        , text_ [ transform "matrix(1 0 0 1 723.498 262.1624)", class "zero-line z-score-semibold st23" ] [ text "0" ]
         ]
 
 
@@ -1371,7 +1457,7 @@ zScoreLabelsHeadCircumferenceForAge0To13WeeksBoys =
 
 zScoreLabelsHeadCircumferenceForAge0To2Boys : Svg any
 zScoreLabelsHeadCircumferenceForAge0To2Boys =
-    ZScoreValues 263.1 245.5 228 210.4 192.9 175.3 157.8
+    ZScoreValues 260.3 242.5 224.9 207.2 189.5 171.8 154.1
         |> zScoreValuesLabel
 
 
@@ -1389,7 +1475,7 @@ zScoreLabelsHeadCircumferenceForAge0To13WeeksGirls =
 
 zScoreLabelsHeadCircumferenceForAge0To2Girls : Svg any
 zScoreLabelsHeadCircumferenceForAge0To2Girls =
-    ZScoreValues 278.2 260.2 242.2 224.2 206.9 188.2 170.2
+    ZScoreValues 274.8 256.7 238.7 220.6 203.3 184.5 166.5
         |> zScoreValuesLabel
 
 
@@ -1439,16 +1525,22 @@ zScoreValuesLabel values =
         ]
 
 
-xAxisLinesAndText : PlotConfig x y -> Svg any
-xAxisLinesAndText config =
+{-| The x-axis gridlines: each labelled unit with its position, and the
+positions of the unlabelled lines between it and the next unit.
+-}
+xAxisLines : PlotConfig x y -> List { unit : Int, position : Float, innerPositions : List Float }
+xAxisLines config =
     let
-        ( xAxisList, breakdownLines, breakdownText ) =
+        ageUnits =
+            ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, List.length config.xAxis.ageUnitBreakdown )
+
+        ( units, innerLinesCount ) =
             case config.xAxis.xAxisType of
                 AgeWeeks ->
-                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, True, False )
+                    ageUnits
 
                 AgeYears ->
-                    ( List.range config.xAxis.minAgeUnit config.xAxis.maxAgeUnit, True, True )
+                    ageUnits
 
                 Height ->
                     ( List.range config.xAxis.minLength config.xAxis.maxLength
@@ -1457,240 +1549,219 @@ xAxisLinesAndText config =
                             (\length ->
                                 remainderBy 5 length == 0
                             )
-                    , False
-                    , False
+                    , config.xAxis.innerLinesNumber
                     )
 
-        listCount =
-            List.length xAxisList
-
         spaceBetweenLines =
-            config.xAxis.width / toFloat listCount
+            config.xAxis.width / toFloat (List.length units)
 
+        -- We add one here because we want to give space before the next unit.
         spaceBetweenInnerLines =
-            if breakdownLines then
-                -- We add one here because we want to give space before the next unit.
-                spaceBetweenLines / toFloat (List.length config.xAxis.ageUnitBreakdown + 1)
+            spaceBetweenLines / toFloat (innerLinesCount + 1)
+    in
+    List.indexedMap
+        (\i unit ->
+            let
+                position =
+                    config.output.minX + (spaceBetweenLines * toFloat i)
+            in
+            { unit = unit
+            , position = position
+            , innerPositions =
+                List.range 1 innerLinesCount
+                    |> List.map (\inner -> position + (spaceBetweenInnerLines * toFloat inner))
+            }
+        )
+        units
+
+
+xAxisLinesAndText : PlotConfig x y -> Svg any
+xAxisLinesAndText config =
+    let
+        textPosition unit position =
+            if unit < 10 then
+                Round.round 4 (position - 2)
 
             else
-                spaceBetweenLines / toFloat (config.xAxis.innerLinesNumber + 1)
+                Round.round 4 (position - 5)
 
-        -- Here we can define the lines as we want.
+        innerLine innerPosition =
+            line [ class "unit-breakdown-line", x1 (Round.round 4 innerPosition), y1 "506.5", x2 (Round.round 4 innerPosition), y2 "119.5" ] []
+
+        -- A breakdown line is drawn where it falls inside the frame. The 0-2
+        -- charts show two months past their last year.
+        breakdownLines withText innerPositions =
+            List.map2
+                (\unitBreakdown innerPosition ->
+                    if innerPosition <= config.output.maxX then
+                        if withText then
+                            [ innerLine innerPosition
+                            , text_ [ transform <| "matrix(1 0 0 1 " ++ textPosition unitBreakdown innerPosition ++ " 516.5436)", class "z-score-white z-score-semibold st16" ] [ text <| fromInt unitBreakdown ]
+                            ]
+
+                        else
+                            [ innerLine innerPosition ]
+
+                    else
+                        []
+                )
+                config.xAxis.ageUnitBreakdown
+                innerPositions
+                |> List.concat
+
         lines =
-            List.indexedMap
-                (\i unit ->
-                    let
-                        index =
-                            toFloat i
+            xAxisLines config
+                |> List.concatMap
+                    (\{ unit, position, innerPositions } ->
+                        let
+                            linePosition =
+                                Round.round 4 position
 
-                        linesMargin =
-                            if index == 0 then
-                                config.output.minX
+                            innerLinesAndText =
+                                case config.xAxis.xAxisType of
+                                    AgeWeeks ->
+                                        breakdownLines False innerPositions
 
-                            else
-                                config.output.minX + (spaceBetweenLines * index)
+                                    AgeYears ->
+                                        breakdownLines True innerPositions
 
-                        lineTextPosition =
-                            if unit < 10 then
-                                (linesMargin - 2)
-                                    |> Round.round 4
-
-                            else
-                                (linesMargin - 5)
-                                    |> Round.round 4
-
-                        linePosition =
-                            linesMargin
-                                |> Round.round 4
-
-                        innerLinesAndText =
-                            if breakdownLines then
-                                List.indexedMap
-                                    (\ii unitBreakdown ->
-                                        if unit < config.xAxis.maxAgeUnit then
-                                            let
-                                                innerIndex =
-                                                    toFloat ii
-
-                                                innerMargin =
-                                                    linesMargin + (spaceBetweenInnerLines * (innerIndex + 1))
-
-                                                innerLinePosition =
-                                                    Round.round 4 innerMargin
-
-                                                breakdownText_ =
-                                                    if breakdownText then
-                                                        let
-                                                            innerTextPosition =
-                                                                if unitBreakdown < 10 then
-                                                                    (innerMargin - 2)
-                                                                        |> Round.round 4
-
-                                                                else
-                                                                    (innerMargin - 5)
-                                                                        |> Round.round 4
-                                                        in
-                                                        [ text_ [ transform <| "matrix(1 0 0 1 " ++ innerTextPosition ++ " 516.5436)", class "z-score-white z-score-semibold st16" ] [ text <| fromInt unitBreakdown ]
-                                                        ]
-
-                                                    else
-                                                        []
-                                            in
-                                            line [ class "unit-breakdown-line", x1 innerLinePosition, y1 "506.5", x2 innerLinePosition, y2 "119.5" ] [] :: breakdownText_
+                                    Height ->
+                                        if unit < config.xAxis.maxLength then
+                                            List.map innerLine innerPositions
 
                                         else
                                             []
-                                    )
-                                    config.xAxis.ageUnitBreakdown
-                                    |> List.concat
-
-                            else if config.xAxis.innerLinesNumber > 0 then
-                                List.range 1 config.xAxis.innerLinesNumber
-                                    |> List.concatMap
-                                        (\innerLine ->
-                                            if unit < config.xAxis.maxLength then
-                                                let
-                                                    innerIndex =
-                                                        toFloat innerLine
-
-                                                    innerLinePosition =
-                                                        linesMargin
-                                                            + (spaceBetweenInnerLines * innerIndex)
-                                                            |> Round.round 4
-                                                in
-                                                [ line [ class "unit-breakdown-line", x1 innerLinePosition, y1 "506.5", x2 innerLinePosition, y2 "119.5" ] [] ]
-
-                                            else
-                                                []
-                                        )
-
-                            else
-                                []
-                    in
-                    [ line [ class "unit-line", x1 linePosition, y1 "514.5", x2 linePosition, y2 "119.5" ] []
-                    , text_
-                        [ transform <| "matrix(1 0 0 1 " ++ lineTextPosition ++ " 525.9767)"
-                        , class "z-score-white z-score-semibold st20"
-                        ]
-                        [ text <| fromInt unit ]
-                    ]
-                        |> List.append innerLinesAndText
-                )
-                xAxisList
-                |> List.concat
+                        in
+                        innerLinesAndText
+                            ++ [ line [ class "unit-line", x1 linePosition, y1 "514.5", x2 linePosition, y2 "119.5" ] []
+                               , text_
+                                    [ transform <| "matrix(1 0 0 1 " ++ textPosition unit position ++ " 525.9767)"
+                                    , class "z-score-white z-score-semibold st20"
+                                    ]
+                                    [ text <| fromInt unit ]
+                               ]
+                    )
     in
     g []
         lines
 
 
+{-| The y-axis gridlines: each labelled value with its position, and the
+positions of the unlabelled lines between it and the next labelled value.
+-}
+yAxisLines : PlotConfig x y -> List { value : Float, position : Float, innerPositions : List Float }
+yAxisLines config =
+    let
+        interval =
+            toFloat config.yAxis.yAxisIntervals
+
+        -- The two edges, and every multiple of the interval strictly between
+        -- them. For example, 1.4 to 17.8 kg by 1 gives 1.4, 2, 3 … 17, 17.8.
+        values =
+            config.input.minY
+                :: List.map (\multiple -> toFloat multiple * interval)
+                    (List.range (floor (config.input.minY / interval) + 1) (ceiling (config.input.maxY / interval) - 1))
+                ++ [ config.input.maxY ]
+
+        -- The value step between unlabelled lines. For example, intervals of 5
+        -- with 4 inner lines give a line every 1 cm.
+        innerStep =
+            interval / toFloat (config.yAxis.innerLinesNumber + 1)
+
+        plotY =
+            valuePositionY config
+    in
+    List.map2
+        (\value next ->
+            { value = value
+            , position = plotY value
+            , innerPositions =
+                Maybe.map
+                    (\nextValue ->
+                        let
+                            gap =
+                                nextValue - value
+
+                            parts =
+                                round (gap / innerStep)
+                        in
+                        List.range 1 (parts - 1)
+                            |> List.map (\part -> plotY (value + gap * toFloat part / toFloat parts))
+                    )
+                    next
+                    |> Maybe.withDefault []
+            }
+        )
+        values
+        (List.map Just (List.drop 1 values) ++ [ Nothing ])
+
+
 yAxisLinesAndText : PlotConfig x y -> Svg any
 yAxisLinesAndText config =
     let
-        yAxisList =
-            Float.Extra.range { start = config.input.minY, end = config.input.maxY, steps = round <| config.input.maxY - config.input.minY }
-                -- We only display the successive numbers of the intervals defined in the config.
-                |> List.filter
-                    (\yInput ->
-                        (yInput == config.input.minY) || (yInput == config.input.maxY) || (remainderBy config.yAxis.yAxisIntervals (round yInput) == 0)
-                    )
-
-        height =
-            config.output.maxY - config.output.minY
-
-        listCount =
-            List.length yAxisList
-
-        spaceBetweenLines =
-            height / toFloat (listCount - 1)
-
-        spaceBetweenInnerLines =
-            spaceBetweenLines / (toFloat config.yAxis.innerLinesNumber + 1)
-
-        -- Here we can define the lines as we want.
         lines =
-            List.indexedMap
-                (\i lineText ->
-                    let
-                        index =
-                            toFloat i
+            yAxisLines config
+                |> List.concatMap
+                    (\{ value, position, innerPositions } ->
+                        let
+                            lineTextPosition =
+                                (position + 2)
+                                    |> Round.round 2
 
-                        linesMargin =
-                            if index == 0 then
-                                config.output.maxY
+                            linePosition =
+                                Round.round 4 position
 
-                            else
-                                config.output.maxY - (spaceBetweenLines * index)
+                            innerLines =
+                                List.map
+                                    (\innerPosition ->
+                                        let
+                                            innerLinePosition =
+                                                Round.round 4 innerPosition
+                                        in
+                                        line [ class "st19", x1 "110.8", y1 innerLinePosition, x2 "715.4", y2 innerLinePosition ] []
+                                    )
+                                    innerPositions
 
-                        lineTextPosition =
-                            (linesMargin + 2)
-                                |> Round.round 2
+                            leftTextVerticalPosition =
+                                if config.yAxis.decimalPointsForText > 0 then
+                                    "88.4252"
 
-                        linePosition =
-                            linesMargin
-                                |> Round.round 4
+                                else
+                                    "95.4252"
 
-                        innerLines =
-                            if lineText /= config.input.maxY then
-                                List.range 1 config.yAxis.innerLinesNumber
-                                    |> List.map
-                                        (\innerLine ->
-                                            let
-                                                innerIndex =
-                                                    toFloat innerLine
+                            ( beginningText, endText ) =
+                                ( text_ [ transform <| "matrix(1 0 0 1 " ++ leftTextVerticalPosition ++ " " ++ lineTextPosition ++ ")", class "z-score-white z-score-semibold st16" ] [ text <| Round.round config.yAxis.decimalPointsForText value ]
+                                , text_ [ transform <| "matrix(1 0 0 1 745.0155 " ++ lineTextPosition ++ ")", class "z-score-white z-score-semibold st16" ] [ text <| Round.round config.yAxis.decimalPointsForText value ]
+                                )
 
-                                                innerLinePosition =
-                                                    linesMargin
-                                                        - (spaceBetweenInnerLines * innerIndex)
-                                                        |> Round.round 4
-                                            in
-                                            line [ class "st19", x1 "110.8", y1 innerLinePosition, x2 "715.4", y2 innerLinePosition ] []
-                                        )
+                            ( beginningTextConditional, endTextConditional ) =
+                                -- There're multiple types of showing the text for each graph, in some of them, we don't
+                                -- need to show the text on the first line, some on the last and some we don't want to show
+                                -- on either side.
+                                case config.yAxis.spaceType of
+                                    SpaceAround ->
+                                        if value == config.input.minY || value == config.input.maxY then
+                                            ( emptyNode, emptyNode )
 
-                            else
-                                []
+                                        else
+                                            ( beginningText, endText )
 
-                        leftTextVerticalPosition =
-                            if config.yAxis.decimalPointsForText > 0 then
-                                "88.4252"
+                                    SpaceBelow ->
+                                        if value == config.input.minY then
+                                            ( emptyNode, emptyNode )
 
-                            else
-                                "95.4252"
+                                        else
+                                            ( beginningText, endText )
 
-                        ( beginningText, endText ) =
-                            ( text_ [ transform <| "matrix(1 0 0 1 " ++ leftTextVerticalPosition ++ " " ++ lineTextPosition ++ ")", class "z-score-white z-score-semibold st16" ] [ text <| Round.round config.yAxis.decimalPointsForText lineText ]
-                            , text_ [ transform <| "matrix(1 0 0 1 745.0155 " ++ lineTextPosition ++ ")", class "z-score-white z-score-semibold st16" ] [ text <| Round.round config.yAxis.decimalPointsForText lineText ]
-                            )
-
-                        ( beginningTextConditional, endTextConditional ) =
-                            -- There're multiple types of showing the text for each graph, in some of them, we don't
-                            -- need to show the text on the first line, some on the last and some we don't want to show
-                            -- on either side.
-                            case config.yAxis.spaceType of
-                                SpaceAround ->
-                                    if lineText == config.input.minY || lineText == config.input.maxY then
-                                        ( emptyNode, emptyNode )
-
-                                    else
+                                    NoSpace ->
                                         ( beginningText, endText )
-
-                                SpaceBelow ->
-                                    if lineText == config.input.minY then
-                                        ( emptyNode, emptyNode )
-
-                                    else
-                                        ( beginningText, endText )
-
-                                NoSpace ->
-                                    ( beginningText, endText )
-                    in
-                    [ line [ class "st18", x1 "110.8", y1 linePosition, x2 "737.6", y2 linePosition ] []
-                    , beginningTextConditional
-                    , endTextConditional
-                    ]
-                        |> List.append innerLines
-                )
-                yAxisList
-                |> List.concat
+                        in
+                        [ line [ class "st18", x1 "110.8", y1 linePosition, x2 "737.6", y2 linePosition ] []
+                        , beginningTextConditional
+                        , endTextConditional
+                        ]
+                            |> List.append innerLines
+                    )
     in
     g []
         lines

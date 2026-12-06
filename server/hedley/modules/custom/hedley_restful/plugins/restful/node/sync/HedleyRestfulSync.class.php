@@ -390,11 +390,7 @@ class HedleyRestfulSync extends \RestfulBase implements \RestfulDataProviderInte
     $multiEntitiesFields = [
       'participating_patients',
     ];
-    $freeTextFields = [
-      'label',
-      'first_name',
-      'second_name',
-    ];
+    $freeTextFields = hedley_restful_name_fields();
 
     // Properties cannot be set.
     // We filter them out for request to succeed.
@@ -488,8 +484,7 @@ class HedleyRestfulSync extends \RestfulBase implements \RestfulDataProviderInte
             }
           }
           elseif (in_array($key, $freeTextFields) && !empty($value)) {
-            // Verify there are only plain characters at patient name.
-            $data[$key] = trim(preg_replace('/[^a-zA-Z0-9_ -]/s', '', $value));
+            $data[$key] = hedley_restful_sanitize_name($value);
           }
           elseif ($key != 'uuid' && is_string($value) && Uuid::isValid($value)) {
             $data[$key] = hedley_restful_uuid_to_nid($value);

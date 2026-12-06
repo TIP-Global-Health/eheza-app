@@ -1,5 +1,6 @@
 module Utils.WebData exposing
-    ( viewError
+    ( errorString
+    , viewError
     , whenNotAsked
     )
 
@@ -30,15 +31,21 @@ errorString language error =
             translate language <| HttpError Trans.ErrorTimeout
 
         Http.BadStatus response ->
-            translate language <|
-                HttpError <|
-                    Trans.ErrorBadStatus <|
-                        case decodeString (Json.Decode.field "title" Json.Decode.string) response.body of
-                            Ok err ->
-                                err
+            let
+                title =
+                    decodeString (Json.Decode.field "title" Json.Decode.string) response.body
+                        |> Result.withDefault ""
+                        |> String.trim
+            in
+            if not (String.isEmpty title) then
+                translate language <| HttpError <| Trans.ErrorBadStatus title
 
-                            Err _ ->
-                                response.status.message
+            else if not (String.isEmpty response.status.message) then
+                translate language <| HttpError <| Trans.ErrorBadStatus response.status.message
+
+            else
+                -- Over HTTP/2 the status message is empty.
+                translate language <| HttpError <| Trans.ErrorBadStatusCode response.status.code
 
 
 {-| Provide some `Html` to view an error message.

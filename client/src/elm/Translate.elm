@@ -121,7 +121,7 @@ import Pages.Prenatal.Activity.Types
         , PrePregnancyClassification(..)
         , TreatmentReviewTask(..)
         )
-import Pages.Prenatal.Model exposing (HypertensionTreatementUpdateOption(..))
+import Pages.Prenatal.Model exposing (HypertensionTreatmentUpdateOption(..))
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
 import Pages.Prenatal.RecurrentActivity.Types
 import Pages.Prenatal.Types
@@ -879,7 +879,7 @@ type TranslationId
     | HypertensionRecommendedTreatmentUpdateHeader Bool
     | HypertensionRecommendedTreatmentUpdateBPLabel
     | HypertensionRecommendedTreatmentUpdateCurrentTreatment
-    | HypertensionRecommendedTreatmentUpdateNewTreatment HypertensionTreatementUpdateOption
+    | HypertensionRecommendedTreatmentUpdateNewTreatment HypertensionTreatmentUpdateOption
     | HypertensionRecommendedTreatmentUpdateNoCurrentTreatment
     | HypertensionRecommendedTreatmentUpdateStartTreatment
     | HypertensionStageAndRenalComplicationsHeader Bool NCDDiagnosis
@@ -1079,7 +1079,7 @@ type TranslationId
     | Paralysis
     | ParentLabel
     | PatientDeclined
-    | PatientShowsSignsOfHighRiskForPreclampsia
+    | PatientShowsSignsOfHighRiskForPreeclampsia
     | PatientShowsSignsOfMildToModeratePreeclampsia
     | PatientShowsSignsOfSeverePreeclampsia
     | PatientTestedPositiveForSyphilis
@@ -5800,10 +5800,10 @@ translationSet trans =
                     , somali = Nothing
                     }
 
-                ComplicationPreclampsia ->
+                ComplicationPreeclampsia ->
                     translationSet Preeclampsia
 
-                ComplicationMaternalHemmorhage ->
+                ComplicationMaternalHemorrhage ->
                     { english = "Maternal Hemorrhage"
                     , kinyarwanda = Just "Kuva amaraso ku mubyeyi utwite cyangwa nyuma yo kubyara"
                     , kirundi = Just "Ukuva amaraso kw'abavyeyi"
@@ -6797,7 +6797,7 @@ translationSet trans =
             { english = "End Encounter"
             , kinyarwanda = Just "Rangiza ibyo wakoraga"
             , kirundi = Just "Guheza kubonana"
-            , somali = Just "Taariikhda Ogaanshaha"
+            , somali = Just "Dhamee Ogaanshaha"
             }
 
         EndEncounterQuestion ->
@@ -8817,9 +8817,9 @@ translationSet trans =
             , somali = Just "Dooro dawada ugu fiican ee bukaanka hoos ku xusan"
             }
 
-        HypertensionRecommendedTreatmentUpdateHeader forModeratePreeclamsia ->
-            if forModeratePreeclamsia then
-                { english = "This patient was previously diagnosed with Moderate Preeclamsia"
+        HypertensionRecommendedTreatmentUpdateHeader forModeratePreeclampsia ->
+            if forModeratePreeclampsia then
+                { english = "This patient was previously diagnosed with Moderate Preeclampsia"
                 , kinyarwanda = Just "Mu isuzuma rishize uyu mubyeyi yagize preekalampusi"
                 , kirundi = Just "Uyu mugwayi bamutoye ubushize Umuvuduko w'amaraso uru hagati na hagati kandi afise imbanyi"
                 , somali = Nothing
@@ -8848,21 +8848,21 @@ translationSet trans =
 
         HypertensionRecommendedTreatmentUpdateNewTreatment value ->
             case value of
-                TreatementUpdateMaintainCurrentDoasage ->
+                TreatmentUpdateMaintainCurrentDosage ->
                     { english = "It is recommended that the medication remain unchanged -"
                     , kinyarwanda = Just "Birasabwa ko imiti idahinduka -"
                     , kirundi = Just "Birategerezwa ko igipimo c'imiti kidahinduka -"
                     , somali = Nothing
                     }
 
-                TreatementUpdateIncreaseOneDose ->
+                TreatmentUpdateIncreaseOneDose ->
                     { english = "It is recommended that the medication is increased one dosage level to"
                     , kinyarwanda = Just "Birasabwa ko agomba kongererwa doze imwe kuri"
                     , kirundi = Just "Birategerezwa ko igipimo c'imiti congerwa urugero rumwe kuri"
                     , somali = Nothing
                     }
 
-                TreatementUpdateIncreaseTwoDoses ->
+                TreatmentUpdateIncreaseTwoDoses ->
                     { english = "It is recommended that the medication is increased two dosage levels to"
                     , kinyarwanda = Just "Birasabwa ko agomba kongererwa doze ebyiri kuri"
                     , kirundi = Just "Birategerezwa ko igipimo c'imiti congerwa ingero zibiri kuri"
@@ -8870,7 +8870,7 @@ translationSet trans =
                     }
 
                 -- We're not required to view this option.
-                TreatementUpdateHospitalize ->
+                TreatmentUpdateHospitalize ->
                     translationSet EmptyString
 
         HypertensionRecommendedTreatmentUpdateNoCurrentTreatment ->
@@ -9414,7 +9414,7 @@ translationSet trans =
                 { english = "Non-intractable Vomiting"
                 , kinyarwanda = Just "Kuruka Bidakabije"
                 , kirundi = Just "Kudahwa kudashobora kuvurwa"
-                , somali = Just "Matag aan la xakamayn karin"
+                , somali = Just "Matag la Xakamayn karo"
                 }
 
         IntractableVomitingQuestion ->
@@ -10399,7 +10399,7 @@ translationSet trans =
 
         LaboratoryLiverFunctionAltResult ->
             { english = "ALT Result"
-            , kinyarwanda = Just "Ibisubizo by'ibizamini by'impyiko"
+            , kinyarwanda = Just "Ibisubizo by'ibizamini by'umwijima (ALT)"
             , kirundi = Nothing
             , somali = Nothing
             }
@@ -12025,8 +12025,8 @@ translationSet trans =
             , somali = Just "Bukaanka ayaa Diiday"
             }
 
-        PatientShowsSignsOfHighRiskForPreclampsia ->
-            { english = "Patient shows signs of High Risk for Preclampsia"
+        PatientShowsSignsOfHighRiskForPreeclampsia ->
+            { english = "Patient shows signs of High Risk for Preeclampsia"
             , kinyarwanda = Just "Umubyeyi agaragaza ibimenyetso biri hejuru byo kugira Preklampusi"
             , kirundi = Nothing
             , somali = Nothing
@@ -12780,7 +12780,7 @@ translationSet trans =
         MedicationDistributionHelperDiscordantPartnershipNoARVs ->
             { english = "This patient is part of a discordant partnership in which the partner is not on ARVs"
             , kinyarwanda = Just "Uwo babana afite ubwandu bwa Virusi itera SIDA ariko umubyeyi we ntabwo afite kandi ntago afata imiti igabanya ubukana"
-            , kirundi = Just "Umwana ufite abavyeyi bafite umugera wa SIDA"
+            , kirundi = Just "Uyu muvyeyi ari m'umubano mpuzabitsina aho umwe afise umugera wa SIDA kandi uwundi atawafise, kandi umushingantahe wiwe adafata ama ARVs"
             , somali = Nothing
             }
 
@@ -12806,10 +12806,10 @@ translationSet trans =
             }
 
         MedicationDistributionHelperPreeclampsiaRiskHigh ->
-            translationSet PatientShowsSignsOfHighRiskForPreclampsia
+            translationSet PatientShowsSignsOfHighRiskForPreeclampsia
 
         MedicationDistributionHelperPreeclampsiaRiskModerate ->
-            { english = "Patient shows signs of Moderate Risk for Preclampsia"
+            { english = "Patient shows signs of Moderate Risk for Preeclampsia"
             , kinyarwanda = Just "Umubyeyi agaragaza ibimenyetso byoroheje byo kugira Preklampusi"
             , kirundi = Nothing
             , somali = Nothing
@@ -17575,7 +17575,7 @@ translationSet trans =
                     { english = "Possible Ectopic Pregnancy"
                     , kinyarwanda = Just "Ashobora kuba yarasamiye hanze y'umura"
                     , kirundi = Just "Birashoboka ko afise imbanyi iri hanze y'igitereko"
-                    , somali = Just "U eg Uur Beenaad"
+                    , somali = Just "U eg Uur meel ka baxsan (uurka dibitiisa)"
                     }
 
                 DiagnosisPROM ->
@@ -17802,14 +17802,14 @@ translationSet trans =
         PrenatalDiagnosisNonUrgentMessage diagnosis ->
             case diagnosis of
                 DiagnosisModerateRiskOfPreeclampsia ->
-                    { english = "Patient shows signs of Moderate Risk for Preclampsia"
+                    { english = "Patient shows signs of Moderate Risk for Preeclampsia"
                     , kinyarwanda = Just "Umubyeyi agaragaza ibimenyetso biringaniye byo kugira Preklampusi"
                     , kirundi = Nothing
                     , somali = Nothing
                     }
 
                 DiagnosisHighRiskOfPreeclampsiaInitialPhase ->
-                    translationSet PatientShowsSignsOfHighRiskForPreclampsia
+                    translationSet PatientShowsSignsOfHighRiskForPreeclampsia
 
                 DiagnosisHighRiskOfPreeclampsiaRecurrentPhase ->
                     translationSet <| PrenatalDiagnosisNonUrgentMessage DiagnosisHighRiskOfPreeclampsiaInitialPhase
@@ -20940,7 +20940,7 @@ translationSet trans =
                 FacilityANCServices ->
                     { english = "Referred to ANC services"
                     , kinyarwanda = Just "Yoherejwe muri serivise yita kubuzima bw'umubyeyi utwite"
-                    , kirundi = Just "Yarungitswe mu gisata kiraba ingwara zitandukira"
+                    , kirundi = Just "Yarungitswe mu gisata kiraba ivy'imbere yo kwibaruka"
                     , somali = Just "Loo gudbiyay adeegyada DHU"
                     }
 
@@ -20956,7 +20956,7 @@ translationSet trans =
                 FacilityHealthCenter ->
                     { english = "Not referred to health center"
                     , kinyarwanda = Just "Ntabwo yoherejwe ku kigo nderabuzima"
-                    , kirundi = Just "Yarungitswe kw'ivuriro"
+                    , kirundi = Just "Ntiyarungitswe kw'ivuriro"
                     , somali = Just "Looma gudbin xarun caafimaad"
                     }
 
@@ -20991,7 +20991,7 @@ translationSet trans =
                 FacilityANCServices ->
                     { english = "Not referred to ANC services"
                     , kinyarwanda = Just "Ntabwo yoherejwe muri serivise yita kubuzima bw'umubyeyi utwite"
-                    , kirundi = Just "Ntiyarungitswe mu gisata kiraba ingwara zitandukira"
+                    , kirundi = Just "Ntiyarungitswe mu gisata kiraba ivy'imbere yo kwibaruka"
                     , somali = Just "Looma gudbin adeegyada DHU"
                     }
 
@@ -26505,10 +26505,10 @@ translationSet trans =
             else
                 translationSet EmptyString
 
-        TreatmentDetailsHypertension forModeratePreeclamsia sign ->
+        TreatmentDetailsHypertension forModeratePreeclampsia sign ->
             let
                 diagnosis =
-                    if forModeratePreeclamsia then
+                    if forModeratePreeclampsia then
                         "Moderate Preeclampsia"
 
                     else
@@ -26662,7 +26662,7 @@ translationSet trans =
             , somali = Just "Daawadan weli ma qaadataa?"
             }
 
-        TreatmentReviewTask forModeratePreeclamsia task ->
+        TreatmentReviewTask forModeratePreeclampsia task ->
             case task of
                 TreatmentReviewPrenatalMedication ->
                     { english = "Prenatal Medication"
@@ -26679,8 +26679,8 @@ translationSet trans =
                     }
 
                 TreatmentReviewHypertension ->
-                    if forModeratePreeclamsia then
-                        { english = "Moderate Preeclamsia Medication"
+                    if forModeratePreeclampsia then
+                        { english = "Moderate Preeclampsia Medication"
                         , kinyarwanda = Just "Imiti Preklampusi Yoroheje"
                         , kirundi = Just "Imiti y'ingorane y'imbanyi bisanzwe"
                         , somali = Just "Dawada Dhiig karka Dhexe ee Uurka"
@@ -26776,7 +26776,7 @@ translationSet trans =
                     { english = "Pulmonary (in the lungs)"
                     , kinyarwanda = Just "Igituntu cyo mu bihaha"
                     , kirundi = Just "Igituntu co mu mahaha"
-                    , somali = Just "Saabley (ka baxsan sambabada)"
+                    , somali = Just "Saabley (ku jira sambabada)"
                     }
 
                 TuberculosisExtrapulmonary ->

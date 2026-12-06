@@ -1,4 +1,4 @@
-module SyncManager.Utils exposing (backendAuthorityEntityToRevision, backendGeneralEntityToRevision, determineDownloadPhotosStatus, determineSyncStatus, encodeBackendAuthorityEntity, encodeBackendGeneralEntity, getBackendAuthorityEntityIdentifier, getBackendGeneralEntityIdentifier, getDataToSendAuthority, getDataToSendGeneral, getDownloadPhotosSpeedForSubscriptions, getImageFromBackendAuthorityEntity, getSyncSpeedForSubscriptions, getSyncedHealthCenters, indexDbSaveErrorFromReason, isCurrentAuthorityRequest, isInDownloadLane, pageAllowsBackgroundRefresh, resolveIncidentDetailsMsg, siteFeaturesFromString, siteFromString, syncInfoAuthorityForPort, syncInfoAuthorityFromPort, syncInfoGeneralForPort, syncInfoGeneralFromPort, syncInfoStatusToString)
+module SyncManager.Utils exposing (backendAuthorityEntityToRevision, backendGeneralEntityToRevision, determineDownloadPhotosStatus, determineSyncStatus, encodeBackendAuthorityEntity, encodeBackendGeneralEntity, getBackendAuthorityEntityIdentifier, getBackendGeneralEntityIdentifier, getDataToSendAuthority, getDataToSendGeneral, getDownloadPhotosSpeedForSubscriptions, getImageFromBackendAuthorityEntity, getSyncSpeedForSubscriptions, getSyncedHealthCenters, indexDbSaveErrorFromReason, isCurrentAuthorityRequest, isInDownloadLane, pageAllowsBackgroundRefresh, resolveIncidentDetailsMsg, siteFeaturesFromString, siteFromString, syncHeldOnPage, syncInfoAuthorityForPort, syncInfoAuthorityFromPort, syncInfoGeneralForPort, syncInfoGeneralFromPort, syncInfoStatusToString, updateGeoInfo)
 
 import Activity.Model exposing (Activity(..), ChildActivity(..))
 import Backend.AcuteIllnessEncounter.Encoder
@@ -32,6 +32,7 @@ import Backend.Village.Encoder
 import Backend.WellChildEncounter.Encoder
 import Editable
 import EverySet exposing (EverySet)
+import GeoLocation.Utils exposing (getGeoInfo, getReverseGeoInfo)
 import Http
 import Json.Decode
 import Json.Encode exposing (Value, object)
@@ -100,6 +101,57 @@ isInDownloadLane lane status =
             False
 
 
+{-| Session pages where photos are taken. Sync is held there, except for the
+steps `syncHeldOnPage` lets finish, to protect Dropzone binding and file saving.
+-}
+isPhotoPage : Page -> Bool
+isPhotoPage activePage =
+    case activePage of
+        -- Activity page where pictures are taken in bulk.
+        UserPage (SessionPage _ (ActivityPage (ChildActivity ChildPicture))) ->
+            True
+
+        -- Participant page, where activities are taken for a child.
+        UserPage (SessionPage _ (ChildPage _)) ->
+            True
+
+        _ ->
+            False
+
+
+{-| Whether the active page holds the sync stage. An idle sync counts as held, so
+no new cycle starts there.
+-}
+syncHeldOnPage : Page -> Model -> Bool
+syncHeldOnPage activePage model =
+    isPhotoPage activePage && heldOnPhotoPage model.syncStatus
+
+
+{-| Uploads after photos are not held on a photo page: a held record upload would
+keep sending records whose photos are not up.
+-}
+heldOnPhotoPage : SyncStatus -> Bool
+heldOnPhotoPage syncStatus =
+    case syncStatus of
+        SyncReportIncident _ ->
+            False
+
+        SyncUploadAuthority _ ->
+            False
+
+        SyncUploadGeneral _ ->
+            False
+
+        SyncUploadScreenshot _ _ ->
+            False
+
+        SyncUploadWhatsApp _ ->
+            False
+
+        _ ->
+            True
+
+
 {-| Decide on the Sync status. Either keep the existing one, or set the next one,
 according to the order `SyncStatus` is defined.
 -}
@@ -109,23 +161,10 @@ determineSyncStatus activePage model =
         syncCycleOn =
             model.syncCycle == SyncManager.Model.SyncCycleOn
 
-        -- Determine if we're on session page where it's possible to
-        -- take a photo. If so, we'll halt sync, since it may
-        -- create problems with Dropzone binding / file saving at local cache.
         photoPage =
-            case activePage of
-                -- Activity page where pictures are taken in bulk.
-                UserPage (SessionPage _ (ActivityPage (ChildActivity ChildPicture))) ->
-                    True
-
-                -- Participant page, where activities are taken for a child.
-                UserPage (SessionPage _ (ChildPage _)) ->
-                    True
-
-                _ ->
-                    False
+            isPhotoPage activePage
     in
-    if syncCycleOn && not photoPage then
+    if syncCycleOn && not (photoPage && heldOnPhotoPage model.syncStatus) then
         let
             syncStatus =
                 model.syncStatus
@@ -135,6 +174,16 @@ determineSyncStatus activePage model =
 
             noChange =
                 ( syncStatus, syncInfoAuthorities )
+
+            -- On a photo page, sync rests instead of starting the record upload,
+            -- the WhatsApp reports or the downloads. They run in the next cycle,
+            -- once the nurse leaves the page.
+            restOnPhotoPage nextStatus =
+                if photoPage then
+                    SyncIdle
+
+                else
+                    nextStatus
 
             ( syncStatusUpdated, syncInfoAuthoritiesUpdated ) =
                 -- Cases are ordered by the cycle order.
@@ -241,7 +290,7 @@ determineSyncStatus activePage model =
                         if record.indexDbRemoteData == RemoteData.Success Nothing then
                             -- We tried to fetch entities for upload from IndexDB,
                             -- but there we non matching the query.
-                            ( SyncUploadAuthority emptyUploadRec, syncInfoAuthorities )
+                            ( restOnPhotoPage (SyncUploadAuthority emptyUploadRec), syncInfoAuthorities )
 
                         else
                             noChange
@@ -250,7 +299,7 @@ determineSyncStatus activePage model =
                         case ( syncInfoAuthorities, record.indexDbRemoteData ) of
                             ( Nothing, _ ) ->
                                 -- There are no authorities, so we can set the next status.
-                                ( SyncUploadWhatsApp emptyUploadRec
+                                ( restOnPhotoPage (SyncUploadWhatsApp emptyUploadRec)
                                 , syncInfoAuthorities
                                 )
 
@@ -268,7 +317,7 @@ determineSyncStatus activePage model =
                                         -- We've reached the last element,
                                         -- so reset authorities zipper to first element,
                                         -- and rotate to the next status.
-                                        ( SyncUploadWhatsApp emptyUploadRec
+                                        ( restOnPhotoPage (SyncUploadWhatsApp emptyUploadRec)
                                         , Just (Zipper.first zipper)
                                         )
 
@@ -283,7 +332,7 @@ determineSyncStatus activePage model =
                         if record.indexDbRemoteData == RemoteData.Success Nothing then
                             -- We tried to fetch entities for upload from IndexDB,
                             -- but there we non matching the query.
-                            ( SyncDownloadGeneral RemoteData.NotAsked
+                            ( restOnPhotoPage (SyncDownloadGeneral RemoteData.NotAsked)
                             , syncInfoAuthorities
                             )
 
@@ -2881,3 +2930,14 @@ isStorageFullError name =
     -- Browsers report a full quota as `QuotaExceededError`; older Firefox used
     -- `NS_ERROR_DOM_QUOTA_REACHED`. Match the substring to cover both casings.
     String.contains "Quota" name || String.contains "QUOTA" name
+
+
+{-| Builds the location lists of the device's site, used by the person form.
+-}
+updateGeoInfo : Model -> Model
+updateGeoInfo model =
+    let
+        geoInfo =
+            getGeoInfo model.syncInfoGeneral.site
+    in
+    { model | geoInfo = geoInfo, reverseGeoInfo = getReverseGeoInfo geoInfo }

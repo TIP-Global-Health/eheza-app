@@ -7,7 +7,7 @@ import {
 } from './helpers/case-management';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
-import { syncAndWait } from './helpers/common';
+import { reloadAndSignIn, syncAndWait } from './helpers/common';
 import {
   createAdultFemaleAndStartEncounter,
   startPrenatalEncounter,
@@ -134,25 +134,8 @@ test.describe('CHW: Prenatal Second Encounter', () => {
     backdatePrenatalEncounter(fullName, 7);
     // Sync again so the app downloads the backdated encounter.
     await syncAndWait(page);
-    // Reload to force Elm model to reinitialize with the backdated data.
-    await page.reload();
-    await Promise.race([
-      page.locator('input[name="pincode"]').waitFor({ timeout: 30000 }),
-      page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
-    ]);
-    if (await page.locator('input[name="pincode"]').isVisible().catch(() => false)) {
-      await page.locator('input[name="pincode"]').fill('2345');
-      await page.getByRole('button', { name: 'Sign In' }).click();
-      await Promise.race([
-        page.locator('p.select-location').waitFor({ timeout: 30000 }),
-        page.locator('.wrap-cards').waitFor({ timeout: 30000 }),
-      ]);
-      if (await page.locator('p.select-location').isVisible().catch(() => false)) {
-        await page.locator('button.ui.primary.button', { hasText: 'Akanduga' }).click();
-      }
-    }
-    await page.locator('.wrap-cards').waitFor({ timeout: 30000 });
-    await syncAndWait(page);
+    // Reload so the app reads the backdated encounter.
+    await reloadAndSignIn(page, '2345', 'Akanduga');
 
     // Navigate back to participant page and start second encounter.
     await navigateToParticipantPage(page, fullName);

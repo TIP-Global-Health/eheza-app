@@ -23,6 +23,7 @@ decodeScoreboardData =
         |> required "params" decodeReportParams
         |> hardcoded []
         |> hardcoded Nothing
+        |> hardcoded Nothing
 
 
 decodeSyncResponse : Decoder (SyncResponse PatientData)
