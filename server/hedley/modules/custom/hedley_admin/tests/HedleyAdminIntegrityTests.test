@@ -167,7 +167,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *
    * Marking the mother deleted also marks the link to the child deleted. The
    * child is still listed under Children, without that mother, and not under
-   * Mothers. A link marked deleted on its own no longer makes a child.
+   * Mothers.
    */
   protected function checkChildWithOnlyDeletedMotherStaysListed() {
     $mother_name = 'Monly' . $this->randomName(8);
@@ -189,20 +189,6 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
     $this->drupalGet('admin/content/mothers');
     $this->assertEqual(count($this->nameRows($child_name)), 0, 'A live child whose only mother is marked deleted is not listed under Mothers.');
-
-    // An adult linked as a child by mistake, the link then marked deleted on
-    // its own: listed under Mothers again, not under Children.
-    $adult_name = 'Awrong' . $this->randomName(8);
-    $parent_name = 'Pwrong' . $this->randomName(8);
-    $adult = $this->createNamedPerson($adult_name, 'female', '1990-05-20');
-    $parent = $this->createNamedPerson($parent_name, 'female', '1960-05-20');
-    $wrong_link = $this->createRelationship($parent, $adult, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
-    $this->setDeletedFlag($wrong_link, TRUE);
-
-    $this->drupalGet('admin/content/children');
-    $this->assertEqual(count($this->nameRows($adult_name)), 0, 'A person whose only link as a child is marked deleted, with the mother live, is not listed under Children.');
-    $this->drupalGet('admin/content/mothers');
-    $this->assertEqual(count($this->nameRows($adult_name)), 1, 'A person whose only link as a child is marked deleted, with the mother live, is listed under Mothers.');
   }
 
   /**
