@@ -294,6 +294,41 @@ function hedley_admin_views_pre_view(&$view, &$display_id) {
 }
 
 /**
+ * Implements hook_views_query_alter().
+ *
+ * Leaves content marked deleted out of the admin lists, and out of the people
+ * and links each row joins. The Groups and Nurses lists and the general
+ * Content page list everything.
+ */
+function hedley_admin_views_query_alter(&$view, &$query) {
+  // The lists that hide deleted content, each with the displays that do not.
+  $lists = [
+    'admin_views' => ['page_1', 'page_5', 'views_data_export_2'],
+    'historical_child' => [],
+    'ledger' => [],
+  ];
+  if (!isset($lists[$view->name]) || in_array($view->current_display, $lists[$view->name])) {
+    return;
+  }
+
+  foreach ($query->table_queue as $alias => $table) {
+    if ($table['table'] != 'node') {
+      continue;
+    }
+
+    $live = "NOT EXISTS (SELECT 1 FROM {field_data_field_deleted} hd WHERE hd.entity_id = $alias.nid AND hd.field_deleted_value = 1)";
+    if (empty($table['join'])) {
+      // The row itself.
+      $query->add_where_expression(0, $live);
+    }
+    else {
+      // A joined node: dropped from the join, so the row stays without it.
+      $table['join']->extra = array_merge((array) $table['join']->extra, [$live]);
+    }
+  }
+}
+
+/**
  * Implements hook_views_post_execute().
  *
  * Handle special Caregiver field.
