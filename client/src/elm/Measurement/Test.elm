@@ -1324,6 +1324,7 @@ all =
         , ongoingTreatmentReviewFollowUpTest
         , outsideCareGivenMedicineChangedTest
         , outsideCareTapAgainTest
+        , outsideCareNoClearsMedicinesTest
         ]
 
 
@@ -4164,4 +4165,37 @@ outsideCareTapAgainTest =
         , describe "Changing an answer from Yes to No, or from No to Yes, still clears the questions that depend on it, as today." <|
             changedAnswerTests prenatalOutsideCare
                 ++ changedAnswerTests ncdOutsideCare
+        ]
+
+
+{-| A No on "seen at another facility" or "new diagnosis", given during the
+visit after medicines were picked, saves none of those medicines: the questions
+they were picked under are no longer asked.
+-}
+outsideCareNoClearsMedicinesTest : Test
+outsideCareNoClearsMedicinesTest =
+    let
+        -- One setter per program: a let-bound argument is not polymorphic.
+        savedAfterNo prenatalSetter ncdSetter =
+            [ test "Prenatal" <|
+                \_ ->
+                    prenatalSetter False prenatalGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            , test "NCD" <|
+                \_ ->
+                    ncdSetter False ncdGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoMedicalConditions Nothing
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            ]
+    in
+    describe "Outside Care (Prenatal and NCD): a Yes changed to No during the visit saves none of the medicines picked under it"
+        [ test "precondition: the Prenatal and NCD visit forms save their medicines" <|
+            \_ ->
+                ( List.length (outsideCareMedicinesStored prenatalGivenMedicine), List.length (outsideCareMedicinesStored ncdGivenMedicine) )
+                    |> Expect.equal ( 3, 3 )
+        , describe "\"seen at another facility\" changed to No" (savedAfterNo setOutsideCareSeenAtAnotherFacility setOutsideCareSeenAtAnotherFacility)
+        , describe "\"new diagnosis\" changed to No" (savedAfterNo setOutsideCareGivenNewDiagnosis setOutsideCareGivenNewDiagnosis)
         ]

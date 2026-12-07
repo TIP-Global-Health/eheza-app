@@ -1867,46 +1867,71 @@ toOutsideCareValueWithDefault noneValue saved form =
         |> toOutsideCareValue noneValue
 
 
-{-| The "seen at another facility" answer, which clears the answers that depend
-on it: "new diagnosis", "given medicine" and the diagnoses.
+{-| The "seen at another facility" answer. A No clears the answers that depend
+on it: "new diagnosis", the diagnoses, "given medicine" and the medicines.
 -}
 setOutsideCareSeenAtAnotherFacility : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
 setOutsideCareSeenAtAnotherFacility value form =
-    { form
-        | seenAtAnotherFacility = Just value
-        , givenNewDiagnosis = Nothing
-        , givenMedicine = Nothing
-        , diagnoses = Nothing
-        , diagnosesDirty = True
-    }
+    { form | seenAtAnotherFacility = Just value }
+        |> clearOutsideCareOnNo value
+            (\form_ ->
+                clearOutsideCareMedications
+                    { form_
+                        | givenNewDiagnosis = Nothing
+                        , givenMedicine = Nothing
+                        , diagnoses = Nothing
+                        , diagnosesDirty = True
+                    }
+            )
 
 
-{-| The "new diagnosis" answer, which clears the answers that depend on it:
-"given medicine" and the diagnoses.
+{-| The "new diagnosis" answer. A No clears the answers that depend on it: the
+diagnoses, "given medicine" and the medicines.
 -}
 setOutsideCareGivenNewDiagnosis : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
 setOutsideCareGivenNewDiagnosis value form =
-    { form
-        | givenNewDiagnosis = Just value
-        , givenMedicine = Nothing
-        , diagnoses = Nothing
-        , diagnosesDirty = True
-    }
+    { form | givenNewDiagnosis = Just value }
+        |> clearOutsideCareOnNo value
+            (\form_ ->
+                clearOutsideCareMedications
+                    { form_
+                        | givenMedicine = Nothing
+                        , diagnoses = Nothing
+                        , diagnosesDirty = True
+                    }
+            )
 
 
-{-| The "given medicine" answer, which clears the medicines picked for each
+{-| The "given medicine" answer. A No clears the medicines picked for each
 diagnosis.
 -}
 setOutsideCareGivenMedicine : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
 setOutsideCareGivenMedicine value form =
+    { form | givenMedicine = Just value }
+        |> clearOutsideCareOnNo value clearOutsideCareMedications
+
+
+clearOutsideCareMedications : OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+clearOutsideCareMedications form =
     { form
-        | givenMedicine = Just value
-        , malariaMedications = Nothing
+        | malariaMedications = Nothing
         , hypertensionMedications = Nothing
         , syphilisMedications = Nothing
         , hivMedications = Nothing
         , anemiaMedications = Nothing
     }
+
+
+{-| Only a No hides the answers below a question, so only a No clears them. A
+Yes, also one tapped again, keeps what was picked.
+-}
+clearOutsideCareOnNo : Bool -> (OutsideCareForm diagnosis -> OutsideCareForm diagnosis) -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+clearOutsideCareOnNo value clear form =
+    if value then
+        form
+
+    else
+        clear form
 
 
 toOutsideCareValue : diagnosis -> OutsideCareForm diagnosis -> Maybe (OutsideCareValue diagnosis)
