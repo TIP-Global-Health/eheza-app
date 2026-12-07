@@ -1,8 +1,8 @@
 module Backend.Measurement.Test exposing (all)
 
-import Backend.Measurement.Decoder exposing (decodeNutritionAssessment)
-import Backend.Measurement.Encoder exposing (encodeMedicalHistoryValue, encodeNCDSocialHistoryValue)
-import Backend.Measurement.Model exposing (ChildNutritionSign(..), ColorAlertIndication(..), FoodGroup(..), GlucoseValue(..), HeadCircumferenceInCm(..), LaboratoryTest(..), MuacInCm(..), NCDSocialHistorySign(..), NutritionAssessment(..), OccursInFamilySign(..), RandomBloodSugarTestValue, TestExecutionNote(..), TestPrerequisite(..))
+import Backend.Measurement.Decoder exposing (decodeHIVTestValue, decodeNutritionAssessment)
+import Backend.Measurement.Encoder exposing (encodeHIVTestValue, encodeMedicalHistoryValue, encodeNCDSocialHistoryValue)
+import Backend.Measurement.Model exposing (ChildNutritionSign(..), ColorAlertIndication(..), FoodGroup(..), GlucoseValue(..), HIVTestValue, HeadCircumferenceInCm(..), LaboratoryTest(..), MuacInCm(..), NCDSocialHistorySign(..), NutritionAssessment(..), OccursInFamilySign(..), PrenatalHIVSign(..), RandomBloodSugarTestValue, TestExecutionNote(..), TestPrerequisite(..), TestResult(..))
 import Backend.Measurement.Utils exposing (diabetesBySugarCount, diabetesByUrineGlucose, headCircumferenceIndication, labsResultsTestAddedMsgs, muacIndicationForAdult, muacIndicationForChild, muacValueFuncForSite)
 import Date
 import EverySet
@@ -269,6 +269,38 @@ decodeNutritionAssessmentTest =
         ]
 
 
+{-| An HIV test saved and read back keeps its follow-up signs as they were:
+no signs stay no signs, rather than coming back as "None".
+-}
+hivTestSignsRoundTripTest : Test
+hivTestSignsRoundTripTest =
+    let
+        readBack signs =
+            { executionNote = TestNoteRunToday
+            , executionDate = Nothing
+            , testPrerequisites = Nothing
+            , testResult = Just TestNegative
+            , hivSigns = signs
+            }
+                |> encodeHIVTestValue "ncd_hiv_test"
+                |> Json.Encode.object
+                |> Json.Decode.decodeValue decodeHIVTestValue
+                |> Result.map .hivSigns
+    in
+    describe "An HIV test saved and read back keeps its follow-up signs"
+        [ test "no signs are read back as no signs" <|
+            \_ -> readBack Nothing |> Expect.equal (Ok Nothing)
+        , test "None is read back as None" <|
+            \_ ->
+                readBack (Just (EverySet.singleton NoPrenatalHIVSign))
+                    |> Expect.equal (Ok (Just (EverySet.singleton NoPrenatalHIVSign)))
+        , test "an answered sign is read back as given" <|
+            \_ ->
+                readBack (Just (EverySet.singleton PartnerHIVPositive))
+                    |> Expect.equal (Ok (Just (EverySet.singleton PartnerHIVPositive)))
+        ]
+
+
 all : Test
 all =
     describe "Measurement data tests"
@@ -281,6 +313,7 @@ all =
         , ncdSocialHistoryEncodeTest
         , muacValueFuncForSiteTest
         , labsResultsTestAddedMsgsTest
+        , hivTestSignsRoundTripTest
         ]
 
 
