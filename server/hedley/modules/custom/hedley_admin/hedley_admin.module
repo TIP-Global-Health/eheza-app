@@ -310,37 +310,55 @@ function hedley_admin_views_query_alter(&$view, &$query) {
     return;
   }
 
-  $deleted = function ($alias) {
-    return "EXISTS (SELECT 1 FROM {field_data_field_deleted} hd WHERE hd.entity_id = $alias.nid AND hd.field_deleted_value = 1)";
+  $deleted = function ($nid) {
+    return "EXISTS (SELECT 1 FROM {field_data_field_deleted} hd WHERE hd.entity_type = 'node' AND hd.deleted = 0 AND hd.entity_id = $nid AND hd.field_deleted_value = 1)";
   };
 
-  // Children and Mothers tell a child by its links to a mother, so a deleted
-  // link still counts there, while the mother it leads to is left out.
+  // Children and Mothers tell a child by its links to a mother. A deleted link
+  // still counts there when its mother is deleted too, as after a merge.
   $kept = [];
   if ($view->name == 'admin_views' && !empty($view->relationship['reverse_field_related_to_node']->alias)) {
     $kept[] = $view->relationship['reverse_field_related_to_node']->alias;
   }
+  $mother_deleted = function ($nid) use ($deleted) {
+    return "EXISTS (SELECT 1 FROM {field_data_field_person} hp WHERE hp.entity_type = 'node' AND hp.entity_id = $nid AND " . $deleted('hp.field_person_target_id') . ')';
+  };
 
   foreach ($query->table_queue as $alias => $table) {
-    if ($table['table'] != 'node' || in_array($alias, $kept)) {
+    if ($table['table'] != 'node') {
       continue;
     }
 
     if (empty($table['join'])) {
       // The row itself.
-      $query->add_where_expression(0, 'NOT ' . $deleted($alias));
+      $query->add_where_expression(0, 'NOT ' . $deleted("$alias.nid"));
       continue;
     }
 
-    // A joined node, left out together with a deleted kept link it hangs
-    // from. A row whose filters need the joined node is left out with it.
-    $conditions = [$deleted($alias)];
-    for ($link = $table['relationship']; isset($query->relationships[$link]['link']); $link = $query->relationships[$link]['link']) {
-      if (in_array($link, $kept)) {
-        $conditions[] = $deleted($link);
-      }
+    // A node reached back through a field that points at the row is left out
+    // at that field, so it adds no empty row.
+    $join = $table['join'];
+    $nid = "$alias.nid";
+    $field = $join->left_table;
+    if ($join->left_field == 'entity_id' && isset($query->table_queue[$field]) && strpos($query->table_queue[$field]['table'], 'field_data_') === 0) {
+      $join = $query->table_queue[$field]['join'];
+      $nid = "$field.entity_id";
     }
-    $table['join']->extra = array_merge((array) $table['join']->extra, ['NOT (' . implode(' OR ', $conditions) . ')']);
+
+    if (in_array($alias, $kept)) {
+      $condition = 'NOT (' . $deleted($nid) . ' AND NOT ' . $mother_deleted($nid) . ')';
+    }
+    else {
+      // Left out also with a deleted kept link it hangs from.
+      $conditions = [$deleted($nid)];
+      for ($link = $table['relationship']; isset($query->relationships[$link]['link']); $link = $query->relationships[$link]['link']) {
+        if (in_array($link, $kept)) {
+          $conditions[] = $deleted("$link.nid");
+        }
+      }
+      $condition = 'NOT (' . implode(' OR ', $conditions) . ')';
+    }
+    $join->extra = array_merge((array) $join->extra, [$condition]);
   }
 }
 
