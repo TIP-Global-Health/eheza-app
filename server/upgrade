@@ -133,9 +133,6 @@ if [ ! $UNATTENDED ]; then
 fi
 
 
-# Cleanup contrib modules, themes & libraries from the profile directory.
-delete_profile_contrib
-
 # Run the build script (drush make + extra's).
 drupal_make
 
