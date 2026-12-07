@@ -92,6 +92,8 @@ import Measurement.Utils
         , rdtTestPerformedUpdate
         , sendToHCFormWithDefault
         , setNCDAStep
+        , setOutsideCareGivenMedicine
+        , setOutsideCareGivenNewDiagnosis
         , showNCDAMeasurementOutOfRange
         , toHIVTestValueUniversalWithDefault
         , toHIVTestValueWithDefault
@@ -3531,20 +3533,6 @@ toNutritionFeedingValueTest =
 -- record, as the page's update does.
 
 
-{-| What the "given medicine" answer does to the form, as the form sets it.
--}
-setGivenMedicine : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
-setGivenMedicine value form =
-    { form
-        | givenMedicine = Just value
-        , malariaMedications = Nothing
-        , hypertensionMedications = Nothing
-        , syphilisMedications = Nothing
-        , hivMedications = Nothing
-        , anemiaMedications = Nothing
-    }
-
-
 {-| The medicines a stored record lists. The "none of these" values are not
 medicines.
 -}
@@ -3568,6 +3556,36 @@ outsideCareMedicinesStored =
 sameListMembers : List a -> List a -> Bool
 sameListMembers xs ys =
     List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
+
+
+type alias OutsideCareAnswers =
+    { newDiagnosis : Bool
+    , givenMedicine : Bool
+    , medicines : List OutsideCareMedication
+    , diagnosesStored : Bool
+    , followUp : Bool
+    }
+
+
+{-| What a saved record holds for "new diagnosis", "given medicine", the
+medicines, the diagnoses and the planned follow-up. Nothing when no record is saved.
+-}
+answersAfterNoNewDiagnosis : Maybe (OutsideCareValue diagnosis) -> Maybe OutsideCareAnswers
+answersAfterNoNewDiagnosis =
+    Maybe.map
+        (\value ->
+            { newDiagnosis = EverySet.member GivenNewDiagnoses value.signs
+            , givenMedicine = givenMedicineStored (Just value)
+            , medicines = outsideCareMedicinesStored (Just value)
+            , diagnosesStored = value.diagnoses /= Nothing
+            , followUp = EverySet.member PlannedFollowUpCareWithSpecialist value.signs
+            }
+        )
+
+
+noNewDiagnosisAnswers : OutsideCareAnswers
+noNewDiagnosisAnswers =
+    { newDiagnosis = False, givenMedicine = False, medicines = [], diagnosesStored = False, followUp = False }
 
 
 givenMedicineStored : Maybe (OutsideCareValue diagnosis) -> Bool
@@ -3619,7 +3637,7 @@ prenatalGivenMedicine =
 
 prenatalNoMedicine : Maybe (OutsideCareValue PrenatalDiagnosis)
 prenatalNoMedicine =
-    toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing (setGivenMedicine False { prenatalGivenMedicineForm | step = OutsideCareStepDiagnoses })
+    toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing (setOutsideCareGivenMedicine False { prenatalGivenMedicineForm | step = OutsideCareStepDiagnoses })
 
 
 {-| The same for NCD: hypertension, syphilis and anemia, with medicine for each.
@@ -3646,7 +3664,7 @@ ncdGivenMedicine =
 
 ncdNoMedicine : Maybe (OutsideCareValue MedicalCondition)
 ncdNoMedicine =
-    toOutsideCareValueWithDefault NoMedicalConditions Nothing (setGivenMedicine False { ncdGivenMedicineForm | step = OutsideCareStepDiagnoses })
+    toOutsideCareValueWithDefault NoMedicalConditions Nothing (setOutsideCareGivenMedicine False { ncdGivenMedicineForm | step = OutsideCareStepDiagnoses })
 
 
 outsideCareGivenMedicineChangedTest : Test
@@ -3659,20 +3677,20 @@ outsideCareGivenMedicineChangedTest =
                         |> Expect.equal ( True, 3 )
             , test "Prenatal: changed to No on the reopened form and saved: the record says No and lists no medicines" <|
                 \_ ->
-                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setGivenMedicine False emptyOutsideCareForm)
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenMedicine False emptyOutsideCareForm)
                         |> (\value -> ( givenMedicineStored value, outsideCareMedicinesStored value ))
                         |> Expect.equal ( False, [] )
             , test "Prenatal: a diagnosis picked first, then given medicine changed to No: no medicines stored" <|
                 \_ ->
                     outsideCareFormWithDefault emptyOutsideCareForm prenatalGivenMedicine
                         |> (\shown -> { shown | diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisHIVInitialPhase ] })
-                        |> setGivenMedicine False
+                        |> setOutsideCareGivenMedicine False
                         |> toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine
                         |> outsideCareMedicinesStored
                         |> Expect.equal []
             , test "Prenatal: given medicine changed to No, then a diagnosis picked: no medicines stored" <|
                 \_ ->
-                    setGivenMedicine False emptyOutsideCareForm
+                    setOutsideCareGivenMedicine False emptyOutsideCareForm
                         |> (\form -> outsideCareFormWithDefault form prenatalGivenMedicine)
                         |> (\shown -> { shown | diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisHIVInitialPhase ] })
                         |> toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine
@@ -3680,7 +3698,7 @@ outsideCareGivenMedicineChangedTest =
                         |> Expect.equal []
             , test "Prenatal: changed to No, the diagnoses and other answers are kept" <|
                 \_ ->
-                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setGivenMedicine False emptyOutsideCareForm)
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenMedicine False emptyOutsideCareForm)
                         |> Maybe.map
                             (\value ->
                                 ( sameListMembers (EverySet.toList value.signs) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ]
@@ -3691,20 +3709,20 @@ outsideCareGivenMedicineChangedTest =
                         |> Expect.equal (Just ( True, True ))
             , test "NCD: changed to No on the reopened form and saved: the record says No and lists no medicines" <|
                 \_ ->
-                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setGivenMedicine False emptyOutsideCareForm)
+                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setOutsideCareGivenMedicine False emptyOutsideCareForm)
                         |> (\value -> ( givenMedicineStored value, outsideCareMedicinesStored value ))
                         |> Expect.equal ( False, [] )
             , test "NCD: a diagnosis picked first, then given medicine changed to No: no medicines stored" <|
                 \_ ->
                     outsideCareFormWithDefault emptyOutsideCareForm ncdGivenMedicine
                         |> (\shown -> { shown | diagnoses = Just [ MedicalConditionHypertension, MedicalConditionSyphilis ] })
-                        |> setGivenMedicine False
+                        |> setOutsideCareGivenMedicine False
                         |> toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine
                         |> outsideCareMedicinesStored
                         |> Expect.equal []
             , test "NCD: given medicine changed to No, then a diagnosis picked: no medicines stored" <|
                 \_ ->
-                    setGivenMedicine False emptyOutsideCareForm
+                    setOutsideCareGivenMedicine False emptyOutsideCareForm
                         |> (\form -> outsideCareFormWithDefault form ncdGivenMedicine)
                         |> (\shown -> { shown | diagnoses = Just [ MedicalConditionHypertension, MedicalConditionSyphilis ] })
                         |> toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine
@@ -3712,7 +3730,7 @@ outsideCareGivenMedicineChangedTest =
                         |> Expect.equal []
             , test "Prenatal (guard): changed from No to Yes and a medicine picked: the record lists that medicine" <|
                 \_ ->
-                    setGivenMedicine True emptyOutsideCareForm
+                    setOutsideCareGivenMedicine True emptyOutsideCareForm
                         |> (\form -> { form | malariaMedications = Just [ OutsideCareMedicationQuinineSulphate ], hivMedications = Just [ OutsideCareMedicationDolutegravir ], hypertensionMedications = Just [ OutsideCareMedicationCarvedilol ] })
                         |> toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalNoMedicine
                         |> (\value ->
@@ -3722,6 +3740,27 @@ outsideCareGivenMedicineChangedTest =
                                 )
                            )
                         |> Expect.equal ( True, True )
+            ]
+        , describe "Outside Care (Prenatal and NCD): changing \"new diagnosis\" from \"Yes\" to \"No\" and saving stores neither \"given medicine\", any medicines, nor a planned follow-up."
+            [ test "precondition: the Prenatal record saved with Yes plans a follow-up with a specialist" <|
+                \_ ->
+                    answersAfterNoNewDiagnosis prenatalGivenMedicine
+                        |> Maybe.map .followUp
+                        |> Expect.equal (Just True)
+            , test "precondition: the NCD record saved with Yes lists its medicines" <|
+                \_ ->
+                    ( givenMedicineStored ncdGivenMedicine, List.length (outsideCareMedicinesStored ncdGivenMedicine) )
+                        |> Expect.equal ( True, 3 )
+            , test "Prenatal: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis, no medicine given and no planned follow-up, and lists no diagnoses and no medicines" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
+                        |> answersAfterNoNewDiagnosis
+                        |> Expect.equal (Just noNewDiagnosisAnswers)
+            , test "NCD: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis, no medicine given and no planned follow-up, and lists no diagnoses and no medicines" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
+                        |> answersAfterNoNewDiagnosis
+                        |> Expect.equal (Just noNewDiagnosisAnswers)
             ]
         , describe "Outside Care: a saved form reopened and saved without changes keeps all its answers as before." <|
             List.map

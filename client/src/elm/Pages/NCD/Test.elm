@@ -2998,6 +2998,15 @@ changedYesNoReferralTest =
                                 |> Expect.equal ( True, Nothing )
                 )
                 labResultsHospitalNoRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": answered No with a reason, then Yes, and saved: the record holds the referral and no hospital reason") <|
+                            \_ ->
+                                savedBy labResultsPart saved (hospitalNo labResultsPart NoAmbulance ++ hospitalYes labResultsPart)
+                                    |> (\value -> ( hasSigns [ ReferToHospital, ReferralFormHospital ] value, hospitalReasonFor value ))
+                                    |> Expect.equal ( True, Nothing )
+                    )
+                    (firstPartAnswers ++ bothPartsAnswers)
                 ++ [ -- Not in the criteria for NCD, which already clears the
                      -- Yes follow-up answers on a change to No: kept here as a
                      -- guard for the lab results part.
