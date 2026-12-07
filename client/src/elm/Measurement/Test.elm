@@ -12,6 +12,7 @@ import Backend.Measurement.Model
         , ChildNutritionSign(..)
         , ColorAlertIndication(..)
         , CreatinineTestValue
+        , HIVTestValue
         , HealthEducationSign(..)
         , HealthEducationValue
         , HeightInCm(..)
@@ -27,6 +28,7 @@ import Backend.Measurement.Model
         , OutsideCareSign(..)
         , OutsideCareValue
         , PartnerHIVTestValue
+        , PrenatalHIVSign(..)
         , ReasonForNonReferral(..)
         , ReasonForNotProvidingHealthEducation(..)
         , ReasonForNotTaking(..)
@@ -73,6 +75,7 @@ import Measurement.Utils
         , getIntervalForVaccine
         , healthEducationFormWithDefault
         , heightFormWithDefault
+        , hivTestFormWithDefault
         , initialVaccinationDateByBirthDate
         , knownAsPositiveUpdate
         , knownAsPositiveUpdateHIVTest
@@ -1314,6 +1317,7 @@ all =
         , knownAsPositiveSavesNoPrerequisitesTest
         , knownAsPositiveUpdateTest
         , withdrawnTestResultTest
+        , ncdHIVTestFollowUpAnswersTest
         , ancVisitDateForMonthTest
         , ncdaAncMonthTapsTest
         , ncdaAncMonthsViewTest
@@ -3794,4 +3798,340 @@ outsideCareGivenMedicineChangedTest =
                     [ ( "given medicine", ncdGivenMedicine )
                     , ( "given no medicine", ncdNoMedicine )
                     ]
+        ]
+
+
+{-| The NCD HIV test asks follow-up questions under the result: a positive
+result asks whether the patient receives HIV care at this health centre, a
+negative one asks whether the partner is HIV positive, then whether the
+partner takes ARVs, then whether the partner's viral load is suppressed.
+
+Older NCD records hold a result with no follow-up answers at all (`hivSigns`
+is `Nothing`). Reopening such a test must leave the questions unanswered, and
+saving it again without answering them must store no answers - not the "No"
+that nobody gave. A test whose answers were saved, including all four "No"
+(stored as `NoPrenatalHIVSign`), reopens with them, and whatever the nurse
+answers or changes is shown and saved as she gave it.
+
+The answers the nurse gives are written the way the form's inputs set them: a
+partner answer clears the dependent questions below it, as dirty.
+
+-}
+ncdHIVTestFollowUpAnswersTest : Test
+ncdHIVTestFollowUpAnswersTest =
+    let
+        savedTest : TestResult -> Maybe (EverySet PrenatalHIVSign) -> HIVTestValue
+        savedTest result savedSigns =
+            { executionNote = TestNoteRunToday
+            , executionDate = Nothing
+            , testPrerequisites = Nothing
+            , testResult = Just result
+            , hivSigns = savedSigns
+            }
+
+        -- The four follow-up answers as the reopened form holds them, in the
+        -- order: HIV care here, partner positive, partner on ARVs, partner
+        -- viral load suppressed.
+        answers form =
+            ( ( form.hivProgramHC, form.partnerHIVPositive )
+            , ( form.partnerTakingARV, form.partnerSurpressedViralLoad )
+            )
+
+        unanswered =
+            ( ( Nothing, Nothing ), ( Nothing, Nothing ) )
+
+        reopened saved =
+            hivTestFormWithDefault emptyHIVTestForm (Just saved)
+
+        -- What saving stores for the follow-up answers, the way the activity
+        -- saves: the form it holds (already read from the saved test) is
+        -- read against the saved test once more.
+        storedSigns saved form =
+            toHIVTestValueWithDefault (Just saved) form
+                |> Maybe.andThen .hivSigns
+
+        -- No answers stored: either no signs at all, or only the marker that
+        -- the follow-up is still pending for the nurse. Anything else is
+        -- returned as the error, so a failure shows what was stored.
+        storesNoAnswers saved form =
+            toHIVTestValueWithDefault (Just saved) form
+                |> Maybe.map .hivSigns
+                |> (\stored ->
+                        if
+                            (stored == Just Nothing)
+                                || (stored == Just (Just (EverySet.singleton PrenatalHIVSignPendingInput)))
+                        then
+                            Ok ()
+
+                        else
+                            Err stored
+                   )
+
+        signs =
+            Just << EverySet.fromList
+
+        allNo =
+            signs [ NoPrenatalHIVSign ]
+
+        partnerPositiveOnARVSuppressed =
+            signs [ PartnerHIVPositive, PartnerTakingARV, PartnerSurpressedViralLoad ]
+
+        setHIVProgramHC value form =
+            { form | hivProgramHC = Just value, hivProgramHCDirty = True }
+
+        setPartnerHIVPositive value form =
+            { form
+                | partnerHIVPositive = Just value
+                , partnerHIVPositiveDirty = True
+                , partnerTakingARV = Nothing
+                , partnerTakingARVDirty = True
+                , partnerSurpressedViralLoad = Nothing
+                , partnerSurpressedViralLoadDirty = True
+            }
+
+        setPartnerTakingARV value form =
+            { form
+                | partnerTakingARV = Just value
+                , partnerTakingARVDirty = True
+                , partnerSurpressedViralLoad = Nothing
+                , partnerSurpressedViralLoadDirty = True
+            }
+
+        setPartnerSurpressedViralLoad value form =
+            { form | partnerSurpressedViralLoad = Just value, partnerSurpressedViralLoadDirty = True }
+    in
+    describe "NCD HIV test follow-up answers"
+        [ describe "A saved NCD HIV test that has a result but no follow-up answers reopens with the follow-up questions unanswered"
+            [ test "negative result: receiving HIV care here, partner HIV positive, partner taking ARVs, partner viral load suppressed are unanswered" <|
+                \_ ->
+                    reopened (savedTest TestNegative Nothing)
+                        |> answers
+                        |> Expect.equal unanswered
+            , test "positive result: the four follow-up questions are unanswered" <|
+                \_ ->
+                    reopened (savedTest TestPositive Nothing)
+                        |> answers
+                        |> Expect.equal unanswered
+            , test "indeterminate result: the four follow-up questions are unanswered" <|
+                \_ ->
+                    reopened (savedTest TestIndeterminate Nothing)
+                        |> answers
+                        |> Expect.equal unanswered
+            , test "the reopened form still holds the saved result" <|
+                \_ ->
+                    reopened (savedTest TestNegative Nothing)
+                        |> .testResult
+                        |> Expect.equal (Just TestNegative)
+            ]
+        , describe "Saving such a test without answering them stores no answers for them, not No"
+            [ test "negative result, saved from an untouched form" <|
+                \_ ->
+                    storesNoAnswers (savedTest TestNegative Nothing) emptyHIVTestForm
+                        |> Expect.equal (Ok ())
+            , test "negative result, saved from the reopened form" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    storesNoAnswers saved (reopened saved)
+                        |> Expect.equal (Ok ())
+            , test "positive result, saved from the reopened form" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive Nothing
+                    in
+                    storesNoAnswers saved (reopened saved)
+                        |> Expect.equal (Ok ())
+            , test "indeterminate result, saved from the reopened form" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestIndeterminate Nothing
+                    in
+                    storesNoAnswers saved (reopened saved)
+                        |> Expect.equal (Ok ())
+            , test "a repeated Yes on performed, then saved, still stores no answers" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    reopened saved
+                        |> rdtTestPerformedUpdate True
+                        |> storesNoAnswers saved
+                        |> Expect.equal (Ok ())
+            , test "the saved run and result are stored unchanged" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    toHIVTestValueWithDefault (Just saved) (reopened saved)
+                        |> Maybe.map (\value -> ( value.executionNote, value.testResult ))
+                        |> Expect.equal (Just ( TestNoteRunToday, Just TestNegative ))
+            ]
+        , describe "A saved test with follow-up answers reopens with those answers, as today, including all four answered No"
+            [ test "all four answered No reopen as No" <|
+                \_ ->
+                    reopened (savedTest TestNegative allNo)
+                        |> answers
+                        |> Expect.equal ( ( Just False, Just False ), ( Just False, Just False ) )
+            , test "all four answered No are saved again as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative allNo
+                    in
+                    storedSigns saved (reopened saved)
+                        |> Expect.equal allNo
+            , test "partner positive, on ARVs, viral load suppressed reopen as Yes" <|
+                \_ ->
+                    reopened (savedTest TestNegative partnerPositiveOnARVSuppressed)
+                        |> answers
+                        |> Tuple.mapFirst Tuple.second
+                        |> Expect.equal ( Just True, ( Just True, Just True ) )
+            , test "partner positive, on ARVs, viral load suppressed are saved again as given" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative partnerPositiveOnARVSuppressed
+                    in
+                    storedSigns saved (reopened saved)
+                        |> Expect.equal partnerPositiveOnARVSuppressed
+            , test "partner positive but not on ARVs reopens as Yes, then No" <|
+                \_ ->
+                    reopened (savedTest TestNegative (signs [ PartnerHIVPositive ]))
+                        |> (\form -> ( form.partnerHIVPositive, form.partnerTakingARV ))
+                        |> Expect.equal ( Just True, Just False )
+            , test "receiving HIV care here reopens as Yes on a positive result" <|
+                \_ ->
+                    reopened (savedTest TestPositive (signs [ HIVProgramHC ]))
+                        |> .hivProgramHC
+                        |> Expect.equal (Just True)
+            , test "not receiving HIV care here reopens as No on a positive result" <|
+                \_ ->
+                    reopened (savedTest TestPositive allNo)
+                        |> .hivProgramHC
+                        |> Expect.equal (Just False)
+            , test "receiving HIV care here is saved again as given" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive (signs [ HIVProgramHC ])
+                    in
+                    storedSigns saved (reopened saved)
+                        |> Expect.equal (signs [ HIVProgramHC ])
+            ]
+        , describe "An answer the nurse gives or changes is shown and saved as given"
+            [ test "partner not HIV positive, given on a test saved with no answers, is shown" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+
+                        answered =
+                            reopened saved |> setPartnerHIVPositive False
+                    in
+                    hivTestFormWithDefault answered (Just saved)
+                        |> .partnerHIVPositive
+                        |> Expect.equal (Just False)
+            , test "partner not HIV positive, given on a test saved with no answers, is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    reopened saved
+                        |> setPartnerHIVPositive False
+                        |> storedSigns saved
+                        |> Expect.equal allNo
+            , test "partner positive, on ARVs, viral load not suppressed, given on a test saved with no answers, is saved as given" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    reopened saved
+                        |> setPartnerHIVPositive True
+                        |> setPartnerTakingARV True
+                        |> setPartnerSurpressedViralLoad False
+                        |> storedSigns saved
+                        |> Expect.equal (signs [ PartnerHIVPositive, PartnerTakingARV ])
+            , test "receiving HIV care here, given on a positive test saved with no answers, is shown and saved as Yes" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive Nothing
+
+                        answered =
+                            reopened saved |> setHIVProgramHC True
+                    in
+                    ( hivTestFormWithDefault answered (Just saved) |> .hivProgramHC
+                    , storedSigns saved answered
+                    )
+                        |> Expect.equal ( Just True, signs [ HIVProgramHC ] )
+            , test "not receiving HIV care here, given on a positive test saved with no answers, is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive Nothing
+                    in
+                    reopened saved
+                        |> setHIVProgramHC False
+                        |> storedSigns saved
+                        |> Expect.equal allNo
+            , test "partner HIV positive changed to No clears the partner answers below it and is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative partnerPositiveOnARVSuppressed
+
+                        changed =
+                            reopened saved |> setPartnerHIVPositive False
+                    in
+                    ( hivTestFormWithDefault changed (Just saved)
+                        |> answers
+                        |> Tuple.mapFirst Tuple.second
+                    , storedSigns saved changed
+                    )
+                        |> Expect.equal ( ( Just False, ( Nothing, Nothing ) ), allNo )
+            , test "receiving HIV care here changed from No to Yes is saved as Yes" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive allNo
+                    in
+                    reopened saved
+                        |> setHIVProgramHC True
+                        |> storedSigns saved
+                        |> Expect.equal (signs [ HIVProgramHC ])
+            , test "receiving HIV care here changed from Yes to No is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive (signs [ HIVProgramHC ])
+                    in
+                    reopened saved
+                        |> setHIVProgramHC False
+                        |> storedSigns saved
+                        |> Expect.equal allNo
+            , test "a first test with no saved value saves partner not HIV positive as No" <|
+                \_ ->
+                    { emptyHIVTestForm
+                        | knownAsPositive = Just False
+                        , testPerformed = Just True
+                        , testPerformedDirty = True
+                        , testPerformedToday = Just True
+                        , executionNote = Just TestNoteRunToday
+                        , executionNoteDirty = True
+                        , testResult = Just TestNegative
+                        , testResultDirty = True
+                    }
+                        |> setPartnerHIVPositive False
+                        |> toHIVTestValueWithDefault Nothing
+                        |> Maybe.andThen .hivSigns
+                        |> Expect.equal allNo
+            ]
         ]
