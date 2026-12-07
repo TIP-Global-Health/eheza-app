@@ -160,6 +160,35 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     // 6. Admin content lists leave out content marked deleted.
     $this->checkAdminListsLeaveOutDeletedContent();
     $this->checkChildWithOnlyDeletedMotherStaysListed();
+    $this->checkDeletedLinkAddsNoMeasurementRow();
+  }
+
+  /**
+   * A deleted link to a second mother leaves the child's ledger unchanged.
+   *
+   * The ledger shows one row per group encounter, with the live mother.
+   */
+  protected function checkDeletedLinkAddsNoMeasurementRow() {
+    $live_name = 'Mrowlive' . $this->randomName(8);
+    $gone_name = 'Mrowgone' . $this->randomName(8);
+    $live = $this->createNamedPerson($live_name, 'female', '1995-03-10');
+    $gone = $this->createNamedPerson($gone_name, 'female', '1995-03-10');
+    $child = $this->createNamedPerson('Crow' . $this->randomName(8), 'male', '2024-01-15');
+    // The deleted link comes first, so it is the row a database meets first.
+    $gone_link = $this->createRelationship($gone, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    $this->createRelationship($live, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    $this->setDeletedFlag($gone_link, TRUE);
+
+    $session = $this->createSession($this->createClinic($this->createHealthCenter()));
+    $measured = strtotime('2025-06-15 12:00:00');
+    $this->createWeight('weight', $session, $child, 15.37, $measured);
+    $this->createHeight('height', $session, $child, 70.11, $measured);
+    $this->createMuac('muac', $session, $child, 13.29, $measured);
+
+    $this->drupalGet('admin/ledger/' . $child);
+    $this->assertEqual(substr_count($this->drupalGetContent(), '15.37'), 1, 'The ledger of a child with a deleted link lists the group encounter once.');
+    $this->assertText($live_name, 'The ledger row shows the live mother.');
+    $this->assertNoText($gone_name, 'The ledger does not show the mother behind the deleted link.');
   }
 
   /**
