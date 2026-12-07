@@ -959,9 +959,7 @@ function hedley_stats_get_acute_illness_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -1315,9 +1313,7 @@ function hedley_stats_get_ncd_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -1598,9 +1594,7 @@ function hedley_stats_get_spv_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   // Add patient gender, so we know if HPV vaccination is required.
   $query->leftJoin('field_data_field_gender', 'gender', 'gender.entity_id = field_person.field_person_target_id');
@@ -1802,9 +1796,7 @@ function hedley_stats_get_child_scorecard_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   // Add patient gender, so we know if HPV vaccination is required.
   $query->leftJoin('field_data_field_gender', 'gender', 'gender.entity_id = field_person.field_person_target_id');
@@ -2048,13 +2040,7 @@ function hedley_stats_get_nutrition_individual_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age. A person marked as
-  // deleted gets none, so their participant is skipped below.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', hedley_stats_exclude_deleted_from_join(
-    'birth_date.entity_id = field_person.field_person_target_id',
-    'field_person.field_person_target_id'
-  ));
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -3602,6 +3588,23 @@ function hedley_stats_run_node_query_in_batches(SelectQuery $query, $batch = 100
  */
 function hedley_stats_exclude_deleted_from_join($on_condition, $entity_id) {
   return "($on_condition) AND NOT EXISTS (SELECT 1 FROM {field_data_field_deleted} hsd WHERE hsd.entity_id = $entity_id AND hsd.field_deleted_value = 1)";
+}
+
+/**
+ * Adds the participant's person birth date to a participant query.
+ *
+ * The birth date is used to calculate the age. A person marked as deleted
+ * gets none, so the caller skips their participant.
+ *
+ * @param \SelectQuery $query
+ *   A participant query that already joins field_person.
+ */
+function hedley_stats_add_live_person_birth_date(SelectQuery $query) {
+  $query->leftJoin('field_data_field_birth_date', 'birth_date', hedley_stats_exclude_deleted_from_join(
+    'birth_date.entity_id = field_person.field_person_target_id',
+    'field_person.field_person_target_id'
+  ));
+  $query->addField('birth_date', 'field_birth_date_value');
 }
 
 /**
