@@ -129,10 +129,14 @@ function hedley_stats_trigger_stats_recalculation($node) {
       // Statistics leave out people marked as deleted. Patients details only
       // gain entries, so they are rebuilt along with every list adding to them.
       $caches = [
+        HEDLEY_STATS_SYNC_ACUTE_ILLNESS_DATA,
+        HEDLEY_STATS_SYNC_CHILD_SCOREBOARD_DATA,
+        HEDLEY_STATS_SYNC_NCD_DATA,
         HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA,
         HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA,
         HEDLEY_STATS_SYNC_GROUP_EDUCATION_DATA,
         HEDLEY_STATS_SYNC_PATIENTS_DETAILS,
+        HEDLEY_STATS_SYNC_SPV_DATA,
       ];
       foreach ($caches as $cache) {
         hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, $cache, $health_center_id);
