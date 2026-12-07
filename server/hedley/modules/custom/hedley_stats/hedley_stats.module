@@ -3591,10 +3591,9 @@ function hedley_stats_exclude_deleted_from_join($on_condition, $entity_id) {
 }
 
 /**
- * Adds the participant's person birth date to a participant query.
+ * Adds the person's birth date to a participant query, to calculate the age.
  *
- * The birth date is used to calculate the age. A person marked as deleted
- * gets none, so the caller skips their participant.
+ * A person marked as deleted gets none, so the caller skips them.
  *
  * @param \SelectQuery $query
  *   A participant query that already joins field_person.
