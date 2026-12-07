@@ -402,6 +402,9 @@ flag simply does not appear.
   and `given-medicine` once a ticked diagnosis has medicines (Malaria, hypertension, Syphilis, anemia, HIV). With medicine Yes, the first Save opens the medicine
   list ("< Back" / "Save"; Malaria: Quinine, Coartem). Server `ncd_outside_care` / `prenatal_outside_care`: `field_outside_care_signs`,
   `field_outside_care_medications` (`coartem`, `methyldopa-2`, `none`), `field_medical_conditions` / `field_prenatal_diagnoses`.
+  Signs: `seen-at-another-facility`, `given-new-diagnoses`, `given-medicine`, `follow-up-with-specialist`; a plain No stores `none`. A medicine's box reads "Coartem: 4 tablets by mouth 2x a day for 7 days".
+- The NCD first visit's Outside Care tab opens without saving the four tabs before it (~15 s with registration); its Save moves to Co-Morbidities and Medical History stays under To Do.
+  Since #2660 a Yes tapped again keeps the answers below it, and a No also clears the medicines and the follow-up (develop: each tap, Yes included, emptied the answers below).
 - `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Once such a record exists, a changed answer opens the questions below it as No, and the
   medicine list counts as done with nothing ticked (1/1, Save on), on every build; a first-time form reads 0/1 with Save off.
 - Later-visit fixtures for Outside Care (~25 s each): antenatal — first visit with Pregnancy Dating only, upload, `backdatePrenatalEncounter(name, 14)`, sync twice,
