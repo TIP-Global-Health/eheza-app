@@ -342,7 +342,7 @@ encodePrenatalHIVTest =
 encodeHIVTestValue : String -> HIVTestValue -> List ( String, Value )
 encodeHIVTestValue type_ value =
     let
-        -- A test saved without follow-up answers stores no signs.
+        -- No signs stay no signs, rather than becoming "None".
         hivSigns =
             Maybe.map
                 (\signs ->

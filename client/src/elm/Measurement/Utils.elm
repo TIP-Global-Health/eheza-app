@@ -2525,20 +2525,27 @@ toHIVTestValue saved form =
     Maybe.map
         (\executionNote ->
             let
+                answers =
+                    [ ( HIVProgramHC, form.hivProgramHC )
+                    , ( PartnerHIVPositive, form.partnerHIVPositive )
+                    , ( PartnerTakingARV, form.partnerTakingARV )
+                    , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
+                    ]
+
+                -- A test saved with a result but no answers keeps none while
+                -- its result is unchanged and no question is answered.
+                keepsNoAnswers =
+                    Maybe.map (\value -> value.testResult == form.testResult && isNothing value.hivSigns) saved
+                        |> Maybe.withDefault False
+
                 hivSigns =
                     -- The signs are asked under the result, so none are
                     -- saved without one: a withdrawn run leaves them behind.
-                    if isNothing form.testResult then
+                    if isNothing form.testResult || (keepsNoAnswers && List.all (Tuple.second >> isNothing) answers) then
                         Nothing
 
                     else
-                        hivSignsFromAnswers saved
-                            form.testResult
-                            [ ( HIVProgramHC, form.hivProgramHC )
-                            , ( PartnerHIVPositive, form.partnerHIVPositive )
-                            , ( PartnerTakingARV, form.partnerTakingARV )
-                            , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
-                            ]
+                        hivSignsFromAnswers saved form.testResult answers
             in
             { executionNote = executionNote
             , executionDate = form.executionDate
@@ -8978,9 +8985,8 @@ hivSignAnswer sign =
         )
 
 
-{-| The signs saved from the follow up answers. Signs pending for the nurse, or
-no signs at all, stay as saved while the result is unchanged and no question is
-answered.
+{-| The signs saved from the follow up answers. Signs pending for the nurse stay
+pending while the result is unchanged and no question is answered.
 -}
 hivSignsFromAnswers :
     Maybe { v | testResult : Maybe TestResult, hivSigns : Maybe (EverySet PrenatalHIVSign) }
@@ -8989,31 +8995,24 @@ hivSignsFromAnswers :
     -> Maybe (EverySet PrenatalHIVSign)
 hivSignsFromAnswers saved testResult answers =
     let
-        savedUnanswered =
-            Maybe.Extra.filter
+        savedPending =
+            Maybe.map
                 (\value ->
                     (value.testResult == testResult)
-                        && (Maybe.map hivSignsAnswered value.hivSigns /= Just True)
+                        && (Maybe.map (hivSignsAnswered >> not) value.hivSigns
+                                |> Maybe.withDefault False
+                           )
                 )
                 saved
+                |> Maybe.withDefault False
     in
-    case savedUnanswered of
-        Just value ->
-            if List.all (Tuple.second >> isNothing) answers then
-                value.hivSigns
+    if savedPending && List.all (Tuple.second >> isNothing) answers then
+        Just <| EverySet.singleton PrenatalHIVSignPendingInput
 
-            else
-                hivSignsByAnswers answers
-
-        Nothing ->
-            hivSignsByAnswers answers
-
-
-hivSignsByAnswers : List ( PrenatalHIVSign, Maybe Bool ) -> Maybe (EverySet PrenatalHIVSign)
-hivSignsByAnswers =
-    List.map (\( sign, answer ) -> ifNullableTrue sign answer)
-        >> Maybe.Extra.combine
-        >> Maybe.map (List.foldl EverySet.union EverySet.empty >> ifEverySetEmpty NoPrenatalHIVSign)
+    else
+        List.map (\( sign, answer ) -> ifNullableTrue sign answer) answers
+            |> Maybe.Extra.combine
+            |> Maybe.map (List.foldl EverySet.union EverySet.empty >> ifEverySetEmpty NoPrenatalHIVSign)
 
 
 testNotPerformedByWhyNotAtExecutionNote : TestExecutionNote -> Bool
