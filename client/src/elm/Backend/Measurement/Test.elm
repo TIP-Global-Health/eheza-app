@@ -2,7 +2,7 @@ module Backend.Measurement.Test exposing (all)
 
 import Backend.Measurement.Decoder exposing (decodeHIVTestValue, decodeNutritionAssessment)
 import Backend.Measurement.Encoder exposing (encodeHIVTestValue, encodeMedicalHistoryValue, encodeNCDSocialHistoryValue)
-import Backend.Measurement.Model exposing (ChildNutritionSign(..), ColorAlertIndication(..), FoodGroup(..), GlucoseValue(..), HIVTestValue, HeadCircumferenceInCm(..), LaboratoryTest(..), MuacInCm(..), NCDSocialHistorySign(..), NutritionAssessment(..), OccursInFamilySign(..), PrenatalHIVSign(..), RandomBloodSugarTestValue, TestExecutionNote(..), TestPrerequisite(..), TestResult(..))
+import Backend.Measurement.Model exposing (ChildNutritionSign(..), ColorAlertIndication(..), FoodGroup(..), GlucoseValue(..), HeadCircumferenceInCm(..), LaboratoryTest(..), MuacInCm(..), NCDSocialHistorySign(..), NutritionAssessment(..), OccursInFamilySign(..), PrenatalHIVSign(..), RandomBloodSugarTestValue, TestExecutionNote(..), TestPrerequisite(..), TestResult(..))
 import Backend.Measurement.Utils exposing (diabetesBySugarCount, diabetesByUrineGlucose, headCircumferenceIndication, labsResultsTestAddedMsgs, muacIndicationForAdult, muacIndicationForChild, muacValueFuncForSite)
 import Date
 import EverySet

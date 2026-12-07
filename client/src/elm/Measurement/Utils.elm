@@ -2525,13 +2525,6 @@ toHIVTestValue saved form =
     Maybe.map
         (\executionNote ->
             let
-                answers =
-                    [ ( HIVProgramHC, form.hivProgramHC )
-                    , ( PartnerHIVPositive, form.partnerHIVPositive )
-                    , ( PartnerTakingARV, form.partnerTakingARV )
-                    , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
-                    ]
-
                 hivSigns =
                     -- The signs are asked under the result, so none are
                     -- saved without one: a withdrawn run leaves them behind.
@@ -2539,7 +2532,13 @@ toHIVTestValue saved form =
                         Nothing
 
                     else
-                        hivSignsFromAnswers saved form.testResult answers
+                        hivSignsFromAnswers saved
+                            form.testResult
+                            [ ( HIVProgramHC, form.hivProgramHC )
+                            , ( PartnerHIVPositive, form.partnerHIVPositive )
+                            , ( PartnerTakingARV, form.partnerTakingARV )
+                            , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
+                            ]
             in
             { executionNote = executionNote
             , executionDate = form.executionDate
