@@ -4192,21 +4192,40 @@ outsideCareNoClearsMedicinesTest =
             ]
 
         followUpSaved =
-            Maybe.map (.signs >> EverySet.member PlannedFollowUpCareWithSpecialist) >> Maybe.withDefault False
+            outsideCareSignStored PlannedFollowUpCareWithSpecialist
+
+        ncdFollowUpForm =
+            { ncdGivenMedicineForm | plannedFollowUp = Just True }
 
         followUpAfterNo =
-            [ test "precondition: the Prenatal visit form saves its planned follow-up" <|
-                \_ -> followUpSaved prenatalGivenMedicine |> Expect.equal True
-            , test "\"seen at another facility\" changed to No" <|
+            [ test "precondition: the Prenatal and NCD visit forms save their planned follow-up" <|
+                \_ ->
+                    ( followUpSaved prenatalGivenMedicine
+                    , toOutsideCareValueWithDefault NoMedicalConditions Nothing ncdFollowUpForm |> followUpSaved
+                    )
+                        |> Expect.equal ( True, True )
+            , test "Prenatal: \"seen at another facility\" changed to No" <|
                 \_ ->
                     setOutsideCareSeenAtAnotherFacility False prenatalGivenMedicineForm
                         |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
                         |> followUpSaved
                         |> Expect.equal False
-            , test "\"new diagnosis\" changed to No" <|
+            , test "Prenatal: \"new diagnosis\" changed to No" <|
                 \_ ->
                     setOutsideCareGivenNewDiagnosis False prenatalGivenMedicineForm
                         |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            , test "NCD: \"seen at another facility\" changed to No" <|
+                \_ ->
+                    setOutsideCareSeenAtAnotherFacility False ncdFollowUpForm
+                        |> toOutsideCareValueWithDefault NoMedicalConditions Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            , test "NCD: \"new diagnosis\" changed to No" <|
+                \_ ->
+                    setOutsideCareGivenNewDiagnosis False ncdFollowUpForm
+                        |> toOutsideCareValueWithDefault NoMedicalConditions Nothing
                         |> followUpSaved
                         |> Expect.equal False
             ]
