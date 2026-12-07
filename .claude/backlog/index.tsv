@@ -686,6 +686,7 @@ B-685	4	READY	LOW		2659	B-616	HIV results form (Prenatal recurrent phase, partne
 B-686	4	READY	LOW		2661	B-668	Dashboard statistics: Prenatal and PMTCT figures still count a person marked deleted whose participant is live
 B-687	4	READY	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
 B-688	4	READY				89	NCD referral: the cleaning of an old record's stale hospital reason has no test (the NCD twin of B-680's third anchor)
+B-689	3	READY	LOW			89	Prenatal lab history: a positive result reported to a later visit, then corrected to negative, leaves the reported diagn
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
