@@ -8,7 +8,9 @@ metadata:
   modified: 2026-09-14
 ---
 
-🚀 **Release planned Sunday 2026-12-06** (user, 2026-12-02: "we're going to issue a release on coming Sunday") — release PR #2417 (develop → main). Work merged to develop before then ships in it; its post-deploy steps go into #2417's body.
+🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
+
+✅ **Merged 2026-12-07** (user: "Merge #2651 and #2653"), merge commits, branches deleted, CI green, no QA: #2651 `97d416731` (deploy stale-`www` guard, issue #2650), #2653 `7d91c7eb6` (B-680, issue #2652; no blind tests, so no `-tests` branch). No post-deploy steps. Issues stay open until the release sweep. Side-finding B-681 queued. Next free id: B-682.
 
 ⏰ **Monitoring due — raise at the start of the survey on or after the date:** **B-514** 2026-12-19 (rerun the recurrence query in the entry on ihangane + vhw; none found 2026-11-19; user 2026-11-19: "keep monitoring for another 30 days") · **B-499** 2026-12-25 (user 2026-11-25: "yes" to a new date — old builds still upload; rerun the step-1 queries in the entry, replay only the candidates; the 6 losses found 2026-11-25 were restored by the user the same day, by hand in the admin UI).
 
