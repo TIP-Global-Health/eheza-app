@@ -159,6 +159,36 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
     // 6. Admin content lists leave out content marked deleted.
     $this->checkAdminListsLeaveOutDeletedContent();
+    $this->checkChildWithOnlyDeletedMotherStaysListed();
+  }
+
+  /**
+   * A live child whose only mother is marked deleted stays under Children.
+   *
+   * Marking the mother deleted also marks the link to the child deleted. The
+   * child is still listed under Children, without that mother, and not under
+   * Mothers.
+   */
+  protected function checkChildWithOnlyDeletedMotherStaysListed() {
+    $mother_name = 'Monly' . $this->randomName(8);
+    $child_name = 'Conly' . $this->randomName(8);
+    $mother = $this->createNamedPerson($mother_name, 'female', '1995-03-10');
+    $child = $this->createNamedPerson($child_name, 'male', '2024-01-15');
+    $this->createRelationship($mother, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    $this->setDeletedFlag($mother, TRUE);
+
+    $this->drupalGet('admin/content/children');
+    $rows = $this->nameRows($child_name);
+    $this->assertEqual(count($rows), 1, 'A live child whose only mother is marked deleted is listed under Children.');
+    foreach ($rows as $row) {
+      $this->assertTrue(strpos($row, $mother_name) === FALSE, 'Their row on Children does not show the deleted mother.');
+    }
+
+    $rows = $this->fetchCsv('admin/content/childs/csv');
+    $this->assertIdentical($this->csvValue($rows, $child_name, 'Mother / Caregiver'), '', 'Their row in the Children CSV shows no mother.');
+
+    $this->drupalGet('admin/content/mothers');
+    $this->assertEqual(count($this->nameRows($child_name)), 0, 'A live child whose only mother is marked deleted is not listed under Mothers.');
   }
 
   /**
