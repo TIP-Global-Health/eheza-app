@@ -410,7 +410,7 @@ B-409	4	REFUTED	LOW			34	The native install/reset/upgrade scripts end with a boo
 B-410	4	IMPLEMENTED	LOW	2429	2434	34	`generateReleaseNotes` drops all GitHub enrichment when `origin` is an HTTPS remote, because it reads the org and repo f
 B-411	4	READY	LOW			34	`server/scripts/setup-dev` writes Drupal's settings files to the repository root instead of the docroot
 B-412	4	READY	LOW			34	Three exported field instances permit a shape the client decoder or the sync query cannot survive — the same poison-reco
-B-413	3	READY	MED			34	Every admin content list and CSV export shows soft-deleted content as live, because the views filter `node.status` and n
+B-413	3	IMPLEMENTED	MED	2655	2662	34	Every admin content list and CSV export shows soft-deleted content as live, because the views filter `node.status` and n
 B-414	4	IMPLEMENTED	LOW	2314	2315	34	`admin/content` offers two bulk operations the code forbids outright, so running either throws an uncaught exception mid
 B-415	4	CLOSED	LOW			34	The admin menu's "Create PMTCT Participation" link 404s: the exported path misspells the content type
 B-416	4	READY	LOW			34	`allowed_values` drift both ways: five values the app writes today are undeclared, and three prenatal fields still decla
@@ -665,7 +665,7 @@ B-664	4	CLOSED	LOW			B-226	Prenatal participant page: visits started the same da
 B-665	4	READY	LOW		2621	B-621	Sync on group-session photo pages: a general or health centre download reply that lands on the page can unbind Dropzone,
 B-666	3	READY	LOW		2620	B-575	Prenatal labs history (nurse): an urgent result for an earlier visit, entered from today's Complete previous tests, send
 B-667	4	READY	LOW		2629	B-250	Dashboard statistics: a patient merge or any change made from drush clears no statistics cache, so the dashboard keeps t
-B-668	4	READY	LOW		2629	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
+B-668	4	IMPLEMENTED	LOW	2658	2661	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
 B-669	4	PARKED	LOW	2642	2631	B-592	Outside Care: medicines for a diagnosis that was removed are kept in the record
 B-670	4	PARKED	LOW		2635	B-657	Report downloads (Completion, Statistical Queries, NCDA): a batch whose rows all hold an empty report payload sends the 
 B-671	4	IMPLEMENTED	LOW		2635	B-657	Admin report pages (Completion, Statistical Queries, Scoreboard): a failed or unreadable download leaves the page at "PE
@@ -683,6 +683,7 @@ B-682	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): on a reopened sav
 B-683	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): unticking a diagnosis keeps the medicines picked for it, and they are saved
 B-684	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): a record saved with No, reopened and changed to Yes, shows the questions below already 
 B-685	4	READY	LOW		2659	B-616	HIV results form (Prenatal recurrent phase, partner HIV): follow-up questions left unanswered are saved as "None", read 
+B-686	4	READY	LOW		2661	B-668	Dashboard statistics: Prenatal and PMTCT figures still count a person marked deleted whose participant is live
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
