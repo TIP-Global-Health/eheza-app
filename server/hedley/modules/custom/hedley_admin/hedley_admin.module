@@ -296,9 +296,8 @@ function hedley_admin_views_pre_view(&$view, &$display_id) {
 /**
  * Implements hook_views_query_alter().
  *
- * Leaves content marked deleted out of the admin lists, and out of the people
- * and links each row joins. The Groups and Nurses lists and the general
- * Content page list everything.
+ * Leaves content marked deleted out of the admin lists and the rows they join.
+ * The Groups, Nurses and general Content pages list everything.
  */
 function hedley_admin_views_query_alter(&$view, &$query) {
   // The lists that hide deleted content, each with the displays that do not.
