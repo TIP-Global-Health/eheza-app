@@ -4190,6 +4190,26 @@ outsideCareNoClearsMedicinesTest =
                         |> outsideCareMedicinesStored
                         |> Expect.equal []
             ]
+
+        followUpSaved =
+            Maybe.map (.signs >> EverySet.member PlannedFollowUpCareWithSpecialist) >> Maybe.withDefault False
+
+        followUpAfterNo =
+            [ test "precondition: the Prenatal visit form saves its planned follow-up" <|
+                \_ -> followUpSaved prenatalGivenMedicine |> Expect.equal True
+            , test "\"seen at another facility\" changed to No" <|
+                \_ ->
+                    setOutsideCareSeenAtAnotherFacility False prenatalGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            , test "\"new diagnosis\" changed to No" <|
+                \_ ->
+                    setOutsideCareGivenNewDiagnosis False prenatalGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            ]
     in
     describe "Outside Care (Prenatal and NCD): a Yes changed to No during the visit saves none of the medicines picked under it"
         [ test "precondition: the Prenatal and NCD visit forms save their medicines" <|
@@ -4198,4 +4218,5 @@ outsideCareNoClearsMedicinesTest =
                     |> Expect.equal ( 3, 3 )
         , describe "\"seen at another facility\" changed to No" (savedAfterNo setOutsideCareSeenAtAnotherFacility setOutsideCareSeenAtAnotherFacility)
         , describe "\"new diagnosis\" changed to No" (savedAfterNo setOutsideCareGivenNewDiagnosis setOutsideCareGivenNewDiagnosis)
+        , describe "the planned follow-up asked under \"new diagnosis\" is not saved either" followUpAfterNo
         ]
