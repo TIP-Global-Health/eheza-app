@@ -352,8 +352,8 @@ function hedley_restful_upload_name($value) {
 /**
  * The value stored for an uploaded field that is not a name or a reference.
  *
- * Removes 4-byte characters, which utf8 cannot store, from every string in
- * it, e.g. "0788123456😀" becomes "0788123456". Nothing else changes.
+ * Removes 4-byte characters, which utf8 cannot store, from every string in it:
+ * "0788123456😀" becomes "0788123456".
  *
  * @param mixed $value
  *   The value as uploaded: a string, a number, an array of them, or NULL.
