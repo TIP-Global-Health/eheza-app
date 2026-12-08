@@ -334,6 +334,32 @@ function hedley_restful_sanitize_name($value) {
 }
 
 /**
+ * The value stored for a name field uploaded with a non-empty value.
+ *
+ * @param string $value
+ *   The name as uploaded, e.g. "Désiré 😀".
+ *
+ * @return string|false
+ *   The name to store, e.g. "Désiré", or FALSE to leave the field unchanged.
+ */
+function hedley_restful_upload_name($value) {
+  return hedley_restful_sanitize_name($value);
+}
+
+/**
+ * The value stored for an uploaded field that is not a name or a reference.
+ *
+ * @param mixed $value
+ *   The value as uploaded: a string, a number, an array of them, or NULL.
+ *
+ * @return mixed
+ *   The value to store.
+ */
+function hedley_restful_sanitize_text($value) {
+  return $value;
+}
+
+/**
  * Implements hook_ctools_plugin_directory().
  */
 function hedley_restful_ctools_plugin_directory($module, $plugin) {

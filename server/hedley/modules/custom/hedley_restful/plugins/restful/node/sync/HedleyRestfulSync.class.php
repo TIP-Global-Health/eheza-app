@@ -484,7 +484,10 @@ class HedleyRestfulSync extends \RestfulBase implements \RestfulDataProviderInte
             }
           }
           elseif (in_array($key, $freeTextFields) && !empty($value)) {
-            $data[$key] = hedley_restful_sanitize_name($value);
+            $name = hedley_restful_upload_name($value);
+            if ($name !== FALSE) {
+              $data[$key] = $name;
+            }
           }
           elseif ($key != 'uuid' && is_string($value) && Uuid::isValid($value)) {
             $data[$key] = hedley_restful_uuid_to_nid($value);
@@ -493,7 +496,7 @@ class HedleyRestfulSync extends \RestfulBase implements \RestfulDataProviderInte
             $data[$key] = json_encode($value);
           }
           else {
-            $data[$key] = $value;
+            $data[$key] = hedley_restful_sanitize_text($value);
           }
         }
 
