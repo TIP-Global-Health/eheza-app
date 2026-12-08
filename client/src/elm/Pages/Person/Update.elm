@@ -62,13 +62,13 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                             in
                             case operation of
                                 CreatePerson _ ->
-                                    if nationalIdCheckPending formWithDefaults db then
-                                        ( [], [] )
+                                    Form.getOutput formWithDefaults
+                                        |> Maybe.map
+                                            (\person ->
+                                                if nationalIdCheckPending formWithDefaults db then
+                                                    ( [], [] )
 
-                                    else
-                                        Form.getOutput formWithDefaults
-                                            |> Maybe.map
-                                                (\person ->
+                                                else
                                                     let
                                                         personWithShard =
                                                             { person | shard = selectedHealthCenter }
@@ -97,17 +97,17 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                                                               ]
                                                             , []
                                                             )
-                                                )
-                                            -- If we submit, but can't actually submit,
-                                            -- then change the request status to
-                                            -- `NotAsked` (to reset network errors
-                                            -- etc.)
-                                            |> Maybe.withDefault
-                                                ( [ Backend.Model.HandlePostedPerson relation initiator NotAsked
-                                                        |> App.Model.MsgIndexedDb
-                                                  ]
-                                                , []
-                                                )
+                                            )
+                                        -- If we submit, but can't actually submit,
+                                        -- then change the request status to
+                                        -- `NotAsked` (to reset network errors
+                                        -- etc.)
+                                        |> Maybe.withDefault
+                                            ( [ Backend.Model.HandlePostedPerson relation initiator NotAsked
+                                                    |> App.Model.MsgIndexedDb
+                                              ]
+                                            , []
+                                            )
 
                                 EditPerson _ ->
                                     relation
