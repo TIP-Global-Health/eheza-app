@@ -1452,3 +1452,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the after-re-pair check on the receipts' batch numbers failed in its unrecorded try: a new device lists same-day rows in another order (PR #2666).
 - **Wrong conclusion:** a receipt is missing or changed.
 - **Rule:** compare same-day stock rows as a sorted set, and find a row by its batch and quantity, never by position.
+
+## A hold control run at a fast sync speed, seconds after an upload
+
+- **Symptom:** develop's plain "duplicate ID shows the warning" control registered the duplicate with no warning (PR #2668).
+- **Wrong conclusion:** develop never warns, or the fixture's ID was not stored.
+- **Rule:** with `syncSpeed` idle 3000 the person just registered uploads and comes back as a download within seconds, which is the defect's own trigger. Before a hold control a sync can disturb, wait for the queue to empty plus 20 s, or set the default speed back.
+
+## A rehearsal that leaves its answer in the app's memory
+
+- **Symptom:** the recorded run of a row sent no national ID check for the typed digits; the rehearsal a minute earlier had typed the same ID (PR #2668).
+- **Wrong conclusion:** the build stopped checking the ID.
+- **Rule:** `page.goto('…/#')` only changes the hash, so data the app loaded stays for five minutes. After an unrecorded try, `page.goto('/')` and `page.reload()` before recording the same scenario, and install page hooks after that.
