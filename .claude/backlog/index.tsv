@@ -556,7 +556,7 @@ B-555	4	READY	LOW			50	Case Management Immunization pane: a child whose overdue 
 B-556	4	IMPLEMENTED	LOW	2477	2481	50	Prenatal weight gain (sites without Healthy Start): the expected gain is taken at the pregnancy week of the day the form
 B-557	4	CLOSED	LOW		2473	50	Burundi screens still say "village" in three texts next to the Sub-Colline label
 B-558	4	READY	LOW			50	Prenatal activity page: the rest of the pregnancy-week maths still uses the day the page is opened, so a visit reopened 
-B-559	4	READY	LOW			50	Prenatal Nutrition Assessment (sites without Healthy Start): re-saving the pregnancy's first weight compares it with its
+B-559	4	IMPLEMENTED	LOW	2665	2667	50	Prenatal Nutrition Assessment (sites without Healthy Start): re-saving the pregnancy's first weight compares it with its
 B-560	4	IMPLEMENTED	LOW	2589	2592	50	Child registration: the earliest birth date the FBF-group picker (26 months back) and the Child Scoreboard picker (2 yea
 B-561	4	IMPLEMENTED	LOW	2513	2514	51	National-ID search (Burundi, Somalia): an ID registered with a leading space is never found, because the search trims it
 B-562	4	READY	LOW		2442	51	Prenatal and NCD labs entry: ordering a test, declining a pending test, Wait and review still write the entry whole from
@@ -674,8 +674,8 @@ B-673	4	READY	LOW		2637	B-659	Growth charts 0 to 5 (height, weight, head circumf
 B-674	4	IMPLEMENTED	LOW		2637	B-659	Progress report › growth charts over 5: measurements taken before 5 years (or after 10 on weight-for-age) are drawn stac
 B-675	4	READY	LOW		2639	B-623	Translations: "Not referred to Ultrasound" has a Kirundi typo and a Somali text that says "computer"; the Kinyarwanda AS
 B-676	4	READY	LOW		2639	B-623	Translations: the Kirundi "Non-intractable Vomiting" may read as vomiting that cannot be treated
-B-677	4	READY	LOW		2644	B-611	Sync upload: a 4-byte character (emoji, "bold" letter) in any text field other than a person's names still fails the who
-B-678	4	READY	LOW		2644	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
+B-677	4	IMPLEMENTED	LOW	2664	2666	B-611	Sync upload: a 4-byte character (emoji, "bold" letter) in any text field other than a person's names still fails the who
+B-678	4	IMPLEMENTED	LOW	2664	2666	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
 B-679	4	READY	LOW		2645	B-522	Family Nutrition: an encounter loaded while two copies of a measurement are live may hold the older copy, so the nightly
 B-680	4	IMPLEMENTED			2631	88	Prenatal and NCD referral, Outside Care: four fixes that review added to PR #2631 have no test, so removing any of them 
 B-681	4	IMPLEMENTED	LOW	2656	2660	B-680	Outside Care (Prenatal and NCD): tapping the already-selected Yes on "new diagnosis" or "seen at another facility" empti
@@ -687,6 +687,7 @@ B-686	4	READY	LOW		2661	B-668	Dashboard statistics: Prenatal and PMTCT figures s
 B-687	4	READY	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
 B-688	4	READY				89	NCD referral: the cleaning of an old record's stale hospital reason has no test (the NCD twin of B-680's third anchor)
 B-689	3	READY	LOW			89	Prenatal lab history: a positive result reported to a later visit, then corrected to negative, leaves the reported diagn
+B-690	4	READY	LOW			B-604	Registration (free-text ID sites): the duplicate warning can name a person whose national ID only starts with the typed 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
