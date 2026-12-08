@@ -15,6 +15,7 @@ import Gizra.NominalDate exposing (NominalDate)
 import Gizra.Update exposing (sequenceExtra)
 import Maybe.Extra exposing (isJust)
 import Pages.Person.Model exposing (Model, Msg(..))
+import Pages.Person.Utils exposing (nationalIdCheckPending)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -61,48 +62,52 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                             in
                             case operation of
                                 CreatePerson _ ->
-                                    Form.getOutput formWithDefaults
-                                        |> Maybe.map
-                                            (\person ->
-                                                let
-                                                    personWithShard =
-                                                        { person | shard = selectedHealthCenter }
-                                                in
-                                                Maybe.andThen
-                                                    (\nationalId ->
-                                                        Dict.get nationalId db.personSearchesByNationalId
-                                                            |> Maybe.andThen RemoteData.toMaybe
-                                                            |> Maybe.andThen (Dict.values >> List.head)
-                                                            |> Maybe.map
-                                                                (\suspectedDuplicate ->
-                                                                    ( []
-                                                                    , [ SetDialogState <|
-                                                                            Just
-                                                                                ( suspectedDuplicate
-                                                                                , PostPerson relation initiator personWithShard
-                                                                                )
-                                                                      ]
+                                    if nationalIdCheckPending formWithDefaults db then
+                                        ( [], [] )
+
+                                    else
+                                        Form.getOutput formWithDefaults
+                                            |> Maybe.map
+                                                (\person ->
+                                                    let
+                                                        personWithShard =
+                                                            { person | shard = selectedHealthCenter }
+                                                    in
+                                                    Maybe.andThen
+                                                        (\nationalId ->
+                                                            Dict.get nationalId db.personSearchesByNationalId
+                                                                |> Maybe.andThen RemoteData.toMaybe
+                                                                |> Maybe.andThen (Dict.values >> List.head)
+                                                                |> Maybe.map
+                                                                    (\suspectedDuplicate ->
+                                                                        ( []
+                                                                        , [ SetDialogState <|
+                                                                                Just
+                                                                                    ( suspectedDuplicate
+                                                                                    , PostPerson relation initiator personWithShard
+                                                                                    )
+                                                                          ]
+                                                                        )
                                                                     )
-                                                                )
-                                                    )
-                                                    personWithShard.nationalIdNumber
-                                                    |> Maybe.withDefault
-                                                        ( [ Backend.Model.PostPerson relation initiator personWithShard
-                                                                |> App.Model.MsgIndexedDb
-                                                          ]
-                                                        , []
                                                         )
-                                            )
-                                        -- If we submit, but can't actually submit,
-                                        -- then change the request status to
-                                        -- `NotAsked` (to reset network errors
-                                        -- etc.)
-                                        |> Maybe.withDefault
-                                            ( [ Backend.Model.HandlePostedPerson relation initiator NotAsked
-                                                    |> App.Model.MsgIndexedDb
-                                              ]
-                                            , []
-                                            )
+                                                        personWithShard.nationalIdNumber
+                                                        |> Maybe.withDefault
+                                                            ( [ Backend.Model.PostPerson relation initiator personWithShard
+                                                                    |> App.Model.MsgIndexedDb
+                                                              ]
+                                                            , []
+                                                            )
+                                                )
+                                            -- If we submit, but can't actually submit,
+                                            -- then change the request status to
+                                            -- `NotAsked` (to reset network errors
+                                            -- etc.)
+                                            |> Maybe.withDefault
+                                                ( [ Backend.Model.HandlePostedPerson relation initiator NotAsked
+                                                        |> App.Model.MsgIndexedDb
+                                                  ]
+                                                , []
+                                                )
 
                                 EditPerson _ ->
                                     relation

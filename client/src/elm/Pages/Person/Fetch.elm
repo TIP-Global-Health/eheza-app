@@ -1,8 +1,9 @@
-module Pages.Person.Fetch exposing (fetch, fetchForCreateOrEdit, fetchSessionForInitiator)
+module Pages.Person.Fetch exposing (fetch, fetchForCreateOrEdit, fetchNationalIdCheck, fetchSessionForInitiator)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
 import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..))
+import Backend.Person.Form exposing (PersonForm)
 import Backend.Person.Model exposing (Initiator(..))
 import EverySet
 import RemoteData exposing (RemoteData(..))
@@ -71,6 +72,13 @@ fetchForCreateOrEdit related initiator db =
            )
         ++ fetchSessionForInitiator initiator
         ++ newbornEnrolmentData
+
+
+{-| The registration form's national ID check against existing people.
+-}
+fetchNationalIdCheck : PersonForm -> List MsgIndexedDb
+fetchNationalIdCheck _ =
+    []
 
 
 {-| Fetches the session a page was opened from, when it was opened from a group
