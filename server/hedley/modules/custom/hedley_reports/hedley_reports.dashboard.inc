@@ -16,7 +16,7 @@ define('HEDLEY_REPORTS_CALCULATE_DASHBOARD_DATA', 'hedley_reports_calculate_dash
 /**
  * Format version carried by every record, so a decoder can skip old shapes.
  */
-define('HEDLEY_REPORTS_DASHBOARD_DATA_VERSION', 4);
+define('HEDLEY_REPORTS_DASHBOARD_DATA_VERSION', 5);
 
 /**
  * Checks whether dashboard records are maintained on this installation.
@@ -389,7 +389,7 @@ function hedley_reports_dashboard_encode_record(array $record) {
  * The opening of a record of the current version.
  *
  * @return string
- *   For example `{"v":4,`.
+ *   For example `{"v":5,`.
  */
 function hedley_reports_dashboard_record_version_prefix() {
   return rtrim(json_encode(['v' => HEDLEY_REPORTS_DASHBOARD_DATA_VERSION]), '}') . ',';
@@ -642,7 +642,10 @@ function hedley_reports_dashboard_collect_measurement($measurement, array &$ultr
       if (array_intersect($history, $ncd_conditions)) {
         $risk_sources['ncd'] = TRUE;
       }
-      if (in_array('hiv', $history)) {
+      // HIV is an infectious disease; older entries list it in the medical
+      // history itself.
+      $infectious = hedley_reports_dashboard_field_values($measurement, 'field_infectious_disease_history');
+      if (in_array('hiv', $history) || in_array('hiv', $infectious)) {
         $risk_sources['hiv'] = TRUE;
       }
       break;
@@ -654,7 +657,11 @@ function hedley_reports_dashboard_collect_measurement($measurement, array &$ultr
       break;
 
     case HEDLEY_ACTIVITY_PRENATAL_OBSTETRIC_HISTORY_STEP2_CONTENT_TYPE:
-      if ((int) hedley_reports_dashboard_field_value($measurement, 'field_c_sections') > 0) {
+      // The tablet ticks a C-section in the previous deliveries; older entries
+      // give a count instead, now always -1.
+      $previous_delivery = hedley_reports_dashboard_field_values($measurement, 'field_previous_delivery');
+      $c_section_signs = ['c-section-in-past', 'c-section-in-previous-delivery'];
+      if (array_intersect($previous_delivery, $c_section_signs) || (int) hedley_reports_dashboard_field_value($measurement, 'field_c_sections') > 0) {
         $risk_sources['csection'] = TRUE;
       }
       break;

@@ -72,10 +72,10 @@ The `risks` codes, HealthyStart's list of 18 October 2026, and what raises each:
 | `anemia` | Severe anaemia, Hb under 7 | Diagnoses `q`, `s` or `t`. |
 | `diabetes` | Pre-existing diabetes, or glucose over 11 mmol/L | Diagnoses `t1` or `u1`, from the app's glucose rule. |
 | `malaria` | Confirmed malaria | Diagnoses `o`, `p` or `q`. |
-| `csection` | Prior caesarean section | A C-section count in obstetric history, or a scar in the obstetrical exam. |
+| `csection` | Prior caesarean section | A C-section in the past or in the previous delivery, ticked in obstetric history; on older entries, a C-section count over 0. Or a scar in the obstetrical exam. |
 | `ncd` | Pre-existing NCD or heart disease | Chronic hypertension diagnosed, or asthma, cardiac, renal, hypertension or diabetes in the medical history. |
 | `age` | Under 18 or over 40 | Mother's age in completed years at the first visit, or at registration without visits. On her 18th birthday she is 18; on her 41st, over 40. |
-| `hiv` | Known HIV infection | Positive HIV status on the person, HIV in the medical history, a positive test, or diagnoses `h`, `i`. |
+| `hiv` | Known HIV infection | Positive HIV status on the person, HIV in the medical history's infectious diseases (older entries: its main list), a positive test, or diagnoses `h`, `i`. |
 | `underweight` | BMI under 17.5 or MUAC under 21 cm | Any prenatal nutrition measurement. |
 
 "Complex health conditions" has no field behind it and is left out, as agreed on #2231.

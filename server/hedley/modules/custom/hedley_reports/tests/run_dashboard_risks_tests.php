@@ -2,15 +2,19 @@
 
 /**
  * @file
- * Standalone tests of the age risk in the HealthyStart dashboard record.
+ * Standalone tests of the risks in the HealthyStart dashboard record.
  *
  * Runs without Drupal bootstrap: hedley_reports.dashboard.inc is loaded
- * directly, and hedley_reports_dashboard_risks() needs no Drupal function.
+ * directly, with the constants it reads defined here.
  *
  * The age risk is "under 18 or over 40", in completed years at the first
  * visit, or at registration when there is no visit. Over 40 means 41
  * completed years: the 41st birthday is at risk, the day before is not.
  */
+
+define('LANGUAGE_NONE', 'und');
+define('HEDLEY_ACTIVITY_PRENATAL_NUTRITION_CONTENT_TYPE', 'prenatal_nutrition');
+define('HEDLEY_ACTIVITY_PRENATAL_OBSTETRIC_HISTORY_STEP2_CONTENT_TYPE', 'obstetric_history_step2');
 
 require_once dirname(__DIR__) . '/hedley_reports.dashboard.inc';
 require_once __DIR__ . '/assertions.inc';
@@ -42,14 +46,19 @@ function risks_record($birth_date, $created, array $visit_dates = []) {
  * Tells whether a record raises the age risk, with no other risk source.
  */
 function age_risk(array $record) {
-  $sources = [
+  return hedley_reports_dashboard_risks($record, [], no_risk_sources()) === ['age'];
+}
+
+/**
+ * The measurement risk flags, none raised.
+ */
+function no_risk_sources() {
+  return [
     'csection' => FALSE,
     'hiv' => FALSE,
     'ncd' => FALSE,
     'underweight' => FALSE,
   ];
-
-  return hedley_reports_dashboard_risks($record, [], $sources) === ['age'];
 }
 
 // Under 18: born 2008-06-15, the 18th birthday is 2026-06-15.
@@ -92,5 +101,74 @@ assert_same(age_risk(risks_record(NULL, '2026-01-01', ['2026-06-14'])), FALSE, '
 assert_same(hedley_reports_dashboard_age_in_years('2008-06-15', '2026-06-14'), 17, 'Age the day before the 18th birthday is 17', $passed, $failed);
 assert_same(hedley_reports_dashboard_age_in_years('2008-06-15', '2026-06-15'), 18, 'Age on the 18th birthday is 18', $passed, $failed);
 assert_same(hedley_reports_dashboard_age_in_years('2026-06-15', '2026-06-14'), -1, 'A birth date one day after the date gives -1', $passed, $failed);
+
+/**
+ * Builds a measurement of a bundle, with list fields holding the values.
+ *
+ * @param string $type
+ *   The bundle.
+ * @param array $fields
+ *   Field name => values, for example ['field_c_sections' => [2]].
+ */
+function risks_measurement($type, array $fields) {
+  $measurement = new stdClass();
+  $measurement->type = $type;
+  foreach ($fields as $field_name => $values) {
+    $measurement->{$field_name}[LANGUAGE_NONE] = array_map(function ($value) {
+      return ['value' => $value];
+    }, $values);
+  }
+
+  return $measurement;
+}
+
+/**
+ * The risk sources a single measurement raises.
+ */
+function measurement_risks($measurement) {
+  $ultrasounds = [];
+  $sources = no_risk_sources();
+  hedley_reports_dashboard_collect_measurement($measurement, $ultrasounds, $sources);
+
+  return array_keys(array_filter($sources));
+}
+
+/**
+ * Builds an obstetric history step 2 measurement.
+ */
+function obstetric_history(array $previous_delivery, $c_sections = -1) {
+  return risks_measurement('obstetric_history_step2', [
+    'field_previous_delivery' => $previous_delivery,
+    'field_c_sections' => [$c_sections],
+  ]);
+}
+
+/**
+ * Builds a medical history measurement.
+ */
+function medical_history(array $history, array $infectious = []) {
+  return risks_measurement('medical_history', [
+    'field_medical_history' => $history,
+    'field_infectious_disease_history' => $infectious,
+  ]);
+}
+
+// A prior C-section, as the tablet records it in the obstetric history.
+assert_same(measurement_risks(obstetric_history(['c-section-in-past'])), ['csection'], 'C-section in the past raises csection', $passed, $failed);
+assert_same(measurement_risks(obstetric_history(['c-section-in-previous-delivery'])), ['csection'], 'C-section in the previous delivery raises csection', $passed, $failed);
+assert_same(measurement_risks(obstetric_history(['c-section-in-past', 'c-section-in-previous-delivery'])), ['csection'], 'Both C-section values raise csection once', $passed, $failed);
+assert_same(measurement_risks(obstetric_history(['none'], 2)), ['csection'], 'An older entry with a C-section count of 2 raises csection', $passed, $failed);
+assert_same(measurement_risks(obstetric_history(['none'])), [], 'guard: no C-section and the count at -1 raise nothing', $passed, $failed);
+assert_same(measurement_risks(obstetric_history([], 0)), [], 'guard: an older entry with a count of 0 raises nothing', $passed, $failed);
+
+// HIV, as the tablet records it in the medical history.
+assert_same(measurement_risks(medical_history(['none'], ['hiv'])), ['hiv'], 'HIV in the infectious disease history raises hiv', $passed, $failed);
+assert_same(measurement_risks(medical_history(['hiv'])), ['hiv'], 'An older entry with HIV in the medical history raises hiv', $passed, $failed);
+assert_same(measurement_risks(medical_history(['diabetes'], ['hiv', 'tuberculosis-past'])), ['hiv', 'ncd'], 'HIV and diabetes raise hiv and ncd', $passed, $failed);
+assert_same(measurement_risks(medical_history(['none'], ['tuberculosis-present'])), [], 'guard: tuberculosis alone raises nothing', $passed, $failed);
+
+// The flags reach the record's risks.
+$flags = ['csection' => TRUE, 'hiv' => TRUE] + no_risk_sources();
+assert_same(hedley_reports_dashboard_risks(risks_record(NULL, '2026-01-01'), [], $flags), ['csection', 'hiv'], 'The csection and hiv flags become risks', $passed, $failed);
 
 report_results('Dashboard risks', $passed, $failed);
