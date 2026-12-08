@@ -57,6 +57,9 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   (PR #2644: upload handler first, the CSV export module later). A file the PR adds is untracked after `git reset`; delete it when restoring.
 - Person name columns (`node.title`, first, second, spouse, next-of-kin names) are `utf8` locally, as on live: a 4-byte character in an uncleaned field
   fails the upload with HTTP 500 (watchdog `1366 Incorrect string value`). Device Status then reads "Status: Error" with "Remaining for Upload: 0".
+  PR #2666 removes 4-byte characters from every other uploaded text, so only develop without it refuses a batch number, a note or a phone number.
+- An upload naming a uuid the server lacks answers 400 "Could not find UUID: …", logs `[MAIN] … [DATA] …` under watchdog type `hedley_restful` and saves a
+  `sync_incident` node (admin `/node/<nid>` shows Incident details); the tablet then posts `/api/report-incident-details`. One incident per device and uuid.
 - Re-pairing an already-paired device needs super user mode
   (`ddev drush vset hedley_super_user_mode 1`, back to 0 after).
 - `node_delete` on the server fails with "Content deletion is forbidden!" unless super user mode is on; hide a stray record with `field_deleted` 1 instead.
@@ -147,6 +150,8 @@ flag simply does not appear.
 - The upload is a main-thread XHR to `/api/sync`, so `page.on('request')` in the driver sees
   its body (`request.postData()`). That is the only way to tell a dropped key from a null
   one, since the backend treats both alike. Downloads go through the service worker.
+- **Changing an upload on its way**: `page.context().route(/\/api\/sync(\?|$)/, …)`, and for a POST `route.fetch({ postData: <edited JSON> })` then `route.fulfill({ response })`.
+  It sends what an older app would (a phone number with an emoji: the form takes digits only) or a reference the server lacks. The reply's status and body are readable there.
 - **Holding a sync download in flight** (to land a save during it): `page.context().route(/\/api\/sync/, …)`
   sees the download GETs, though `page.route` does not. Downloads are `GET /api/sync` (general) and
   `GET /api/sync/<hc uuid>` (authority). The same URL with `statistics=1` is the dashboard-stats
@@ -235,6 +240,9 @@ flag simply does not appear.
   (Rwanda adult; a child has next of kin only; other sites have neither section). The edit form shows the stored values.
 - Since #2644 the server keeps letters of any alphabet, accents, digits, spaces, apostrophes, hyphens and underscores in the four names and removes the rest.
   A first name of only removed characters is stored empty, title "<second name> " (B-678).
+  With PR #2666 an edit to such a name leaves the stored name, and the tablet shows it again after the next sync; a new person gets no first-name value.
+- Participant Directory: `.icon-task-participant-directory` → `input.search-input` → `.item.participant-view` (name in `h2`) → `.action-icon.forward` → person page →
+  `.action-icon.edit` opens the edit form. The three phone boxes take digits only.
 - The local Rwanda Province list is the blank option plus Amajyaruguru, Iburasirazuba, Umujyi wa kigali; Amajyaruguru's districts are Gakenke and Rulindo.
   The address lists come from the site the device stores; since #2571 they are built at app start, and rebuilt when a general sync brings another site.
 - Address values: Amajyaruguru 2755 → Gakenke 2756 → Coko 2803 → Mbirima 2809 → Akanduga
@@ -946,6 +954,11 @@ flag simply does not appear.
   years back, so a past month's receipt can be entered through the form with `h.common.setDate`.
 - Details rows: `.pane.month-details .row:not(.header)`; the signature cell holds only an image,
   so a row's joined `textContent` ends in an empty cell.
+  Cells: date, from/to, batch, expiry, received, issued, balance, months of stock, signature. Same-day rows come in no fixed order.
+- Receive Stock: "What is the batch number?" (`input.form-input.batch-number`) and Observations (`textarea.form-input.textarea`) take any character, emoji included.
+  With the person names they are the nurse's only free-text boxes on the Rwanda site. The server record is `stock_update` (`field_batch_number`, `field_notes`).
+- Receive Stock's signature: typing the quantity adds "Months of Stock" when the centre has a consumption average (locally it has), and the pad then takes no ink.
+  Sign and press Accept before the quantity. A receipt saved while the upload lane is in error uploads without its `signature` key, on any build.
 - The page's three cards are `.dashboard-card` (`.header`, `.value`): MTD in, MTD out, Current Stock. A CHW's "MTD out" is the Aheza given this month
   to residents of the village, and shows without any stock received. The local `stock_management_village` flag was off on 2026-12-01 and was set to 1.
 - Aheza fixture (CHW, ~12 s): `h.familyNutrition.createMotherAndNavigateToPersonPage`, `continueToParticipantPage`, `startFamilyNutritionEncounter`,

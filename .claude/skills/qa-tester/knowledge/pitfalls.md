@@ -1416,3 +1416,39 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a snapshot of every admin list took 196 s and asked for 200 pages of each (PR #2662).
 - **Wrong conclusion:** the lists are that long.
 - **Rule:** the lite pager shows "next" on every page. Stop on a page with no rows, or whose first row repeats.
+
+## A request rewrite cleared only after the step that can throw
+
+- **Symptom:** the first recorded sync on the PR was refused with 400 "Could not find UUID": the upload rewrite of an earlier develop control was still on, because that command had failed before its last line cleared it (PR #2666).
+- **Wrong conclusion:** the PR refuses the stuck tablet's upload.
+- **Rule:** set a route rewrite or hold in `try` and clear it in `finally`. Log whether one is active at the top of every command, and read that line before a recording.
+
+## A PR fixture named like its develop control (met again)
+
+- **Symptom:** test 5 registered the same names as its develop oracle; the directory search then opened develop's person, and the uuid guard stopped the recording (PR #2666).
+- **Wrong conclusion:** none; the plan already said to hide develop's copy, but the step was left for "before the re-pair".
+- **Rule:** hide a develop fixture (`field_deleted` 1, sync) as soon as its record is dumped, before the PR registers its twin. A hold row needs the same typed values, so the names cannot differ.
+
+## Reading Device Status the moment it opens after an earlier error
+
+- **Symptom:** a sync waiter returned "Status: Error" at once with no upload sent: the text was left from the round before (PR #2666).
+- **Wrong conclusion:** this round was refused too.
+- **Rule:** count the upload replies before pressing sync and wait until one more arrives when the queue is not empty; only then read the status. "Try syncing with backend" is disabled while a round runs.
+
+## Expecting an upload to wait for the next sync press after leaving the app
+
+- **Symptom:** test 10's last check found no upload reply: coming back from an admin page reloaded the app, whose start-up round had already sent the record (PR #2666).
+- **Wrong conclusion:** the record did not upload.
+- **Rule:** a load of the app starts a sync round. After `page.goto` back to the app, prove the upload by the empty queue and the server record, not by a reply to your own press.
+
+## `completeReceiveStock` on a database with stock consumption
+
+- **Symptom:** the helper timed out waiting for `.signature img`; the signature canvas was 300×150 and took no ink (PR #2666).
+- **Wrong conclusion:** the driver cannot draw, or the helper's coordinates are off.
+- **Rule:** typing the quantity adds "Months of Stock" when the centre has a consumption average, and the canvas is replaced without its pad. Draw and Accept the signature before filling the quantity.
+
+## Expecting month details rows in the order they were saved
+
+- **Symptom:** the after-re-pair check on the receipts' batch numbers failed in its unrecorded try: a new device lists same-day rows in another order (PR #2666).
+- **Wrong conclusion:** a receipt is missing or changed.
+- **Rule:** compare same-day stock rows as a sorted set, and find a row by its batch and quantity, never by position.
