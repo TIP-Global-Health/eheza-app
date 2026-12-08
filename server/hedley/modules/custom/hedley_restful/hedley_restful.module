@@ -343,11 +343,17 @@ function hedley_restful_sanitize_name($value) {
  *   The name to store, e.g. "Désiré", or FALSE to leave the field unchanged.
  */
 function hedley_restful_upload_name($value) {
-  return hedley_restful_sanitize_name($value);
+  $name = hedley_restful_sanitize_name($value);
+
+  // Nothing typed could be kept, e.g. "😀": an edit keeps the stored name.
+  return $name === '' ? FALSE : $name;
 }
 
 /**
  * The value stored for an uploaded field that is not a name or a reference.
+ *
+ * Removes 4-byte characters, which utf8 cannot store, from every string in
+ * it, e.g. "0788123456😀" becomes "0788123456". Nothing else changes.
  *
  * @param mixed $value
  *   The value as uploaded: a string, a number, an array of them, or NULL.
@@ -356,7 +362,18 @@ function hedley_restful_upload_name($value) {
  *   The value to store.
  */
 function hedley_restful_sanitize_text($value) {
-  return $value;
+  if (is_array($value)) {
+    return array_map('hedley_restful_sanitize_text', $value);
+  }
+
+  if (!is_string($value)) {
+    return $value;
+  }
+
+  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $value);
+
+  // Not valid UTF-8: stored as sent, as before.
+  return $sanitized === NULL ? $value : $sanitized;
 }
 
 /**
