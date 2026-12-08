@@ -1569,8 +1569,8 @@ resolvePrePregnancyWeight =
 
 
 {-| The weight a visit's weight gain is measured from, without Healthy Start.
-The visit's own weight is left out, so the pregnancy's first weight is never
-judged against itself.
+The visit's own Nutrition Assessment weight is left out, so the pregnancy's
+first weight is never judged against itself.
 -}
 resolveGWGBaselineWeight : AssembledData -> Maybe WeightInKg
 resolveGWGBaselineWeight =
