@@ -6,6 +6,7 @@ import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..))
 import Backend.Person.Form exposing (PersonForm)
 import Backend.Person.Model exposing (Initiator(..))
 import EverySet
+import Pages.Person.Utils exposing (nationalIdToCheck)
 import RemoteData exposing (RemoteData(..))
 
 
@@ -77,8 +78,8 @@ fetchForCreateOrEdit related initiator db =
 {-| The registration form's national ID check against existing people.
 -}
 fetchNationalIdCheck : PersonForm -> List MsgIndexedDb
-fetchNationalIdCheck _ =
-    []
+fetchNationalIdCheck =
+    nationalIdToCheck >> Maybe.map (FetchPeopleByNationalId >> List.singleton) >> Maybe.withDefault []
 
 
 {-| Fetches the session a page was opened from, when it was opened from a group

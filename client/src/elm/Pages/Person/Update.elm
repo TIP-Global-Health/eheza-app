@@ -144,17 +144,6 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                                         -- we always have the ID of person being edited.
                                         |> Maybe.withDefault ( [], [] )
 
-                        Form.Input _ _ (Form.Field.String value) ->
-                            if String.length value > 13 then
-                                ( [ Backend.Model.FetchPeopleByNationalId value
-                                        |> App.Model.MsgIndexedDb
-                                  ]
-                                , []
-                                )
-
-                            else
-                                ( [], [] )
-
                         _ ->
                             ( [], [] )
             in
