@@ -1564,7 +1564,21 @@ resolvePreviouslyMeasuredHeight assembled =
 
 
 resolvePrePregnancyWeight : AssembledData -> Maybe WeightInKg
-resolvePrePregnancyWeight assembled =
+resolvePrePregnancyWeight =
+    resolvePrePregnancyWeightWithCurrentNutrition True
+
+
+{-| The weight a visit's weight gain is measured from, without Healthy Start.
+The visit's own weight is left out, so the pregnancy's first weight is never
+judged against itself.
+-}
+resolveGWGBaselineWeight : AssembledData -> Maybe WeightInKg
+resolveGWGBaselineWeight =
+    resolvePrePregnancyWeightWithCurrentNutrition False
+
+
+resolvePrePregnancyWeightWithCurrentNutrition : Bool -> AssembledData -> Maybe WeightInKg
+resolvePrePregnancyWeightWithCurrentNutrition includeCurrentNutrition assembled =
     let
         resolveWeight measurements =
             getMeasurementValueFunc measurements.lastMenstrualPeriod
@@ -1591,9 +1605,13 @@ resolvePrePregnancyWeight assembled =
         byNutritionAssessmentWeight =
             let
                 current =
-                    Maybe.map (\nutrition -> [ ( assembled.encounter.startDate, nutrition ) ])
-                        assembled.measurements.nutrition
-                        |> Maybe.withDefault []
+                    if includeCurrentNutrition then
+                        Maybe.map (\nutrition -> [ ( assembled.encounter.startDate, nutrition ) ])
+                            assembled.measurements.nutrition
+                            |> Maybe.withDefault []
+
+                    else
+                        []
 
                 nurseMeasurements =
                     List.filterMap
@@ -1626,14 +1644,6 @@ resolvePrePregnancyWeight assembled =
     Maybe.Extra.or byNurse byCHW
         |> Maybe.Extra.orElse byCurrent
         |> Maybe.Extra.orElse byNutritionAssessmentWeight
-
-
-{-| The weight a visit's weight gain is measured from, on sites without
-Healthy Start.
--}
-resolveGWGBaselineWeight : AssembledData -> Maybe WeightInKg
-resolveGWGBaselineWeight =
-    resolvePrePregnancyWeight
 
 
 {-| For Healthy Start.
