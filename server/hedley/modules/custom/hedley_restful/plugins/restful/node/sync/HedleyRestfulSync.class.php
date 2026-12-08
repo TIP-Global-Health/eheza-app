@@ -533,6 +533,8 @@ class HedleyRestfulSync extends \RestfulBase implements \RestfulDataProviderInte
         $main .= "  $k: $v";
       }
       foreach ($item['data'] as $k => $v) {
+        // The log and the incident go to the same utf8 database.
+        $v = hedley_restful_sanitize_text($v);
         $value = is_array($v) ? implode(', ', $v) : $v;
         $data .= "  $k: $value";
       }
