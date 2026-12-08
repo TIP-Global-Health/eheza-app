@@ -410,7 +410,7 @@ B-409	4	REFUTED	LOW			34	The native install/reset/upgrade scripts end with a boo
 B-410	4	IMPLEMENTED	LOW	2429	2434	34	`generateReleaseNotes` drops all GitHub enrichment when `origin` is an HTTPS remote, because it reads the org and repo f
 B-411	4	READY	LOW			34	`server/scripts/setup-dev` writes Drupal's settings files to the repository root instead of the docroot
 B-412	4	READY	LOW			34	Three exported field instances permit a shape the client decoder or the sync query cannot survive — the same poison-reco
-B-413	3	READY	MED			34	Every admin content list and CSV export shows soft-deleted content as live, because the views filter `node.status` and n
+B-413	3	IMPLEMENTED	MED	2655	2662	34	Every admin content list and CSV export shows soft-deleted content as live, because the views filter `node.status` and n
 B-414	4	IMPLEMENTED	LOW	2314	2315	34	`admin/content` offers two bulk operations the code forbids outright, so running either throws an uncaught exception mid
 B-415	4	CLOSED	LOW			34	The admin menu's "Create PMTCT Participation" link 404s: the exported path misspells the content type
 B-416	4	READY	LOW			34	`allowed_values` drift both ways: five values the app writes today are undeclared, and three prenatal fields still decla
@@ -613,7 +613,7 @@ B-612	4	READY	LOW			B-608	Dashboard: diabetes or gestational diabetes found from
 B-613	4	READY	LOW			B-608	Prenatal (nurse): diabetes found from a lab-history result gives no diabetes health education at the visit it is reporte
 B-614	3	IMPLEMENTED	LOW	2596	2601	B-573	NCD lab-results phase: when both phases refer to the hospital, the lab-results Referral task reads done from the initial
 B-615	3	READY	LOW		2555	B-573	NCD initial phase: a pregnant woman with hypertension AND diabetes or renal complications is referred to ANC services on
-B-616	4	READY	LOW			B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
+B-616	4	IMPLEMENTED	LOW	2657	2659	B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
 B-617	4	CLOSED	LOW			B-584	Completion report immunisations: two doses of one vaccine entered with the same date lose the last dose, so the next dos
 B-618	4	READY	LOW			B-584	Completion report (NCD): a recurrent test due 6 or 12 months after one done on the 29th–31st may not be expected on the 
 B-619	4	READY	LOW			B-584	Completion report (Prenatal): a tetanus dose the app offers at once because the last dose was before this pregnancy is n
@@ -665,7 +665,7 @@ B-664	4	CLOSED	LOW			B-226	Prenatal participant page: visits started the same da
 B-665	4	READY	LOW		2621	B-621	Sync on group-session photo pages: a general or health centre download reply that lands on the page can unbind Dropzone,
 B-666	3	READY	LOW		2620	B-575	Prenatal labs history (nurse): an urgent result for an earlier visit, entered from today's Complete previous tests, send
 B-667	4	READY	LOW		2629	B-250	Dashboard statistics: a patient merge or any change made from drush clears no statistics cache, so the dashboard keeps t
-B-668	4	READY	LOW		2629	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
+B-668	4	IMPLEMENTED	LOW	2658	2661	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
 B-669	4	PARKED	LOW	2642	2631	B-592	Outside Care: medicines for a diagnosis that was removed are kept in the record
 B-670	4	PARKED	LOW		2635	B-657	Report downloads (Completion, Statistical Queries, NCDA): a batch whose rows all hold an empty report payload sends the 
 B-671	4	IMPLEMENTED	LOW		2635	B-657	Admin report pages (Completion, Statistical Queries, Scoreboard): a failed or unreadable download leaves the page at "PE
@@ -678,7 +678,15 @@ B-677	4	READY	LOW		2644	B-611	Sync upload: a 4-byte character (emoji, "bold" let
 B-678	4	READY	LOW		2644	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
 B-679	4	READY	LOW		2645	B-522	Family Nutrition: an encounter loaded while two copies of a measurement are live may hold the older copy, so the nightly
 B-680	4	IMPLEMENTED			2631	88	Prenatal and NCD referral, Outside Care: four fixes that review added to PR #2631 have no test, so removing any of them 
-B-681	4	READY	LOW		2653	B-680	Outside Care (Prenatal and NCD): tapping the already-selected Yes on "new diagnosis" or "seen at another facility" empti
+B-681	4	IMPLEMENTED	LOW	2656	2660	B-680	Outside Care (Prenatal and NCD): tapping the already-selected Yes on "new diagnosis" or "seen at another facility" empti
+B-682	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): on a reopened saved record, a No then Yes brings back the saved "given medicine", medic
+B-683	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): unticking a diagnosis keeps the medicines picked for it, and they are saved
+B-684	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): a record saved with No, reopened and changed to Yes, shows the questions below already 
+B-685	4	READY	LOW		2659	B-616	HIV results form (Prenatal recurrent phase, partner HIV): follow-up questions left unanswered are saved as "None", read 
+B-686	4	READY	LOW		2661	B-668	Dashboard statistics: Prenatal and PMTCT figures still count a person marked deleted whose participant is live
+B-687	4	READY	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
+B-688	4	READY				89	NCD referral: the cleaning of an old record's stale hospital reason has no test (the NCD twin of B-680's third anchor)
+B-689	3	READY	LOW			89	Prenatal lab history: a positive result reported to a later visit, then corrected to negative, leaves the reported diagn
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers

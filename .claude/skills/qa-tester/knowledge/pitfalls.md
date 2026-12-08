@@ -1374,3 +1374,45 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the run ended its turn to wait for a background fixture chain, and stopped; the loop had to restart it (PR #2648).
 - **Wrong conclusion:** a `run_in_background` Bash job keeps a subagent's run alive until its notice.
 - **Rule:** in a watch-mode subagent never end the turn while anything is building. Start the chain in the background, then wait in the foreground with loops capped under 175 s (`for i in $(seq 1 34); do grep -q DONE out && break; sleep 5; done`), repeated.
+
+## A hold row planned on a path the PR changes on purpose
+
+- **Symptom:** "No then Yes still clears, as today" was first planned as a hold row; develop brought the follow-up back as Yes and the PR as unanswered (PR #2660).
+- **Wrong conclusion:** the difference is a FAIL, or the row is "same as develop".
+- **Rule:** before naming a row hold, read the diff's own comments and tests for that path. Where they state the new value, the row is a boundary row with that statement as its oracle, and the report names develop's value beside it.
+
+## Evidence below the fold of a recorded form (met a fourth time)
+
+- **Symptom:** test 8's video showed the 2/4 counter, but the unanswered follow-up question sat under the 13 diagnosis boxes; a `down(400)` repeated after each tap had also scrolled the first question off the top in test 1 (PR #2660).
+- **Wrong conclusion:** none; the report says the answer was read from the page.
+- **Rule:** the same pit. On Outside Care, 400 px shows all five questions from the form's top; scroll once per page draw, not once per tap, and scroll before the shot that proves a question below the diagnoses.
+
+## Reading a CSV export of two builds within a minute
+
+- **Symptom:** straight after the switch back to develop, `fetch('/admin/content/childs/csv')` returned the PR's 169 lines, without the deleted child (PR #2662).
+- **Wrong conclusion:** develop leaves deleted people out of the CSV too, or the module was not restored.
+- **Rule:** the views CSV answers with `Cache-Control: max-age=60`, so the browser hands back the other build's file. Fetch with `cache: 'no-store'` (a download by click is not cached), and check `function_exists` of a PR function after each `cc all`.
+
+## Downloading an admin CSV after filtering the list
+
+- **Symptom:** test 1's recorded check "CSV has the sibling" failed: the file held only the header (PR #2662).
+- **Wrong conclusion:** the PR empties the export.
+- **Rule:** the CSV link carries the list's filter, and a name filter gives an empty Children / Mothers CSV on develop too. Download from the unfiltered list, then filter. The same pit as "A new comparison check first run inside a recording".
+
+## A runner that deletes the video of a failed run
+
+- **Symptom:** a good 72 s restore video was removed because the last check expected ten measurements when only one of two deleted ones had been restored (PR #2662).
+- **Wrong conclusion:** a failed check means the video is worthless.
+- **Rule:** keep the video and judge after reading the log. Write each expected value from the state the script itself leaves, not from the first baseline.
+
+## Comparing a downloaded CSV with a fetched one
+
+- **Symptom:** "Groups CSV same as develop" failed on identical data (PR #2662).
+- **Wrong conclusion:** the PR changes the Groups export.
+- **Rule:** the file starts with a byte-order mark; `fetch().text()` drops it, a file read keeps it. Strip `\uFEFF` before comparing.
+
+## Following the admin lists' pager until it has no "next"
+
+- **Symptom:** a snapshot of every admin list took 196 s and asked for 200 pages of each (PR #2662).
+- **Wrong conclusion:** the lists are that long.
+- **Rule:** the lite pager shows "next" on every page. Stop on a page with no rows, or whose first row repeats.

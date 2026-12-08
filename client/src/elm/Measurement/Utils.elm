@@ -2512,26 +2512,6 @@ hivTestFormWithDefault form saved =
 
                     testPerformedTodayFromValue =
                         value.executionNote == TestNoteRunToday
-
-                    hivProgramHCValue =
-                        Maybe.map (EverySet.member HIVProgramHC)
-                            value.hivSigns
-                            |> Maybe.withDefault False
-
-                    partnerHIVPositiveValue =
-                        Maybe.map (EverySet.member PartnerHIVPositive)
-                            value.hivSigns
-                            |> Maybe.withDefault False
-
-                    partnerTakingARVValue =
-                        Maybe.map (EverySet.member PartnerTakingARV)
-                            value.hivSigns
-                            |> Maybe.withDefault False
-
-                    partnerSurpressedViralLoadValue =
-                        Maybe.map (EverySet.member PartnerSurpressedViralLoad)
-                            value.hivSigns
-                            |> Maybe.withDefault False
                 in
                 { knownAsPositive = or form.knownAsPositive (Just knownAsPositiveValue)
                 , testPerformed = valueConsideringIsDirtyField form.testPerformedDirty form.testPerformed testPerformedValue
@@ -2545,13 +2525,13 @@ hivTestFormWithDefault form saved =
                 , executionDateDirty = form.executionDateDirty
                 , testResult = maybeValueConsideringIsDirtyField form.testResultDirty form.testResult value.testResult
                 , testResultDirty = form.testResultDirty
-                , hivProgramHC = valueConsideringIsDirtyField form.hivProgramHCDirty form.hivProgramHC hivProgramHCValue
+                , hivProgramHC = maybeValueConsideringIsDirtyField form.hivProgramHCDirty form.hivProgramHC (hivSignAnswer HIVProgramHC value.hivSigns)
                 , hivProgramHCDirty = form.hivProgramHCDirty
-                , partnerHIVPositive = valueConsideringIsDirtyField form.partnerHIVPositiveDirty form.partnerHIVPositive partnerHIVPositiveValue
+                , partnerHIVPositive = maybeValueConsideringIsDirtyField form.partnerHIVPositiveDirty form.partnerHIVPositive (hivSignAnswer PartnerHIVPositive value.hivSigns)
                 , partnerHIVPositiveDirty = form.partnerHIVPositiveDirty
-                , partnerTakingARV = valueConsideringIsDirtyField form.partnerTakingARVDirty form.partnerTakingARV partnerTakingARVValue
+                , partnerTakingARV = maybeValueConsideringIsDirtyField form.partnerTakingARVDirty form.partnerTakingARV (hivSignAnswer PartnerTakingARV value.hivSigns)
                 , partnerTakingARVDirty = form.partnerTakingARVDirty
-                , partnerSurpressedViralLoad = valueConsideringIsDirtyField form.partnerSurpressedViralLoadDirty form.partnerSurpressedViralLoad partnerSurpressedViralLoadValue
+                , partnerSurpressedViralLoad = maybeValueConsideringIsDirtyField form.partnerSurpressedViralLoadDirty form.partnerSurpressedViralLoad (hivSignAnswer PartnerSurpressedViralLoad value.hivSigns)
                 , partnerSurpressedViralLoadDirty = form.partnerSurpressedViralLoadDirty
                 , dateSelectorPopupState = form.dateSelectorPopupState
                 }
@@ -2561,28 +2541,35 @@ hivTestFormWithDefault form saved =
 toHIVTestValueWithDefault : Maybe HIVTestValue -> HIVTestForm msg -> Maybe HIVTestValue
 toHIVTestValueWithDefault saved form =
     hivTestFormWithDefault form saved
-        |> toHIVTestValue
+        |> toHIVTestValue saved
 
 
-toHIVTestValue : HIVTestForm msg -> Maybe HIVTestValue
-toHIVTestValue form =
+toHIVTestValue : Maybe HIVTestValue -> HIVTestForm msg -> Maybe HIVTestValue
+toHIVTestValue saved form =
     Maybe.map
         (\executionNote ->
             let
+                answers =
+                    [ ( HIVProgramHC, form.hivProgramHC )
+                    , ( PartnerHIVPositive, form.partnerHIVPositive )
+                    , ( PartnerTakingARV, form.partnerTakingARV )
+                    , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
+                    ]
+
+                -- A test saved with a result but no answers keeps none while
+                -- its result is unchanged and no question is answered.
+                keepsNoAnswers =
+                    Maybe.map (\value -> value.testResult == form.testResult && isNothing value.hivSigns) saved
+                        |> Maybe.withDefault False
+
                 hivSigns =
                     -- The signs are asked under the result, so none are
                     -- saved without one: a withdrawn run leaves them behind.
-                    if isNothing form.testResult then
+                    if isNothing form.testResult || (keepsNoAnswers && List.all (Tuple.second >> isNothing) answers) then
                         Nothing
 
                     else
-                        [ ifNullableTrue HIVProgramHC form.hivProgramHC
-                        , ifNullableTrue PartnerHIVPositive form.partnerHIVPositive
-                        , ifNullableTrue PartnerTakingARV form.partnerTakingARV
-                        , ifNullableTrue PartnerSurpressedViralLoad form.partnerSurpressedViralLoad
-                        ]
-                            |> Maybe.Extra.combine
-                            |> Maybe.map (List.foldl EverySet.union EverySet.empty >> ifEverySetEmpty NoPrenatalHIVSign)
+                        hivSignsFromAnswers saved form.testResult answers
             in
             { executionNote = executionNote
             , executionDate = form.executionDate
