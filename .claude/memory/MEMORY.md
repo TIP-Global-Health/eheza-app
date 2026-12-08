@@ -82,3 +82,4 @@
 - [OCL/PIH concept mappings](ocl-pih-mappings.md) — `docs/ocl-pih-mappings` branch, `docs/ocl/README.md` entry point; upload only via `delta_upload.py`, and cutting a released source version is mandatory
 - [OpenMRS integration](openmrs-integration.md) — E-Heza→OpenFN→OpenMRS PoC: patient create (#1763) + prenatal encounter (#1766), REST not FHIR, Lightning credential gotchas
 - [drush advancedqueue needs --timeout](drush-advancedqueue-needs-timeout.md) — ⛔ `drush advancedqueue <queue>` polls forever without `--timeout=N`; kill via in-container PID
+- [Rwanda Pantheon cron never completes](rwanda-pantheon-cron-never-completes.md) — hourly `pantheon_cron` gets killed; cron finishes only every 3 h on a sync request, logging "re-run cron" bursts; suspect unindexed `cache_field` prune (2026-12-08)
