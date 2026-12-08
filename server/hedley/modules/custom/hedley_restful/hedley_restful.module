@@ -328,7 +328,7 @@ function hedley_restful_sanitize_name($value) {
   }
 
   // Variation selectors and the keycap mark count as accents (\p{M}).
-  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{10000}-\x{10FFFF}\x{FE00}-\x{FE0F}\x{20E3}]/u', '', $sanitized);
+  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{FE00}-\x{FE0F}\x{20E3}]/u', '', hedley_restful_sanitize_text($sanitized));
 
   return trim($sanitized);
 }
