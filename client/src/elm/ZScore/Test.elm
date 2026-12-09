@@ -23,7 +23,7 @@ import ZScore.Fixture.Wfhanthro
 import ZScore.Fixture.Wflanthro
 import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
 import ZScore.Utils exposing (zScoreBmiForAge, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
-import ZScore.View exposing (PlotConfig, headCircumferenceForAge0To2Config, heightForAgeConfig, plotPoints, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, yAxisLines)
+import ZScore.View exposing (PlotConfig, fromFiveYears, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotChildDataPoints, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
 
 
 type alias MonthsAndDays a =
@@ -2690,8 +2690,10 @@ all : Test
 all =
     describe "ZScore"
         [ calculateZScoreTest
+        , childPointsTest
         , unchangedChartsGridTest
         , weightForAge0To2GridTest
+        , xAxisLinesOverFiveTest
         , yAxisLinesTest
         , zeroToTwoChartsTest
         ]
@@ -3003,4 +3005,390 @@ unchangedChartsGridTest =
             \_ -> expectGrid weightForHeight0To5Config (gridOf (2 / 3) weightForHeight0To5Labelled)
         , test "weight-for-height 0-5 draws the same labels as before" <|
             \_ -> spaceAroundLabels weightForHeight0To5Config |> Expect.equal (labelsOf (List.range 1 15 |> List.map ((*) 2)))
+        ]
+
+
+xAxisLinesOverFiveTest : Test
+xAxisLinesOverFiveTest =
+    let
+        -- Where an age in months is plotted on the chart.
+        plottedX config months =
+            plotPoints config [ { x = months, y = config.input.minY } ]
+                |> List.head
+                |> Maybe.map Tuple.first
+                |> Maybe.withDefault -1
+
+        -- Each year line, then each line inside the frame for 3, 6 and 9
+        -- months past that year, paired with where that age is plotted.
+        linesAndAges config =
+            xAxisLines config
+                |> List.concatMap
+                    (\{ unit, position, innerPositions } ->
+                        ( position, plottedX config (toFloat (12 * unit)) )
+                            :: (List.map2
+                                    (\months innerPosition -> ( innerPosition, plottedX config (toFloat (12 * unit + months)) ))
+                                    config.xAxis.ageUnitBreakdown
+                                    innerPositions
+                                    |> List.filter (\( innerPosition, _ ) -> innerPosition <= config.output.maxX)
+                               )
+                    )
+
+        expectLinesOnAges config =
+            linesAndAges config
+                |> List.filter (\( line, age ) -> abs (line - age) > 0.01)
+                |> Expect.equal []
+
+        expectFifthBirthdayOnFirstLine config =
+            xAxisLines config
+                |> List.head
+                |> Maybe.map .position
+                |> Expect.equal (Just (plottedX config 60))
+    in
+    describe "On the charts for children over 5, each age line sits where that age is plotted"
+        [ test "weight-for-age 5-10: every year and quarter line" <|
+            \_ -> expectLinesOnAges weightForAge5To10Config
+        , test "height-for-age 5-19: every year and quarter line" <|
+            \_ -> expectLinesOnAges heightForAgeConfig5To19
+        , test "weight-for-age 5-10: a measurement on the 5th birthday is drawn on the 5 line" <|
+            \_ -> expectFifthBirthdayOnFirstLine weightForAge5To10Config
+        , test "height-for-age 5-19: a measurement on the 5th birthday is drawn on the 5 line" <|
+            \_ -> expectFifthBirthdayOnFirstLine heightForAgeConfig5To19
+        , test "the reference curves of both charts start at the left edge, at 5 years, for boys and girls" <|
+            \_ ->
+                let
+                    -- The age of the first reference row, and the 0-5 row for 60 months.
+                    firstRow config tables =
+                        fromFiveYears tables
+                            |> List.head
+                            |> Maybe.map (Tuple.mapFirst config.toFloatX)
+                            |> Expect.equal (Maybe.map (Tuple.pair config.input.minX) (Utils.AllDict.get (Days 1826) tables.byDay))
+
+                    bothSexes config tables =
+                        [ firstRow config tables.male, firstRow config tables.female ]
+                in
+                Maybe.map2 (\weight height -> bothSexes weightForAge5To10Config weight ++ bothSexes heightForAgeConfig5To19 height)
+                    (RemoteData.toMaybe testModel.weightForAge)
+                    (RemoteData.toMaybe testModel.lengthHeightForAge)
+                    |> Maybe.map (\expectations -> Expect.all (List.map always expectations) ())
+                    |> Maybe.withDefault (Expect.fail "the z-score fixtures did not decode")
+        ]
+
+
+{-| Where a measurement is drawn on a chart's frame, scaled straight from the
+chart's input bounds to its output bounds, with no clamping. Only meaningful for
+a measurement whose age (or length) and value both lie inside the chart.
+-}
+framePosition : PlotConfig x y -> ( Float, Float ) -> ( Float, Float )
+framePosition config ( x, y ) =
+    ( config.output.minX + (x - config.input.minX) * (config.output.maxX - config.output.minX) / (config.input.maxX - config.input.minX)
+    , config.output.maxY - (y - config.input.minY) * (config.output.maxY - config.output.minY) / (config.input.maxY - config.input.minY)
+    )
+
+
+{-| Compares the drawn points with the expected ones, in order, to three
+decimals, so a failure shows both lists side by side.
+-}
+expectDrawnPoints : List ( Float, Float ) -> List ( Float, Float ) -> Expectation
+expectDrawnPoints expected actual =
+    let
+        rounded =
+            List.map (Tuple.mapBoth (Round.round 3) (Round.round 3))
+    in
+    Expect.equal (rounded expected) (rounded actual)
+
+
+{-| Where the chart draws its labelled age line for a given year, for example
+the "5" line of the 5-10 weight chart.
+-}
+yearLinePosition : PlotConfig x y -> Int -> Float
+yearLinePosition config year =
+    xAxisLines config
+        |> List.filter (\line -> line.unit == year)
+        |> List.head
+        |> Maybe.map .position
+        |> Maybe.withDefault -1
+
+
+{-| The points the progress report draws for the child on each growth chart:
+the dots, and the line joining them, both come from `plotChildDataPoints`.
+
+The two charts for children aged five or more (height-for-age 5-19 and
+weight-for-age 5-10) are given the child's whole history in months, so they
+must leave out the measurements taken at ages outside the chart. The charts for
+children under five keep drawing everything they draw today.
+
+-}
+childPointsTest : Test
+childPointsTest =
+    let
+        height5To19 =
+            heightForAgeConfig5To19
+
+        weight5To10 =
+            weightForAge5To10Config
+
+        -- Height measurements of a child aged six, in months and centimetres.
+        heights months =
+            List.map (\( age, cm ) -> ( Months age, Centimetres cm )) months
+
+        -- Weight measurements in months and kilograms.
+        weights months =
+            List.map (\( age, kg ) -> ( Months age, Kilograms kg )) months
+
+        -- Where an in-range measurement is drawn, from plain numbers.
+        at config points =
+            List.map (Tuple.mapFirst toFloat >> framePosition config) points
+    in
+    describe "The child's points on the growth charts"
+        [ describe "height-for-age 5-19"
+            [ -- The issue's scenario: a child of six measured at 36, 48, 54
+              -- and 59 months, then again at 66 months. Only the 66-month
+              -- measurement is inside the chart; the earlier ones must not be
+              -- drawn at all, not even stacked on the "5" line.
+              test "For a child aged five or more, the height-for-age chart (5 to 19 years) draws only measurements taken at ages 5 to 19; earlier ones are not drawn" <|
+                \_ ->
+                    heights [ ( 36, 95 ), ( 48, 102 ), ( 54, 106 ), ( 59, 109 ), ( 66, 115 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints (at height5To19 [ ( 66, 115 ) ])
+            , test "height-for-age 5-19: a measurement taken at 59 months, one month before five, is not drawn" <|
+                \_ ->
+                    heights [ ( 59, 109 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints []
+            , -- A child who had only been measured before five: the chart
+              -- shows no child points at all.
+              test "height-for-age 5-19: a child measured only before age five has no points drawn" <|
+                \_ ->
+                    heights [ ( 12, 75 ), ( 24, 87 ), ( 36, 95 ), ( 48, 102 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints []
+            , test "height-for-age 5-19: measurements at 5 years, inside the chart, and at exactly 19 years are all drawn" <|
+                \_ ->
+                    heights [ ( 60, 110 ), ( 120, 138 ), ( 228, 170 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints (at height5To19 [ ( 60, 110 ), ( 120, 138 ), ( 228, 170 ) ])
+            , test "height-for-age 5-19: a measurement at exactly 19 years is drawn on the \"19\" line, the chart's right edge" <|
+                \_ ->
+                    heights [ ( 228, 170 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> List.map Tuple.first
+                        |> List.map (Round.round 3)
+                        |> Expect.equal [ Round.round 3 height5To19.output.maxX ]
+            ]
+        , describe "weight-for-age 5-10"
+            [ -- Weighed at 24 and 48 months (before the chart), at 66 and 100
+              -- months (inside), and at 126 and 150 months (after the chart).
+              test "The weight-for-age chart (5 to 10 years) draws only measurements taken at ages 5 to 10; earlier and later ones are not drawn" <|
+                \_ ->
+                    weights [ ( 24, 12 ), ( 48, 16 ), ( 66, 20 ), ( 100, 28 ), ( 126, 32 ), ( 150, 40 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints (at weight5To10 [ ( 66, 20 ), ( 100, 28 ) ])
+            , test "weight-for-age 5-10: a measurement taken at 59 months, one month before five, is not drawn" <|
+                \_ ->
+                    weights [ ( 59, 18 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints []
+            , test "weight-for-age 5-10: a measurement taken at 121 months, one month after ten, is not drawn" <|
+                \_ ->
+                    weights [ ( 121, 31 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints []
+            ]
+        , describe "the 5 and 10 year lines"
+            [ -- The neighbours one month either side make sure the point on
+              -- the line is the measurement taken on the birthday, not a
+              -- neighbour pushed onto the edge.
+              test "A measurement taken at exactly 5 years is drawn on the \"5\" line (height-for-age 5-19)" <|
+                \_ ->
+                    heights [ ( 59, 109 ), ( 60, 110 ), ( 61, 110.5 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints
+                            [ ( yearLinePosition height5To19 5, Tuple.second (framePosition height5To19 ( 60, 110 )) )
+                            , framePosition height5To19 ( 61, 110.5 )
+                            ]
+            , test "A measurement taken at exactly 5 years is drawn on the \"5\" line (weight-for-age 5-10)" <|
+                \_ ->
+                    weights [ ( 59, 18 ), ( 60, 18.3 ), ( 61, 18.5 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints
+                            [ ( yearLinePosition weight5To10 5, Tuple.second (framePosition weight5To10 ( 60, 18.3 )) )
+                            , framePosition weight5To10 ( 61, 18.5 )
+                            ]
+            , test "A measurement taken at exactly 10 years is drawn on the \"10\" line of the weight chart" <|
+                \_ ->
+                    weights [ ( 119, 30 ), ( 120, 30.5 ), ( 121, 31 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints
+                            [ framePosition weight5To10 ( 119, 30 )
+                            , ( yearLinePosition weight5To10 10, Tuple.second (framePosition weight5To10 ( 120, 30.5 )) )
+                            ]
+            , test "a measurement at exactly 5 years, alone, is drawn on the \"5\" line of both charts" <|
+                \_ ->
+                    Expect.all
+                        [ \_ ->
+                            heights [ ( 60, 110 ) ]
+                                |> plotChildDataPoints height5To19
+                                |> expectDrawnPoints [ ( yearLinePosition height5To19 5, Tuple.second (framePosition height5To19 ( 60, 110 )) ) ]
+                        , \_ ->
+                            weights [ ( 60, 18.3 ) ]
+                                |> plotChildDataPoints weight5To10
+                                |> expectDrawnPoints [ ( yearLinePosition weight5To10 5, Tuple.second (framePosition weight5To10 ( 60, 18.3 )) ) ]
+                        ]
+                        ()
+            ]
+        , describe "the child's line"
+            [ -- The measurements arrive out of order, with ages outside the
+              -- chart mixed in. The line (and the dots) are drawn from this
+              -- list in its order, so it must hold exactly the in-chart points,
+              -- youngest first.
+              test "The child's line joins only the points drawn on the chart, in order of age (weight-for-age 5-10)" <|
+                \_ ->
+                    weights [ ( 130, 35 ), ( 70, 21 ), ( 30, 13 ), ( 110, 30 ), ( 55, 18 ), ( 90, 25 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints (at weight5To10 [ ( 70, 21 ), ( 90, 25 ), ( 110, 30 ) ])
+            , test "The child's line joins only the points drawn on the chart, in order of age (height-for-age 5-19)" <|
+                \_ ->
+                    heights [ ( 150, 150 ), ( 40, 98 ), ( 72, 118 ), ( 12, 75 ), ( 96, 128 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints (at height5To19 [ ( 72, 118 ), ( 96, 128 ), ( 150, 150 ) ])
+            ]
+        , describe "values beyond the chart's scale"
+            [ test "A measurement taken at an age inside the chart, but whose value is beyond the chart's scale, is still drawn, at the top or bottom edge (height-for-age 5-19)" <|
+                \_ ->
+                    -- 85 cm is below the chart's 90 cm, 205 cm above its 200 cm.
+                    heights [ ( 72, 85 ), ( 80, 205 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints
+                            [ ( Tuple.first (framePosition height5To19 ( 72, 100 )), height5To19.output.maxY )
+                            , ( Tuple.first (framePosition height5To19 ( 80, 100 )), height5To19.output.minY )
+                            ]
+            , test "A measurement taken at an age inside the chart, but whose value is beyond the chart's scale, is still drawn, at the top or bottom edge (weight-for-age 5-10)" <|
+                \_ ->
+                    -- 8 kg is below the chart's 10 kg, 65 kg above its 60 kg.
+                    weights [ ( 66, 8 ), ( 100, 65 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints
+                            [ ( Tuple.first (framePosition weight5To10 ( 66, 20 )), weight5To10.output.maxY )
+                            , ( Tuple.first (framePosition weight5To10 ( 100, 20 )), weight5To10.output.minY )
+                            ]
+            , -- Both outside: an age before five and a value below the
+              -- scale. The age decides: it is not drawn.
+              test "a measurement taken before five whose value is also below the scale is not drawn" <|
+                \_ ->
+                    heights [ ( 48, 85 ) ]
+                        |> plotChildDataPoints height5To19
+                        |> expectDrawnPoints []
+            ]
+        , describe "a child over ten with no weight between 5 and 10"
+            [ -- Weighed before five and again after ten, never in between.
+              test "A child over ten with no weight measured between 5 and 10 sees the weight chart's reference curves with no child points" <|
+                \_ ->
+                    weights [ ( 24, 12 ), ( 48, 16 ), ( 126, 32 ), ( 138, 36 ) ]
+                        |> plotChildDataPoints weight5To10
+                        |> expectDrawnPoints []
+            , test "a child with no measurements at all has no points on either chart over five" <|
+                \_ ->
+                    Expect.all
+                        [ \_ -> plotChildDataPoints height5To19 [] |> expectDrawnPoints []
+                        , \_ -> plotChildDataPoints weight5To10 [] |> expectDrawnPoints []
+                        ]
+                        ()
+            ]
+        , childPointsUnderFiveTest
+        ]
+
+
+{-| The charts for children under five draw each measurement taken at an age
+the chart covers, as they do today, including a value beyond the chart's scale,
+which is drawn at its top or bottom edge.
+
+The weight-for-length and weight-for-height charts are drawn by length or
+height, not age: a length or height outside the chart is drawn at its nearest
+edge, as it is today. For example, a premature newborn measured at 44 cm is
+drawn on the left edge of the weight-for-length chart, which starts at 45 cm.
+
+-}
+childPointsUnderFiveTest : Test
+childPointsUnderFiveTest =
+    let
+        days =
+            List.map (\( age, value ) -> ( Days age, value ))
+
+        -- Expected positions of in-range measurements, youngest (or shortest) first.
+        at config =
+            List.map (framePosition config)
+
+        leftEdge config value =
+            ( config.output.minX, Tuple.second (framePosition config ( config.input.minX, value )) )
+
+        rightEdge config value =
+            ( config.output.maxX, Tuple.second (framePosition config ( config.input.minX, value )) )
+    in
+    describe "The charts for children under five draw every measurement taken at ages the chart covers, and every height beyond the weight-for-height scale at its edge, as they do now"
+        [ -- Ages from birth to the chart's last day, 792 days, arriving out of order.
+          test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: length-for-age 0-2" <|
+            \_ ->
+                days [ ( 400, Centimetres 76 ), ( 0, Centimetres 50 ), ( 792, Centimetres 88 ), ( 180, Centimetres 66 ) ]
+                    |> plotChildDataPoints heightForAgeConfig
+                    |> expectDrawnPoints (at heightForAgeConfig [ ( 0, 50 ), ( 180, 66 ), ( 400, 76 ), ( 792, 88 ) ])
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: weight-for-age 0-2" <|
+            \_ ->
+                days [ ( 400, Kilograms 9.5 ), ( 0, Kilograms 3.2 ), ( 792, Kilograms 12.4 ), ( 180, Kilograms 7.6 ) ]
+                    |> plotChildDataPoints weightForAgeConfig
+                    |> expectDrawnPoints (at weightForAgeConfig [ ( 0, 3.2 ), ( 180, 7.6 ), ( 400, 9.5 ), ( 792, 12.4 ) ])
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: head circumference 0-2" <|
+            \_ ->
+                days [ ( 400, Centimetres 46 ), ( 0, Centimetres 34 ), ( 792, Centimetres 48.5 ), ( 180, Centimetres 43 ) ]
+                    |> plotChildDataPoints headCircumferenceForAge0To2Config
+                    |> expectDrawnPoints (at headCircumferenceForAge0To2Config [ ( 0, 34 ), ( 180, 43 ), ( 400, 46 ), ( 792, 48.5 ) ])
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: weight-for-length 0-2, lengths inside the chart" <|
+            \_ ->
+                [ ( Length 75, Kilograms 9.5 ), ( Length 50, Kilograms 3.3 ), ( Length 62, Kilograms 6.4 ) ]
+                    |> plotChildDataPoints weightForHeightConfig
+                    |> expectDrawnPoints (at weightForHeightConfig [ ( 50, 3.3 ), ( 62, 6.4 ), ( 75, 9.5 ) ])
+        , test "The charts for children under five draw every measurement taken at ages the chart covers, as they do now: weight-for-height 0-5, heights inside the chart" <|
+            \_ ->
+                [ ( Height 105, Kilograms 17 ), ( Height 80, Kilograms 10.5 ), ( Height 92, Kilograms 13.6 ) ]
+                    |> plotChildDataPoints weightForHeight0To5Config
+                    |> expectDrawnPoints (at weightForHeight0To5Config [ ( 80, 10.5 ), ( 92, 13.6 ), ( 105, 17 ) ])
+        , -- A premature newborn measured shorter than the chart's 45 cm
+          -- start is still drawn, on the left edge, ahead of the later points.
+          test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-length 0-2, a newborn at 44 cm on the left edge" <|
+            \_ ->
+                [ ( Length 60, Kilograms 5.8 ), ( Length 44, Kilograms 2.1 ) ]
+                    |> plotChildDataPoints weightForHeightConfig
+                    |> expectDrawnPoints [ leftEdge weightForHeightConfig 2.1, framePosition weightForHeightConfig ( 60, 5.8 ) ]
+        , -- The weight-for-length chart ends at 110 cm.
+          test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-length 0-2, a child at 112 cm on the right edge" <|
+            \_ ->
+                [ ( Length 112, Kilograms 19 ), ( Length 100, Kilograms 15.5 ) ]
+                    |> plotChildDataPoints weightForHeightConfig
+                    |> expectDrawnPoints [ framePosition weightForHeightConfig ( 100, 15.5 ), rightEdge weightForHeightConfig 19 ]
+        , test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-height 0-5, a child at 44 cm on the left edge" <|
+            \_ ->
+                [ ( Height 70, Kilograms 8 ), ( Height 44, Kilograms 2.1 ) ]
+                    |> plotChildDataPoints weightForHeight0To5Config
+                    |> expectDrawnPoints [ leftEdge weightForHeight0To5Config 2.1, framePosition weightForHeight0To5Config ( 70, 8 ) ]
+        , -- The weight-for-height 0-5 chart ends at 120 cm.
+          test "Every height beyond the weight-for-height scale is drawn at its edge, as now: weight-for-height 0-5, a child at 122 cm on the right edge" <|
+            \_ ->
+                [ ( Height 122, Kilograms 23 ), ( Height 110, Kilograms 18.5 ) ]
+                    |> plotChildDataPoints weightForHeight0To5Config
+                    |> expectDrawnPoints [ framePosition weightForHeight0To5Config ( 110, 18.5 ), rightEdge weightForHeight0To5Config 23 ]
+        , test "weight-for-age 0-2: a value beyond the chart's scale, at an age the chart covers, is still drawn, at the top or bottom edge" <|
+            \_ ->
+                -- 1.2 kg is below the chart's 1.4 kg, 18.5 kg above its 17.8 kg.
+                days [ ( 0, Kilograms 1.2 ), ( 700, Kilograms 18.5 ) ]
+                    |> plotChildDataPoints weightForAgeConfig
+                    |> expectDrawnPoints
+                        [ ( weightForAgeConfig.output.minX, weightForAgeConfig.output.maxY )
+                        , ( Tuple.first (framePosition weightForAgeConfig ( 700, 5 )), weightForAgeConfig.output.minY )
+                        ]
+        , test "the charts for children under five draw nothing for a child with no measurements" <|
+            \_ ->
+                Expect.all
+                    [ \_ -> plotChildDataPoints heightForAgeConfig [] |> expectDrawnPoints []
+                    , \_ -> plotChildDataPoints weightForHeightConfig [] |> expectDrawnPoints []
+                    ]
+                    ()
         ]

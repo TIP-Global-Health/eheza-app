@@ -75,6 +75,7 @@ type StringIdHttpError
     = ErrorBadUrl
     | ErrorBadPayload String
     | ErrorBadStatus String
+    | ErrorBadStatusCode Int
     | ErrorNetworkError
     | ErrorTimeout
 
@@ -121,6 +122,7 @@ type TranslationId
     | Diagnostics
     | District
     | DownloadCSV
+    | DownloadFailedExplanation String
     | DownloadingExplanation
     | EmptyString
     | Encounters
@@ -859,6 +861,13 @@ translationSet transId =
 
         DownloadCSV ->
             { english = "Download CSV"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        DownloadFailedExplanation reason ->
+            { english = "The download from the server failed: " ++ reason ++ ". Reload the page to try again."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing
@@ -3788,6 +3797,13 @@ translateHttpError transId =
 
         ErrorBadStatus err ->
             { english = err
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        ErrorBadStatusCode code ->
+            { english = "The server answered with error " ++ String.fromInt code ++ "."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

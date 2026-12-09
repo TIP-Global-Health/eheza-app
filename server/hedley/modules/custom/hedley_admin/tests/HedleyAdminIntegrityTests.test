@@ -10,7 +10,8 @@
  *
  * Merges HedleyDevicePairingCode, HedleyUserPinCode, HedleyDeviceRevisions,
  * and HedleyScheduleIntegrity into a single test class to reduce the number
- * of Drupal installs in CI.
+ * of Drupal installs in CI. Also covers the admin content lists, which must
+ * leave out content marked deleted.
  */
 class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
@@ -39,7 +40,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
   public static function getInfo() {
     return [
       'name' => 'HedleyIntegrityTests',
-      'description' => 'Tests pairing codes, PIN codes, node deletion, and unpublishing constraints.',
+      'description' => 'Tests pairing codes, PIN codes, node deletion, unpublishing constraints, and admin lists of deleted content.',
       'group' => 'Hedley',
     ];
   }
@@ -62,6 +63,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *      as the example).
    *   4. Session unpublishing -- forbidden.
    *   5. Person association fields -- the canonical list is complete.
+   *   6. Admin content lists -- content marked deleted is left out.
    */
   public function testIntegrityInvariants() {
     // 1. Device pairing code.
@@ -154,6 +156,68 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
     // 5. The canonical person-association-field list is complete.
     $this->checkPersonAssociationFieldsAreComplete();
+
+    // 6. Admin content lists leave out content marked deleted.
+    $this->checkAdminListsLeaveOutDeletedContent();
+    $this->checkChildWithOnlyDeletedMotherStaysListed();
+    $this->checkDeletedLinkAddsNoMeasurementRow();
+  }
+
+  /**
+   * A deleted link to a second mother leaves the child's ledger unchanged.
+   *
+   * The ledger shows one row per group encounter, with the live mother.
+   */
+  protected function checkDeletedLinkAddsNoMeasurementRow() {
+    $live_name = 'Mrowlive' . $this->randomName(8);
+    $gone_name = 'Mrowgone' . $this->randomName(8);
+    $live = $this->createNamedPerson($live_name, 'female', '1995-03-10');
+    $gone = $this->createNamedPerson($gone_name, 'female', '1995-03-10');
+    $child = $this->createNamedPerson('Crow' . $this->randomName(8), 'male', '2024-01-15');
+    // The deleted link comes first, so it is the row a database meets first.
+    $gone_link = $this->createRelationship($gone, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    $this->createRelationship($live, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    $this->setDeletedFlag($gone_link, TRUE);
+
+    $session = $this->createSession($this->createClinic($this->createHealthCenter()));
+    $measured = strtotime('2025-06-15 12:00:00');
+    $this->createWeight('weight', $session, $child, 15.37, $measured);
+    $this->createHeight('height', $session, $child, 70.11, $measured);
+    $this->createMuac('muac', $session, $child, 13.29, $measured);
+
+    $this->drupalGet('admin/ledger/' . $child);
+    $this->assertEqual(substr_count($this->drupalGetContent(), '15.37'), 1, 'The ledger of a child with a deleted link lists the group encounter once.');
+    $this->assertText($live_name, 'The ledger row shows the live mother.');
+    $this->assertNoText($gone_name, 'The ledger does not show the mother behind the deleted link.');
+  }
+
+  /**
+   * A live child whose only mother is marked deleted stays under Children.
+   *
+   * Marking the mother deleted also marks the link to the child deleted. The
+   * child is still listed under Children, without that mother, and not under
+   * Mothers.
+   */
+  protected function checkChildWithOnlyDeletedMotherStaysListed() {
+    $mother_name = 'Monly' . $this->randomName(8);
+    $child_name = 'Conly' . $this->randomName(8);
+    $mother = $this->createNamedPerson($mother_name, 'female', '1995-03-10');
+    $child = $this->createNamedPerson($child_name, 'male', '2024-01-15');
+    $this->createRelationship($mother, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    $this->setDeletedFlag($mother, TRUE);
+
+    $this->drupalGet('admin/content/children');
+    $rows = $this->nameRows($child_name);
+    $this->assertEqual(count($rows), 1, 'A live child whose only mother is marked deleted is listed under Children.');
+    foreach ($rows as $row) {
+      $this->assertTrue(strpos($row, $mother_name) === FALSE, 'Their row on Children does not show the deleted mother.');
+    }
+
+    $rows = $this->fetchCsv('admin/content/childs/csv');
+    $this->assertIdentical($this->csvValue($rows, $child_name, 'Mother / Caregiver'), '', 'Their row in the Children CSV shows no mother.');
+
+    $this->drupalGet('admin/content/mothers');
+    $this->assertEqual(count($this->nameRows($child_name)), 0, 'A live child whose only mother is marked deleted is not listed under Mothers.');
   }
 
   /**
@@ -201,6 +265,867 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
         '@declared' => implode(', ', $declared),
       ])
     );
+  }
+
+  /**
+   * Admin content lists leave out content marked deleted.
+   *
+   * Marking content deleted - the delete action, the patient merge, the daily
+   * duplicate-measurement sweep - sets its field_deleted flag and leaves the
+   * node published. A list that decides what is live by publication status
+   * alone keeps showing it.
+   *
+   * The scenario builds people, relationships, group encounters and
+   * measurements in every stored shape of that flag: TRUE, FALSE, and no row
+   * at all (older content, created before the field had a default). Then it
+   * reads each admin page and CSV export the way an administrator does.
+   *
+   * There is one check per expected behaviour, and each of their assertion
+   * messages starts with that behaviour's name in brackets, so a CI failure
+   * names the behaviour it breaks. The restore check runs last, because it
+   * changes the content the others read.
+   */
+  protected function checkAdminListsLeaveOutDeletedContent() {
+    $fixture = $this->createAdminListsFixture();
+    $this->loginAsAdministrator();
+
+    $this->checkDeletedPersonIsNotListedUnderChildrenOrMothers($fixture);
+    $this->checkDeletedGroupEncounterIsNotListed($fixture);
+    $this->checkDeletedMeasurementIsNotListed($fixture);
+    $this->checkChildAndMotherRowsShowNoDeletedLinkOrPerson($fixture);
+    $this->checkContentNotMarkedDeletedIsListedAsBefore($fixture);
+    $this->checkGroupsAndNursesListsAreUnchanged($fixture);
+    $this->checkContentPageStillListsDeletedContent($fixture);
+    $this->checkRestoredContentAppearsInTheListsAgain($fixture);
+  }
+
+  /**
+   * Builds the content the admin-list checks read.
+   *
+   * People:
+   *
+   *   - mother_live + child_live: an ordinary family, flag stored FALSE.
+   *   - mother_never + child_never: the same, with no flag row at all, on
+   *     the people and on the relationship between them.
+   *   - child_link_1 and child_link_2 each have two mothers, mother_link_a
+   *     and mother_link_z, and one of the two links is deleted - the
+   *     a-link for child_link_1, the z-link for child_link_2. The Children
+   *     page shows MIN(mother name) and its CSV shows MAX(mother name), so
+   *     between the two children each list has one where the mother behind
+   *     the deleted link is the one an aggregate would pick.
+   *   - child_of_deleted_1 and child_of_deleted_2 the same way, except that
+   *     it is the mother who is marked deleted (mother_deleted_a,
+   *     mother_deleted_z) while the link stays live; the other mother is
+   *     mother_kept_z / mother_kept_a.
+   *   - mother_of_deleted has three children: child_kept (live),
+   *     child_deleted_link_live (marked deleted, link kept live) and
+   *     child_deleted (marked deleted, and its link with it, as the delete
+   *     cascade leaves it).
+   *   - child_measured (with mother_measured) carries the measurements, and
+   *     mother_fp_live / mother_fp_deleted each have one family planning.
+   *
+   * Marking a person deleted cascades to their relationships (see
+   * hedley_person_process_deleted_update()), so where a link is meant to
+   * stay live it is set back to FALSE right after.
+   *
+   * Group encounters: session_live (FALSE), session_never (no row),
+   * session_deleted (TRUE, no measurements), and session_1 .. session_4 for
+   * the measurements.
+   *
+   * Measurements of child_measured, all dated 2025-06-15 so that the
+   * historical child page's default date range shows them. The ledger
+   * groups by group encounter and joins exactly one weight, one height and
+   * one MUAC to each, so each of session_2 .. session_4 has one of the three
+   * deleted and the others live:
+   *
+   *   - session_1: weight 16.21 (no flag row), height 71.43, MUAC 13.71.
+   *   - session_2: weight 17.93 DELETED, height 72.57, MUAC 13.84.
+   *   - session_3: weight 16.48, height 73.69 DELETED, MUAC 13.96.
+   *   - session_4: weight 16.75, height 74.81, MUAC 14.29 DELETED.
+   *
+   * No value is a substring of another, nor of any BMI or z-score the
+   * pages also print.
+   *
+   * @return array
+   *   Node IDs keyed by role, under 'people', 'relationships', 'sessions',
+   *   'measurements'; names and titles under 'names' and 'titles'; the
+   *   measurement values under 'live_values', 'deleted_values' and
+   *   'ledger_live_values'.
+   */
+  protected function createAdminListsFixture() {
+    $fixture = [];
+
+    $health_center_id = $this->createHealthCenter();
+    $clinic_id = $this->createClinic($health_center_id);
+    $nurse = $this->drupalCreateNode(['type' => 'nurse']);
+    $fixture['clinic'] = $clinic_id;
+    $fixture['nurse'] = $nurse->nid;
+
+    // Name prefixes. The "Aa" and "Zz" ones decide which of a child's two
+    // mothers MIN() and MAX() pick.
+    $people = [
+      'mother_live' => ['Mlive', 'female'],
+      'child_live' => ['Clive', 'male'],
+      'mother_never' => ['Mnever', 'female'],
+      'child_never' => ['Cnever', 'male'],
+      'mother_link_a' => ['Aalink', 'female'],
+      'mother_link_z' => ['Zzlink', 'female'],
+      'child_link_1' => ['Clinkone', 'male'],
+      'child_link_2' => ['Clinktwo', 'male'],
+      'mother_deleted_a' => ['Aadeleted', 'female'],
+      'mother_deleted_z' => ['Zzdeleted', 'female'],
+      'mother_kept_a' => ['Aakept', 'female'],
+      'mother_kept_z' => ['Zzkept', 'female'],
+      'child_of_deleted_1' => ['Cofdelone', 'male'],
+      'child_of_deleted_2' => ['Cofdeltwo', 'male'],
+      'mother_of_deleted' => ['Mofdeleted', 'female'],
+      'child_kept' => ['Ckept', 'male'],
+      'child_deleted_link_live' => ['Cdellinklive', 'male'],
+      'child_deleted' => ['Cdeleted', 'male'],
+      'mother_measured' => ['Mmeasured', 'female'],
+      'child_measured' => ['Cmeasured', 'male'],
+      'mother_fp_live' => ['Mfplive', 'female'],
+      'mother_fp_deleted' => ['Mfpdeleted', 'female'],
+    ];
+    foreach ($people as $key => $person) {
+      list($prefix, $gender) = $person;
+      $name = $prefix . $this->randomName(8);
+      $birth_date = $gender == 'female' ? '1995-03-10' : '2024-01-15';
+      $fixture['people'][$key] = $this->createNamedPerson($name, $gender, $birth_date);
+      $fixture['names'][$key] = $name;
+    }
+    $p = $fixture['people'];
+
+    $links = [
+      'live' => ['mother_live', 'child_live'],
+      'never' => ['mother_never', 'child_never'],
+      'link_1a' => ['mother_link_a', 'child_link_1'],
+      'link_1z' => ['mother_link_z', 'child_link_1'],
+      'link_2a' => ['mother_link_a', 'child_link_2'],
+      'link_2z' => ['mother_link_z', 'child_link_2'],
+      'of_deleted_1a' => ['mother_deleted_a', 'child_of_deleted_1'],
+      'of_deleted_1z' => ['mother_kept_z', 'child_of_deleted_1'],
+      'of_deleted_2a' => ['mother_kept_a', 'child_of_deleted_2'],
+      'of_deleted_2z' => ['mother_deleted_z', 'child_of_deleted_2'],
+      'kept' => ['mother_of_deleted', 'child_kept'],
+      'deleted_link_live' => ['mother_of_deleted', 'child_deleted_link_live'],
+      'deleted' => ['mother_of_deleted', 'child_deleted'],
+      'measured' => ['mother_measured', 'child_measured'],
+    ];
+    foreach ($links as $key => $link) {
+      list($mother, $child) = $link;
+      $fixture['relationships'][$key] = $this->createRelationship($p[$mother], $p[$child], HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    }
+    $r = $fixture['relationships'];
+
+    foreach (['live', 'never', 'deleted', '1', '2', '3', '4'] as $key) {
+      $session_id = $this->createSession($clinic_id);
+      $fixture['sessions'][$key] = $session_id;
+      $fixture['titles']['session_' . $key] = node_load($session_id, NULL, TRUE)->title;
+    }
+    $s = $fixture['sessions'];
+
+    $measured = strtotime('2025-06-15 12:00:00');
+    $child = $p['child_measured'];
+    $fixture['measurements'] = [
+      'weight_1' => $this->createWeight('weight', $s['1'], $child, 16.21, $measured),
+      'height_1' => $this->createHeight('height', $s['1'], $child, 71.43, $measured),
+      'muac_1' => $this->createMuac('muac', $s['1'], $child, 13.71, $measured),
+      'weight_2' => $this->createWeight('weight', $s['2'], $child, 17.93, $measured),
+      'height_2' => $this->createHeight('height', $s['2'], $child, 72.57, $measured),
+      'muac_2' => $this->createMuac('muac', $s['2'], $child, 13.84, $measured),
+      'weight_3' => $this->createWeight('weight', $s['3'], $child, 16.48, $measured),
+      'height_3' => $this->createHeight('height', $s['3'], $child, 73.69, $measured),
+      'muac_3' => $this->createMuac('muac', $s['3'], $child, 13.96, $measured),
+      'weight_4' => $this->createWeight('weight', $s['4'], $child, 16.75, $measured),
+      'height_4' => $this->createHeight('height', $s['4'], $child, 74.81, $measured),
+      'muac_4' => $this->createMuac('muac', $s['4'], $child, 14.29, $measured),
+      'fp_live' => $this->createFamilyPlanning($p['mother_fp_live'], $s['1'], $measured),
+      'fp_deleted' => $this->createFamilyPlanning($p['mother_fp_deleted'], $s['1'], $measured),
+    ];
+    $m = $fixture['measurements'];
+    $fixture['titles']['weight_2'] = node_load($m['weight_2'], NULL, TRUE)->title;
+
+    $fixture['live_values'] = [
+      '16.21',
+      '71.43',
+      '13.71',
+      '72.57',
+      '13.84',
+      '16.48',
+      '13.96',
+      '16.75',
+      '74.81',
+    ];
+    $fixture['deleted_values'] = ['17.93', '73.69', '14.29'];
+    // Only session_1 has all three measurements live, so only its row is
+    // sure to stay in the ledger.
+    $fixture['ledger_live_values'] = ['16.21', '71.43', '13.71'];
+
+    // People marked deleted. The cascade deletes their links too; the links
+    // meant to stay live are set back.
+    $deleted_people = [
+      'mother_deleted_a',
+      'mother_deleted_z',
+      'child_deleted_link_live',
+      'child_deleted',
+    ];
+    foreach ($deleted_people as $key) {
+      $this->setDeletedFlag($p[$key], TRUE);
+    }
+    foreach (['of_deleted_1a', 'of_deleted_2z', 'deleted_link_live'] as $key) {
+      $this->setDeletedFlag($r[$key], FALSE);
+    }
+
+    // Links deleted while both people stay live.
+    $this->setDeletedFlag($r['link_1a'], TRUE);
+    $this->setDeletedFlag($r['link_2z'], TRUE);
+
+    $this->setDeletedFlag($s['deleted'], TRUE);
+
+    foreach (['weight_2', 'height_3', 'muac_4', 'fp_deleted'] as $key) {
+      $this->setDeletedFlag($m[$key], TRUE);
+    }
+
+    // Last, once nothing saves these nodes again: no flag row at all.
+    $this->removeDeletedFlag($p['mother_never']);
+    $this->removeDeletedFlag($p['child_never']);
+    $this->removeDeletedFlag($r['never']);
+    $this->removeDeletedFlag($s['never']);
+    $this->removeDeletedFlag($m['weight_1']);
+
+    return $fixture;
+  }
+
+  /**
+   * A person marked deleted is not listed under Children or Mothers.
+   *
+   * Nor in their CSV exports. Two children and two mothers are marked
+   * deleted; for one of each the relationship stays live, so the list cannot
+   * drop them only because their relationship is gone.
+   *
+   * A person is looked for in the list's Name column only: a deleted mother
+   * shown beside a child is the business of
+   * checkChildAndMotherRowsShowNoDeletedLinkOrPerson().
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkDeletedPersonIsNotListedUnderChildrenOrMothers(array $fixture) {
+    $label = '[Deleted person not listed under Children or Mothers]';
+    $deleted = [
+      'child_deleted_link_live',
+      'child_deleted',
+      'mother_deleted_a',
+      'mother_deleted_z',
+    ];
+
+    foreach ($this->adminPersonLists() as $paths) {
+      $this->drupalGet($paths['page']);
+      foreach ($deleted as $key) {
+        $this->assertEqual(count($this->nameRows($fixture['names'][$key])), 0, format_string('@label @key is not listed on @path.', [
+          '@label' => $label,
+          '@key' => $key,
+          '@path' => $paths['page'],
+        ]));
+      }
+
+      $names = $this->csvColumn($this->fetchCsv($paths['csv']), 'Name');
+      foreach ($deleted as $key) {
+        $this->assertFalse(in_array($fixture['names'][$key], $names, TRUE), format_string('@label @key is not in @path.', [
+          '@label' => $label,
+          '@key' => $key,
+          '@path' => $paths['csv'],
+        ]));
+      }
+    }
+  }
+
+  /**
+   * A group encounter marked deleted is not listed under Group Encounters.
+   *
+   * Nor in its CSV export. The page is matched on the ID column, the CSV,
+   * which has no ID, on the encounter's title.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkDeletedGroupEncounterIsNotListed(array $fixture) {
+    $label = '[Deleted group encounter not listed]';
+
+    $this->drupalGet('admin/content/sessions');
+    $this->assertEqual(count($this->sessionIdCells($fixture['sessions']['deleted'])), 0, "$label The deleted group encounter is not listed on admin/content/sessions.");
+
+    $titles = $this->csvColumn($this->fetchCsv('admin/content/sessions/csv'), 'Name');
+    $this->assertFalse(in_array($fixture['titles']['session_deleted'], $titles, TRUE), "$label The deleted group encounter is not in admin/content/sessions/csv.");
+  }
+
+  /**
+   * A measurement marked deleted is not listed anywhere measurements are.
+   *
+   * Under Measurements, its CSV export, the historical child and mother
+   * measurement pages, and a child's ledger. On the ledger each deleted
+   * measurement is the only one of its kind in its group encounter, so a
+   * row that still shows it cannot be one that merely picked another.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkDeletedMeasurementIsNotListed(array $fixture) {
+    $label = '[Deleted measurement not listed]';
+    $ledger = 'admin/ledger/' . $fixture['people']['child_measured'];
+
+    $pages = [
+      'admin/content/measurements',
+      'admin/measurement-historical-child',
+      $ledger,
+    ];
+    foreach ($pages as $path) {
+      $this->drupalGet($path);
+      foreach ($fixture['deleted_values'] as $value) {
+        $this->assertNoText($value, format_string('@label The deleted measurement @value is not shown on @path.', [
+          '@label' => $label,
+          '@value' => $value,
+          '@path' => $path,
+        ]));
+      }
+    }
+
+    $this->fetchCsv('admin/content/measurements/csv');
+    $csv = $this->drupalGetContent();
+    foreach ($fixture['deleted_values'] as $value) {
+      $this->assertTrue(strpos($csv, $value) === FALSE, "$label The deleted measurement $value is not in admin/content/measurements/csv.");
+    }
+
+    // A family planning row is told apart by its mother's name.
+    $this->drupalGet('admin/measurement-historical-mother');
+    $this->assertNoText($fixture['names']['mother_fp_deleted'], "$label The deleted family planning is not shown on admin/measurement-historical-mother.");
+  }
+
+  /**
+   * Child and mother rows show nobody through a deleted link or person.
+   *
+   * A child's row shows no mother whose link to the child was deleted, or
+   * who is marked deleted; a mother's row shows no such child. Each child
+   * here also has a live mother, who is the one its row shows - so the
+   * child is still listed and the check is not passed by a missing row. A
+   * mother's row counts the children, so a mother with one live child and
+   * one or two gone must count 1.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkChildAndMotherRowsShowNoDeletedLinkOrPerson(array $fixture) {
+    $label = '[Rows show no deleted link or person]';
+    $names = $fixture['names'];
+
+    // Child => [mother who must not be shown, mother who is shown].
+    $children = [
+      'child_link_1' => ['mother_link_a', 'mother_link_z'],
+      'child_link_2' => ['mother_link_z', 'mother_link_a'],
+      'child_of_deleted_1' => ['mother_deleted_a', 'mother_kept_z'],
+      'child_of_deleted_2' => ['mother_deleted_z', 'mother_kept_a'],
+    ];
+
+    $this->drupalGet('admin/content/children');
+    foreach ($children as $child => $mothers) {
+      list($gone, $kept) = $mothers;
+      $rows = $this->nameRows($names[$child]);
+      $this->assertEqual(count($rows), 1, "$label $child is listed once on admin/content/children.");
+      foreach ($rows as $row) {
+        $this->assertTrue(strpos($row, $names[$gone]) === FALSE, "$label The admin/content/children row of $child does not show $gone.");
+        $this->assertTrue(strpos($row, $names[$kept]) !== FALSE, "$label The admin/content/children row of $child shows its live mother $kept.");
+      }
+    }
+
+    $rows = $this->fetchCsv('admin/content/childs/csv');
+    foreach ($children as $child => $mothers) {
+      list($gone, $kept) = $mothers;
+      $mother = $this->csvValue($rows, $names[$child], 'Mother / Caregiver');
+      $this->assertNotEqual($mother, $names[$gone], "$label The admin/content/childs/csv row of $child does not show $gone.");
+      $this->assertEqual($mother, $names[$kept], "$label The admin/content/childs/csv row of $child shows its live mother $kept.");
+    }
+
+    $mothers = ['mother_link_a', 'mother_link_z', 'mother_of_deleted'];
+
+    $this->drupalGet('admin/content/mothers');
+    foreach ($mothers as $mother) {
+      $this->assertIdentical($this->childrenCount($names[$mother]), '1', "$label The admin/content/mothers row of $mother counts only her one live child.");
+    }
+
+    $rows = $this->fetchCsv('admin/content/mothers/csv');
+    foreach ($mothers as $mother) {
+      $this->assertIdentical($this->csvValue($rows, $names[$mother], 'Children'), '1', "$label The admin/content/mothers/csv row of $mother counts only her one live child.");
+    }
+  }
+
+  /**
+   * Content not marked deleted is listed exactly as before.
+   *
+   * Including content whose deleted flag was never set: the "never" family,
+   * session_never and session_1's weight have no flag row at all, which is
+   * how older content is stored. The rest has the flag stored FALSE.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkContentNotMarkedDeletedIsListedAsBefore(array $fixture) {
+    $label = '[Content not marked deleted listed as before]';
+    $names = $fixture['names'];
+    $sessions = $fixture['sessions'];
+    $m = $fixture['measurements'];
+
+    // The "no flag row" shape is what this check is about, so make sure
+    // nothing has written one since the fixture removed it.
+    $never = [
+      $fixture['people']['mother_never'],
+      $fixture['people']['child_never'],
+      $fixture['relationships']['never'],
+      $sessions['never'],
+      $m['weight_1'],
+    ];
+    $rows = db_select('field_data_field_deleted', 'fd')
+      ->condition('fd.entity_type', 'node')
+      ->condition('fd.entity_id', $never, 'IN')
+      ->countQuery()
+      ->execute()
+      ->fetchField();
+    $this->assertEqual($rows, 0, "$label The never-set content still has no deleted flag stored.");
+
+    $families = [
+      'child_live' => 'mother_live',
+      'child_never' => 'mother_never',
+    ];
+
+    $this->drupalGet('admin/content/children');
+    foreach ($families as $child => $mother) {
+      $rows = $this->nameRows($names[$child]);
+      $this->assertEqual(count($rows), 1, "$label $child is listed once on admin/content/children.");
+      foreach ($rows as $row) {
+        $this->assertTrue(strpos($row, $names[$mother]) !== FALSE, "$label The admin/content/children row of $child shows $mother.");
+      }
+    }
+    foreach (['child_kept', 'child_measured'] as $child) {
+      $this->assertEqual(count($this->nameRows($names[$child])), 1, "$label $child is listed once on admin/content/children.");
+    }
+
+    $rows = $this->fetchCsv('admin/content/childs/csv');
+    foreach ($families as $child => $mother) {
+      $this->assertEqual($this->csvValue($rows, $names[$child], 'Mother / Caregiver'), $names[$mother], "$label The admin/content/childs/csv row of $child shows $mother.");
+    }
+    foreach (['child_kept', 'child_measured'] as $child) {
+      $this->assertTrue(in_array($names[$child], $this->csvColumn($rows, 'Name'), TRUE), "$label $child is in admin/content/childs/csv.");
+    }
+
+    $this->drupalGet('admin/content/mothers');
+    foreach ($families as $mother) {
+      $this->assertIdentical($this->childrenCount($names[$mother]), '1', "$label The admin/content/mothers row of $mother counts her one child.");
+    }
+    foreach (['mother_kept_a', 'mother_kept_z', 'mother_fp_live'] as $mother) {
+      $this->assertEqual(count($this->nameRows($names[$mother])), 1, "$label $mother is listed once on admin/content/mothers.");
+    }
+
+    $rows = $this->fetchCsv('admin/content/mothers/csv');
+    foreach ($families as $mother) {
+      $this->assertIdentical($this->csvValue($rows, $names[$mother], 'Children'), '1', "$label The admin/content/mothers/csv row of $mother counts her one child.");
+    }
+    foreach (['mother_kept_a', 'mother_kept_z', 'mother_fp_live'] as $mother) {
+      $this->assertTrue(in_array($names[$mother], $this->csvColumn($rows, 'Name'), TRUE), "$label $mother is in admin/content/mothers/csv.");
+    }
+
+    $listed_sessions = ['live', 'never', '1'];
+    $this->drupalGet('admin/content/sessions');
+    foreach ($listed_sessions as $key) {
+      $this->assertEqual(count($this->sessionIdCells($sessions[$key])), 1, "$label session_$key is listed on admin/content/sessions.");
+    }
+    $titles = $this->csvColumn($this->fetchCsv('admin/content/sessions/csv'), 'Name');
+    foreach ($listed_sessions as $key) {
+      $this->assertTrue(in_array($fixture['titles']['session_' . $key], $titles, TRUE), "$label session_$key is in admin/content/sessions/csv.");
+    }
+
+    foreach (['admin/content/measurements', 'admin/measurement-historical-child'] as $path) {
+      $this->drupalGet($path);
+      foreach ($fixture['live_values'] as $value) {
+        $this->assertText($value, "$label The measurement $value is shown on $path.");
+      }
+    }
+
+    $this->fetchCsv('admin/content/measurements/csv');
+    $csv = $this->drupalGetContent();
+    foreach ($fixture['live_values'] as $value) {
+      $this->assertTrue(strpos($csv, $value) !== FALSE, "$label The measurement $value is in admin/content/measurements/csv.");
+    }
+
+    $ledger = 'admin/ledger/' . $fixture['people']['child_measured'];
+    $this->drupalGet($ledger);
+    foreach ($fixture['ledger_live_values'] as $value) {
+      $this->assertText($value, "$label The measurement $value is shown on $ledger.");
+    }
+
+    $this->drupalGet('admin/measurement-historical-mother');
+    $this->assertText($names['mother_fp_live'], "$label The live family planning is shown on admin/measurement-historical-mother.");
+  }
+
+  /**
+   * The Groups and Nurses lists are unchanged.
+   *
+   * Groups and nurses have no deleted flag, so a fix that filters on it must
+   * leave these lists alone rather than drop every row.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkGroupsAndNursesListsAreUnchanged(array $fixture) {
+    $label = '[Groups and Nurses lists unchanged]';
+    $clinic = node_load($fixture['clinic'], NULL, TRUE)->title;
+    $nurse = node_load($fixture['nurse'], NULL, TRUE)->title;
+
+    $this->drupalGet('admin/content/clinics');
+    $this->assertEqual(count($this->nameRows($clinic)), 1, "$label The group is listed on admin/content/clinics.");
+
+    $this->assertTrue(in_array($clinic, $this->csvColumn($this->fetchCsv('admin/content/clinics/csv'), 'Name'), TRUE), "$label The group is in admin/content/clinics/csv.");
+
+    $this->drupalGet('admin/content/nurses');
+    $this->assertEqual(count($this->nameRows($nurse)), 1, "$label The nurse is listed on admin/content/nurses.");
+  }
+
+  /**
+   * The general Content page still lists deleted content.
+   *
+   * So an administrator can find it and restore it. Checked for a deleted
+   * person, group encounter and measurement, each searched by title.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkContentPageStillListsDeletedContent(array $fixture) {
+    $label = '[Content page still lists deleted content]';
+    $titles = [
+      'child_deleted' => $fixture['names']['child_deleted'],
+      'session_deleted' => $fixture['titles']['session_deleted'],
+      'weight_2' => $fixture['titles']['weight_2'],
+    ];
+
+    foreach ($titles as $key => $title) {
+      $this->drupalGet('admin/content', ['query' => ['title' => $title]]);
+      $cells = $this->xpath('//td[contains(., :title)]', [':title' => $title]);
+      $this->assertTrue(!empty($cells), "$label The deleted $key is listed on admin/content.");
+    }
+  }
+
+  /**
+   * Restored content appears in the lists again.
+   *
+   * Restoring sets the deleted flag back to FALSE. Restoring a person
+   * restores their relationships with them, by the same cascade that
+   * deleted them.
+   *
+   * @param array $fixture
+   *   The content built by createAdminListsFixture().
+   */
+  protected function checkRestoredContentAppearsInTheListsAgain(array $fixture) {
+    $label = '[Restored content listed again]';
+    $names = $fixture['names'];
+    $p = $fixture['people'];
+    $m = $fixture['measurements'];
+
+    $this->setDeletedFlag($p['child_deleted'], FALSE);
+    $this->setDeletedFlag($p['mother_deleted_a'], FALSE);
+    $this->setDeletedFlag($fixture['relationships']['link_1a'], FALSE);
+    $this->setDeletedFlag($fixture['sessions']['deleted'], FALSE);
+    foreach (['weight_2', 'height_3', 'muac_4', 'fp_deleted'] as $key) {
+      $this->setDeletedFlag($m[$key], FALSE);
+    }
+
+    $this->drupalGet('admin/content/children');
+    $this->assertEqual(count($this->nameRows($names['child_deleted'])), 1, "$label The restored child_deleted is listed on admin/content/children.");
+    $rows = $this->nameRows($names['child_link_1']);
+    $this->assertTrue(!empty($rows) && strpos($rows[0], $names['mother_link_a']) !== FALSE, "$label The admin/content/children row of child_link_1 shows mother_link_a again, through the restored link.");
+
+    $this->assertTrue(in_array($names['child_deleted'], $this->csvColumn($this->fetchCsv('admin/content/childs/csv'), 'Name'), TRUE), "$label The restored child_deleted is in admin/content/childs/csv.");
+
+    $this->drupalGet('admin/content/mothers');
+    $this->assertEqual(count($this->nameRows($names['mother_deleted_a'])), 1, "$label The restored mother_deleted_a is listed on admin/content/mothers.");
+    $this->assertIdentical($this->childrenCount($names['mother_link_a']), '2', "$label The admin/content/mothers row of mother_link_a counts child_link_1 again, through the restored link.");
+
+    $this->assertTrue(in_array($names['mother_deleted_a'], $this->csvColumn($this->fetchCsv('admin/content/mothers/csv'), 'Name'), TRUE), "$label The restored mother_deleted_a is in admin/content/mothers/csv.");
+
+    $this->drupalGet('admin/content/sessions');
+    $this->assertEqual(count($this->sessionIdCells($fixture['sessions']['deleted'])), 1, "$label The restored group encounter is listed on admin/content/sessions.");
+    $this->assertTrue(in_array($fixture['titles']['session_deleted'], $this->csvColumn($this->fetchCsv('admin/content/sessions/csv'), 'Name'), TRUE), "$label The restored group encounter is in admin/content/sessions/csv.");
+
+    $ledger = 'admin/ledger/' . $p['child_measured'];
+    $pages = [
+      'admin/content/measurements',
+      'admin/measurement-historical-child',
+      $ledger,
+    ];
+    foreach ($pages as $path) {
+      $this->drupalGet($path);
+      foreach ($fixture['deleted_values'] as $value) {
+        $this->assertText($value, "$label The restored measurement $value is shown on $path.");
+      }
+    }
+
+    $this->fetchCsv('admin/content/measurements/csv');
+    $csv = $this->drupalGetContent();
+    foreach ($fixture['deleted_values'] as $value) {
+      $this->assertTrue(strpos($csv, $value) !== FALSE, "$label The restored measurement $value is in admin/content/measurements/csv.");
+    }
+
+    $this->drupalGet('admin/measurement-historical-mother');
+    $this->assertText($names['mother_fp_deleted'], "$label The restored family planning is shown on admin/measurement-historical-mother.");
+  }
+
+  /**
+   * The Children and Mothers pages and their CSV exports.
+   *
+   * @return array
+   *   Keyed by list, each with a 'page' and a 'csv' path.
+   */
+  protected function adminPersonLists() {
+    return [
+      'children' => [
+        'page' => 'admin/content/children',
+        'csv' => 'admin/content/childs/csv',
+      ],
+      'mothers' => [
+        'page' => 'admin/content/mothers',
+        'csv' => 'admin/content/mothers/csv',
+      ],
+    ];
+  }
+
+  /**
+   * Creates a person whose title never changes.
+   *
+   * A person's title is rebuilt from their names on every update, and the
+   * Children page reads the mother's name from the revision table, so the
+   * title given at creation and the second name are the same string - every
+   * revision then carries it.
+   *
+   * @param string $name
+   *   The person's name.
+   * @param string $gender
+   *   Either 'female' or 'male'.
+   * @param string $birth_date
+   *   The birth date, as a strtotime() string.
+   *
+   * @return int
+   *   The person's node ID.
+   */
+  protected function createNamedPerson($name, $gender, $birth_date) {
+    $node = $this->drupalCreateNode([
+      'type' => 'person',
+      'title' => $name,
+    ]);
+
+    $wrapper = entity_metadata_wrapper('node', $node);
+    $wrapper->field_second_name->set($name);
+    $wrapper->field_gender->set($gender);
+    $wrapper->field_birth_date->set(strtotime($birth_date));
+    $wrapper->save();
+
+    return $node->nid;
+  }
+
+  /**
+   * Marks a node deleted or restores it, as the delete action does.
+   *
+   * @param int $nid
+   *   The node ID.
+   * @param bool $deleted
+   *   TRUE to mark it deleted, FALSE to restore it.
+   */
+  protected function setDeletedFlag($nid, $deleted) {
+    $wrapper = entity_metadata_wrapper('node', node_load($nid, NULL, TRUE));
+    $wrapper->field_deleted->set($deleted);
+    $wrapper->save();
+    entity_get_controller('node')->resetCache();
+
+    $stored = db_select('field_data_field_deleted', 'fd')
+      ->fields('fd', ['field_deleted_value'])
+      ->condition('fd.entity_type', 'node')
+      ->condition('fd.entity_id', $nid)
+      ->execute()
+      ->fetchField();
+    $this->assertTrue($stored !== FALSE && (int) $stored === (int) $deleted, format_string('Node @nid has its deleted flag stored as @value.', [
+      '@nid' => $nid,
+      '@value' => (int) $deleted,
+    ]));
+  }
+
+  /**
+   * Removes a node's deleted flag row, the "never set" shape.
+   *
+   * New nodes get the field's default, FALSE, stored; content from before
+   * the field existed has no row at all.
+   *
+   * @param int $nid
+   *   The node ID.
+   */
+  protected function removeDeletedFlag($nid) {
+    foreach (['field_data_field_deleted', 'field_revision_field_deleted'] as $table) {
+      db_delete($table)
+        ->condition('entity_type', 'node')
+        ->condition('entity_id', $nid)
+        ->execute();
+    }
+    cache_clear_all('field:node:' . $nid, 'cache_field');
+    entity_get_controller('node')->resetCache([$nid]);
+
+    $rows = db_select('field_data_field_deleted', 'fd')
+      ->condition('fd.entity_type', 'node')
+      ->condition('fd.entity_id', $nid)
+      ->countQuery()
+      ->execute()
+      ->fetchField();
+    $this->assertEqual($rows, 0, format_string('Node @nid has no deleted flag stored.', ['@nid' => $nid]));
+  }
+
+  /**
+   * Logs in a new administrator, and proves the admin lists are reachable.
+   */
+  protected function loginAsAdministrator() {
+    $account = $this->createAdministrator();
+    $this->drupalPost('user/login', [
+      'name' => $account->name,
+      'pass' => $account->pass_raw,
+    ], t('Log in'));
+    $this->loggedInUser = $account;
+
+    $this->drupalGet('admin/content/children');
+    $this->assertResponse(200, 'The administrator can open admin/content/children.');
+  }
+
+  /**
+   * Rows of the current page's table whose Name cell contains a name.
+   *
+   * The Name column is the view's 'title' field, whose cells carry the
+   * class views-field-title; the Children page's mother column is
+   * views-field-title-1, which this does not match.
+   *
+   * @param string $name
+   *   The name to look for.
+   *
+   * @return array
+   *   The text of each matching row, whitespace collapsed.
+   */
+  protected function nameRows($name) {
+    $rows = $this->xpath('//tr[td[contains(concat(" ", normalize-space(@class), " "), " views-field-title ") and contains(., :name)]]', [':name' => $name]);
+
+    $texts = [];
+    foreach ($rows ?: [] as $row) {
+      $texts[] = trim(preg_replace('/\s+/', ' ', strip_tags($row->asXML())));
+    }
+    return $texts;
+  }
+
+  /**
+   * The Children count cell of a mother's row on the Mothers page.
+   *
+   * @param string $name
+   *   The mother's name.
+   *
+   * @return string|null
+   *   The cell's text, or NULL when the mother has no row.
+   */
+  protected function childrenCount($name) {
+    $cells = $this->xpath('//tr[td[contains(concat(" ", normalize-space(@class), " "), " views-field-title ") and contains(., :name)]]/td[contains(concat(" ", normalize-space(@class), " "), " views-field-nid ")]', [':name' => $name]);
+    if (empty($cells)) {
+      return NULL;
+    }
+    return trim(strip_tags($cells[0]->asXML()));
+  }
+
+  /**
+   * ID cells on the Group Encounters page holding exactly a node ID.
+   *
+   * @param int $nid
+   *   The group encounter's node ID.
+   *
+   * @return array
+   *   The matching cells.
+   */
+  protected function sessionIdCells($nid) {
+    $cells = $this->xpath('//td[contains(concat(" ", normalize-space(@class), " "), " views-field-nid ") and normalize-space(.) = :nid]', [':nid' => (string) $nid]);
+    return $cells ?: [];
+  }
+
+  /**
+   * Fetches a CSV export and parses it.
+   *
+   * The raw response stays available through drupalGetContent().
+   *
+   * @param string $path
+   *   The export's path.
+   *
+   * @return array
+   *   The rows, header first, each a list of trimmed cells.
+   */
+  protected function fetchCsv($path) {
+    $this->drupalGet($path);
+    $this->assertResponse(200, format_string('The export @path opens.', ['@path' => $path]));
+
+    $content = str_replace("\xEF\xBB\xBF", '', $this->drupalGetContent());
+    $rows = [];
+    foreach (preg_split('/\r\n|\n|\r/', $content) as $line) {
+      if (trim($line) === '') {
+        continue;
+      }
+      $rows[] = array_map('trim', str_getcsv($line));
+    }
+
+    $this->assertTrue(!empty($rows), format_string('The export @path has a header row.', ['@path' => $path]));
+    return $rows;
+  }
+
+  /**
+   * The values of one column of a parsed CSV, header excluded.
+   *
+   * @param array $rows
+   *   Rows from fetchCsv().
+   * @param string $header
+   *   The column's header.
+   *
+   * @return array
+   *   The column's values, or an empty list when there is no such column.
+   */
+  protected function csvColumn(array $rows, $header) {
+    if (empty($rows)) {
+      return [];
+    }
+    $index = array_search($header, $rows[0], TRUE);
+    $this->assertTrue($index !== FALSE, format_string('The export has a @header column.', ['@header' => $header]));
+    if ($index === FALSE) {
+      return [];
+    }
+
+    $values = [];
+    foreach (array_slice($rows, 1) as $row) {
+      $values[] = isset($row[$index]) ? $row[$index] : NULL;
+    }
+    return $values;
+  }
+
+  /**
+   * One cell of a parsed CSV, from the row whose Name is given.
+   *
+   * @param array $rows
+   *   Rows from fetchCsv().
+   * @param string $name
+   *   The row's value in the Name column.
+   * @param string $header
+   *   The header of the column to read.
+   *
+   * @return string|null
+   *   The cell, or NULL when no row has that name.
+   */
+  protected function csvValue(array $rows, $name, $header) {
+    $names = $this->csvColumn($rows, 'Name');
+    $values = $this->csvColumn($rows, $header);
+    $index = array_search($name, $names, TRUE);
+    return $index === FALSE ? NULL : $values[$index];
   }
 
 }

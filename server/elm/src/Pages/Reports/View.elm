@@ -209,7 +209,7 @@ viewReportsData language currentDate themePath data model =
                         ++ [ content ]
 
             else
-                viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload
+                viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload data.downloadError
     in
     div [ class "page-content reports" ]
         [ generateReportsHeaderImage themePath
@@ -2921,19 +2921,25 @@ generatePostnatalCareReportData :
     -> MetricsResultsTableData
 generatePostnatalCareReportData language site limitDate scopeRecords records =
     let
-        totalEncountersWithin24HoursOfBirth =
-            List.filterMap
-                (\patientData ->
-                    Maybe.andThen
-                        (\wellChildData ->
-                            List.concat wellChildData
-                                |> List.sortWith (sortByDate .startDate)
-                                |> List.head
-                                |> Maybe.map (\firstEncounter -> ( patientData.birthDate, firstEncounter ))
-                        )
-                        patientData.wellChildData
+        firstVisit patientData =
+            Maybe.andThen
+                (List.concat
+                    >> List.Extra.minimumBy (.startDate >> Date.toRataDie)
+                    >> Maybe.map (\encounter -> ( patientData, encounter ))
                 )
-                records
+                patientData.wellChildData
+
+        -- Each child's first visit inside the range, by child and date.
+        firstVisitsInRange =
+            List.filterMap firstVisit records
+                |> List.map (\( patientData, encounter ) -> ( patientData.id, Date.toRataDie encounter.startDate ))
+                |> Set.fromList
+
+        -- A child counts only in the range that holds their first visit ever.
+        totalEncountersWithin24HoursOfBirth =
+            List.filterMap firstVisit scopeRecordsVisitedInRange
+                |> List.filter (\( patientData, encounter ) -> Set.member ( patientData.id, Date.toRataDie encounter.startDate ) firstVisitsInRange)
+                |> List.map (\( patientData, encounter ) -> ( patientData.birthDate, encounter ))
                 -- "Within 24 hours of birth" is approximated as "same calendar
                 -- day as birth, or the next calendar day". A true 24-hour
                 -- window can't be checked here -- encounter.startDate and
@@ -2960,8 +2966,11 @@ generatePostnatalCareReportData language site limitDate scopeRecords records =
                 |> List.map .id
                 |> Set.fromList
 
-        birthDatesOfUpToDateWithImmunizationPatients =
+        scopeRecordsVisitedInRange =
             List.filter (\patientData -> Set.member patientData.id childrenVisitedInRange) scopeRecords
+
+        birthDatesOfUpToDateWithImmunizationPatients =
+            scopeRecordsVisitedInRange
                 |> List.filterMap
                     (\patientData ->
                         Maybe.andThen

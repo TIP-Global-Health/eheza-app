@@ -1199,3 +1199,268 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the posted caption said tests 3, 4, 7 and 8 start from a visit with Pregnancy Dating saved; only the recorded woman's visit had it (PR #2611, caption patched).
 - **Wrong conclusion:** fixtures of one shape were all built by the recorded steps.
 - **Rule:** the same pit as "A \"not covered\" line that states behaviour nobody ran". When one preparation video stands for several women, say what the others skipped.
+
+## Reloading the app while a long visit is still uploading
+
+- **Symptom:** after a 30-record visit, `page.goto('/')` then `page.reload()` a second later; the server logged two successful uploads of 33 changes, then HTTP 500 "UUID … is already used on node" on every later upload (PR #2619, develop control).
+- **Wrong conclusion:** the build under test broke sync. The script's own double load sent the batch twice, and the server kept both copies.
+- **Rule:** before any `goto('/')` + `reload`, run `syncAndWait` and confirm Remaining for Upload: 0. If it happens, read the unsent save from `dbSync.shardChanges`, start a fresh device, and report the doubled nodes; they cannot be deleted without super user mode.
+
+## Evidence below the fold of a recorded form (met a third time)
+
+- **Symptom:** the first test 2 video on PR #2619 ended its scroll 250 px short of the newly asked ultrasound question; the fixture was registered and recorded again.
+- **Wrong conclusion:** none; the screenshot was looked at before the next row.
+- **Rule:** a two-place prenatal Referral needs about 1000 px of wheel to show the second question; one place needs about 420. Look at the develop control's screenshot to set the scroll before recording.
+
+## A foreground Bash call longer than three minutes (met again)
+
+- **Symptom:** a recorded 186 s preparation visit was moved to the background although the call's timeout was set to 590 s.
+- **Wrong conclusion:** a longer `timeout` keeps a call in the foreground.
+- **Rule:** the same pit as "A long chain of driver commands in one Bash call". A full first antenatal visit recorded takes about 190 s: start it with `run_in_background`, and keep the upload step in a separate call.
+
+## `qa.fill` on a `.form-input` wrapper
+
+- **Symptom:** `qa.fill('.form-input.measurement.hemoglobin-count', '12')` failed at once: "Element is not an <input>" (PR #2620, develop control).
+- **Wrong conclusion:** none; but `qa.state().fields` lists the wrapper's class, which reads like the input's.
+- **Rule:** measurement fields are a `div.form-input` around the input. Fill `.form-input.measurement.<name> input`.
+
+## Calling a row "fix" before develop has shown the defect on that path
+
+- **Symptom:** a row for an earlier visit's result arriving by download was planned as a fix row; develop left the page alone (PR #2620).
+- **Wrong conclusion:** every route into the changed handler shows the issue's defect.
+- **Rule:** name a row's kind after its develop control. When develop already behaves, the row is a hold row, and the report says so.
+
+## Planning an "urgent result" row from a backlog note
+
+- **Symptom:** Hemoglobin 6 entered from labs history raised no prompt and no Next Steps on either build; it only stored `severe-anemia` (PR #2620).
+- **Wrong conclusion:** any diagnosing result exercises the urgent-prompt path a backlog item describes.
+- **Rule:** find which result brings the prompt on develop before promising the row; otherwise list the path as not reached.
+
+## Comparing request counts of a recorded run with an unrecorded one
+
+- **Symptom:** a page that keeps syncing sent 8 / 8 / 7 requests in 20 s on develop and 7 / 7 / 6 with the PR (PR #2621, rows 10 and 11).
+- **Wrong conclusion:** the PR slows the cycle. The develop run was unrecorded; recorded with the same on-screen counter, develop also gave 7 / 7 / 6.
+- **Rule:** a hold row whose oracle is a request count runs both builds with the same recording and overlay settings. Compare the order of requests first; a count over a fixed window moves by one cycle.
+
+## A server "touch" that makes no new revision
+
+- **Symptom:** a general download held in flight came back empty: an `entity_metadata_wrapper` save of a nurse with no changed field left `vid` and `base_revision` as they were (PR #2621, develop control).
+- **Wrong conclusion:** the reply was not saved on the device.
+- **Rule:** a wrapper save makes a revision only when a field changes. To give a general node a new revision, `node_load`, set `$node->revision = TRUE`, `node_save`; print the `vid` and check it moved.
+
+## Taking `syncAndWait`'s page for Device Status
+
+- **Symptom:** a read of Nyange's "Remaining for Upload" straight after `h.common.syncAndWait` timed out on `.health-center` (PR #2623).
+- **Wrong conclusion:** the sync page is still open after the helper.
+- **Rule:** the helper ends with `page.goBack()`. To read the counters, press `span.sync-icon` yourself, poll `.sync-status` until Success with both counters 0, and stay on the page.
+
+## Probing a device route the server does not accept
+
+- **Symptom:** a `PATCH {deleted: true}` sent to `/sw/nodes/photo/<uuid>` was queued, marked the local record deleted, and never uploaded; Device Status still read "Remaining for Upload: 0" (PR #2623).
+- **Wrong conclusion:** a hand-queued change shows what "a deletion from a device" does.
+- **Rule:** the tablet has no screen that deletes a measurement, and `HedleyRestfulSync` lists `deleted` among the fields it ignores. Read the upload handler before planning a device row; remove a hand-made `shardChanges` row and restore the `shards` record before going on.
+
+## Expecting the uploaded photo to keep its file name
+
+- **Symptom:** images dropped as `NUT.jpg`, `WC.jpg` reached the server as `image-<digits>.jpg` (PR #2623).
+- **Wrong conclusion:** photos can be told apart on the server by the name given to the Dropzone.
+- **Rule:** tell them apart by fid: read the measurement's fid after each upload. Give each visit a different picture (ImageMagick `convert -size 400x500 xc:<colour> -annotate 0 <label>`) so the video shows which one the person holds.
+
+## A summary printer that hides a failed command from `&&`
+
+- **Symptom:** a chain `run.sh a && person.sh … && run.sh b` carried on after step a failed its check; the server edit and step b ran on a fixture that was not held (PR #2630, develop control).
+- **Wrong conclusion:** `&&` stops the chain on a failed driver command.
+- **Rule:** the same pit as "A shell loop of recordings that carries on after a failed setup". A wrapper that prints the reply must exit non-zero when `ok` is false; test that once before chaining on it.
+
+## Holding a device answer by tagging the request at `open`
+
+- **Symptom:** a page hook meant to hold the residents answer saw the request and held nothing (PR #2630).
+- **Wrong conclusion:** the request does not go through `XMLHttpRequest`.
+- **Rule:** Elm adds its `load` listener before it calls `open`, so the URL is not known when the listener is added. Wrap every `load` listener and decide at the event (app-map, Device, sync and local data).
+
+## Opening the CHW Dashboard without server statistics (met again)
+
+- **Symptom:** the first PR prelude waited 60 s on the Dashboard's spinner after the build switch's fresh pairing (PR #2630).
+- **Wrong conclusion:** none; app-map says a fresh pairing has no statistics once new records reached the server.
+- **Rule:** after every `qa.freshDevice()` in a run that reads the Dashboard, recalculate the statistics and sync before the first prelude.
+
+## A "before" value read off video
+
+- **Symptom:** tests 1 and 2 read the pane count and "MTD out" before the registration in an unrecorded prelude, so their videos show only the value after (PR #2630).
+- **Wrong conclusion:** a passing before / after check makes the video show the change.
+- **Rule:** when a row's evidence is a number that moves, start the recording with a read of the page before the change, as tests 4 to 8 did. Register the person first, off video, when the build under test lets that be done without moving the number.
+
+## Planning a deletion row on a person with visits
+
+- **Symptom:** `field_deleted` 1 on a child with a nutrition visit was refused: "Person got measurements. Can not be marked as Deleted." (PR #2630, develop control).
+- **Wrong conclusion:** any person can be deleted on the server for a fixture.
+- **Rule:** use a person with no measurements (a registration alone), and pick a screen that shows such a person, such as the Education Session list.
+
+## Guessing an activity card's icon from its label
+
+- **Symptom:** `openCard('medical-history')` timed out on the NCD encounter page; the card reads MEDICAL HISTORY (PR #2631).
+- **Wrong conclusion:** the activity was missing, or its save had not returned to the encounter.
+- **Rule:** the icon is `icon-task-history`. Take a card's icon from the helper that opens it (`openActivity(page, 'ncd', 'history')`), not from its label.
+
+## Restoring the main tree before every caller has its row
+
+- **Symptom:** after the driver was stopped and the PR's files restored, the caller list showed one screen no row had reached (the later NCD visit's own Outside Care activity); a second overlay, rebuild and fresh pairing followed (PR #2631).
+- **Wrong conclusion:** the plan table covers the callers because every row passed.
+- **Rule:** before stopping the driver, read Step 1's caller list line by line against the rows run; each view that calls a changed function needs a row or a line saying which row stands in.
+
+## One recording per driver command makes many small videos
+
+- **Symptom:** tests that save, reload and change an answer came out as two or three files each: 36 parts for 18 rows (PR #2631).
+- **Wrong conclusion:** each part must be attached as it is.
+- **Rule:** join a row's parts in order with `ffmpeg -f concat -safe 0 -i list.txt -c copy` (same encoder, so no re-encode), attach one video per row, and keep the parts in `client/qa-recordings/<pr>/parts/`.
+
+## Reading a Patient Record's charts before the measurements load
+
+- **Symptom:** a develop read of a 34-month child's Patient Record, 1.5 s after the page drew, held four charts and no dots; the same child's visit report had them (PR #2637).
+- **Wrong conclusion:** the record shows no measurements, or the two routes draw different charts.
+- **Rule:** the gridlines draw at once and the child's dots seconds later. Wait for a `circle` without a class before reading a chart, on both builds, or an identity check compares empty charts.
+
+## A 5th-birthday dot as the develop control for the over-5 charts
+
+- **Symptom:** none here; caught while planning (PR #2637). On develop a 60-month point is drawn on the chart's left edge, where the "5" line also is.
+- **Wrong conclusion:** the issue's first-line case shows the defect on develop.
+- **Rule:** a value outside a chart's range is drawn on its edge (app-map), so an edge case can look right on the broken build. Take the control from an age inside the range (the 6th birthday), and keep the edge as a boundary row.
+
+## `syncAndWait` on an upload that is meant to fail
+
+- **Symptom:** a develop control whose upload the server refuses (HTTP 500) sat in `syncAndWait` for its full 300 s and the Bash call moved to the background (PR #2644).
+- **Wrong conclusion:** a try / catch around the helper makes a failing sync cheap.
+- **Rule:** for a control expected to fail, press `span.sync-icon` yourself, poll Nyange's `.sync-status` for about 20 s, and read the watchdog (`type = 'restful'`) for the reason.
+
+## A PR fixture named like its develop control
+
+- **Symptom:** test 2's video opened the edit form of the same-named person registered for the develop control; both were listed as "Spouse Emoji" (PR #2644).
+- **Wrong conclusion:** the first row with the expected name is the test's person.
+- **Rule:** when control and test store the same name, hide the control's person first (`field_deleted` 1, no measurements) or check the opened URL holds the test's uuid before reading.
+
+## A runner that carries on when a body file is missing
+
+- **Symptom:** a recorded preparation was given a file name that did not exist; `cat` complained, the rest ran from the wrong page and left a dead 10 s video (PR #2644).
+- **Wrong conclusion:** none; the video was deleted and the run repeated.
+- **Rule:** make the runner script exit before recording when any body file is missing (`[ -f "$f" ] || exit 2`).
+
+
+## Report dates set by the helper, never read back
+
+- **Symptom:** a hold row's Demographics and Completion texts differed between develop and the PR only in the date lines: "01/01/2018" for 2026, "25/11/2026" for the 30th (PR #2646).
+- **Wrong conclusion:** the PR changes the report, or the two runs used the same range.
+- **Rule:** `h.reports.setDateRange` and `setCompletionDateRange` sometimes miss the year or the day. Set each date with a 400 ms pause after year, month and day, read the input's text back, and retry until it shows the date wanted.
+
+## Cutting a reply in two before checking it holds records
+
+- **Symptom:** a Scoreboard "second batch fails" control stayed on PENDING; the route handler had thrown on an empty `batch` (PR #2646).
+- **Wrong conclusion:** develop never reaches IN PROCESS on the Scoreboard.
+- **Rule:** read the real reply first. The local Scoreboard has no records until the NCDA data script runs (app-map), and its records carry no `id`. Log every error a route handler catches, and read that log before the page.
+
+## A new comparison check first run inside a recording
+
+- **Symptom:** test 1's video stopped before the charts were shown: a check written for "same curve as develop" failed because the PR's 0-5 curves hold one more day (1827 points). The failed reply also carried no value to study (PR #2648).
+- **Wrong conclusion:** the PR changes the reference curves wrongly.
+- **Rule:** run a test's read and checks once unrecorded before recording it, and put the pointing and screenshots before the checks that only compare numbers. A changed range constant changes the curves' point count too.
+
+## Editing a body file with `sed` just before a recorded run
+
+- **Symptom:** two recordings of 0.2 s, "missing ) after argument list": a `sed` rewrite of a check's label dropped the backslash before an apostrophe (PR #2648).
+- **Wrong conclusion:** none; the videos were deleted and the run repeated.
+- **Rule:** after any scripted edit of a body file, compile the chain once (`new AsyncFunction('page','h','qa', source)` in node) before starting a recording.
+
+## Ending the turn on a `run_in_background` chain (met again)
+
+- **Symptom:** the run ended its turn to wait for a background fixture chain, and stopped; the loop had to restart it (PR #2648).
+- **Wrong conclusion:** a `run_in_background` Bash job keeps a subagent's run alive until its notice.
+- **Rule:** in a watch-mode subagent never end the turn while anything is building. Start the chain in the background, then wait in the foreground with loops capped under 175 s (`for i in $(seq 1 34); do grep -q DONE out && break; sleep 5; done`), repeated.
+
+## A hold row planned on a path the PR changes on purpose
+
+- **Symptom:** "No then Yes still clears, as today" was first planned as a hold row; develop brought the follow-up back as Yes and the PR as unanswered (PR #2660).
+- **Wrong conclusion:** the difference is a FAIL, or the row is "same as develop".
+- **Rule:** before naming a row hold, read the diff's own comments and tests for that path. Where they state the new value, the row is a boundary row with that statement as its oracle, and the report names develop's value beside it.
+
+## Evidence below the fold of a recorded form (met a fourth time)
+
+- **Symptom:** test 8's video showed the 2/4 counter, but the unanswered follow-up question sat under the 13 diagnosis boxes; a `down(400)` repeated after each tap had also scrolled the first question off the top in test 1 (PR #2660).
+- **Wrong conclusion:** none; the report says the answer was read from the page.
+- **Rule:** the same pit. On Outside Care, 400 px shows all five questions from the form's top; scroll once per page draw, not once per tap, and scroll before the shot that proves a question below the diagnoses.
+
+## Reading a CSV export of two builds within a minute
+
+- **Symptom:** straight after the switch back to develop, `fetch('/admin/content/childs/csv')` returned the PR's 169 lines, without the deleted child (PR #2662).
+- **Wrong conclusion:** develop leaves deleted people out of the CSV too, or the module was not restored.
+- **Rule:** the views CSV answers with `Cache-Control: max-age=60`, so the browser hands back the other build's file. Fetch with `cache: 'no-store'` (a download by click is not cached), and check `function_exists` of a PR function after each `cc all`.
+
+## Downloading an admin CSV after filtering the list
+
+- **Symptom:** test 1's recorded check "CSV has the sibling" failed: the file held only the header (PR #2662).
+- **Wrong conclusion:** the PR empties the export.
+- **Rule:** the CSV link carries the list's filter, and a name filter gives an empty Children / Mothers CSV on develop too. Download from the unfiltered list, then filter. The same pit as "A new comparison check first run inside a recording".
+
+## A runner that deletes the video of a failed run
+
+- **Symptom:** a good 72 s restore video was removed because the last check expected ten measurements when only one of two deleted ones had been restored (PR #2662).
+- **Wrong conclusion:** a failed check means the video is worthless.
+- **Rule:** keep the video and judge after reading the log. Write each expected value from the state the script itself leaves, not from the first baseline.
+
+## Comparing a downloaded CSV with a fetched one
+
+- **Symptom:** "Groups CSV same as develop" failed on identical data (PR #2662).
+- **Wrong conclusion:** the PR changes the Groups export.
+- **Rule:** the file starts with a byte-order mark; `fetch().text()` drops it, a file read keeps it. Strip `\uFEFF` before comparing.
+
+## Following the admin lists' pager until it has no "next"
+
+- **Symptom:** a snapshot of every admin list took 196 s and asked for 200 pages of each (PR #2662).
+- **Wrong conclusion:** the lists are that long.
+- **Rule:** the lite pager shows "next" on every page. Stop on a page with no rows, or whose first row repeats.
+
+## A request rewrite cleared only after the step that can throw
+
+- **Symptom:** the first recorded sync on the PR was refused with 400 "Could not find UUID": the upload rewrite of an earlier develop control was still on, because that command had failed before its last line cleared it (PR #2666).
+- **Wrong conclusion:** the PR refuses the stuck tablet's upload.
+- **Rule:** set a route rewrite or hold in `try` and clear it in `finally`. Log whether one is active at the top of every command, and read that line before a recording.
+
+## A PR fixture named like its develop control (met again)
+
+- **Symptom:** test 5 registered the same names as its develop oracle; the directory search then opened develop's person, and the uuid guard stopped the recording (PR #2666).
+- **Wrong conclusion:** none; the plan already said to hide develop's copy, but the step was left for "before the re-pair".
+- **Rule:** hide a develop fixture (`field_deleted` 1, sync) as soon as its record is dumped, before the PR registers its twin. A hold row needs the same typed values, so the names cannot differ.
+
+## Reading Device Status the moment it opens after an earlier error
+
+- **Symptom:** a sync waiter returned "Status: Error" at once with no upload sent: the text was left from the round before (PR #2666).
+- **Wrong conclusion:** this round was refused too.
+- **Rule:** count the upload replies before pressing sync and wait until one more arrives when the queue is not empty; only then read the status. "Try syncing with backend" is disabled while a round runs.
+
+## Expecting an upload to wait for the next sync press after leaving the app
+
+- **Symptom:** test 10's last check found no upload reply: coming back from an admin page reloaded the app, whose start-up round had already sent the record (PR #2666).
+- **Wrong conclusion:** the record did not upload.
+- **Rule:** a load of the app starts a sync round. After `page.goto` back to the app, prove the upload by the empty queue and the server record, not by a reply to your own press.
+
+## `completeReceiveStock` on a database with stock consumption
+
+- **Symptom:** the helper timed out waiting for `.signature img`; the signature canvas was 300×150 and took no ink (PR #2666).
+- **Wrong conclusion:** the driver cannot draw, or the helper's coordinates are off.
+- **Rule:** typing the quantity adds "Months of Stock" when the centre has a consumption average, and the canvas is replaced without its pad. Draw and Accept the signature before filling the quantity.
+
+## Expecting month details rows in the order they were saved
+
+- **Symptom:** the after-re-pair check on the receipts' batch numbers failed in its unrecorded try: a new device lists same-day rows in another order (PR #2666).
+- **Wrong conclusion:** a receipt is missing or changed.
+- **Rule:** compare same-day stock rows as a sorted set, and find a row by its batch and quantity, never by position.
+
+## A hold control run at a fast sync speed, seconds after an upload
+
+- **Symptom:** develop's plain "duplicate ID shows the warning" control registered the duplicate with no warning (PR #2668).
+- **Wrong conclusion:** develop never warns, or the fixture's ID was not stored.
+- **Rule:** with `syncSpeed` idle 3000 the person just registered uploads and comes back as a download within seconds, which is the defect's own trigger. Before a hold control a sync can disturb, wait for the queue to empty plus 20 s, or set the default speed back.
+
+## A rehearsal that leaves its answer in the app's memory
+
+- **Symptom:** the recorded run of a row sent no national ID check for the typed digits; the rehearsal a minute earlier had typed the same ID (PR #2668).
+- **Wrong conclusion:** the build stopped checking the ID.
+- **Rule:** `page.goto('…/#')` only changes the hash, so data the app loaded stays for five minutes. After an unrecorded try, `page.goto('/')` and `page.reload()` before recording the same scenario, and install page hooks after that.

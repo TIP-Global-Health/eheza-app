@@ -16,6 +16,7 @@ import Backend.Measurement.Model
         , LaboratoryTest(..)
         , LabsResultsReviewState(..)
         , LabsResultsValue
+        , LmpDateNotConfidentReason(..)
         , MalariaTestValue
         , MedicationDistributionSign(..)
         , MedicationNonAdministrationSign(..)
@@ -80,6 +81,7 @@ import Pages.Prenatal.RecurrentActivity.Utils
         , laboratoryResultTaskCompleted
         , labsResultsValueOnResultSaved
         , nextStepsTaskCompleted
+        , nextStepsTasksCompletedFromTotal
         , resolveLaboratoryResultFollowUpsTasks
         , resolveLaboratoryResultTasks
         , resolveNextStepsTasks
@@ -2811,6 +2813,7 @@ all =
         , labsEntryLastResultByNurseTest
         , hospitalReferralAskedAgainTest
         , hospitalReferralPhaseTest
+        , unaskedReferralPlacesTest
         ]
 
 
@@ -2875,4 +2878,561 @@ hospitalReferralPhaseTest =
                 examSave Nothing
                     |> Maybe.andThen .hospitalReferralPhase
                     |> Expect.equal Nothing
+        ]
+
+
+
+-- Places the saved Referral did not ask about.
+--
+-- The exam's Referral asks only about the places the exam's findings call
+-- for: the hospital, the mental health specialist, the ARV program, the NCD
+-- program and the ultrasound. Its Save stores the places referred to as signs
+-- and the places not referred to as reasons for not referring, so a place
+-- that was never asked has neither a sign nor a reason in the record.
+--
+-- The scenario from the issue: at a first antenatal visit the pregnancy is
+-- dated as not confident, so the exam's Referral asks only about the
+-- ultrasound, and the nurse answers Yes. Hepatitis B goes to the lab. Its
+-- positive result needs a hospital referral, so the lab results' Referral
+-- asks the hospital question - one the exam never asked. It must open with
+-- neither Yes nor No chosen, and the counter must show it as not answered.
+-- The same holds for every place on both forms: a place the record did not
+-- ask about opens unanswered, while a place it did answer opens with that
+-- answer, follow-ups included. A follow-up answered No is stored as a missing
+-- sign next to its place's referral sign, so "missing sign" means No for an
+-- asked place and "not asked" for an unasked one.
+
+
+{-| How the nurse answered the ultrasound question at the exam.
+-}
+type UltrasoundAnswer
+    = UltrasoundNotReferred ReasonForNonReferral
+    | UltrasoundReferredWithForm
+    | UltrasoundReferredWithoutForm
+
+
+{-| The exam's form when it asked only about the ultrasound.
+-}
+examUltrasoundOnlyForm : UltrasoundAnswer -> ReferralForm
+examUltrasoundOnlyForm answer =
+    case answer of
+        UltrasoundNotReferred reason ->
+            { emptyReferralForm
+                | referToUltrasound = Just False
+                , facilityNonReferralReasons = Just (EverySet.singleton (NonReferralReasonUltrasound reason))
+            }
+
+        UltrasoundReferredWithForm ->
+            { emptyReferralForm | referToUltrasound = Just True, referralFormUltrasound = Just True }
+
+        UltrasoundReferredWithoutForm ->
+            { emptyReferralForm | referToUltrasound = Just True, referralFormUltrasound = Just False }
+
+
+{-| What the exam's Save stores when the exam asked only about the ultrasound,
+on a visit with no Referral record yet.
+-}
+examSaveUltrasoundOnly : UltrasoundAnswer -> Maybe PrenatalReferralValue
+examSaveUltrasoundOnly answer =
+    toPrenatalReferralValueWithDefaultInitialPhase Nothing (examUltrasoundOnlyForm answer)
+
+
+{-| What the exam's Save stores when the exam asked about the hospital and the
+ultrasound, and referred to the ultrasound with a form.
+-}
+examSaveHospitalAndUltrasound : HospitalAnswer -> Maybe PrenatalReferralValue
+examSaveHospitalAndUltrasound hospital =
+    let
+        ( referToHospital, referralFormHospital, reasons ) =
+            case hospital of
+                NotReferred reason ->
+                    ( Just False, Nothing, Just (EverySet.singleton (NonReferralReasonHospital reason)) )
+
+                Referred ->
+                    ( Just True, Just True, Nothing )
+    in
+    toPrenatalReferralValueWithDefaultInitialPhase Nothing
+        { emptyReferralForm
+            | referToHospital = referToHospital
+            , referralFormHospital = referralFormHospital
+            , referToUltrasound = Just True
+            , referralFormUltrasound = Just True
+            , facilityNonReferralReasons = reasons
+        }
+
+
+{-| A record that asked only about the mental health specialist, referred
+with a form and accompanied, with no part recorded for the hospital answer.
+-}
+storedSpecialistOnly : Maybe PrenatalReferralValue
+storedSpecialistOnly =
+    Just
+        { sendToHCSigns = Just EverySet.empty
+        , reasonForNotSendingToHC = Nothing
+        , referToFacilitySigns =
+            Just
+                (EverySet.fromList
+                    [ ReferToMentalHealthSpecialist
+                    , ReferralFormMentalHealthSpecialist
+                    , AccompanyToMentalHealthSpecialist
+                    ]
+                )
+        , facilityNonReferralReasons = Nothing
+        , hospitalReferralPhase = Nothing
+        }
+
+
+{-| The main question of each place, as a form holds it.
+-}
+placeQuestions : List ( String, ReferralForm -> Maybe Bool )
+placeQuestions =
+    [ ( "the hospital", .referToHospital )
+    , ( "the mental health specialist", .referToMentalHealthSpecialist )
+    , ( "the ARV program", .referToARVProgram )
+    , ( "the NCD program", .referToNCDProgram )
+    , ( "the ultrasound", .referToUltrasound )
+    ]
+
+
+{-| One test per place: the named form, opened on the stored record, shows
+the place's question unanswered.
+-}
+placesOpenUnanswered : String -> ReferralForm -> List ( String, ReferralForm -> Maybe Bool ) -> List Test
+placesOpenUnanswered scenario shown places =
+    List.map
+        (\( place, question ) ->
+            test (scenario ++ ": " ++ place ++ " opens unanswered") <|
+                \_ ->
+                    question shown
+                        |> Expect.equal Nothing
+        )
+        places
+
+
+{-| The places in placeQuestions other than the named ones.
+-}
+placesOtherThan : List String -> List ( String, ReferralForm -> Maybe Bool )
+placesOtherThan names =
+    List.filter (\( place, _ ) -> not <| List.member place names) placeQuestions
+
+
+{-| The mental health specialist on a form: referred, form handed, accompanied.
+-}
+specialistAnswer : ReferralForm -> ( Maybe Bool, Maybe Bool, Maybe Bool )
+specialistAnswer form =
+    ( form.referToMentalHealthSpecialist, form.referralFormMentalHealthSpecialist, form.accompanyToMentalHealthSpecialist )
+
+
+{-| The ARV program on a form: referred, form handed, accompanied.
+-}
+arvProgramAnswer : ReferralForm -> ( Maybe Bool, Maybe Bool, Maybe Bool )
+arvProgramAnswer form =
+    ( form.referToARVProgram, form.referralFormARVProgram, form.accompanyToARVProgram )
+
+
+{-| The NCD program on a form: referred, and the reason for not referring.
+-}
+ncdProgramAnswer : ReferralForm -> ( Maybe Bool, Maybe ReasonForNonReferral )
+ncdProgramAnswer form =
+    ( form.referToNCDProgram
+    , getCurrentReasonForNonReferral NonReferralReasonNCDProgram form.facilityNonReferralReasons
+    )
+
+
+{-| The ultrasound on a form: referred, form handed, and the reason for not
+referring.
+-}
+ultrasoundAnswer : ReferralForm -> ( Maybe Bool, Maybe Bool, Maybe ReasonForNonReferral )
+ultrasoundAnswer form =
+    ( form.referToUltrasound
+    , form.referralFormUltrasound
+    , getCurrentReasonForNonReferral NonReferralReasonUltrasound form.facilityNonReferralReasons
+    )
+
+
+{-| The hospital on a form: referred, and form handed.
+-}
+hospitalReferralAnswered : ReferralForm -> ( Maybe Bool, Maybe Bool )
+hospitalReferralAnswered form =
+    ( form.referToHospital, form.referralFormHospital )
+
+
+{-| The lab results' Referral counter, as the app computes it, for what the
+nurse entered there over the stored record.
+-}
+labSendToHCCount : List PrenatalDiagnosis -> ReferralForm -> Maybe PrenatalReferralValue -> ( Int, Int )
+labSendToHCCount diagnoses entered stored =
+    let
+        nextStepsData =
+            Recurrent.emptyModel.nextStepsData
+    in
+    nextStepsTasksCompletedFromTotal English
+        currentDate
+        (referralVisit diagnoses stored)
+        { nextStepsData | referralForm = entered }
+        NextStepsSendToHC
+
+
+{-| The exam's Referral counter on an untouched form, for a visit dated as not
+confident, so the exam asks about the ultrasound. With no diagnoses no other
+place is asked.
+-}
+examSendToHCCountUncertainDates : Maybe PrenatalReferralValue -> ( Int, Int )
+examSendToHCCountUncertainDates stored =
+    let
+        visit =
+            referralVisit [] stored
+
+        measurements =
+            visit.measurements
+    in
+    InitialUtils.nextStepsTasksCompletedFromTotal English
+        currentDate
+        { visit
+            | measurements =
+                { measurements
+                    | lastMenstrualPeriod =
+                        TestFixtures.wrapMeasurement currentDate
+                            { date = Date.add Date.Weeks -20 currentDate
+                            , prePregnancyWeight = Nothing
+                            , confident = False
+                            , notConfidentReason = Just ReasonCanNotRememberDates
+                            , lateFirstVisitReason = Nothing
+                            , confirmation = True
+                            }
+                }
+        }
+        Initial.emptyModel.nextStepsData
+        InitialTypes.NextStepsSendToHC
+
+
+{-| Whether the stored record holds each of the given referral signs.
+-}
+storedSigns : List ReferToFacilitySign -> Maybe PrenatalReferralValue -> List ( ReferToFacilitySign, Bool )
+storedSigns signs stored =
+    let
+        held =
+            Maybe.andThen .referToFacilitySigns stored
+                |> Maybe.withDefault EverySet.empty
+    in
+    List.map (\sign -> ( sign, EverySet.member sign held )) signs
+
+
+{-| Whether the stored record holds each of the given reasons for not
+referring.
+-}
+storedReasons : List NonReferralSign -> Maybe PrenatalReferralValue -> List ( NonReferralSign, Bool )
+storedReasons reasons stored =
+    let
+        held =
+            Maybe.andThen .facilityNonReferralReasons stored
+                |> Maybe.withDefault EverySet.empty
+    in
+    List.map (\reason -> ( reason, EverySet.member reason held )) reasons
+
+
+unaskedReferralPlacesTest : Test
+unaskedReferralPlacesTest =
+    let
+        hepatitisB =
+            [ DiagnosisHepatitisBRecurrentPhase ]
+
+        ultrasoundReferred =
+            examSaveUltrasoundOnly UltrasoundReferredWithForm
+
+        ultrasoundNotReferred =
+            examSaveUltrasoundOnly (UltrasoundNotReferred ClientUnableToAffordFees)
+
+        ultrasoundWithoutForm =
+            examSaveUltrasoundOnly UltrasoundReferredWithoutForm
+    in
+    describe "places the saved Referral did not ask about"
+        [ describe "At lab results, when the exam's Referral did not ask about the hospital, the hospital question opens with neither Yes nor No chosen"
+            [ test "the exam asked only about the ultrasound and referred: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    labResultsFormShown ultrasoundReferred
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the exam asked only about the ultrasound and did not refer, with a reason: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    labResultsFormShown ultrasoundNotReferred
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the exam asked only about the ultrasound and referred without handing the form: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    labResultsFormShown ultrasoundWithoutForm
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the exam asked about the specialist, ARV and NCD programs but not the hospital: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    labResultsFormShown (examSave Nothing)
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "a record saved before the part answering the hospital was stored, asking only the specialist: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    legacyStoredJson [ "mhs", "mhs-referral-form" ] []
+                        |> labResultsFormShown
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the exam's ultrasound-only record after a reload or sync: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    let
+                        synced =
+                            afterReload ultrasoundReferred
+                    in
+                    ( Maybe.Extra.isJust synced, hospitalQuestion (labResultsFormShown synced) )
+                        |> Expect.equal ( True, ( Nothing, Nothing ) )
+            , test "no Referral saved at all: the lab results hospital question opens with neither Yes nor No" <|
+                \_ ->
+                    labResultsFormShown Nothing
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the nurse chose No at lab results over an ultrasound-only record: the form shows her No" <|
+                \_ ->
+                    referralFormWithDefaultRecurrentPhase { emptyReferralForm | referToHospital = Just False } ultrasoundReferred
+                        |> hospitalQuestion
+                        |> Expect.equal ( Just False, Nothing )
+            , test "the nurse chose Yes at lab results over an ultrasound-only record: the form shows her Yes" <|
+                \_ ->
+                    referralFormWithDefaultRecurrentPhase { emptyReferralForm | referToHospital = Just True } ultrasoundReferred
+                        |> hospitalQuestion
+                        |> Expect.equal ( Just True, Nothing )
+            ]
+        , describe "An unanswered hospital question there counts as not answered in the form's counter"
+            [ test "the exam asked only about the ultrasound and referred: the lab results Referral counts 0 of 1" <|
+                \_ ->
+                    labSendToHCCount hepatitisB emptyReferralForm ultrasoundReferred
+                        |> Expect.equal ( 0, 1 )
+            , test "the exam asked only about the ultrasound and did not refer: the lab results Referral counts 0 of 1" <|
+                \_ ->
+                    labSendToHCCount hepatitisB emptyReferralForm ultrasoundNotReferred
+                        |> Expect.equal ( 0, 1 )
+            , test "the exam asked about the specialist, ARV and NCD programs but not the hospital: the lab results Referral counts 0 of 1" <|
+                \_ ->
+                    labSendToHCCount (examDiagnosesWithoutHospital ++ hepatitisB) emptyReferralForm (examSave Nothing)
+                        |> Expect.equal ( 0, 1 )
+            , test "no Referral saved at all: the lab results Referral counts 0 of 1" <|
+                \_ ->
+                    labSendToHCCount hepatitisB emptyReferralForm Nothing
+                        |> Expect.equal ( 0, 1 )
+            , test "the nurse chose Yes there over an ultrasound-only record: 1 of 2, the form question still to answer" <|
+                \_ ->
+                    labSendToHCCount hepatitisB { emptyReferralForm | referToHospital = Just True } ultrasoundReferred
+                        |> Expect.equal ( 1, 2 )
+            , test "the nurse chose No there over an ultrasound-only record, no reason yet: 1 of 2" <|
+                \_ ->
+                    labSendToHCCount hepatitisB { emptyReferralForm | referToHospital = Just False } ultrasoundReferred
+                        |> Expect.equal ( 1, 2 )
+            , test "referred there and saved, over an ultrasound-only record: 2 of 2 when reopened" <|
+                \_ ->
+                    labResultsSave Referred ultrasoundReferred
+                        |> labSendToHCCount hepatitisB emptyReferralForm
+                        |> Expect.equal ( 2, 2 )
+            , test "not referred there with a reason and saved, over an ultrasound-only record: 2 of 2 when reopened" <|
+                \_ ->
+                    labResultsSave (NotReferred NoAmbulance) ultrasoundReferred
+                        |> labSendToHCCount hepatitisB emptyReferralForm
+                        |> Expect.equal ( 2, 2 )
+            ]
+        , describe "On both the exam's and the lab results' Referral, a place the saved Referral did not ask about opens unanswered. This holds for the mental health specialist, ARV program, NCD program and ultrasound too" <|
+            List.concat
+                [ placesOpenUnanswered "the exam's Referral, saved asking only about the ultrasound (referred)"
+                    (examFormShown ultrasoundReferred)
+                    (placesOtherThan [ "the ultrasound" ])
+                , placesOpenUnanswered "the exam's Referral, saved asking only about the ultrasound (not referred)"
+                    (examFormShown ultrasoundNotReferred)
+                    (placesOtherThan [ "the ultrasound" ])
+                , placesOpenUnanswered "the exam's Referral, saved asking only about the hospital (referred)"
+                    (examFormShown (storedHospitalAnswer Referred (Just PhaseInitial)))
+                    (placesOtherThan [ "the hospital" ])
+                , placesOpenUnanswered "the exam's Referral, saved asking only about the hospital (not referred)"
+                    (examFormShown (storedHospitalAnswer (NotReferred ClientRefused) (Just PhaseInitial)))
+                    (placesOtherThan [ "the hospital" ])
+                , placesOpenUnanswered "the exam's Referral, saved asking about the hospital, specialist, ARV and NCD programs"
+                    (examFormShown (examSave (Just Referred)))
+                    (placesOtherThan [ "the hospital", "the mental health specialist", "the ARV program", "the NCD program" ])
+                , placesOpenUnanswered "the exam's Referral, saved before the part answering the hospital was stored, asking only the specialist"
+                    (examFormShown storedSpecialistOnly)
+                    (placesOtherThan [ "the mental health specialist" ])
+                , placesOpenUnanswered "the exam's Referral, reopened after lab results referred to the hospital over an ultrasound-only record"
+                    (examFormShown (labResultsSave Referred ultrasoundReferred))
+                    (placesOtherThan [ "the hospital", "the ultrasound" ])
+                , placesOpenUnanswered "the lab results' Referral, saved asking only about the ultrasound"
+                    (labResultsFormShown ultrasoundReferred)
+                    (placesOtherThan [ "the ultrasound" ])
+                , placesOpenUnanswered "the lab results' Referral, saved asking about the hospital, specialist, ARV and NCD programs"
+                    (labResultsFormShown (examSave (Just Referred)))
+                    (placesOtherThan [ "the mental health specialist", "the ARV program", "the NCD program" ])
+                , placesOpenUnanswered "the lab results' Referral, saved asking about the specialist, ARV and NCD programs"
+                    (labResultsFormShown (examSave Nothing))
+                    (placesOtherThan [ "the mental health specialist", "the ARV program", "the NCD program" ])
+                , [ test "the exam's Referral, saved asking only the specialist, on a visit that now needs the ultrasound: the counter reads 0 of 1" <|
+                        \_ ->
+                            examSendToHCCountUncertainDates storedSpecialistOnly
+                                |> Expect.equal ( 0, 1 )
+                  , test "the exam's Referral with no record, on a visit that needs the ultrasound: the counter reads 0 of 1" <|
+                        \_ ->
+                            examSendToHCCountUncertainDates Nothing
+                                |> Expect.equal ( 0, 1 )
+                  ]
+                ]
+        , describe "A place the saved Referral did answer still opens with that answer, Yes or No, and with its follow-up answers"
+            [ test "the exam's Referral, hospital referred with a form: opens with Yes and the form handed" <|
+                \_ ->
+                    examFormShown (examSave (Just Referred))
+                        |> hospitalReferralAnswered
+                        |> Expect.equal ( Just True, Just True )
+            , test "the exam's Referral, hospital not referred: opens with No and the reason" <|
+                \_ ->
+                    examFormShown (examSave (Just (NotReferred ClientRefused)))
+                        |> hospitalQuestion
+                        |> Expect.equal ( Just False, Just ClientRefused )
+            , test "the exam's Referral, specialist referred with a form and not accompanied: opens with Yes, form Yes, accompanied No" <|
+                \_ ->
+                    examFormShown (examSave (Just Referred))
+                        |> specialistAnswer
+                        |> Expect.equal ( Just True, Just True, Just False )
+            , test "the exam's Referral, ARV program referred with a form and accompanied: opens with Yes, form Yes, accompanied Yes" <|
+                \_ ->
+                    examFormShown (examSave (Just Referred))
+                        |> arvProgramAnswer
+                        |> Expect.equal ( Just True, Just True, Just True )
+            , test "the exam's Referral, NCD program not referred for lack of an ambulance: opens with No and the reason" <|
+                \_ ->
+                    examFormShown (examSave (Just Referred))
+                        |> ncdProgramAnswer
+                        |> Expect.equal ( Just False, Just NoAmbulance )
+            , test "the exam's Referral, ultrasound referred with a form: opens with Yes and form Yes" <|
+                \_ ->
+                    examFormShown ultrasoundReferred
+                        |> ultrasoundAnswer
+                        |> Expect.equal ( Just True, Just True, Nothing )
+            , test "the exam's Referral, ultrasound referred without the form: opens with Yes and form No" <|
+                \_ ->
+                    examFormShown ultrasoundWithoutForm
+                        |> ultrasoundAnswer
+                        |> Expect.equal ( Just True, Just False, Nothing )
+            , test "the exam's Referral, ultrasound not referred: opens with No and the reason" <|
+                \_ ->
+                    examFormShown ultrasoundNotReferred
+                        |> ultrasoundAnswer
+                        |> (\( referred, _, reason ) -> ( referred, reason ))
+                        |> Expect.equal ( Just False, Just ClientUnableToAffordFees )
+            , test "the exam's Referral, a record saved before the part answering the hospital was stored, specialist referred and accompanied: opens with all three Yes" <|
+                \_ ->
+                    examFormShown storedSpecialistOnly
+                        |> specialistAnswer
+                        |> Expect.equal ( Just True, Just True, Just True )
+            , test "the exam's Referral after a reload or sync: the specialist's accompanied No is still No" <|
+                \_ ->
+                    afterReload (examSave (Just Referred))
+                        |> examFormShown
+                        |> specialistAnswer
+                        |> Expect.equal ( Just True, Just True, Just False )
+            , test "the lab results' Referral, ARV program answered at the exam: opens with the exam's answers" <|
+                \_ ->
+                    labResultsFormShown (examSave (Just Referred))
+                        |> arvProgramAnswer
+                        |> Expect.equal ( Just True, Just True, Just True )
+            , test "the lab results' Referral, hospital answered there over an ultrasound-only record: reopens with No and the reason" <|
+                \_ ->
+                    labResultsSave (NotReferred NoAmbulance) ultrasoundReferred
+                        |> labResultsFormShown
+                        |> hospitalQuestion
+                        |> Expect.equal ( Just False, Just NoAmbulance )
+            , test "the lab results' Referral, hospital referred there over an ultrasound-only record: reopens with Yes and form Yes" <|
+                \_ ->
+                    labResultsSave Referred ultrasoundReferred
+                        |> labResultsFormShown
+                        |> hospitalReferralAnswered
+                        |> Expect.equal ( Just True, Just True )
+            , test "the lab results' Referral, a record saved before the part answering the hospital was stored, hospital referred: opens with Yes and form Yes" <|
+                \_ ->
+                    storedHospitalAnswer Referred Nothing
+                        |> labResultsFormShown
+                        |> hospitalReferralAnswered
+                        |> Expect.equal ( Just True, Just True )
+            ]
+        , describe "When the exam's Referral did answer the hospital question, lab results still opens it unanswered, as today"
+            [ test "the exam referred to the hospital and the ultrasound: the lab results hospital question opens unanswered" <|
+                \_ ->
+                    labResultsFormShown (examSaveHospitalAndUltrasound Referred)
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the exam did not refer to the hospital, referred to the ultrasound: the lab results hospital question opens unanswered" <|
+                \_ ->
+                    labResultsFormShown (examSaveHospitalAndUltrasound (NotReferred ClientRefused))
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "the exam referred to the hospital: the lab results Referral counts 0 of 1" <|
+                \_ ->
+                    labSendToHCCount hepatitisB emptyReferralForm (examSaveHospitalAndUltrasound Referred)
+                        |> Expect.equal ( 0, 1 )
+            , test "the exam referred to the hospital, after a reload or sync: the lab results hospital question opens unanswered" <|
+                \_ ->
+                    afterReload (examSaveHospitalAndUltrasound Referred)
+                        |> labResultsFormShown
+                        |> hospitalQuestion
+                        |> Expect.equal ( Nothing, Nothing )
+            ]
+        , describe "Saving the lab results' Referral keeps the exam's answers for the other places"
+            [ test "the exam referred to the ultrasound with a form, lab results referred to the hospital: both referrals are stored" <|
+                \_ ->
+                    labResultsSave Referred ultrasoundReferred
+                        |> storedSigns [ ReferToHospital, ReferralFormHospital, ReferToUltrasound, ReferralFormUltrasound ]
+                        |> Expect.equal [ ( ReferToHospital, True ), ( ReferralFormHospital, True ), ( ReferToUltrasound, True ), ( ReferralFormUltrasound, True ) ]
+            , test "the exam referred to the ultrasound with a form, lab results did not refer to the hospital: the ultrasound referral and the hospital reason are stored" <|
+                \_ ->
+                    let
+                        stored =
+                            labResultsSave (NotReferred NoAmbulance) ultrasoundReferred
+                    in
+                    ( storedSigns [ ReferToHospital, ReferToUltrasound, ReferralFormUltrasound ] stored
+                    , storedReasons [ NonReferralReasonHospital NoAmbulance ] stored
+                    )
+                        |> Expect.equal
+                            ( [ ( ReferToHospital, False ), ( ReferToUltrasound, True ), ( ReferralFormUltrasound, True ) ]
+                            , [ ( NonReferralReasonHospital NoAmbulance, True ) ]
+                            )
+            , test "the exam referred to the ultrasound without the form, lab results referred to the hospital: the ultrasound stays referred without the form" <|
+                \_ ->
+                    labResultsSave Referred ultrasoundWithoutForm
+                        |> storedSigns [ ReferToHospital, ReferToUltrasound, ReferralFormUltrasound ]
+                        |> Expect.equal [ ( ReferToHospital, True ), ( ReferToUltrasound, True ), ( ReferralFormUltrasound, False ) ]
+            , test "the exam did not refer to the ultrasound, lab results referred to the hospital: the ultrasound reason is kept" <|
+                \_ ->
+                    let
+                        stored =
+                            labResultsSave Referred ultrasoundNotReferred
+                    in
+                    ( storedSigns [ ReferToHospital, ReferToUltrasound ] stored
+                    , storedReasons [ NonReferralReasonUltrasound ClientUnableToAffordFees ] stored
+                    )
+                        |> Expect.equal
+                            ( [ ( ReferToHospital, True ), ( ReferToUltrasound, False ) ]
+                            , [ ( NonReferralReasonUltrasound ClientUnableToAffordFees, True ) ]
+                            )
+            , test "the exam did not refer to the ultrasound, lab results did not refer to the hospital: both reasons are stored" <|
+                \_ ->
+                    labResultsSave (NotReferred ClientRefused) ultrasoundNotReferred
+                        |> storedReasons [ NonReferralReasonHospital ClientRefused, NonReferralReasonUltrasound ClientUnableToAffordFees ]
+                        |> Expect.equal [ ( NonReferralReasonHospital ClientRefused, True ), ( NonReferralReasonUltrasound ClientUnableToAffordFees, True ) ]
+            , test "the exam asked the specialist, ARV and NCD programs but not the hospital, lab results did not refer to the hospital: the exam's other answers are kept" <|
+                \_ ->
+                    labResultsSave (NotReferred NoAmbulance) (examSave Nothing)
+                        |> otherPlacesKept
+                        |> Expect.equal ( True, True )
+            , test "the exam's Referral reopened after the lab results save: the ultrasound still opens with the exam's Yes and form Yes" <|
+                \_ ->
+                    labResultsSave (NotReferred NoAmbulance) ultrasoundReferred
+                        |> examFormShown
+                        |> ultrasoundAnswer
+                        |> Expect.equal ( Just True, Just True, Nothing )
+            , test "the lab results' save after a reload or sync still holds the ultrasound referral" <|
+                \_ ->
+                    labResultsSave Referred ultrasoundReferred
+                        |> afterReload
+                        |> storedSigns [ ReferToHospital, ReferToUltrasound, ReferralFormUltrasound ]
+                        |> Expect.equal [ ( ReferToHospital, True ), ( ReferToUltrasound, True ), ( ReferralFormUltrasound, True ) ]
+            ]
         ]

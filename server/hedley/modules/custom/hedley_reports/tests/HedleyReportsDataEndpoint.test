@@ -123,6 +123,7 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
 
     // 2. Statistical Queries Manager -> allowed for reports/completion only.
     $sqm = $this->grantRole($this->drupalCreateUser(), 'Statistical Queries Manager');
+    $results = [];
     foreach (['reports', 'completion'] as $app_type) {
       $request = ['app_type' => $app_type, 'base_revision' => 0];
       $result = $this->invokeReportsDataAsUser($sqm, $request);
@@ -131,7 +132,28 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
         isset($result['batch']) && isset($result['total_remaining']) && isset($result['last']),
         "SQM response has expected sync shape for app_type=$app_type."
       );
+      $results[$app_type] = $result;
     }
+    // With no completion data at all, the batch still holds one empty list
+    // per encounter type: the Completion page cannot read a bare empty list.
+    $result = $results['completion'];
+    $expected_batch = array_fill_keys([
+      'acute_illness',
+      'child_scoreboard',
+      'hiv',
+      'home_visit',
+      'ncd',
+      'nutrition_group',
+      'nutrition_individual',
+      'prenatal',
+      'tuberculosis',
+      'well_child',
+    ], []);
+    $batch = (array) $result['batch'];
+    ksort($batch);
+    $this->assertIdentical($expected_batch, $batch, 'Completion with no data answers one empty list per encounter type.');
+    $this->assertIdentical(0, $result['total_remaining'], 'Completion with no data has nothing remaining.');
+
     $request = ['app_type' => 'scoreboard', 'base_revision' => 0];
     $result = $this->invokeReportsDataAsUser($sqm, $request);
     $this->assertNull($result, 'SQM denied for app_type=scoreboard.');

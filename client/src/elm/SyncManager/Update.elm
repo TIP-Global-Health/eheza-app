@@ -546,92 +546,107 @@ update currentTime activePage dbVersion device msg model =
                                 |> sequenceSubModelReturn (update currentTime activePage dbVersion device) extraMsgs
 
         BackendFetchMain ->
-            case model.syncStatus of
-                SyncIdle ->
-                    determineSyncStatus
-                        -- We send state report when we begin the sync.
-                        |> sequenceSubModelReturn (update currentTime activePage dbVersion device) [ QueryIndexDb IndexDbQueryGetTotalEntriesToUpload ]
+            let
+                -- On a photo page a held stage sends nothing new; a request already
+                -- sent finishes. An idle tick still runs, and stays idle there.
+                stageHeld =
+                    case model.syncStatus of
+                        SyncIdle ->
+                            False
 
-                SyncUploadPhoto _ _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendPhotoUpload
-                        model
+                        _ ->
+                            SyncManager.Utils.syncHeldOnPage activePage model
+            in
+            if stageHeld then
+                noChange
 
-                SyncUploadScreenshot _ _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendScreenshotUpload
-                        model
+            else
+                case model.syncStatus of
+                    SyncIdle ->
+                        determineSyncStatus
+                            -- We send state report when we begin the sync.
+                            |> sequenceSubModelReturn (update currentTime activePage dbVersion device) [ QueryIndexDb IndexDbQueryGetTotalEntriesToUpload ]
 
-                SyncUploadGeneral _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        FetchFromIndexDbUploadGeneral
-                        model
+                    SyncUploadPhoto _ _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendPhotoUpload
+                            model
 
-                SyncUploadWhatsApp _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        FetchFromIndexDbUploadWhatsApp
-                        model
+                    SyncUploadScreenshot _ _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendScreenshotUpload
+                            model
 
-                SyncUploadAuthority _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        FetchFromIndexDbUploadAuthority
-                        model
+                    SyncUploadGeneral _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            FetchFromIndexDbUploadGeneral
+                            model
 
-                SyncDownloadGeneral _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendGeneralFetch
-                        model
+                    SyncUploadWhatsApp _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            FetchFromIndexDbUploadWhatsApp
+                            model
 
-                SyncDownloadAuthority _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendAuthorityFetch
-                        model
+                    SyncUploadAuthority _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            FetchFromIndexDbUploadAuthority
+                            model
 
-                SyncDownloadAuthorityDashboardStats _ ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        BackendAuthorityDashboardStatsFetch
-                        model
+                    SyncDownloadGeneral _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendGeneralFetch
+                            model
 
-                SyncReportIncident incidentType ->
-                    update
-                        currentTime
-                        activePage
-                        dbVersion
-                        device
-                        (BackendReportSyncIncident incidentType)
-                        model
+                    SyncDownloadAuthority _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendAuthorityFetch
+                            model
+
+                    SyncDownloadAuthorityDashboardStats _ ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            BackendAuthorityDashboardStatsFetch
+                            model
+
+                    SyncReportIncident incidentType ->
+                        update
+                            currentTime
+                            activePage
+                            dbVersion
+                            device
+                            (BackendReportSyncIncident incidentType)
+                            model
 
         BackendFetchPhotos ->
             case model.downloadPhotosStatus of

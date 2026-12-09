@@ -1006,6 +1006,7 @@ all =
         , referralTasksTest
         , changedReferralAnswerTest
         , hospitalReferralAnsweredInFirstPartTest
+        , changedYesNoReferralTest
         ]
 
 
@@ -2795,4 +2796,260 @@ hospitalReferralAnsweredInFirstPartTest =
                             |> (\assembled -> ( initialReferralDone assembled, recurrentReferralDone assembled, labResultsNextStepsCompleted assembled ))
                             |> Expect.equal ( True, True, True )
                     )
+        ]
+
+
+
+-- A SAVED REFERRAL ANSWER CHANGED BETWEEN YES AND NO
+--
+-- The Referral form asks, for each place, "referred?" and then follow-up
+-- questions that belong to one answer only: "referral form handed" and
+-- "accompanied" belong to Yes, the reason for not referring belongs to No.
+-- When a saved answer is changed and the form saved again, the record must
+-- hold only the follow-up answers of the new answer. Answers of the other
+-- place on the same record stay as they were.
+--
+-- Each scenario drives the part's update and save functions the way the
+-- screens do (see VisitPart above), starting from a record those same
+-- functions saved, or from a stored shape of an older record.
+
+
+{-| The reason for not referring to ANC services that the record stores, if
+any. The hospital one is read the same way.
+-}
+ancReasonFor : Maybe ReferralValue -> Maybe ReasonForNonReferral
+ancReasonFor =
+    reasonsFor >> Tuple.second
+
+
+hospitalReasonFor : Maybe ReferralValue -> Maybe ReasonForNonReferral
+hospitalReasonFor =
+    reasonsFor >> Tuple.first
+
+
+hasSign : ReferToFacilitySign -> Maybe ReferralValue -> Bool
+hasSign sign =
+    hasSigns [ sign ]
+
+
+{-| Whether two records hold the same answers: the same referral signs and the
+same reasons for not referring, in any order, and the same part marked as
+having answered the hospital. A missing set of reasons counts as an empty one.
+-}
+sameReferralAnswers : Maybe ReferralValue -> Maybe ReferralValue -> Bool
+sameReferralAnswers first second =
+    let
+        members get =
+            Maybe.map (get >> EverySet.toList) >> Maybe.withDefault []
+
+        reasons =
+            members (.nonReferralReasons >> Maybe.withDefault EverySet.empty)
+
+        signs =
+            members .referralSigns
+
+        containsAll xs ys =
+            List.all (\x -> List.member x ys) xs
+
+        sameList xs ys =
+            containsAll xs ys && containsAll ys xs
+    in
+    (Maybe.Extra.isJust first == Maybe.Extra.isJust second)
+        && sameList (signs first) (signs second)
+        && sameList (reasons first) (reasons second)
+        && (Maybe.andThen .hospitalReferralPhase first == Maybe.andThen .hospitalReferralPhase second)
+
+
+firstPartANCNotReferred : Maybe ReferralValue
+firstPartANCNotReferred =
+    savedBy firstPart Nothing (ancNoSteps ClientRefused)
+
+
+firstPartANCReferred : Maybe ReferralValue
+firstPartANCReferred =
+    savedBy firstPart Nothing ancYesSteps
+
+
+{-| Records whose hospital answer is a No with a reason, as the first part can
+show it again for a change.
+-}
+firstPartHospitalNoRecords : List ( String, Maybe ReferralValue )
+firstPartHospitalNoRecords =
+    [ ( "saved by the first part", firstPartNotReferred )
+    , ( "saved by the first part, read back after a reload", afterReload firstPartNotReferred )
+    , ( "saved by the first part, as read after sync", afterSync firstPartNotReferred )
+    , ( "record saved before the part answering the hospital was stored", Just hospitalNotReferred )
+    ]
+
+
+{-| Records whose hospital answer is a No with a reason that the lab results
+part shows again for a change: it answered the hospital itself, or the record
+says nothing about which part answered.
+-}
+labResultsHospitalNoRecords : List ( String, Maybe ReferralValue )
+labResultsHospitalNoRecords =
+    [ ( "lab results did not refer, nothing before", labResultsNotReferred Nothing )
+    , ( "first part did not refer with another reason, lab results did not refer", labResultsNotReferred firstPartNotReferred )
+    , ( "first part referred, lab results did not refer", labResultsNotReferred firstPartReferred )
+    , ( "lab results did not refer, read back after a reload", afterReload (labResultsNotReferred Nothing) )
+    , ( "record saved before the part answering the hospital was stored", Just hospitalNotReferred )
+    ]
+
+
+{-| Records the parts saved, and stored shapes of older records, used to check
+that saving again without a change keeps every answer.
+-}
+recordsToResave : List ( String, Maybe ReferralValue )
+recordsToResave =
+    [ ( "first part referred to hospital", firstPartReferred )
+    , ( "first part did not refer to hospital, with a reason", firstPartNotReferred )
+    , ( "first part referred to ANC services", firstPartANCReferred )
+    , ( "first part did not refer to ANC services, with a reason", firstPartANCNotReferred )
+    , ( "first part referred to ANC services, lab results did not refer to hospital", labResultsNotReferred firstPartANCReferred )
+    , ( "first part did not refer to ANC services, lab results referred to hospital", labResultsReferred firstPartANCNotReferred )
+    , ( "record saved before this release, hospital referred", Just hospitalReferred )
+    , ( "record saved before this release, hospital not referred", Just hospitalNotReferred )
+    , ( "record saved before this release, ANC referred", Just ancReferred )
+    ]
+        ++ bothPartsAnswers
+
+
+changedYesNoReferralTest : Test
+changedYesNoReferralTest =
+    describe "NCD Referral: a saved Yes/No answer changed and saved again"
+        [ describe "NCD Referral: changing a saved \"No\" with a reason to \"Yes\" for a facility and saving stores the referral with no reason for not referring to that facility." <|
+            List.map
+                (\( name, saved ) ->
+                    test ("first part, hospital, " ++ name ++ ": changed to Yes, the record holds the referral and no hospital reason") <|
+                        \_ ->
+                            savedBy firstPart saved (hospitalYes firstPart)
+                                |> (\value -> ( hasSigns [ ReferToHospital, ReferralFormHospital ] value, hospitalReasonFor value ))
+                                |> Expect.equal ( True, Nothing )
+                )
+                firstPartHospitalNoRecords
+                ++ [ test "first part, ANC services, saved No with a reason: changed to Yes, the record holds the referral and no ANC reason" <|
+                        \_ ->
+                            savedBy firstPart firstPartANCNotReferred ancYesSteps
+                                |> (\value -> ( hasSigns [ ReferToANCServices, ReferralFormANCServices, AccompanyToANCServices ] value, ancReasonFor value ))
+                                |> Expect.equal ( True, Nothing )
+                   , test "first part, ANC services, saved No with a reason, read back after a reload: changed to Yes, no ANC reason" <|
+                        \_ ->
+                            savedBy firstPart (afterReload firstPartANCNotReferred) ancYesSteps
+                                |> ancReasonFor
+                                |> Expect.equal Nothing
+                   , test "first part, hospital changed from No to Yes with the form not handed: the record holds no hospital reason" <|
+                        \_ ->
+                            savedBy firstPart
+                                firstPartNotReferred
+                                [ \_ -> SetReferralBoolInput setReferToHospital True
+                                , \_ -> SetReferralBoolInput setReferralFormHospital False
+                                ]
+                                |> (\value -> ( hasSign ReferToHospital value, hasSign ReferralFormHospital value, hospitalReasonFor value ))
+                                |> Expect.equal ( True, False, Nothing )
+                   ]
+        , describe "NCD Referral: other facilities' answers are unchanged when one facility's No is changed to Yes. Each test checks only the facility left alone; the changed one is checked above."
+            [ test "ANC services referred in the first part, hospital not referred in lab results; lab results changes the hospital to Yes: ANC referral, form and accompaniment are kept, with no ANC reason" <|
+                \_ ->
+                    savedBy labResultsPart (labResultsNotReferred firstPartANCReferred) (hospitalYes labResultsPart)
+                        |> (\value -> ( hasSigns [ ReferToANCServices, ReferralFormANCServices, AccompanyToANCServices ] value, ancReasonFor value ))
+                        |> Expect.equal ( True, Nothing )
+            , test "ANC services not referred in the first part, hospital not referred in lab results; lab results changes the hospital to Yes: ANC stays not referred, with its reason" <|
+                \_ ->
+                    savedBy labResultsPart (labResultsNotReferred firstPartANCNotReferred) (hospitalYes labResultsPart)
+                        |> (\value -> ( hasSign ReferToANCServices value, ancReasonFor value ))
+                        |> Expect.equal ( False, Just ClientRefused )
+            , test "ANC services not referred in the first part, hospital not referred in lab results; the first part changes ANC to Yes: the hospital stays not referred, with its reason" <|
+                \_ ->
+                    savedBy firstPart (labResultsNotReferred firstPartANCNotReferred) ancYesSteps
+                        |> (\value -> ( hasSign ReferToHospital value, hospitalReasonFor value ))
+                        |> Expect.equal ( False, Just NoAmbulance )
+            , test "record saved before this release, ANC and hospital both not referred; the first part changes ANC to Yes: the hospital stays not referred, with its reason" <|
+                \_ ->
+                    savedBy firstPart
+                        (Just
+                            { referralSigns = EverySet.singleton NoReferToFacilitySigns
+                            , nonReferralReasons = Just (EverySet.fromList [ NonReferralReasonANCServices ClientRefused, NonReferralReasonHospital NoAmbulance ])
+                            , hospitalReferralPhase = Nothing
+                            }
+                        )
+                        ancYesSteps
+                        |> (\value -> ( hasSign ReferToHospital value, hospitalReasonFor value ))
+                        |> Expect.equal ( False, Just NoAmbulance )
+            , test "record saved before this release, ANC and hospital both not referred; the first part changes ANC to Yes: the ANC reason is gone" <|
+                \_ ->
+                    savedBy firstPart
+                        (Just
+                            { referralSigns = EverySet.singleton NoReferToFacilitySigns
+                            , nonReferralReasons = Just (EverySet.fromList [ NonReferralReasonANCServices ClientRefused, NonReferralReasonHospital NoAmbulance ])
+                            , hospitalReferralPhase = Nothing
+                            }
+                        )
+                        ancYesSteps
+                        |> (\value -> ( hasSign ReferToANCServices value, ancReasonFor value ))
+                        |> Expect.equal ( True, Nothing )
+            ]
+        , describe "NCD Referral: the same holds for the Referral asked in the lab results part." <|
+            List.map
+                (\( name, saved ) ->
+                    test ("lab results, hospital, " ++ name ++ ": changed to Yes, the record holds the referral and no hospital reason") <|
+                        \_ ->
+                            savedBy labResultsPart saved (hospitalYes labResultsPart)
+                                |> (\value -> ( hasSigns [ ReferToHospital, ReferralFormHospital ] value, hospitalReasonFor value ))
+                                |> Expect.equal ( True, Nothing )
+                )
+                labResultsHospitalNoRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": answered No with a reason, then Yes, and saved: the record holds the referral and no hospital reason") <|
+                            \_ ->
+                                savedBy labResultsPart saved (hospitalNo labResultsPart NoAmbulance ++ hospitalYes labResultsPart)
+                                    |> (\value -> ( hasSigns [ ReferToHospital, ReferralFormHospital ] value, hospitalReasonFor value ))
+                                    |> Expect.equal ( True, Nothing )
+                    )
+                    (firstPartAnswers ++ bothPartsAnswers)
+                ++ [ -- Not in the criteria for NCD, which already clears the
+                     -- Yes follow-up answers on a change to No: kept here as a
+                     -- guard for the lab results part.
+                     test "lab results, hospital, saved Yes by lab results: changed to No, the record holds no handed-form answer and the new reason only" <|
+                        \_ ->
+                            savedBy labResultsPart (labResultsReferred Nothing) (hospitalNo labResultsPart ClientUnableToAffordFees)
+                                |> (\value -> ( hasSign ReferToHospital value, hasSign ReferralFormHospital value, hospitalReasonFor value ))
+                                |> Expect.equal ( False, False, Just ClientUnableToAffordFees )
+                   ]
+        , describe "NCD Referral: a saved Yes changed to No (guard: already holds)."
+            [ test "first part, ANC services, saved Yes with form and accompaniment: changed to No, the record holds neither and the reason only" <|
+                \_ ->
+                    savedBy firstPart firstPartANCReferred (ancNoSteps NoAmbulance)
+                        |> (\value ->
+                                ( hasSign ReferToANCServices value
+                                , hasSign ReferralFormANCServices value || hasSign AccompanyToANCServices value
+                                , ancReasonFor value
+                                )
+                           )
+                        |> Expect.equal ( False, False, Just NoAmbulance )
+            , test "first part, hospital, saved Yes: changed to No, the reason question opens unanswered" <|
+                \_ ->
+                    shownAfter firstPart firstPartReferred [ \_ -> SetReferralBoolInput setReferToHospital False ]
+                        |> shownHospitalReason
+                        |> Expect.equal Nothing
+            ]
+        , describe "NCD Referral: a saved form reopened and saved without changes keeps all its answers as before." <|
+            List.map
+                (\( name, saved ) ->
+                    test ("first part, " ++ name ++ ": saved again unchanged, the record holds the same answers") <|
+                        \_ ->
+                            firstPart.save saved emptyReferralForm
+                                |> sameReferralAnswers saved
+                                |> Expect.equal True
+                )
+                recordsToResave
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, " ++ name ++ ": saved again unchanged, the record holds the same answers") <|
+                            \_ ->
+                                labResultsPart.save saved emptyReferralForm
+                                    |> sameReferralAnswers saved
+                                    |> Expect.equal True
+                    )
+                    recordsToResave
         ]

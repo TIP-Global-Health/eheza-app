@@ -450,23 +450,23 @@ recommendedTreatmentSignsForDiabetes =
 
 referralFormWithDefault : ReferralForm -> Maybe ReferralValue -> ReferralForm
 referralFormWithDefault form saved =
-    saved
+    fillReferralForm form (Maybe.map withoutContradictedReasons saved)
+
+
+{-| The form filled from a record already without contradicted reasons.
+-}
+fillReferralForm : ReferralForm -> Maybe ReferralValue -> ReferralForm
+fillReferralForm form cleaned =
+    cleaned
         |> unwrap
             form
             (\value ->
                 let
-                    hasSign sign =
-                        EverySet.member sign value.referralSigns
-
                     -- Both phases share one record. A saved hospital answer says
                     -- nothing about ANC services, so each question is filled only
                     -- when the record answered it.
-                    answeredWhen answered sign =
-                        if answered then
-                            Just (hasSign sign)
-
-                        else
-                            Nothing
+                    answeredWhen answered =
+                        Backend.Measurement.Utils.savedReferralAnswer answered value.referralSigns
 
                     facilityAnswered =
                         Backend.Measurement.Utils.referralToFacilityCompleted value.referralSigns value.nonReferralReasons
@@ -477,28 +477,54 @@ referralFormWithDefault form saved =
                     referToANCServices =
                         or form.referToANCServices (answeredWhen (facilityAnswered FacilityANCServices) ReferToANCServices)
 
-                    -- Follow-up answers are read from the record only while
-                    -- its "referred" answer still stands on the form.
-                    savedReferralStands referralSign referredOnForm =
-                        hasSign referralSign && referredOnForm == Just True
-
-                    savedANCReferralStands =
-                        savedReferralStands ReferToANCServices referToANCServices
+                    followUp =
+                        Backend.Measurement.Utils.savedReferralFollowUp value.referralSigns
                 in
                 { referToHospital = referToHospital
                 , referralFormHospital =
                     or form.referralFormHospital
-                        (answeredWhen (savedReferralStands ReferToHospital referToHospital) ReferralFormHospital)
+                        (followUp ReferToHospital referToHospital ReferralFormHospital)
                 , referToANCServices = referToANCServices
                 , referralFormANCServices =
                     or form.referralFormANCServices
-                        (answeredWhen savedANCReferralStands ReferralFormANCServices)
+                        (followUp ReferToANCServices referToANCServices ReferralFormANCServices)
                 , accompanyToANCServices =
                     or form.accompanyToANCServices
-                        (answeredWhen savedANCReferralStands AccompanyToANCServices)
+                        (followUp ReferToANCServices referToANCServices AccompanyToANCServices)
                 , nonReferralReasons = or form.nonReferralReasons value.nonReferralReasons
                 }
             )
+        |> withoutReasonsForReferred
+
+
+{-| The places an NCD referral asks about, each with its "referred" sign and
+form answer.
+-}
+referralPlaces : List ( ReferralFacility, ReferToFacilitySign, ReferralForm -> Maybe Bool )
+referralPlaces =
+    [ ( FacilityHospital, ReferToHospital, .referToHospital )
+    , ( FacilityANCServices, ReferToANCServices, .referToANCServices )
+    ]
+
+
+{-| The record without a reason for not referring to a place it refers to.
+-}
+withoutContradictedReasons : ReferralValue -> ReferralValue
+withoutContradictedReasons value =
+    { value
+        | nonReferralReasons =
+            Backend.Measurement.Utils.nonReferralReasonsByRecord referralPlaces value.referralSigns value.nonReferralReasons
+    }
+
+
+{-| A reason for not referring is kept only while its place is answered No.
+-}
+withoutReasonsForReferred : ReferralForm -> ReferralForm
+withoutReasonsForReferred form =
+    { form
+        | nonReferralReasons =
+            Backend.Measurement.Utils.nonReferralReasonsByAnswers referralPlaces form form.nonReferralReasons
+    }
 
 
 referralFormWithDefaultInitialPhase : ReferralForm -> Maybe ReferralValue -> ReferralForm
@@ -512,8 +538,11 @@ offered: the hospital question opens unanswered.
 referralFormWithDefaultRecurrentPhase : ReferralForm -> Maybe ReferralValue -> ReferralForm
 referralFormWithDefaultRecurrentPhase form saved =
     let
+        cleaned =
+            Maybe.map withoutContradictedReasons saved
+
         seeded =
-            referralFormWithDefault form saved
+            fillReferralForm form cleaned
     in
     if hospitalReferralAnsweredAtInitialPhase saved then
         { seeded
@@ -521,18 +550,21 @@ referralFormWithDefaultRecurrentPhase form saved =
             , referralFormHospital = form.referralFormHospital
             , nonReferralReasons =
                 or form.nonReferralReasons
-                    (Maybe.andThen .nonReferralReasons saved
+                    (Maybe.andThen .nonReferralReasons cleaned
                         |> withoutHospitalNonReferralReasons
                     )
         }
+            |> withoutReasonsForReferred
 
     else
         seeded
 
 
+{-| The hospital answer, read from the record without contradicted reasons.
+-}
 ncdHospitalReferralAnswer : ReferralValue -> ( Bool, Bool, EverySet NonReferralSign )
 ncdHospitalReferralAnswer value =
-    hospitalReferralAnswer value.referralSigns value.nonReferralReasons
+    hospitalReferralAnswer value.referralSigns (withoutContradictedReasons value).nonReferralReasons
 
 
 toReferralValueWithDefaultInitialPhase : Maybe ReferralValue -> ReferralForm -> Maybe ReferralValue

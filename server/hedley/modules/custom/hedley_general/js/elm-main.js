@@ -8026,9 +8026,9 @@ var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt = F4(
 				fallback),
 			decoder);
 	});
-var $author$project$Backend$Reports$Model$ReportsData = F8(
-	function (site, features, entityName, entityType, params, records, nutritionReportData, remainingForDownload) {
-		return {site: site, params: params, records: records, features: features, entityName: entityName, entityType: entityType, nutritionReportData: nutritionReportData, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Reports$Model$ReportsData = F9(
+	function (site, features, entityName, entityType, params, records, nutritionReportData, remainingForDownload, downloadError) {
+		return {site: site, params: params, records: records, features: features, entityName: entityName, entityType: entityType, downloadError: downloadError, nutritionReportData: nutritionReportData, remainingForDownload: remainingForDownload};
 	});
 var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional = F4(
 	function (key, valDecoder, fallback, decoder) {
@@ -8288,42 +8288,45 @@ var $author$project$Backend$Reports$Decoder$decodeBackendGeneratedNutritionRepor
 var $author$project$Backend$Reports$Decoder$decodeReportsData = A2(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 	$elm$core$Maybe$Nothing,
-	A4(
-		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt,
-		_List_fromArray(
-			['additional', 'nutrition_report_data']),
-		$elm$json$Json$Decode$oneOf(
-			_List_fromArray(
-				[
-					$elm$json$Json$Decode$nullable(
-					$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeBackendGeneratedNutritionReportTableDate)),
-					$author$project$Backend$Reports$Decoder$decodeOldNutritionReportData
-				])),
+	A2(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 		$elm$core$Maybe$Nothing,
-		A2(
-			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-			_List_Nil,
-			A3(
-				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-				'params',
-				$author$project$Backend$Components$Decoder$decodeReportParams,
+		A4(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt,
+			_List_fromArray(
+				['additional', 'nutrition_report_data']),
+			$elm$json$Json$Decode$oneOf(
+				_List_fromArray(
+					[
+						$elm$json$Json$Decode$nullable(
+						$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeBackendGeneratedNutritionReportTableDate)),
+						$author$project$Backend$Reports$Decoder$decodeOldNutritionReportData
+					])),
+			$elm$core$Maybe$Nothing,
+			A2(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+				_List_Nil,
 				A3(
 					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-					'entity_type',
-					$author$project$Backend$Components$Decoder$decodeSelectedEntity,
+					'params',
+					$author$project$Backend$Components$Decoder$decodeReportParams,
 					A3(
 						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'entity_name',
-						$elm$json$Json$Decode$string,
+						'entity_type',
+						$author$project$Backend$Components$Decoder$decodeSelectedEntity,
 						A3(
 							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-							'features',
-							$author$project$Backend$Decoder$decodeSiteFeatures,
+							'entity_name',
+							$elm$json$Json$Decode$string,
 							A3(
 								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-								'site',
-								$author$project$Backend$Decoder$decodeSite,
-								$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$ReportsData)))))))));
+								'features',
+								$author$project$Backend$Decoder$decodeSiteFeatures,
+								A3(
+									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+									'site',
+									$author$project$Backend$Decoder$decodeSite,
+									$elm$json$Json$Decode$succeed($author$project$Backend$Reports$Model$ReportsData))))))))));
 var $author$project$Backend$Components$Sync$mergeSyncResponse = F2(
 	function (response, data) {
 		return _Utils_update(
@@ -10293,68 +10296,55 @@ var $author$project$Backend$Components$Decoder$decodeSyncResponse = function (de
 					$elm$json$Json$Decode$succeed($author$project$Backend$Components$Model$SyncResponse)))));
 };
 var $author$project$Backend$Reports$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Reports$Decoder$decodePatientData);
-var $krisajenkins$remotedata$RemoteData$NotAsked = {$: 'NotAsked'};
-var $krisajenkins$remotedata$RemoteData$map = F2(
-	function (f, data) {
-		switch (data.$) {
-			case 'Success':
-				var value = data.a;
-				return $krisajenkins$remotedata$RemoteData$Success(
-					f(value));
-			case 'Loading':
-				return $krisajenkins$remotedata$RemoteData$Loading;
-			case 'NotAsked':
-				return $krisajenkins$remotedata$RemoteData$NotAsked;
-			default:
-				var error = data.a;
-				return $krisajenkins$remotedata$RemoteData$Failure(error);
-		}
-	});
-var $krisajenkins$remotedata$RemoteData$withDefault = F2(
-	function (_default, data) {
-		if (data.$ === 'Success') {
-			var x = data.a;
-			return x;
-		} else {
-			return _default;
-		}
-	});
-var $krisajenkins$remotedata$RemoteData$toMaybe = A2(
-	$elm$core$Basics$composeR,
-	$krisajenkins$remotedata$RemoteData$map($elm$core$Maybe$Just),
-	$krisajenkins$remotedata$RemoteData$withDefault($elm$core$Maybe$Nothing));
 var $author$project$Backend$Components$Sync$handleSyncResponse = F3(
 	function (config, data, model) {
-		return A2(
-			$elm$core$Maybe$withDefault,
-			A4($author$project$Backend$Types$BackendReturn, model, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil),
-			A2(
-				$elm$core$Maybe$map,
-				function (response) {
-					var modelUpdated = A2(
-						$elm$core$Maybe$withDefault,
-						model,
-						A2(
-							$elm$core$Maybe$map,
-							function (d) {
-								return A2(
-									config.setData,
-									$elm$core$Maybe$Just(
-										$elm$core$Result$Ok(
-											A2(config.mergeResponse, response, d))),
-									model);
-							},
-							A2(
-								$elm$core$Maybe$andThen,
-								$elm$core$Result$toMaybe,
-								config.getData(model))));
-					return (!config.getRemaining(response)) ? A4($author$project$Backend$Types$BackendReturn, modelUpdated, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil) : A3(
-						$author$project$Backend$Components$Sync$handleSendRequest,
-						config,
-						config.getLastIdSynced(response),
-						modelUpdated);
-				},
-				$krisajenkins$remotedata$RemoteData$toMaybe(data)));
+		var updateData = function (func) {
+			return A2(
+				$elm$core$Maybe$withDefault,
+				model,
+				A2(
+					$elm$core$Maybe$map,
+					function (d) {
+						return A2(
+							config.setData,
+							$elm$core$Maybe$Just(
+								$elm$core$Result$Ok(
+									func(d))),
+							model);
+					},
+					A2(
+						$elm$core$Maybe$andThen,
+						$elm$core$Result$toMaybe,
+						config.getData(model))));
+		};
+		switch (data.$) {
+			case 'Success':
+				var response = data.a;
+				var modelUpdated = updateData(
+					config.mergeResponse(response));
+				return (!config.getRemaining(response)) ? A4($author$project$Backend$Types$BackendReturn, modelUpdated, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil) : A3(
+					$author$project$Backend$Components$Sync$handleSendRequest,
+					config,
+					config.getLastIdSynced(response),
+					modelUpdated);
+			case 'Failure':
+				var error = data.a;
+				return A4(
+					$author$project$Backend$Types$BackendReturn,
+					updateData(
+						function (d) {
+							return _Utils_update(
+								d,
+								{
+									downloadError: $elm$core$Maybe$Just(error)
+								});
+						}),
+					$elm$core$Platform$Cmd$none,
+					$author$project$Error$Utils$noError,
+					_List_Nil);
+			default:
+				return A4($author$project$Backend$Types$BackendReturn, model, $elm$core$Platform$Cmd$none, $author$project$Error$Utils$noError, _List_Nil);
+		}
 	});
 var $author$project$Backend$Reports$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
@@ -10591,9 +10581,9 @@ var $author$project$Backend$Dashboard$Decoder$decodePregnancyRecord = function (
 											$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$PregnancyRecord)))))))))));
 }();
 var $author$project$Backend$Dashboard$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Dashboard$Decoder$decodePregnancyRecord);
-var $author$project$Backend$Dashboard$Model$DashboardData = F5(
-	function (firstCohortDate, catchmentAreas, menu, records, remainingForDownload) {
-		return {menu: menu, records: records, catchmentAreas: catchmentAreas, firstCohortDate: firstCohortDate, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Dashboard$Model$DashboardData = F6(
+	function (firstCohortDate, catchmentAreas, menu, records, remainingForDownload, downloadError) {
+		return {menu: menu, records: records, downloadError: downloadError, catchmentAreas: catchmentAreas, firstCohortDate: firstCohortDate, remainingForDownload: remainingForDownload};
 	});
 var $elm$json$Json$Decode$maybe = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
@@ -10671,21 +10661,24 @@ var $author$project$Backend$Dashboard$Decoder$decodeDashboardData = A2(
 	$elm$core$Maybe$Nothing,
 	A2(
 		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-		_List_Nil,
+		$elm$core$Maybe$Nothing,
 		A2(
-			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
-			$author$project$Backend$Components$Decoder$decodeMenuData,
-			A4(
-				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
-				'catchment_areas',
-				$elm$json$Json$Decode$list($author$project$Backend$Dashboard$Decoder$decodeCatchmentArea),
-				_List_Nil,
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+			_List_Nil,
+			A2(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
+				$author$project$Backend$Components$Decoder$decodeMenuData,
 				A4(
 					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
-					'first_cohort_date',
-					$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
-					$elm$core$Maybe$Nothing,
-					$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$DashboardData))))));
+					'catchment_areas',
+					$elm$json$Json$Decode$list($author$project$Backend$Dashboard$Decoder$decodeCatchmentArea),
+					_List_Nil,
+					A4(
+						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optional,
+						'first_cohort_date',
+						$elm$json$Json$Decode$nullable($author$project$Gizra$NominalDate$decodeYYYYMMDD),
+						$elm$core$Maybe$Nothing,
+						$elm$json$Json$Decode$succeed($author$project$Backend$Dashboard$Model$DashboardData)))))));
 var $author$project$Backend$Dashboard$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -11621,7 +11614,9 @@ var $author$project$Backend$Completion$Model$CompletionData = function (site) {
 												return function (tuberculosisData) {
 													return function (wellChildData) {
 														return function (remainingForDownload) {
-															return {site: site, params: params, hivData: hivData, ncdData: ncdData, entityName: entityName, entityType: entityType, prenatalData: prenatalData, homeVisitData: homeVisitData, wellChildData: wellChildData, acuteIllnessData: acuteIllnessData, tuberculosisData: tuberculosisData, nutritionGroupData: nutritionGroupData, childScoreboardData: childScoreboardData, remainingForDownload: remainingForDownload, nutritionIndividualData: nutritionIndividualData};
+															return function (downloadError) {
+																return {site: site, params: params, hivData: hivData, ncdData: ncdData, entityName: entityName, entityType: entityType, prenatalData: prenatalData, downloadError: downloadError, homeVisitData: homeVisitData, wellChildData: wellChildData, acuteIllnessData: acuteIllnessData, tuberculosisData: tuberculosisData, nutritionGroupData: nutritionGroupData, childScoreboardData: childScoreboardData, remainingForDownload: remainingForDownload, nutritionIndividualData: nutritionIndividualData};
+															};
 														};
 													};
 												};
@@ -11642,7 +11637,7 @@ var $author$project$Backend$Completion$Decoder$decodeCompletionData = A2(
 	$elm$core$Maybe$Nothing,
 	A2(
 		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-		_List_Nil,
+		$elm$core$Maybe$Nothing,
 		A2(
 			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 			_List_Nil,
@@ -11670,23 +11665,26 @@ var $author$project$Backend$Completion$Decoder$decodeCompletionData = A2(
 										A2(
 											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 											_List_Nil,
-											A3(
-												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-												'params',
-												$author$project$Backend$Components$Decoder$decodeReportParams,
+											A2(
+												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+												_List_Nil,
 												A3(
 													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-													'entity_type',
-													$author$project$Backend$Components$Decoder$decodeSelectedEntity,
+													'params',
+													$author$project$Backend$Components$Decoder$decodeReportParams,
 													A3(
 														$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-														'entity_name',
-														$elm$json$Json$Decode$string,
+														'entity_type',
+														$author$project$Backend$Components$Decoder$decodeSelectedEntity,
 														A3(
 															$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-															'site',
-															$author$project$Backend$Decoder$decodeSite,
-															$elm$json$Json$Decode$succeed($author$project$Backend$Completion$Model$CompletionData))))))))))))))));
+															'entity_name',
+															$elm$json$Json$Decode$string,
+															A3(
+																$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+																'site',
+																$author$project$Backend$Decoder$decodeSite,
+																$elm$json$Json$Decode$succeed($author$project$Backend$Completion$Model$CompletionData)))))))))))))))));
 var $author$project$Backend$Completion$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -12223,33 +12221,36 @@ var $author$project$Backend$Scoreboard$Decoder$decodePatientData = A4(
 						$author$project$Gizra$NominalDate$decodeYYYYMMDD,
 						$elm$json$Json$Decode$succeed($author$project$Backend$Scoreboard$Model$PatientData)))))));
 var $author$project$Backend$Scoreboard$Decoder$decodeSyncResponse = $author$project$Backend$Components$Decoder$decodeSyncResponse($author$project$Backend$Scoreboard$Decoder$decodePatientData);
-var $author$project$Backend$Scoreboard$Model$ScoreboardData = F6(
-	function (site, entityName, entityType, params, records, remainingForDownload) {
-		return {site: site, params: params, records: records, entityName: entityName, entityType: entityType, remainingForDownload: remainingForDownload};
+var $author$project$Backend$Scoreboard$Model$ScoreboardData = F7(
+	function (site, entityName, entityType, params, records, remainingForDownload, downloadError) {
+		return {site: site, params: params, records: records, entityName: entityName, entityType: entityType, downloadError: downloadError, remainingForDownload: remainingForDownload};
 	});
 var $author$project$Backend$Scoreboard$Decoder$decodeScoreboardData = A2(
 	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
 	$elm$core$Maybe$Nothing,
 	A2(
 		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
-		_List_Nil,
-		A3(
-			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-			'params',
-			$author$project$Backend$Components$Decoder$decodeReportParams,
+		$elm$core$Maybe$Nothing,
+		A2(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$hardcoded,
+			_List_Nil,
 			A3(
 				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-				'entity_type',
-				$author$project$Backend$Components$Decoder$decodeSelectedEntity,
+				'params',
+				$author$project$Backend$Components$Decoder$decodeReportParams,
 				A3(
 					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-					'entity_name',
-					$elm$json$Json$Decode$string,
+					'entity_type',
+					$author$project$Backend$Components$Decoder$decodeSelectedEntity,
 					A3(
 						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'site',
-						$author$project$Backend$Decoder$decodeSite,
-						$elm$json$Json$Decode$succeed($author$project$Backend$Scoreboard$Model$ScoreboardData)))))));
+						'entity_name',
+						$elm$json$Json$Decode$string,
+						A3(
+							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+							'site',
+							$author$project$Backend$Decoder$decodeSite,
+							$elm$json$Json$Decode$succeed($author$project$Backend$Scoreboard$Model$ScoreboardData))))))));
 var $author$project$Backend$Scoreboard$Update$update = F4(
 	function (backendUrl, csrfToken, msg, model) {
 		var config = {
@@ -12838,6 +12839,7 @@ var $author$project$Backend$ScoreboardMenu$Model$SetData = function (a) {
 };
 var $author$project$App$Types$English = {$: 'English'};
 var $author$project$App$Types$NotFound = {$: 'NotFound'};
+var $krisajenkins$remotedata$RemoteData$NotAsked = {$: 'NotAsked'};
 var $author$project$Pages$Reports$Model$emptyModel = {limitDate: $elm$core$Maybe$Nothing, startDate: $elm$core$Maybe$Nothing, reportType: $elm$core$Maybe$Nothing, nutritionReportData: $krisajenkins$remotedata$RemoteData$NotAsked, limitDateSelectorPopupState: $elm$core$Maybe$Nothing, startDateSelectorPopupState: $elm$core$Maybe$Nothing};
 var $author$project$Pages$Dashboard$Model$AllYears = {$: 'AllYears'};
 var $author$project$Pages$Dashboard$Model$emptyModel = {screen: $author$project$Pages$Dashboard$Model$DashboardScreen, trendKpi: $elm$core$Maybe$Nothing, trendYear: $author$project$Pages$Dashboard$Model$AllYears, selectedFilters: $pzp1997$assoc_list$AssocList$empty};
@@ -13260,6 +13262,14 @@ var $author$project$Translate$translateHttpError = function (transId) {
 		case 'ErrorBadStatus':
 			var err = transId.a;
 			return {somali: $elm$core$Maybe$Nothing, english: err, kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+		case 'ErrorBadStatusCode':
+			var code = transId.a;
+			return {
+				somali: $elm$core$Maybe$Nothing,
+				english: 'The server answered with error ' + ($elm$core$String$fromInt(code) + '.'),
+				kirundi: $elm$core$Maybe$Nothing,
+				kinyarwanda: $elm$core$Maybe$Nothing
+			};
 		case 'ErrorNetworkError':
 			return {somali: $elm$core$Maybe$Nothing, english: 'There was a network error.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 		default:
@@ -13652,6 +13662,9 @@ var $author$project$Translate$translationSet = function (transId) {
 				return {somali: $elm$core$Maybe$Nothing, english: 'District', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'DownloadCSV':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Download CSV', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
+			case 'DownloadFailedExplanation':
+				var reason = transId.a;
+				return {somali: $elm$core$Maybe$Nothing, english: 'The download from the server failed: ' + (reason + '. Reload the page to try again.'), kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'DownloadingExplanation':
 				return {somali: $elm$core$Maybe$Nothing, english: 'Downloading data from the server. Please wait until the download completes before selecting a report.', kirundi: $elm$core$Maybe$Nothing, kinyarwanda: $elm$core$Maybe$Nothing};
 			case 'EmptyString':
@@ -15713,6 +15726,15 @@ var $author$project$Translate$translate = F2(
 		}
 	});
 var $author$project$Translate$ErrorBadUrl = {$: 'ErrorBadUrl'};
+var $elm$core$Result$withDefault = F2(
+	function (def, result) {
+		if (result.$ === 'Ok') {
+			var a = result.a;
+			return a;
+		} else {
+			return def;
+		}
+	});
 var $author$project$Translate$ErrorTimeout = {$: 'ErrorTimeout'};
 var $author$project$Translate$ErrorBadStatus = function (a) {
 	return {$: 'ErrorBadStatus', a: a};
@@ -15721,6 +15743,9 @@ var $author$project$Translate$ErrorBadPayload = function (a) {
 	return {$: 'ErrorBadPayload', a: a};
 };
 var $author$project$Translate$ErrorNetworkError = {$: 'ErrorNetworkError'};
+var $author$project$Translate$ErrorBadStatusCode = function (a) {
+	return {$: 'ErrorBadStatusCode', a: a};
+};
 var $author$project$Utils$WebData$errorString = F2(
 	function (language, error) {
 		switch (error.$) {
@@ -15748,23 +15773,27 @@ var $author$project$Utils$WebData$errorString = F2(
 					$author$project$Translate$HttpError($author$project$Translate$ErrorTimeout));
 			default:
 				var response = error.a;
-				return A2(
+				var title = $elm$core$String$trim(
+					A2(
+						$elm$core$Result$withDefault,
+						'',
+						A2(
+							$elm$json$Json$Decode$decodeString,
+							A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
+							response.body)));
+				return (!$elm$core$String$isEmpty(title)) ? A2(
 					$author$project$Translate$translate,
 					language,
 					$author$project$Translate$HttpError(
-						$author$project$Translate$ErrorBadStatus(
-							function () {
-								var _v1 = A2(
-									$elm$json$Json$Decode$decodeString,
-									A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
-									response.body);
-								if (_v1.$ === 'Ok') {
-									var err = _v1.a;
-									return err;
-								} else {
-									return response.status.message;
-								}
-							}())));
+						$author$project$Translate$ErrorBadStatus(title))) : ((!$elm$core$String$isEmpty(response.status.message)) ? A2(
+					$author$project$Translate$translate,
+					language,
+					$author$project$Translate$HttpError(
+						$author$project$Translate$ErrorBadStatus(response.status.message))) : A2(
+					$author$project$Translate$translate,
+					language,
+					$author$project$Translate$HttpError(
+						$author$project$Translate$ErrorBadStatusCode(response.status.code))));
 		}
 	});
 var $author$project$Utils$WebData$viewError = F2(
@@ -17270,15 +17299,6 @@ var $justinmimbs$date$Pattern$patternHelp = function (tokens) {
 				})
 			]));
 };
-var $elm$core$Result$withDefault = F2(
-	function (def, result) {
-		if (result.$ === 'Ok') {
-			var a = result.a;
-			return a;
-		} else {
-			return def;
-		}
-	});
 var $justinmimbs$date$Pattern$fromString = function (str) {
 	return A2(
 		$elm$core$Result$withDefault,
@@ -20813,22 +20833,52 @@ var $author$project$Pages$Reports$View$viewDemographicsReport = F6(
 							A3($author$project$Pages$Reports$View$viewDownloadCSVButton, language, csvFileName, csvContent)
 						]))));
 	});
-var $author$project$Pages$Components$Utils$syncStatusAndProgress = function (downloaded) {
-	return A2(
-		$elm$core$Basics$composeR,
-		$elm$core$Maybe$map(
-			function (remainingForDownload) {
-				return _Utils_Tuple2(
-					(!remainingForDownload) ? 'COMPLETED' : 'IN PROCESS',
-					$elm$core$String$fromInt(downloaded) + (' / ' + $elm$core$String$fromInt(downloaded + remainingForDownload)));
-			}),
-		$elm$core$Maybe$withDefault(
-			_Utils_Tuple2('PENDING', '0 / 0')));
-};
+var $elm$core$String$endsWith = _String_endsWith;
+var $elm$core$String$dropRight = F2(
+	function (n, string) {
+		return (n < 1) ? string : A3($elm$core$String$slice, 0, -n, string);
+	});
 var $author$project$Translate$DownloadingExplanation = {$: 'DownloadingExplanation'};
-var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F3(
-	function (language, downloaded, maybeRemaining) {
-		var _v0 = A2($author$project$Pages$Components$Utils$syncStatusAndProgress, downloaded, maybeRemaining);
+var $author$project$Translate$DownloadFailedExplanation = function (a) {
+	return {$: 'DownloadFailedExplanation', a: a};
+};
+var $author$project$Pages$Components$Utils$syncExplanation = F2(
+	function (language, downloadError) {
+		if (downloadError.$ === 'Just') {
+			var error = downloadError.a;
+			var reason = $elm$core$String$trim(
+				A2($author$project$Utils$WebData$errorString, language, error));
+			var reasonWithoutStop = A2($elm$core$String$endsWith, '.', reason) ? A2($elm$core$String$dropRight, 1, reason) : reason;
+			return A2(
+				$author$project$Translate$translate,
+				language,
+				$author$project$Translate$DownloadFailedExplanation(reasonWithoutStop));
+		} else {
+			return A2($author$project$Translate$translate, language, $author$project$Translate$DownloadingExplanation);
+		}
+	});
+var $author$project$Pages$Components$Utils$syncStatusAndProgress = F3(
+	function (downloaded, maybeRemaining, downloadError) {
+		var _v0 = A2(
+			$elm$core$Maybe$withDefault,
+			_Utils_Tuple2('PENDING', '0 / 0'),
+			A2(
+				$elm$core$Maybe$map,
+				function (remainingForDownload) {
+					return _Utils_Tuple2(
+						(!remainingForDownload) ? 'COMPLETED' : 'IN PROCESS',
+						$elm$core$String$fromInt(downloaded) + (' / ' + $elm$core$String$fromInt(downloaded + remainingForDownload)));
+				},
+				maybeRemaining));
+		var status = _v0.a;
+		var progress = _v0.b;
+		return $elm_community$maybe_extra$Maybe$Extra$isJust(downloadError) ? _Utils_Tuple2(
+			'FAILED',
+			$elm_community$maybe_extra$Maybe$Extra$isNothing(maybeRemaining) ? $elm$core$String$fromInt(downloaded) : progress) : _Utils_Tuple2(status, progress);
+	});
+var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F4(
+	function (language, downloaded, maybeRemaining, downloadError) {
+		var _v0 = A3($author$project$Pages$Components$Utils$syncStatusAndProgress, downloaded, maybeRemaining, downloadError);
 		var syncStatus = _v0.a;
 		var progress = _v0.b;
 		return A2(
@@ -20858,7 +20908,7 @@ var $author$project$Pages$Components$Utils$viewSyncingPlaceholder = F3(
 					_List_fromArray(
 						[
 							$elm$html$Html$text(
-							A2($author$project$Translate$translate, language, $author$project$Translate$DownloadingExplanation))
+							A2($author$project$Pages$Components$Utils$syncExplanation, language, downloadError))
 						])),
 					A2(
 					$elm$html$Html$div,
@@ -20956,6 +21006,35 @@ var $elm$core$Set$member = F2(
 var $author$project$Gizra$NominalDate$diffWeeks = F2(
 	function (low, high) {
 		return A3($justinmimbs$date$Date$diff, $justinmimbs$date$Date$Weeks, low, high);
+	});
+var $elm_community$list_extra$List$Extra$minimumBy = F2(
+	function (f, ls) {
+		var minBy = F2(
+			function (x, _v1) {
+				var y = _v1.a;
+				var fy = _v1.b;
+				var fx = f(x);
+				return (_Utils_cmp(fx, fy) < 0) ? _Utils_Tuple2(x, fx) : _Utils_Tuple2(y, fy);
+			});
+		if (ls.b) {
+			if (!ls.b.b) {
+				var l_ = ls.a;
+				return $elm$core$Maybe$Just(l_);
+			} else {
+				var l_ = ls.a;
+				var ls_ = ls.b;
+				return $elm$core$Maybe$Just(
+					A3(
+						$elm$core$List$foldl,
+						minBy,
+						_Utils_Tuple2(
+							l_,
+							f(l_)),
+						ls_).a);
+			}
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
 	});
 var $author$project$Gizra$NominalDate$diffMonths = F2(
 	function (low, high) {
@@ -21255,44 +21334,6 @@ var $author$project$Translate$UpToDateWithImmunization19To24MonthsLabel = {$: 'U
 var $author$project$Translate$UpToDateWithImmunization15WeeksTo10MonthsLabel = {$: 'UpToDateWithImmunization15WeeksTo10MonthsLabel'};
 var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 	function (language, site, limitDate, scopeRecords, records) {
-		var totalEncountersWithin24HoursOfBirth = $elm$core$List$length(
-			A2(
-				$elm$core$List$filter,
-				function (_v2) {
-					var birthDate = _v2.a;
-					var encounter = _v2.b;
-					return _Utils_eq(
-						A2($justinmimbs$date$Date$compare, birthDate, encounter.startDate),
-						$elm$core$Basics$EQ) || _Utils_eq(
-						A2(
-							$justinmimbs$date$Date$compare,
-							A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, birthDate),
-							encounter.startDate),
-						$elm$core$Basics$EQ);
-				},
-				A2(
-					$elm$core$List$filterMap,
-					function (patientData) {
-						return A2(
-							$elm$core$Maybe$andThen,
-							function (wellChildData) {
-								return A2(
-									$elm$core$Maybe$map,
-									function (firstEncounter) {
-										return _Utils_Tuple2(patientData.birthDate, firstEncounter);
-									},
-									$elm$core$List$head(
-										A2(
-											$elm$core$List$sortWith,
-											$author$project$Gizra$NominalDate$sortByDate(
-												function ($) {
-													return $.startDate;
-												}),
-											$elm$core$List$concat(wellChildData))));
-							},
-							patientData.wellChildData);
-					},
-					records)));
 		var childrenVisitedInRange = $elm$core$Set$fromList(
 			A2(
 				$elm$core$List$map,
@@ -21313,6 +21354,12 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 									A2($elm$core$Basics$composeL, $elm$core$Basics$not, $elm$core$List$isEmpty))),
 							$elm$core$Maybe$withDefault(false))),
 					records)));
+		var scopeRecordsVisitedInRange = A2(
+			$elm$core$List$filter,
+			function (patientData) {
+				return A2($elm$core$Set$member, patientData.id, childrenVisitedInRange);
+			},
+			scopeRecords);
 		var birthDatesOfUpToDateWithImmunizationPatients = A2(
 			$elm$core$List$filterMap,
 			function (patientData) {
@@ -21322,7 +21369,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 						var vaccinationProgressDict = A2(
 							$pzp1997$assoc_list$AssocList$map,
 							F2(
-								function (_v1, value) {
+								function (_v5, value) {
 									return $author$project$Backend$Scoreboard$Utils$generateVaccinationProgressForVaccine(value);
 								}),
 							A3(
@@ -21354,7 +21401,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 								A2(
 									$elm$core$List$map,
 									$pzp1997$assoc_list$AssocList$map(
-										function (_v0) {
+										function (_v4) {
 											return $Gizra$elm_all_set$EverySet$filter(
 												function (date) {
 													return !_Utils_eq(
@@ -21397,12 +21444,7 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 					},
 					patientData.wellChildData);
 			},
-			A2(
-				$elm$core$List$filter,
-				function (patientData) {
-					return A2($elm$core$Set$member, patientData.id, childrenVisitedInRange);
-				},
-				scopeRecords));
+			scopeRecordsVisitedInRange);
 		var totalUpToDateWithImmunizationInRange = A3(
 			$elm$core$List$foldl,
 			F2(
@@ -21443,6 +21485,73 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 						$elm$core$String$fromInt(value)
 					]);
 			});
+		var firstVisit = function (patientData) {
+			return A2(
+				$elm$core$Maybe$andThen,
+				A2(
+					$elm$core$Basics$composeR,
+					$elm$core$List$concat,
+					A2(
+						$elm$core$Basics$composeR,
+						$elm_community$list_extra$List$Extra$minimumBy(
+							A2(
+								$elm$core$Basics$composeR,
+								function ($) {
+									return $.startDate;
+								},
+								$justinmimbs$date$Date$toRataDie)),
+						$elm$core$Maybe$map(
+							function (encounter) {
+								return _Utils_Tuple2(patientData, encounter);
+							}))),
+				patientData.wellChildData);
+		};
+		var firstVisitsInRange = $elm$core$Set$fromList(
+			A2(
+				$elm$core$List$map,
+				function (_v3) {
+					var patientData = _v3.a;
+					var encounter = _v3.b;
+					return _Utils_Tuple2(
+						patientData.id,
+						$justinmimbs$date$Date$toRataDie(encounter.startDate));
+				},
+				A2($elm$core$List$filterMap, firstVisit, records)));
+		var totalEncountersWithin24HoursOfBirth = $elm$core$List$length(
+			A2(
+				$elm$core$List$filter,
+				function (_v2) {
+					var birthDate = _v2.a;
+					var encounter = _v2.b;
+					return _Utils_eq(
+						A2($justinmimbs$date$Date$compare, birthDate, encounter.startDate),
+						$elm$core$Basics$EQ) || _Utils_eq(
+						A2(
+							$justinmimbs$date$Date$compare,
+							A3($justinmimbs$date$Date$add, $justinmimbs$date$Date$Days, 1, birthDate),
+							encounter.startDate),
+						$elm$core$Basics$EQ);
+				},
+				A2(
+					$elm$core$List$map,
+					function (_v1) {
+						var patientData = _v1.a;
+						var encounter = _v1.b;
+						return _Utils_Tuple2(patientData.birthDate, encounter);
+					},
+					A2(
+						$elm$core$List$filter,
+						function (_v0) {
+							var patientData = _v0.a;
+							var encounter = _v0.b;
+							return A2(
+								$elm$core$Set$member,
+								_Utils_Tuple2(
+									patientData.id,
+									$justinmimbs$date$Date$toRataDie(encounter.startDate)),
+								firstVisitsInRange);
+						},
+						A2($elm$core$List$filterMap, firstVisit, scopeRecordsVisitedInRange)))));
 		return {
 			rows: _List_fromArray(
 				[
@@ -22572,11 +22681,12 @@ var $author$project$Pages$Reports$View$viewReportsData = F5(
 							_List_fromArray(
 								[content]))));
 			} else {
-				return A3(
+				return A4(
 					$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
 					language,
 					$elm$core$List$length(data.records),
-					data.remainingForDownload);
+					data.remainingForDownload,
+					data.downloadError);
 			}
 		}();
 		var topBar = A2(
@@ -23327,7 +23437,7 @@ var $author$project$Pages$Completion$View$viewCompletionData = F4(
 								[content]))));
 			} else {
 				var downloadedCount = (((((((($elm$core$List$length(data.acuteIllnessData) + $elm$core$List$length(data.childScoreboardData)) + $elm$core$List$length(data.hivData)) + $elm$core$List$length(data.homeVisitData)) + $elm$core$List$length(data.ncdData)) + $elm$core$List$length(data.nutritionIndividualData)) + $elm$core$List$length(data.nutritionGroupData)) + $elm$core$List$length(data.prenatalData)) + $elm$core$List$length(data.tuberculosisData)) + $elm$core$List$length(data.wellChildData);
-				return A3($author$project$Pages$Components$Utils$viewSyncingPlaceholder, language, downloadedCount, data.remainingForDownload);
+				return A4($author$project$Pages$Components$Utils$viewSyncingPlaceholder, language, downloadedCount, data.remainingForDownload, data.downloadError);
 			}
 		}();
 		var topBar = function () {
@@ -24774,11 +24884,12 @@ var $author$project$Pages$Scoreboard$View$viewScoreboardData = F4(
 			} else {
 				return _List_fromArray(
 					[
-						A3(
+						A4(
 						$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
 						language,
 						$elm$core$List$length(data.records),
-						data.remainingForDownload)
+						data.remainingForDownload,
+						data.downloadError)
 					]);
 			}
 		}();
@@ -49519,11 +49630,12 @@ var $author$project$Pages$Dashboard$View$viewDashboard = F5(
 					]),
 				_List_fromArray(
 					[
-						A3(
+						A4(
 						$author$project$Pages$Components$Utils$viewSyncingPlaceholder,
 						language,
 						$elm$core$List$length(data.records),
-						data.remainingForDownload)
+						data.remainingForDownload,
+						data.downloadError)
 					]));
 		}
 	});

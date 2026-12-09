@@ -84,7 +84,7 @@ import Backend.TraceContact.Model
 import Backend.TraceContact.Update
 import Backend.TuberculosisEncounter.Model
 import Backend.TuberculosisEncounter.Update
-import Backend.Utils exposing (clearFinishedPost, everySetsEqual, gpsCoordinatesEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, storedDiagnosesEqual, sw, updateVillageStockManagementCaches)
+import Backend.Utils exposing (clearFinishedPost, everySetsEqual, gpsCoordinatesEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, resolveMeasurementSlot, storedDiagnosesEqual, sw, updatePersonCaches, updateVillageStockManagementCaches)
 import Backend.Village.Utils exposing (getVillageById, getVillageClinicId)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), emptyWellChildEncounter)
 import Backend.WellChildEncounter.Update
@@ -128,6 +128,7 @@ import Pages.Prenatal.Activity.Types exposing (WarningPopupType(..))
 import Pages.Prenatal.Activity.Utils
 import Pages.Prenatal.Encounter.Model
 import Pages.Prenatal.Encounter.Utils
+import Pages.Prenatal.Model exposing (PrenatalEncounterPhase(..))
 import Pages.Prenatal.RecurrentActivity.Model
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
@@ -2162,6 +2163,19 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                     in
                     ( newModel, extraMsgs )
 
+                -- Messages for a part of the visit that a revision completed,
+                -- by the part the active page shows.
+                generatePrenatalPhaseCompletedMsgs newModel encounterId_ =
+                    case Pages.Prenatal.Utils.prenatalPhaseOnPage encounterId_ activePage of
+                        Just PrenatalEncounterPhaseInitial ->
+                            generatePrenatalInitialPhaseCompletedMsgs currentDate site features newModel encounterId_
+
+                        Just PrenatalEncounterPhaseRecurrent ->
+                            generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
+
+                        Nothing ->
+                            []
+
                 processRevisionAndUpdatePrenatalLabsResults encounterId test executionNote resultsAdded =
                     let
                         ( newModel, _ ) =
@@ -2186,14 +2200,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                                 generatePrenatalLabsTestAddedMsgs currentDate newModel test executionNote encounterId_
 
                                         possibleEndEncounterMsgs =
-                                            if atPrenatalRecurrentPhase activePage then
-                                                generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
-
-                                            else if atPrenatalInitialPhase activePage then
-                                                generatePrenatalInitialPhaseCompletedMsgs currentDate site features newModel encounterId_
-
-                                            else
-                                                []
+                                            generatePrenatalPhaseCompletedMsgs newModel encounterId_
                                     in
                                     labsResultsMsgs ++ possibleEndEncounterMsgs
                                 )
@@ -2255,14 +2262,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                                             encounterId_
 
                                                 possibleEndEncounterMsgs =
-                                                    if atPrenatalRecurrentPhase activePage then
-                                                        generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
-
-                                                    else if atPrenatalInitialPhase activePage then
-                                                        generatePrenatalInitialPhaseCompletedMsgs currentDate site features newModel encounterId_
-
-                                                    else
-                                                        []
+                                                    generatePrenatalPhaseCompletedMsgs newModel encounterId_
                                             in
                                             labsResultsMsgs ++ possibleEndEncounterMsgs
                                         )
@@ -2279,21 +2279,20 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                     let
                         ( newModel, _ ) =
                             List.foldl (handleRevision currentDate healthCenterId villageId) ( model, False ) revisions
-                    in
-                    if not <| atPrenatalRecurrentPhase activePage then
-                        ( newModel, [] )
 
-                    else
-                        let
-                            extraMsgs =
-                                Maybe.map
-                                    (\encounterId_ ->
+                        extraMsgs =
+                            Maybe.map
+                                (\encounterId_ ->
+                                    if Pages.Prenatal.Utils.prenatalPhaseOnPage encounterId_ activePage == Just PrenatalEncounterPhaseRecurrent then
                                         generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech newModel encounterId_
-                                    )
-                                    encounterId
-                                    |> Maybe.withDefault []
-                        in
-                        ( newModel, extraMsgs )
+
+                                    else
+                                        []
+                                )
+                                encounterId
+                                |> Maybe.withDefault []
+                    in
+                    ( newModel, extraMsgs )
 
                 processRevisionAndUpdateNCDLabsResults encounterId test executionNote resultsAdded =
                     let
@@ -2883,11 +2882,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                     (\childMeasurements ->
                                         { childMeasurements
                                             | height =
-                                                if data.deleted then
-                                                    Nothing
-
-                                                else
-                                                    Just ( uuid, data )
+                                                resolveMeasurementSlot uuid data childMeasurements.height
                                         }
                                     )
                         in
@@ -2904,11 +2899,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                     (\childMeasurements ->
                                         { childMeasurements
                                             | muac =
-                                                if data.deleted then
-                                                    Nothing
-
-                                                else
-                                                    Just ( uuid, data )
+                                                resolveMeasurementSlot uuid data childMeasurements.muac
                                         }
                                     )
                         in
@@ -2925,11 +2916,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                     (\childMeasurements ->
                                         { childMeasurements
                                             | nutrition =
-                                                if data.deleted then
-                                                    Nothing
-
-                                                else
-                                                    Just ( uuid, data )
+                                                resolveMeasurementSlot uuid data childMeasurements.nutrition
                                         }
                                     )
                         in
@@ -2946,11 +2933,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                     (\childMeasurements ->
                                         { childMeasurements
                                             | weight =
-                                                if data.deleted then
-                                                    Nothing
-
-                                                else
-                                                    Just ( uuid, data )
+                                                resolveMeasurementSlot uuid data childMeasurements.weight
                                         }
                                     )
                         in
@@ -5194,11 +5177,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 )
 
         familyMeasurementActionConsideringDeletedField uuid data =
-            if data.deleted then
-                Dict.remove data.participantId
-
-            else
-                Dict.insert data.participantId ( uuid, data )
+            Dict.update data.participantId (resolveMeasurementSlot uuid data)
     in
     case revision of
         AcuteFindingsRevision uuid data ->
@@ -5207,11 +5186,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | acuteFindings =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.acuteFindings
                     }
                 )
                 model
@@ -5224,11 +5199,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | contactsTracing =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.contactsTracing
                     }
                 )
                 model
@@ -5241,11 +5212,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | coreExam =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.coreExam
                     }
                 )
                 model
@@ -5258,11 +5225,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dangerSigns =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dangerSigns
                     }
                 )
                 model
@@ -5297,11 +5260,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | followUp =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.followUp
                     }
                 )
                 modelWithMappedFollowUp
@@ -5314,11 +5273,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | muac =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.muac
                     }
                 )
                 model
@@ -5331,11 +5286,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | nutrition =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.nutrition
                     }
                 )
                 model
@@ -5363,11 +5314,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | vitals =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.vitals
                     }
                 )
                 model
@@ -5390,11 +5337,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ahezaMother =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ahezaMother
                     }
                 )
                 model
@@ -5409,11 +5352,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | appointmentConfirmation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.appointmentConfirmation
                     }
                 )
                 model
@@ -5434,11 +5373,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | breastExam =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.breastExam
                     }
                 )
                 model
@@ -5451,11 +5386,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | birthPlan =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.birthPlan
                     }
                 )
                 model
@@ -5468,11 +5399,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | call114 =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.call114
                     }
                 )
                 model
@@ -5536,11 +5463,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | bcgImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.bcgImmunisation
                     }
                 )
                 model
@@ -5553,11 +5476,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dtpImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dtpImmunisation
                     }
                 )
                 model
@@ -5570,11 +5489,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dtpStandaloneImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dtpStandaloneImmunisation
                     }
                 )
                 model
@@ -5587,11 +5502,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ipvImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ipvImmunisation
                     }
                 )
                 model
@@ -5604,11 +5515,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | mrImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.mrImmunisation
                     }
                 )
                 model
@@ -5621,11 +5528,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ncda =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ncda
                     }
                 )
                 model
@@ -5638,11 +5541,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | opvImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.opvImmunisation
                     }
                 )
                 model
@@ -5655,11 +5554,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | pcv13Immunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.pcv13Immunisation
                     }
                 )
                 model
@@ -5672,11 +5567,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | rotarixImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.rotarixImmunisation
                     }
                 )
                 model
@@ -5706,11 +5597,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | corePhysicalExam =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.corePhysicalExam
                     }
                 )
                 model
@@ -5742,11 +5629,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | covidTesting =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.covidTesting
                     }
                 )
                 model
@@ -5759,11 +5642,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dangerSigns =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dangerSigns
                     }
                 )
                 model
@@ -5825,11 +5704,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | exposure =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.exposure
                     }
                 )
                 model
@@ -5880,11 +5755,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | muacMother =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.muacMother
                     }
                 )
                 model
@@ -5952,11 +5823,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hcContact =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hcContact
                     }
                 )
                 model
@@ -5978,11 +5845,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -6003,11 +5866,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | diagnostics =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.diagnostics
                     }
                 )
                 model
@@ -6042,11 +5901,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | followUp =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.followUp
                     }
                 )
                 modelWithMappedFollowUp
@@ -6059,11 +5914,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -6076,11 +5927,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medication =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medication
                     }
                 )
                 model
@@ -6093,11 +5940,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | referral =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.referral
                     }
                 )
                 model
@@ -6110,11 +5953,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomReview
                     }
                 )
                 model
@@ -6127,11 +5966,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | treatmentReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.treatmentReview
                     }
                 )
                 model
@@ -6159,11 +5994,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | isolation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.isolation
                     }
                 )
                 model
@@ -6199,11 +6030,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | lastMenstrualPeriod =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.lastMenstrualPeriod
                     }
                 )
                 model
@@ -6216,11 +6043,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | malariaTesting =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.malariaTesting
                     }
                 )
                 model
@@ -6233,11 +6056,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medicalHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medicalHistory
                     }
                 )
                 model
@@ -6250,11 +6069,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medication =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medication
                     }
                 )
                 model
@@ -6267,11 +6082,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medicationDistribution =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medicationDistribution
                     }
                 )
                 model
@@ -6317,11 +6128,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | coMorbidities =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.coMorbidities
                     }
                 )
                 model
@@ -6334,11 +6141,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | coreExam =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.coreExam
                     }
                 )
                 model
@@ -6351,11 +6154,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | creatinineTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.creatinineTest
                     }
                 )
                 model
@@ -6368,11 +6167,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dangerSigns =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dangerSigns
                     }
                 )
                 model
@@ -6400,11 +6195,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | familyHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.familyHistory
                     }
                 )
                 model
@@ -6417,11 +6208,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | familyPlanning =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.familyPlanning
                     }
                 )
                 model
@@ -6434,11 +6221,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hba1cTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hba1cTest
                     }
                 )
                 model
@@ -6451,11 +6234,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -6468,11 +6247,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hivTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hivTest
                     }
                 )
                 model
@@ -6492,11 +6267,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | labsResults =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.labsResults
                     }
                 )
                 modelWithMappedFollowUp
@@ -6509,11 +6280,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | lipidPanelTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.lipidPanelTest
                     }
                 )
                 model
@@ -6526,11 +6293,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | liverFunctionTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.liverFunctionTest
                     }
                 )
                 model
@@ -6543,11 +6306,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medicationDistribution =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medicationDistribution
                     }
                 )
                 model
@@ -6560,11 +6319,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medicationHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medicationHistory
                     }
                 )
                 model
@@ -6577,11 +6332,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | outsideCare =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.outsideCare
                     }
                 )
                 model
@@ -6594,11 +6345,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | pregnancyTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.pregnancyTest
                     }
                 )
                 model
@@ -6611,11 +6358,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | randomBloodSugarTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.randomBloodSugarTest
                     }
                 )
                 model
@@ -6628,11 +6371,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | referral =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.referral
                     }
                 )
                 model
@@ -6645,11 +6384,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | socialHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.socialHistory
                     }
                 )
                 model
@@ -6662,11 +6397,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomReview
                     }
                 )
                 model
@@ -6679,11 +6410,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | urineDipstickTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.urineDipstickTest
                     }
                 )
                 model
@@ -6696,11 +6423,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | vitals =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.vitals
                     }
                 )
                 model
@@ -6717,11 +6440,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | caring =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.caring
                     }
                 )
                 model
@@ -6734,11 +6453,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | contributingFactors =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.contributingFactors
                     }
                 )
                 model
@@ -6766,11 +6481,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | feeding =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.feeding
                     }
                 )
                 model
@@ -6790,11 +6501,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | followUp =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.followUp
                     }
                 )
                 modelWithMappedFollowUp
@@ -6807,11 +6514,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | foodSecurity =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.foodSecurity
                     }
                 )
                 model
@@ -6824,11 +6527,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -6841,11 +6540,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | height =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.height
                     }
                 )
                 model
@@ -6858,11 +6553,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hygiene =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hygiene
                     }
                 )
                 model
@@ -6875,11 +6566,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | muac =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.muac
                     }
                 )
                 model
@@ -6892,11 +6579,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ncda =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ncda
                     }
                 )
                 model
@@ -6909,11 +6592,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | nutrition =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.nutrition
                     }
                 )
                 model
@@ -6926,11 +6605,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | photo =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.photo
                     }
                 )
                 model
@@ -6943,11 +6618,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | sendToHC =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.sendToHC
                     }
                 )
                 model
@@ -6960,11 +6631,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | weight =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.weight
                     }
                 )
                 model
@@ -6977,11 +6644,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | obstetricalExam =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.obstetricalExam
                     }
                 )
                 model
@@ -6994,11 +6657,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | obstetricHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.obstetricHistory
                     }
                 )
                 model
@@ -7011,11 +6670,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | obstetricHistoryStep2 =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.obstetricHistoryStep2
                     }
                 )
                 model
@@ -7040,11 +6695,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 people =
                     encounterActionConsideringDeletedField uuid data model.people
             in
-            ( { model
-                | personSearchesByName = Dict.empty
-                , personSearchesByNationalId = Dict.empty
-                , people = people
-              }
+            ( updatePersonCaches uuid data { model | people = people }
             , True
             )
 
@@ -7078,11 +6729,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | pregnancyTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.pregnancyTest
                     }
                 )
                 model
@@ -7092,7 +6739,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
         PrenatalAspirinRevision uuid data ->
             ( mapPrenatalMeasurements
                 data.encounterId
-                (\measurements -> { measurements | aspirin = Just ( uuid, data ) })
+                (\measurements -> { measurements | aspirin = resolveMeasurementSlot uuid data measurements.aspirin })
                 model
             , recalc
             )
@@ -7103,11 +6750,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | bloodGpRsTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.bloodGpRsTest
                     }
                 )
                 model
@@ -7120,11 +6763,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | breastfeeding =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.breastfeeding
                     }
                 )
                 model
@@ -7137,11 +6776,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | calcium =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.calcium
                     }
                 )
                 model
@@ -7169,11 +6804,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | familyPlanning =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.familyPlanning
                     }
                 )
                 model
@@ -7183,7 +6814,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
         PrenatalFefolRevision uuid data ->
             ( mapPrenatalMeasurements
                 data.encounterId
-                (\measurements -> { measurements | fefol = Just ( uuid, data ) })
+                (\measurements -> { measurements | fefol = resolveMeasurementSlot uuid data measurements.fefol })
                 model
             , recalc
             )
@@ -7194,11 +6825,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | folate =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.folate
                     }
                 )
                 model
@@ -7218,11 +6845,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | followUp =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.followUp
                     }
                 )
                 modelWithMappedFollowUp
@@ -7235,11 +6858,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | guExam =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.guExam
                     }
                 )
                 model
@@ -7252,11 +6871,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -7269,11 +6884,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hemoglobinTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hemoglobinTest
                     }
                 )
                 model
@@ -7286,11 +6897,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hepatitisBTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hepatitisBTest
                     }
                 )
                 model
@@ -7303,11 +6910,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hivTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hivTest
                     }
                 )
                 model
@@ -7320,11 +6923,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hivPCRTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hivPCRTest
                     }
                 )
                 model
@@ -7337,11 +6936,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | iron =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.iron
                     }
                 )
                 model
@@ -7361,11 +6956,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | labsResults =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.labsResults
                     }
                 )
                 modelWithMappedFollowUp
@@ -7378,11 +6969,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | malariaTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.malariaTest
                     }
                 )
                 model
@@ -7395,11 +6982,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | mebendazole =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.mebendazole
                     }
                 )
                 model
@@ -7412,11 +6995,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | mentalHealth =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.mentalHealth
                     }
                 )
                 model
@@ -7429,11 +7008,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medicationDistribution =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medicationDistribution
                     }
                 )
                 model
@@ -7446,11 +7021,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | mms =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.mms
                     }
                 )
                 model
@@ -7463,11 +7034,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | nutrition =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.nutrition
                     }
                 )
                 model
@@ -7480,11 +7047,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | outsideCare =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.outsideCare
                     }
                 )
                 model
@@ -7497,11 +7060,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | partnerHIVTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.partnerHIVTest
                     }
                 )
                 model
@@ -7514,11 +7073,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | prenatalPhoto =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.prenatalPhoto
                     }
                 )
                 model
@@ -7531,11 +7086,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | randomBloodSugarTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.randomBloodSugarTest
                     }
                 )
                 model
@@ -7548,11 +7099,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | sendToHC =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.sendToHC
                     }
                 )
                 model
@@ -7565,11 +7112,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | specialityCare =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.specialityCare
                     }
                 )
                 model
@@ -7582,11 +7125,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomReview
                     }
                 )
                 model
@@ -7599,11 +7138,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | syphilisTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.syphilisTest
                     }
                 )
                 model
@@ -7616,11 +7151,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | tetanusImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.tetanusImmunisation
                     }
                 )
                 model
@@ -7633,11 +7164,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ultrasound =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ultrasound
                     }
                 )
                 model
@@ -7650,11 +7177,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | urineDipstickTest =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.urineDipstickTest
                     }
                 )
                 model
@@ -7694,11 +7217,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | malariaPrevention =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.malariaPrevention
                     }
                 )
                 model
@@ -7711,11 +7230,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | sendToHC =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.sendToHC
                     }
                 )
                 model
@@ -7757,11 +7272,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | socialHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.socialHistory
                     }
                 )
                 model
@@ -7801,11 +7312,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomsGeneral =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomsGeneral
                     }
                 )
                 model
@@ -7818,11 +7325,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomsGI =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomsGI
                     }
                 )
                 model
@@ -7835,11 +7338,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomsRespiratory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomsRespiratory
                     }
                 )
                 model
@@ -7852,11 +7351,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | travelHistory =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.travelHistory
                     }
                 )
                 model
@@ -7869,11 +7364,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | treatmentOngoing =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.treatmentOngoing
                     }
                 )
                 model
@@ -7886,11 +7377,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | treatmentReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.treatmentReview
                     }
                 )
                 model
@@ -7903,11 +7390,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | diagnostics =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.diagnostics
                     }
                 )
                 model
@@ -7920,11 +7403,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dot =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dot
                     }
                 )
                 model
@@ -7959,11 +7438,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | followUp =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.followUp
                     }
                 )
                 modelWithMappedFollowUp
@@ -7976,11 +7451,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -7993,11 +7464,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | medication =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.medication
                     }
                 )
                 model
@@ -8010,11 +7477,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | referral =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.referral
                     }
                 )
                 model
@@ -8027,11 +7490,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomReview
                     }
                 )
                 model
@@ -8044,11 +7503,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | treatmentReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.treatmentReview
                     }
                 )
                 model
@@ -8070,11 +7525,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | vitals =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.vitals
                     }
                 )
                 model
@@ -8095,11 +7546,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | albendazole =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.albendazole
                     }
                 )
                 model
@@ -8112,11 +7559,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | bcgImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.bcgImmunisation
                     }
                 )
                 model
@@ -8129,11 +7572,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | caring =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.caring
                     }
                 )
                 model
@@ -8146,11 +7585,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | contributingFactors =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.contributingFactors
                     }
                 )
                 model
@@ -8163,11 +7598,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dtpImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dtpImmunisation
                     }
                 )
                 model
@@ -8180,11 +7611,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | dtpStandaloneImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.dtpStandaloneImmunisation
                     }
                 )
                 model
@@ -8197,11 +7624,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ecd =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ecd
                     }
                 )
                 model
@@ -8229,11 +7652,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | feeding =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.feeding
                     }
                 )
                 model
@@ -8253,11 +7672,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | followUp =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.followUp
                     }
                 )
                 modelWithMappedFollowUp
@@ -8270,11 +7685,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | foodSecurity =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.foodSecurity
                     }
                 )
                 model
@@ -8287,11 +7698,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | headCircumference =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.headCircumference
                     }
                 )
                 model
@@ -8304,11 +7711,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | healthEducation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.healthEducation
                     }
                 )
                 model
@@ -8321,11 +7724,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | height =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.height
                     }
                 )
                 model
@@ -8338,11 +7737,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hygiene =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hygiene
                     }
                 )
                 model
@@ -8355,11 +7750,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | hpvImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.hpvImmunisation
                     }
                 )
                 model
@@ -8372,11 +7763,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ipvImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ipvImmunisation
                     }
                 )
                 model
@@ -8389,11 +7776,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | mebendezole =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.mebendezole
                     }
                 )
                 model
@@ -8406,11 +7789,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | mrImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.mrImmunisation
                     }
                 )
                 model
@@ -8423,11 +7802,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | muac =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.muac
                     }
                 )
                 model
@@ -8440,11 +7815,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | ncda =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.ncda
                     }
                 )
                 model
@@ -8466,11 +7837,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | nextVisit =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.nextVisit
                     }
                 )
                 modelWithMappedFollowUp
@@ -8483,11 +7850,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | nutrition =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.nutrition
                     }
                 )
                 model
@@ -8500,11 +7863,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | opvImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.opvImmunisation
                     }
                 )
                 model
@@ -8517,11 +7876,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | pcv13Immunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.pcv13Immunisation
                     }
                 )
                 model
@@ -8534,11 +7889,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | photo =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.photo
                     }
                 )
                 model
@@ -8551,11 +7902,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | pregnancySummary =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.pregnancySummary
                     }
                 )
                 model
@@ -8568,11 +7915,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | rotarixImmunisation =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.rotarixImmunisation
                     }
                 )
                 model
@@ -8585,11 +7928,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | sendToHC =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.sendToHC
                     }
                 )
                 model
@@ -8602,11 +7941,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | symptomsReview =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.symptomsReview
                     }
                 )
                 model
@@ -8619,11 +7954,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | vitals =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.vitals
                     }
                 )
                 model
@@ -8636,11 +7967,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | vitaminA =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.vitaminA
                     }
                 )
                 model
@@ -8653,11 +7980,7 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
                 (\measurements ->
                     { measurements
                         | weight =
-                            if data.deleted then
-                                Nothing
-
-                            else
-                                Just ( uuid, data )
+                            resolveMeasurementSlot uuid data measurements.weight
                     }
                 )
                 model
@@ -9109,32 +8432,6 @@ generatePrenatalRecurrentPhaseCompletedMsgs currentDate isLabTech after id =
                         Nothing
                 )
             |> Maybe.withDefault []
-
-
-atPrenatalInitialPhase : Page -> Bool
-atPrenatalInitialPhase activePage =
-    case activePage of
-        UserPage (PrenatalEncounterPage _) ->
-            True
-
-        UserPage (PrenatalActivityPage _ _) ->
-            True
-
-        _ ->
-            False
-
-
-atPrenatalRecurrentPhase : Page -> Bool
-atPrenatalRecurrentPhase activePage =
-    case activePage of
-        UserPage (PrenatalRecurrentEncounterPage _) ->
-            True
-
-        UserPage (PrenatalRecurrentActivityPage _ _) ->
-            True
-
-        _ ->
-            False
 
 
 savePrenatalLabsResultsMsg :

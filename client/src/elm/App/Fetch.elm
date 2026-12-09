@@ -159,7 +159,14 @@ fetch model =
                     |> List.map MsgIndexedDb
 
             UserPage (CreatePersonPage relatedId initiator) ->
+                let
+                    nationalIdCheck =
+                        getLoggedInModel model
+                            |> Maybe.map (.createPersonPage >> .form >> Pages.Person.Fetch.fetchNationalIdCheck)
+                            |> Maybe.withDefault []
+                in
                 Pages.Person.Fetch.fetchForCreateOrEdit relatedId initiator model.indexedDb
+                    ++ nationalIdCheck
                     |> List.map MsgIndexedDb
 
             UserPage (EditPersonPage relatedId) ->

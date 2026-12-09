@@ -12,6 +12,7 @@ module Backend.Dashboard.Model exposing
 
 import Backend.Components.Model exposing (HealthCenterId, MenuData, SyncResponse)
 import Gizra.NominalDate exposing (NominalDate)
+import Http
 import Json.Encode exposing (Value)
 import RemoteData exposing (WebData)
 
@@ -26,6 +27,7 @@ type alias DashboardData =
     , menu : MenuData
     , records : List PregnancyRecord
     , remainingForDownload : Maybe Int
+    , downloadError : Maybe Http.Error
     }
 
 

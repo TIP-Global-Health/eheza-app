@@ -6,6 +6,7 @@ import Backend.Components.Model exposing (PersonId, ReportParams, SelectedEntity
 import Backend.Scoreboard.Model exposing (VaccineType)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Http
 import Json.Encode exposing (Value)
 import RemoteData exposing (WebData)
 
@@ -19,6 +20,7 @@ type alias ReportsData =
     , records : List PatientData
     , nutritionReportData : Maybe (List BackendGeneratedNutritionReportTableDate)
     , remainingForDownload : Maybe Int
+    , downloadError : Maybe Http.Error
     }
 
 

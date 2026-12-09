@@ -99,7 +99,7 @@ import Pages.Prenatal.ProgressReport.Svg
         , viewWeightGainForEGA
         , viewWeightGainForEGAHealthyStart
         )
-import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, wrapWithLI)
+import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, wrapWithLI)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
 import Pages.Prenatal.Utils
@@ -909,7 +909,7 @@ viewMedicalDiagnosisPane language isChw firstNurseEncounterMeasurements assemble
                                         Maybe.map
                                             (EverySet.toList
                                                 >> List.filter (\diagnosis -> List.member diagnosis medicalDiagnoses)
-                                                >> List.concatMap (viewTreatmentForOutsideCareDiagnosis language data.startDate value.medications)
+                                                >> List.concatMap (viewTreatmentForOutsideCareDiagnosis language data.startDate (outsideCareMedicationsForReport value))
                                             )
                                             value.diagnoses
                                     )
@@ -1083,7 +1083,7 @@ viewObstetricalDiagnosisPane language isChw globalLmpValue firstNurseEncounterMe
                                         Maybe.map
                                             (EverySet.toList
                                                 >> List.filter (\diagnosis -> List.member diagnosis obstetricalDiagnoses)
-                                                >> List.concatMap (viewTreatmentForOutsideCareDiagnosis language data.startDate value.medications)
+                                                >> List.concatMap (viewTreatmentForOutsideCareDiagnosis language data.startDate (outsideCareMedicationsForReport value))
                                             )
                                             value.diagnoses
                                     )

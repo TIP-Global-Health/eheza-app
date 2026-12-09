@@ -12,17 +12,23 @@ import Backend.Measurement.Model
         , ChildNutritionSign(..)
         , ColorAlertIndication(..)
         , CreatinineTestValue
+        , HIVTestValue
         , HealthEducationSign(..)
         , HealthEducationValue
         , HeightInCm(..)
         , LiverFunctionTestValue
         , MalariaTestValue
+        , MedicalCondition(..)
         , MuacInCm(..)
         , NCDASign(..)
         , NutritionAssessment(..)
         , NutritionFeedingSign(..)
         , NutritionSupplementType(..)
+        , OutsideCareMedication(..)
+        , OutsideCareSign(..)
+        , OutsideCareValue
         , PartnerHIVTestValue
+        , PrenatalHIVSign(..)
         , ReasonForNonReferral(..)
         , ReasonForNotProvidingHealthEducation(..)
         , ReasonForNotTaking(..)
@@ -43,6 +49,7 @@ import Backend.Measurement.Model
         )
 import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
+import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Backend.PrenatalEncounter.Utils exposing (lmpToEDDDate)
 import Date exposing (Date, Unit(..))
 import EverySet exposing (EverySet)
@@ -50,7 +57,7 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (Html, div)
 import Html.Attributes
-import Measurement.Model exposing (ModelChild, MsgChild(..), NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), OutMsgChild(..), RangedMeasurement(..), emptyCreatinineResultForm, emptyHIVTestForm, emptyHIVTestUniversalForm, emptyHealthEducationForm, emptyHeightForm, emptyHepatitisBTestForm, emptyLiverFunctionResultForm, emptyMalariaResultForm, emptyMalariaTestForm, emptyModelChild, emptyNCDAData, emptyNCDAForm, emptyNutritionFeedingForm, emptyOngoingTreatmentReviewForm, emptyPartnerHIVResultForm, emptyPartnerHIVTestForm, emptyPregnancyTestForm, emptyRandomBloodSugarTestUniversalForm, emptySendToHCForm)
+import Measurement.Model exposing (ModelChild, MsgChild(..), NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), OutMsgChild(..), OutsideCareForm, OutsideCareStep(..), RangedMeasurement(..), emptyCreatinineResultForm, emptyHIVTestForm, emptyHIVTestUniversalForm, emptyHealthEducationForm, emptyHeightForm, emptyHepatitisBTestForm, emptyLiverFunctionResultForm, emptyMalariaResultForm, emptyMalariaTestForm, emptyModelChild, emptyNCDAData, emptyNCDAForm, emptyNutritionFeedingForm, emptyOngoingTreatmentReviewForm, emptyOutsideCareForm, emptyPartnerHIVResultForm, emptyPartnerHIVTestForm, emptyPregnancyTestForm, emptyRandomBloodSugarTestUniversalForm, emptySendToHCForm)
 import Measurement.Update exposing (updateChild)
 import Measurement.Utils
     exposing
@@ -68,6 +75,7 @@ import Measurement.Utils
         , getIntervalForVaccine
         , healthEducationFormWithDefault
         , heightFormWithDefault
+        , hivTestFormWithDefault
         , initialVaccinationDateByBirthDate
         , knownAsPositiveUpdate
         , knownAsPositiveUpdateHIVTest
@@ -81,11 +89,15 @@ import Measurement.Utils
         , nextVaccinationDataForVaccine
         , ongoingTreatmentReviewFormWithDefault
         , outOfRangeAsEntered
+        , outsideCareFormWithDefault
         , partnerHIVResultFormWithDefault
         , rdtKnownAsPositiveUpdate
         , rdtTestPerformedUpdate
         , sendToHCFormWithDefault
         , setNCDAStep
+        , setOutsideCareGivenMedicine
+        , setOutsideCareGivenNewDiagnosis
+        , setOutsideCareSeenAtAnotherFacility
         , showNCDAMeasurementOutOfRange
         , toHIVTestValueUniversalWithDefault
         , toHIVTestValueWithDefault
@@ -96,6 +108,7 @@ import Measurement.Utils
         , toNCDAValueWithDefault
         , toNutritionFeedingValueWithDefault
         , toOngoingTreatmentReviewValueWithDefault
+        , toOutsideCareValueWithDefault
         , toPartnerHIVTestValueWithDefault
         , toPregnancyTestValueWithDefault
         , toRandomBloodSugarTestValueUniversalWithDefault
@@ -1305,6 +1318,7 @@ all =
         , knownAsPositiveSavesNoPrerequisitesTest
         , knownAsPositiveUpdateTest
         , withdrawnTestResultTest
+        , ncdHIVTestFollowUpAnswersTest
         , ancVisitDateForMonthTest
         , ncdaAncMonthTapsTest
         , ncdaAncMonthsViewTest
@@ -1312,6 +1326,9 @@ all =
         , referralWhyNotTest
         , healthEducationWhyNotTest
         , ongoingTreatmentReviewFollowUpTest
+        , outsideCareGivenMedicineChangedTest
+        , outsideCareTapAgainTest
+        , outsideCareNoClearsMedicinesTest
         ]
 
 
@@ -3508,4 +3525,1057 @@ toNutritionFeedingValueTest =
                 toNutritionFeedingValueWithDefault savedRutf { emptyNutritionFeedingForm | receiveSupplement = Just False }
                     |> waterAndSachets
                     |> Expect.equal (Just ( False, 0 ))
+        ]
+
+
+
+-- OUTSIDE CARE: "GIVEN MEDICINE" CHANGED FROM YES TO NO
+--
+-- The Outside Care form (Prenatal and NCD) asks whether she was given medicine
+-- for the diagnoses made at another facility; only a Yes leads to the
+-- medicines step. When a saved Yes is changed to No and the form saved, the
+-- record must list no medicines. Taps change the form the way the Outside
+-- Care form does: answering "given medicine" clears the medicines on the form,
+-- and picking a diagnosis first lays the form in the model over the stored
+-- record, as the page's update does.
+
+
+{-| The medicines a stored record lists. The "none of these" values are not
+medicines.
+-}
+outsideCareMedicinesStored : Maybe (OutsideCareValue diagnosis) -> List OutsideCareMedication
+outsideCareMedicinesStored =
+    let
+        noMedicine =
+            [ NoOutsideCareMedicationForMalaria
+            , NoOutsideCareMedicationForSyphilis
+            , NoOutsideCareMedicationForHypertension
+            , NoOutsideCareMedicationForHIV
+            , NoOutsideCareMedicationForAnemia
+            , NoOutsideCareMedications
+            ]
+    in
+    Maybe.andThen .medications
+        >> Maybe.map (EverySet.toList >> List.filter (\medication -> not (List.member medication noMedicine)))
+        >> Maybe.withDefault []
+
+
+sameListMembers : List a -> List a -> Bool
+sameListMembers xs ys =
+    List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
+
+
+type alias OutsideCareAnswers =
+    { newDiagnosis : Bool
+    , givenMedicine : Bool
+    , medicines : List OutsideCareMedication
+    , diagnosesStored : Bool
+    , followUp : Bool
+    }
+
+
+{-| What a saved record holds for "new diagnosis", "given medicine", the
+medicines, the diagnoses and the planned follow-up. Nothing when no record is saved.
+-}
+answersAfterNoNewDiagnosis : Maybe (OutsideCareValue diagnosis) -> Maybe OutsideCareAnswers
+answersAfterNoNewDiagnosis =
+    Maybe.map
+        (\value ->
+            { newDiagnosis = EverySet.member GivenNewDiagnoses value.signs
+            , givenMedicine = givenMedicineStored (Just value)
+            , medicines = outsideCareMedicinesStored (Just value)
+            , diagnosesStored = value.diagnoses /= Nothing
+            , followUp = EverySet.member PlannedFollowUpCareWithSpecialist value.signs
+            }
+        )
+
+
+noNewDiagnosisAnswers : OutsideCareAnswers
+noNewDiagnosisAnswers =
+    { newDiagnosis = False, givenMedicine = False, medicines = [], diagnosesStored = False, followUp = False }
+
+
+givenMedicineStored : Maybe (OutsideCareValue diagnosis) -> Bool
+givenMedicineStored =
+    Maybe.map (.signs >> EverySet.member GivenMedicine) >> Maybe.withDefault False
+
+
+{-| Whether two records hold the same answers, in any order. A missing set
+counts as an empty one.
+-}
+sameOutsideCare : Maybe (OutsideCareValue diagnosis) -> Maybe (OutsideCareValue diagnosis) -> Bool
+sameOutsideCare first second =
+    let
+        members get =
+            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
+
+        same get =
+            sameListMembers (members get first) (members get second)
+    in
+    ((first == Nothing) == (second == Nothing))
+        && same (.signs >> Just)
+        && same .diagnoses
+        && same .medications
+
+
+{-| A Prenatal Outside Care record saved by the form: seen at another facility,
+diagnosed with malaria, HIV and chronic hypertension, given medicine for each,
+with a follow-up planned.
+-}
+prenatalGivenMedicineForm : OutsideCareForm PrenatalDiagnosis
+prenatalGivenMedicineForm =
+    { emptyOutsideCareForm
+        | step = OutsideCareStepMedications
+        , seenAtAnotherFacility = Just True
+        , givenNewDiagnosis = Just True
+        , givenMedicine = Just True
+        , plannedFollowUp = Just True
+        , diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisHIVInitialPhase, DiagnosisChronicHypertensionImmediate ]
+        , malariaMedications = Just [ OutsideCareMedicationCoartem ]
+        , hivMedications = Just [ OutsideCareMedicationTDF3TC ]
+        , hypertensionMedications = Just [ OutsideCareMedicationMethyldopa2 ]
+    }
+
+
+prenatalGivenMedicine : Maybe (OutsideCareValue PrenatalDiagnosis)
+prenatalGivenMedicine =
+    toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing prenatalGivenMedicineForm
+
+
+prenatalNoMedicine : Maybe (OutsideCareValue PrenatalDiagnosis)
+prenatalNoMedicine =
+    toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing (setOutsideCareGivenMedicine False { prenatalGivenMedicineForm | step = OutsideCareStepDiagnoses })
+
+
+{-| The same for NCD: hypertension, syphilis and anemia, with medicine for each.
+-}
+ncdGivenMedicineForm : OutsideCareForm MedicalCondition
+ncdGivenMedicineForm =
+    { emptyOutsideCareForm
+        | step = OutsideCareStepMedications
+        , seenAtAnotherFacility = Just True
+        , givenNewDiagnosis = Just True
+        , givenMedicine = Just True
+        , plannedFollowUp = Just False
+        , diagnoses = Just [ MedicalConditionHypertension, MedicalConditionSyphilis, MedicalConditionAnemia ]
+        , hypertensionMedications = Just [ OutsideCareMedicationAmlodipine ]
+        , syphilisMedications = Just [ OutsideCareMedicationPenecilin1 ]
+        , anemiaMedications = Just [ OutsideCareMedicationIron1 ]
+    }
+
+
+ncdGivenMedicine : Maybe (OutsideCareValue MedicalCondition)
+ncdGivenMedicine =
+    toOutsideCareValueWithDefault NoMedicalConditions Nothing ncdGivenMedicineForm
+
+
+ncdNoMedicine : Maybe (OutsideCareValue MedicalCondition)
+ncdNoMedicine =
+    toOutsideCareValueWithDefault NoMedicalConditions Nothing (setOutsideCareGivenMedicine False { ncdGivenMedicineForm | step = OutsideCareStepDiagnoses })
+
+
+outsideCareGivenMedicineChangedTest : Test
+outsideCareGivenMedicineChangedTest =
+    describe "Outside Care: a saved \"given medicine\" answer changed and saved again"
+        [ describe "Outside Care (Prenatal and NCD): changing \"given medicine\" from \"Yes\" to \"No\" and saving stores no medicines."
+            [ test "precondition: the Prenatal record saved with Yes lists its medicines" <|
+                \_ ->
+                    ( givenMedicineStored prenatalGivenMedicine, List.length (outsideCareMedicinesStored prenatalGivenMedicine) )
+                        |> Expect.equal ( True, 3 )
+            , test "Prenatal: changed to No on the reopened form and saved: the record says No and lists no medicines" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenMedicine False emptyOutsideCareForm)
+                        |> (\value -> ( givenMedicineStored value, outsideCareMedicinesStored value ))
+                        |> Expect.equal ( False, [] )
+            , test "Prenatal: a diagnosis picked first, then given medicine changed to No: no medicines stored" <|
+                \_ ->
+                    outsideCareFormWithDefault emptyOutsideCareForm prenatalGivenMedicine
+                        |> (\shown -> { shown | diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisHIVInitialPhase ] })
+                        |> setOutsideCareGivenMedicine False
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            , test "Prenatal: given medicine changed to No, then a diagnosis picked: no medicines stored" <|
+                \_ ->
+                    setOutsideCareGivenMedicine False emptyOutsideCareForm
+                        |> (\form -> outsideCareFormWithDefault form prenatalGivenMedicine)
+                        |> (\shown -> { shown | diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisHIVInitialPhase ] })
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            , test "Prenatal: changed to No, the diagnoses and other answers are kept" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenMedicine False emptyOutsideCareForm)
+                        |> Maybe.map
+                            (\value ->
+                                ( sameListMembers (EverySet.toList value.signs) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ]
+                                , sameListMembers (Maybe.map EverySet.toList value.diagnoses |> Maybe.withDefault [])
+                                    [ DiagnosisMalariaInitialPhase, DiagnosisHIVInitialPhase, DiagnosisChronicHypertensionImmediate ]
+                                )
+                            )
+                        |> Expect.equal (Just ( True, True ))
+            , test "NCD: changed to No on the reopened form and saved: the record says No and lists no medicines" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setOutsideCareGivenMedicine False emptyOutsideCareForm)
+                        |> (\value -> ( givenMedicineStored value, outsideCareMedicinesStored value ))
+                        |> Expect.equal ( False, [] )
+            , test "NCD: a diagnosis picked first, then given medicine changed to No: no medicines stored" <|
+                \_ ->
+                    outsideCareFormWithDefault emptyOutsideCareForm ncdGivenMedicine
+                        |> (\shown -> { shown | diagnoses = Just [ MedicalConditionHypertension, MedicalConditionSyphilis ] })
+                        |> setOutsideCareGivenMedicine False
+                        |> toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            , test "NCD: given medicine changed to No, then a diagnosis picked: no medicines stored" <|
+                \_ ->
+                    setOutsideCareGivenMedicine False emptyOutsideCareForm
+                        |> (\form -> outsideCareFormWithDefault form ncdGivenMedicine)
+                        |> (\shown -> { shown | diagnoses = Just [ MedicalConditionHypertension, MedicalConditionSyphilis ] })
+                        |> toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            , test "Prenatal (guard): changed from No to Yes and a medicine picked: the record lists that medicine" <|
+                \_ ->
+                    setOutsideCareGivenMedicine True emptyOutsideCareForm
+                        |> (\form -> { form | malariaMedications = Just [ OutsideCareMedicationQuinineSulphate ], hivMedications = Just [ OutsideCareMedicationDolutegravir ], hypertensionMedications = Just [ OutsideCareMedicationCarvedilol ] })
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalNoMedicine
+                        |> (\value ->
+                                ( givenMedicineStored value
+                                , sameListMembers (outsideCareMedicinesStored value)
+                                    [ OutsideCareMedicationQuinineSulphate, OutsideCareMedicationDolutegravir, OutsideCareMedicationCarvedilol ]
+                                )
+                           )
+                        |> Expect.equal ( True, True )
+            ]
+        , describe "Outside Care (Prenatal and NCD): changing \"new diagnosis\" from \"Yes\" to \"No\" and saving stores neither \"given medicine\", any medicines, nor a planned follow-up."
+            [ test "precondition: the Prenatal record saved with Yes plans a follow-up with a specialist" <|
+                \_ ->
+                    answersAfterNoNewDiagnosis prenatalGivenMedicine
+                        |> Maybe.map .followUp
+                        |> Expect.equal (Just True)
+            , test "precondition: the NCD record saved with Yes lists its medicines" <|
+                \_ ->
+                    ( givenMedicineStored ncdGivenMedicine, List.length (outsideCareMedicinesStored ncdGivenMedicine) )
+                        |> Expect.equal ( True, 3 )
+            , test "Prenatal: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis, no medicine given and no planned follow-up, and lists no diagnoses and no medicines" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoPrenatalDiagnosis prenatalGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
+                        |> answersAfterNoNewDiagnosis
+                        |> Expect.equal (Just noNewDiagnosisAnswers)
+            , test "NCD: new diagnosis changed to No on the reopened form and saved: the record says no new diagnosis, no medicine given and no planned follow-up, and lists no diagnoses and no medicines" <|
+                \_ ->
+                    toOutsideCareValueWithDefault NoMedicalConditions ncdGivenMedicine (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
+                        |> answersAfterNoNewDiagnosis
+                        |> Expect.equal (Just noNewDiagnosisAnswers)
+            ]
+        , describe "Outside Care: a saved form reopened and saved without changes keeps all its answers as before." <|
+            List.map
+                (\( name, saved ) ->
+                    test ("Prenatal, " ++ name ++ ": saved again unchanged, the record holds the same answers") <|
+                        \_ ->
+                            toOutsideCareValueWithDefault NoPrenatalDiagnosis saved emptyOutsideCareForm
+                                |> sameOutsideCare saved
+                                |> Expect.equal True
+                )
+                [ ( "given medicine", prenatalGivenMedicine )
+                , ( "given no medicine", prenatalNoMedicine )
+                , ( "given medicine, None of these for malaria"
+                  , toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing { prenatalGivenMedicineForm | malariaMedications = Just [ NoOutsideCareMedicationForMalaria ] }
+                  )
+                , ( "seen at another facility, no new diagnosis"
+                  , toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing { emptyOutsideCareForm | seenAtAnotherFacility = Just True, givenNewDiagnosis = Just False }
+                  )
+                , ( "not seen at another facility"
+                  , toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing { emptyOutsideCareForm | seenAtAnotherFacility = Just False }
+                  )
+                ]
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("NCD, " ++ name ++ ": saved again unchanged, the record holds the same answers") <|
+                            \_ ->
+                                toOutsideCareValueWithDefault NoMedicalConditions saved emptyOutsideCareForm
+                                    |> sameOutsideCare saved
+                                    |> Expect.equal True
+                    )
+                    [ ( "given medicine", ncdGivenMedicine )
+                    , ( "given no medicine", ncdNoMedicine )
+                    ]
+        ]
+
+
+
+-- OUTSIDE CARE: A YES/NO ANSWER TAPPED AGAIN
+--
+-- The page sends every yes/no tap through the setter, also a tap on the answer
+-- already selected. "Seen at another facility", "new diagnosis" and "given
+-- medicine" each open further questions. A tap on the answer already selected
+-- must leave those further questions as they were; a change of answer must
+-- still clear them.
+--
+-- A tap lands on one of three forms:
+--   - the form filled in during this visit, with no record saved yet: the form
+--     in the model holds every answer the screen shows;
+--   - a reopened saved record, nothing touched yet: the form in the model is
+--     still empty, and the screen shows the saved answers laid under it
+--     (outsideCareFormWithDefault);
+--   - a reopened saved record after a diagnosis was picked: picking lays the
+--     form over the saved record first, so the form in the model then holds
+--     everything the screen shows, the new pick included.
+-- What is shown is read through outsideCareFormWithDefault, and what is saved
+-- through toOutsideCareValueWithDefault, as the page does.
+
+
+{-| One program's Outside Care form, filled in with Yes to all three questions,
+diagnoses picked and medicines picked for them. `otherDiagnosis` is a diagnosis
+the filled form does not hold, picked on the reopened record.
+-}
+type alias OutsideCareProgram diagnosis =
+    { name : String
+    , noneValue : diagnosis
+    , otherDiagnosis : diagnosis
+    , filled : OutsideCareForm diagnosis
+    }
+
+
+prenatalOutsideCare : OutsideCareProgram PrenatalDiagnosis
+prenatalOutsideCare =
+    { name = "Prenatal"
+    , noneValue = NoPrenatalDiagnosis
+    , otherDiagnosis = DiagnosisOther
+    , filled = { prenatalGivenMedicineForm | step = OutsideCareStepDiagnoses }
+    }
+
+
+ncdOutsideCare : OutsideCareProgram MedicalCondition
+ncdOutsideCare =
+    { name = "NCD"
+    , noneValue = NoMedicalConditions
+    , otherDiagnosis = MedicalConditionOther
+    , filled = { ncdGivenMedicineForm | step = OutsideCareStepDiagnoses }
+    }
+
+
+{-| What the screen shows for a form in the model laid over a saved record.
+Whether the diagnoses were touched is bookkeeping, not an answer, so it is left
+out of the comparison.
+-}
+shownOutsideCare : Maybe (OutsideCareValue diagnosis) -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+shownOutsideCare saved form =
+    outsideCareFormWithDefault form saved
+        |> (\shown -> { shown | diagnosesDirty = False })
+
+
+outsideCareFormMedications : OutsideCareForm diagnosis -> List (Maybe (List OutsideCareMedication))
+outsideCareFormMedications form =
+    [ form.malariaMedications
+    , form.hypertensionMedications
+    , form.syphilisMedications
+    , form.hivMedications
+    , form.anemiaMedications
+    ]
+
+
+{-| The diagnoses a saved record lists, leaving out the "none" value.
+-}
+outsideCareDiagnosesStored : diagnosis -> Maybe (OutsideCareValue diagnosis) -> List diagnosis
+outsideCareDiagnosesStored noneValue =
+    Maybe.andThen .diagnoses
+        >> Maybe.map (EverySet.toList >> List.filter ((/=) noneValue))
+        >> Maybe.withDefault []
+
+
+outsideCareSignStored : OutsideCareSign -> Maybe (OutsideCareValue diagnosis) -> Bool
+outsideCareSignStored sign =
+    Maybe.map (.signs >> EverySet.member sign) >> Maybe.withDefault False
+
+
+{-| "Yes" tapped again, on a question whose answer is already Yes, on each of the
+three forms. Also: tapped twice in a row, and with "None of these" picked as the
+hypertension medicine, a stored shape that means "no medicine for it".
+-}
+yesAgainTests : (Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis) -> String -> OutsideCareProgram diagnosis -> List Test
+yesAgainTests set question program =
+    let
+        filled =
+            program.filled
+
+        save =
+            toOutsideCareValueWithDefault program.noneValue
+
+        saved =
+            save Nothing filled
+
+        reopened =
+            shownOutsideCare saved emptyOutsideCareForm
+
+        picked =
+            { reopened
+                | diagnoses = Maybe.map (\diagnoses -> diagnoses ++ [ program.otherDiagnosis ]) reopened.diagnoses
+                , diagnosesDirty = True
+            }
+
+        -- Picking a medicine lays the form over the saved record too. Carvedilol
+        -- is neither program's saved hypertension medicine, so a form that
+        -- falls back to the saved record would show something else.
+        pickedMedicine =
+            { reopened | hypertensionMedications = Just [ OutsideCareMedicationCarvedilol ] }
+
+        noneOfTheseForHypertension =
+            { filled | hypertensionMedications = Just [ NoOutsideCareMedicationForHypertension ] }
+
+        prefix =
+            program.name ++ ": \"" ++ question ++ "\" tapped Yes again"
+    in
+    [ test (prefix ++ " on the form filled in this visit: every answer below it is still shown") <|
+        \_ ->
+            shownOutsideCare Nothing (set True filled)
+                |> Expect.equal (shownOutsideCare Nothing filled)
+    , test (prefix ++ " on the form filled in this visit, then saved: the record holds the same answers as before the tap") <|
+        \_ ->
+            save Nothing (set True filled)
+                |> sameOutsideCare saved
+                |> Expect.equal True
+    , test (prefix ++ " twice in a row on the form filled in this visit: every answer below it is still shown") <|
+        \_ ->
+            shownOutsideCare Nothing (set True (set True filled))
+                |> Expect.equal (shownOutsideCare Nothing filled)
+    , test (prefix ++ " with None of these picked for hypertension: None of these is still picked") <|
+        \_ ->
+            (set True noneOfTheseForHypertension).hypertensionMedications
+                |> Expect.equal (Just [ NoOutsideCareMedicationForHypertension ])
+    , test (prefix ++ " on a reopened saved record: every answer below it is still shown") <|
+        \_ ->
+            shownOutsideCare saved (set True emptyOutsideCareForm)
+                |> Expect.equal reopened
+    , test (prefix ++ " on a reopened saved record, then saved: the record holds the same answers") <|
+        \_ ->
+            save saved (set True emptyOutsideCareForm)
+                |> sameOutsideCare saved
+                |> Expect.equal True
+    , test (prefix ++ " on a reopened record after another diagnosis was picked: every answer below it, the new pick included, is still shown") <|
+        \_ ->
+            shownOutsideCare saved (set True picked)
+                |> Expect.equal (shownOutsideCare saved picked)
+    , test (prefix ++ " on a reopened record after another medicine was picked: every answer below it, the new medicine included, is still shown") <|
+        \_ ->
+            shownOutsideCare saved (set True pickedMedicine)
+                |> Expect.equal (shownOutsideCare saved pickedMedicine)
+    ]
+
+
+{-| "No" tapped again, on a question whose answer is already No, on the form
+filled in this visit and on a reopened saved record.
+-}
+noAgainTests : (Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis) -> String -> OutsideCareProgram diagnosis -> OutsideCareForm diagnosis -> List Test
+noAgainTests set question program answeredNo =
+    let
+        save =
+            toOutsideCareValueWithDefault program.noneValue
+
+        saved =
+            save Nothing answeredNo
+
+        prefix =
+            program.name ++ ": \"" ++ question ++ "\" tapped No again"
+    in
+    [ test (prefix ++ " on the form filled in this visit: the form is as it was") <|
+        \_ ->
+            shownOutsideCare Nothing (set False answeredNo)
+                |> Expect.equal (shownOutsideCare Nothing answeredNo)
+    , test (prefix ++ " on the form filled in this visit, then saved: the record holds the same answers") <|
+        \_ ->
+            save Nothing (set False answeredNo)
+                |> sameOutsideCare saved
+                |> Expect.equal True
+    , test (prefix ++ " on a reopened saved record: the form is as it was") <|
+        \_ ->
+            shownOutsideCare saved (set False emptyOutsideCareForm)
+                |> Expect.equal (shownOutsideCare saved emptyOutsideCareForm)
+    , test (prefix ++ " on a reopened saved record, then saved: the record holds the same answers") <|
+        \_ ->
+            save saved (set False emptyOutsideCareForm)
+                |> sameOutsideCare saved
+                |> Expect.equal True
+    ]
+
+
+noAgainProgramTests : OutsideCareProgram diagnosis -> List Test
+noAgainProgramTests program =
+    let
+        filled =
+            program.filled
+    in
+    noAgainTests setOutsideCareSeenAtAnotherFacility
+        "seen at another facility"
+        program
+        { emptyOutsideCareForm | seenAtAnotherFacility = Just False }
+        ++ noAgainTests setOutsideCareGivenNewDiagnosis
+            "new diagnosis"
+            program
+            { emptyOutsideCareForm | seenAtAnotherFacility = Just True, givenNewDiagnosis = Just False }
+        ++ noAgainTests setOutsideCareGivenMedicine
+            "given medicine"
+            program
+            { filled
+                | givenMedicine = Just False
+                , malariaMedications = Nothing
+                , hypertensionMedications = Nothing
+                , syphilisMedications = Nothing
+                , hivMedications = Nothing
+                , anemiaMedications = Nothing
+            }
+
+
+{-| A change of answer clears the questions that depend on it: "seen at another
+facility" clears "new diagnosis", the diagnoses and "given medicine"; "new
+diagnosis" clears the diagnoses and "given medicine"; "given medicine" clears
+the medicines. A Yes after a No does not bring back the answers given before the
+No. On a reopened record saved with No to "seen at another facility", the "new
+diagnosis" answer is not asserted after a change to Yes: the screen lays the
+saved record under it, and what it should show there is not part of this issue.
+-}
+changedAnswerTests : OutsideCareProgram diagnosis -> List Test
+changedAnswerTests program =
+    let
+        filled =
+            program.filled
+
+        save =
+            toOutsideCareValueWithDefault program.noneValue
+
+        saved =
+            save Nothing filled
+
+        savedNotSeen =
+            save Nothing { emptyOutsideCareForm | seenAtAnotherFacility = Just False }
+
+        belowSeen form =
+            ( form.givenNewDiagnosis, form.givenMedicine, form.diagnoses )
+
+        belowNewDiagnosis form =
+            ( form.givenMedicine, form.diagnoses )
+
+        storedBelowSeen value =
+            ( outsideCareSignStored GivenNewDiagnoses value
+            , outsideCareSignStored GivenMedicine value
+            , outsideCareDiagnosesStored program.noneValue value
+            )
+
+        storedBelowNewDiagnosis value =
+            ( outsideCareSignStored GivenMedicine value
+            , outsideCareDiagnosesStored program.noneValue value
+            )
+
+        noMedicines =
+            List.repeat 5 Nothing
+
+        name =
+            program.name ++ ": "
+    in
+    [ test (name ++ "precondition: the reopened record shows Yes to all three questions, three diagnoses and their medicines") <|
+        \_ ->
+            shownOutsideCare saved emptyOutsideCareForm
+                |> (\shown ->
+                        ( ( shown.seenAtAnotherFacility, shown.givenNewDiagnosis, shown.givenMedicine )
+                        , Maybe.map List.length shown.diagnoses
+                        , List.length (outsideCareMedicinesStored saved)
+                        )
+                   )
+                |> Expect.equal ( ( Just True, Just True, Just True ), Just 3, 3 )
+    , test (name ++ "\"seen at another facility\" changed from Yes to No on the form filled in this visit: new diagnosis, given medicine and the diagnoses are cleared") <|
+        \_ ->
+            shownOutsideCare Nothing (setOutsideCareSeenAtAnotherFacility False filled)
+                |> belowSeen
+                |> Expect.equal ( Nothing, Nothing, Nothing )
+    , test (name ++ "\"seen at another facility\" changed from Yes to No on the form filled in this visit, then saved: no new diagnosis, no medicine given and no diagnoses are stored") <|
+        \_ ->
+            save Nothing (setOutsideCareSeenAtAnotherFacility False filled)
+                |> storedBelowSeen
+                |> Expect.equal ( False, False, [] )
+    , test (name ++ "\"seen at another facility\" changed from Yes to No on a reopened saved record: new diagnosis, given medicine, the diagnoses and the medicines are cleared") <|
+        \_ ->
+            shownOutsideCare saved (setOutsideCareSeenAtAnotherFacility False emptyOutsideCareForm)
+                |> (\shown -> ( belowSeen shown, outsideCareFormMedications shown ))
+                |> Expect.equal ( ( Nothing, Nothing, Nothing ), noMedicines )
+    , test (name ++ "\"seen at another facility\" changed from Yes to No on a reopened saved record, then saved: no new diagnosis, no medicine given, no diagnoses and no medicines are stored") <|
+        \_ ->
+            save saved (setOutsideCareSeenAtAnotherFacility False emptyOutsideCareForm)
+                |> (\value -> ( storedBelowSeen value, outsideCareMedicinesStored value ))
+                |> Expect.equal ( ( False, False, [] ), [] )
+    , test (name ++ "\"seen at another facility\" changed from Yes to No and back to Yes on the form filled in this visit: new diagnosis, given medicine and the diagnoses are not brought back") <|
+        \_ ->
+            shownOutsideCare Nothing (setOutsideCareSeenAtAnotherFacility True (setOutsideCareSeenAtAnotherFacility False filled))
+                |> belowSeen
+                |> Expect.equal ( Nothing, Nothing, Nothing )
+    , test (name ++ "\"seen at another facility\" changed from No to Yes on a reopened record saved with No: no diagnoses, no given medicine and no medicines are shown") <|
+        \_ ->
+            shownOutsideCare savedNotSeen (setOutsideCareSeenAtAnotherFacility True emptyOutsideCareForm)
+                |> (\shown -> ( shown.givenMedicine, shown.diagnoses, outsideCareFormMedications shown ))
+                |> Expect.equal ( Nothing, Nothing, noMedicines )
+    , test (name ++ "\"new diagnosis\" changed from Yes to No on the form filled in this visit: given medicine and the diagnoses are cleared") <|
+        \_ ->
+            shownOutsideCare Nothing (setOutsideCareGivenNewDiagnosis False filled)
+                |> belowNewDiagnosis
+                |> Expect.equal ( Nothing, Nothing )
+    , test (name ++ "\"new diagnosis\" changed from Yes to No on the form filled in this visit, then saved: no medicine given and no diagnoses are stored") <|
+        \_ ->
+            save Nothing (setOutsideCareGivenNewDiagnosis False filled)
+                |> storedBelowNewDiagnosis
+                |> Expect.equal ( False, [] )
+    , test (name ++ "\"new diagnosis\" changed from Yes to No on a reopened saved record: given medicine, the diagnoses and the medicines are cleared") <|
+        \_ ->
+            shownOutsideCare saved (setOutsideCareGivenNewDiagnosis False emptyOutsideCareForm)
+                |> (\shown -> ( belowNewDiagnosis shown, outsideCareFormMedications shown ))
+                |> Expect.equal ( ( Nothing, Nothing ), noMedicines )
+    , test (name ++ "\"new diagnosis\" changed from Yes to No and back to Yes on the form filled in this visit: given medicine and the diagnoses are not brought back") <|
+        \_ ->
+            shownOutsideCare Nothing (setOutsideCareGivenNewDiagnosis True (setOutsideCareGivenNewDiagnosis False filled))
+                |> belowNewDiagnosis
+                |> Expect.equal ( Nothing, Nothing )
+    , test (name ++ "\"given medicine\" changed from Yes to No on the form filled in this visit: the medicines are cleared") <|
+        \_ ->
+            shownOutsideCare Nothing (setOutsideCareGivenMedicine False filled)
+                |> outsideCareFormMedications
+                |> Expect.equal noMedicines
+    , test (name ++ "\"given medicine\" changed from Yes to No on the form filled in this visit, then saved: no medicines are stored") <|
+        \_ ->
+            save Nothing (setOutsideCareGivenMedicine False filled)
+                |> (\value -> ( outsideCareSignStored GivenMedicine value, outsideCareMedicinesStored value ))
+                |> Expect.equal ( False, [] )
+    , test (name ++ "\"given medicine\" changed from Yes to No and back to Yes on the form filled in this visit: the medicines are not brought back") <|
+        \_ ->
+            shownOutsideCare Nothing (setOutsideCareGivenMedicine True (setOutsideCareGivenMedicine False filled))
+                |> outsideCareFormMedications
+                |> Expect.equal noMedicines
+    ]
+
+
+outsideCareTapAgainTest : Test
+outsideCareTapAgainTest =
+    describe "Outside Care: a yes/no answer tapped again"
+        [ describe "Tapping \"Yes\" again on \"seen at another facility\" keeps every answer below it: new diagnosis, the diagnoses, given medicine and the medicines." <|
+            yesAgainTests setOutsideCareSeenAtAnotherFacility "seen at another facility" prenatalOutsideCare
+                ++ yesAgainTests setOutsideCareSeenAtAnotherFacility "seen at another facility" ncdOutsideCare
+        , describe "Tapping \"Yes\" again on \"new diagnosis\" keeps the diagnoses, given medicine and the medicines." <|
+            yesAgainTests setOutsideCareGivenNewDiagnosis "new diagnosis" prenatalOutsideCare
+                ++ yesAgainTests setOutsideCareGivenNewDiagnosis "new diagnosis" ncdOutsideCare
+        , describe "Tapping \"Yes\" again on \"given medicine\" keeps the medicines picked." <|
+            yesAgainTests setOutsideCareGivenMedicine "given medicine" prenatalOutsideCare
+                ++ yesAgainTests setOutsideCareGivenMedicine "given medicine" ncdOutsideCare
+        , describe "Tapping \"No\" again on any of these three questions leaves the form as it was." <|
+            noAgainProgramTests prenatalOutsideCare
+                ++ noAgainProgramTests ncdOutsideCare
+        , describe "Changing an answer from Yes to No, or from No to Yes, still clears the questions that depend on it, as today." <|
+            changedAnswerTests prenatalOutsideCare
+                ++ changedAnswerTests ncdOutsideCare
+        ]
+
+
+{-| A No on "seen at another facility" or "new diagnosis", given during the
+visit after medicines were picked, saves none of those medicines: the questions
+they were picked under are no longer asked.
+-}
+outsideCareNoClearsMedicinesTest : Test
+outsideCareNoClearsMedicinesTest =
+    let
+        -- One setter per program: a let-bound argument is not polymorphic.
+        savedAfterNo prenatalSetter ncdSetter =
+            [ test "Prenatal" <|
+                \_ ->
+                    prenatalSetter False prenatalGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            , test "NCD" <|
+                \_ ->
+                    ncdSetter False ncdGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoMedicalConditions Nothing
+                        |> outsideCareMedicinesStored
+                        |> Expect.equal []
+            ]
+
+        followUpSaved =
+            outsideCareSignStored PlannedFollowUpCareWithSpecialist
+
+        ncdFollowUpForm =
+            { ncdGivenMedicineForm | plannedFollowUp = Just True }
+
+        followUpAfterNo =
+            [ test "precondition: the Prenatal and NCD visit forms save their planned follow-up" <|
+                \_ ->
+                    ( followUpSaved prenatalGivenMedicine
+                    , toOutsideCareValueWithDefault NoMedicalConditions Nothing ncdFollowUpForm |> followUpSaved
+                    )
+                        |> Expect.equal ( True, True )
+            , test "Prenatal: \"seen at another facility\" changed to No" <|
+                \_ ->
+                    setOutsideCareSeenAtAnotherFacility False prenatalGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            , test "Prenatal: \"new diagnosis\" changed to No" <|
+                \_ ->
+                    setOutsideCareGivenNewDiagnosis False prenatalGivenMedicineForm
+                        |> toOutsideCareValueWithDefault NoPrenatalDiagnosis Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            , test "NCD: \"seen at another facility\" changed to No" <|
+                \_ ->
+                    setOutsideCareSeenAtAnotherFacility False ncdFollowUpForm
+                        |> toOutsideCareValueWithDefault NoMedicalConditions Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            , test "NCD: \"new diagnosis\" changed to No" <|
+                \_ ->
+                    setOutsideCareGivenNewDiagnosis False ncdFollowUpForm
+                        |> toOutsideCareValueWithDefault NoMedicalConditions Nothing
+                        |> followUpSaved
+                        |> Expect.equal False
+            ]
+    in
+    describe "Outside Care (Prenatal and NCD): a Yes changed to No during the visit saves none of the medicines picked under it"
+        [ test "precondition: the Prenatal and NCD visit forms save their medicines" <|
+            \_ ->
+                ( List.length (outsideCareMedicinesStored prenatalGivenMedicine), List.length (outsideCareMedicinesStored ncdGivenMedicine) )
+                    |> Expect.equal ( 3, 3 )
+        , describe "\"seen at another facility\" changed to No" (savedAfterNo setOutsideCareSeenAtAnotherFacility setOutsideCareSeenAtAnotherFacility)
+        , describe "\"new diagnosis\" changed to No" (savedAfterNo setOutsideCareGivenNewDiagnosis setOutsideCareGivenNewDiagnosis)
+        , describe "the planned follow-up asked under \"new diagnosis\" is not saved either" followUpAfterNo
+        ]
+
+
+{-| The NCD HIV test asks follow-up questions under the result: a positive
+result asks whether the patient receives HIV care at this health centre, a
+negative one asks whether the partner is HIV positive, then whether the
+partner takes ARVs, then whether the partner's viral load is suppressed.
+
+Older NCD records hold a result with no follow-up answers at all (`hivSigns`
+is `Nothing`). Reopening such a test must leave the questions unanswered, and
+saving it again without answering them must store no answers - not the "No"
+that nobody gave. A test whose answers were saved, including all four "No"
+(stored as `NoPrenatalHIVSign`), reopens with them, and whatever the nurse
+answers or changes is shown and saved as she gave it.
+
+The answers the nurse gives are written the way the form's inputs set them: a
+partner answer clears the dependent questions below it, as dirty.
+
+-}
+ncdHIVTestFollowUpAnswersTest : Test
+ncdHIVTestFollowUpAnswersTest =
+    let
+        savedTest : TestResult -> Maybe (EverySet PrenatalHIVSign) -> HIVTestValue
+        savedTest result savedSigns =
+            { executionNote = TestNoteRunToday
+            , executionDate = Nothing
+            , testPrerequisites = Nothing
+            , testResult = Just result
+            , hivSigns = savedSigns
+            }
+
+        -- The four follow-up answers as the reopened form holds them, in the
+        -- order: HIV care here, partner positive, partner on ARVs, partner
+        -- viral load suppressed.
+        answers form =
+            ( ( form.hivProgramHC, form.partnerHIVPositive )
+            , ( form.partnerTakingARV, form.partnerSurpressedViralLoad )
+            )
+
+        unanswered =
+            ( ( Nothing, Nothing ), ( Nothing, Nothing ) )
+
+        reopened saved =
+            hivTestFormWithDefault emptyHIVTestForm (Just saved)
+
+        -- What saving stores for the follow-up answers, the way the activity
+        -- saves: the form it holds (already read from the saved test) is
+        -- read against the saved test once more.
+        storedSigns saved form =
+            toHIVTestValueWithDefault (Just saved) form
+                |> Maybe.andThen .hivSigns
+
+        -- No answers stored: either no signs at all, or only the marker that
+        -- the follow-up is still pending for the nurse. Anything else is
+        -- returned as the error, so a failure shows what was stored.
+        storesNoAnswers saved form =
+            toHIVTestValueWithDefault (Just saved) form
+                |> Maybe.map .hivSigns
+                |> (\stored ->
+                        if
+                            (stored == Just Nothing)
+                                || (stored == Just (Just (EverySet.singleton PrenatalHIVSignPendingInput)))
+                        then
+                            Ok ()
+
+                        else
+                            Err stored
+                   )
+
+        signs =
+            Just << EverySet.fromList
+
+        allNo =
+            signs [ NoPrenatalHIVSign ]
+
+        partnerPositiveOnARVSuppressed =
+            signs [ PartnerHIVPositive, PartnerTakingARV, PartnerSurpressedViralLoad ]
+
+        setHIVProgramHC value form =
+            { form | hivProgramHC = Just value, hivProgramHCDirty = True }
+
+        setPartnerHIVPositive value form =
+            { form
+                | partnerHIVPositive = Just value
+                , partnerHIVPositiveDirty = True
+                , partnerTakingARV = Nothing
+                , partnerTakingARVDirty = True
+                , partnerSurpressedViralLoad = Nothing
+                , partnerSurpressedViralLoadDirty = True
+            }
+
+        setPartnerTakingARV value form =
+            { form
+                | partnerTakingARV = Just value
+                , partnerTakingARVDirty = True
+                , partnerSurpressedViralLoad = Nothing
+                , partnerSurpressedViralLoadDirty = True
+            }
+
+        setPartnerSurpressedViralLoad value form =
+            { form | partnerSurpressedViralLoad = Just value, partnerSurpressedViralLoadDirty = True }
+    in
+    describe "NCD HIV test follow-up answers"
+        [ describe "A saved NCD HIV test that has a result but no follow-up answers reopens with the follow-up questions unanswered"
+            [ test "negative result: receiving HIV care here, partner HIV positive, partner taking ARVs, partner viral load suppressed are unanswered" <|
+                \_ ->
+                    reopened (savedTest TestNegative Nothing)
+                        |> answers
+                        |> Expect.equal unanswered
+            , test "positive result: the four follow-up questions are unanswered" <|
+                \_ ->
+                    reopened (savedTest TestPositive Nothing)
+                        |> answers
+                        |> Expect.equal unanswered
+            , test "indeterminate result: the four follow-up questions are unanswered" <|
+                \_ ->
+                    reopened (savedTest TestIndeterminate Nothing)
+                        |> answers
+                        |> Expect.equal unanswered
+            , test "the reopened form still holds the saved result" <|
+                \_ ->
+                    reopened (savedTest TestNegative Nothing)
+                        |> .testResult
+                        |> Expect.equal (Just TestNegative)
+            ]
+        , describe "Saving such a test without answering them stores no answers for them, not No"
+            [ test "negative result, saved from an untouched form" <|
+                \_ ->
+                    storesNoAnswers (savedTest TestNegative Nothing) emptyHIVTestForm
+                        |> Expect.equal (Ok ())
+            , test "negative result, saved from the reopened form" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    storesNoAnswers saved (reopened saved)
+                        |> Expect.equal (Ok ())
+            , test "positive result, saved from the reopened form" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive Nothing
+                    in
+                    storesNoAnswers saved (reopened saved)
+                        |> Expect.equal (Ok ())
+            , test "indeterminate result, saved from the reopened form" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestIndeterminate Nothing
+                    in
+                    storesNoAnswers saved (reopened saved)
+                        |> Expect.equal (Ok ())
+            , test "a repeated Yes on performed, then saved, still stores no answers" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    reopened saved
+                        |> rdtTestPerformedUpdate True
+                        |> storesNoAnswers saved
+                        |> Expect.equal (Ok ())
+            , test "the saved run and result are stored unchanged" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    toHIVTestValueWithDefault (Just saved) (reopened saved)
+                        |> Maybe.map (\value -> ( value.executionNote, value.testResult ))
+                        |> Expect.equal (Just ( TestNoteRunToday, Just TestNegative ))
+            ]
+        , describe "A saved test with follow-up answers reopens with those answers, as today, including all four answered No"
+            [ test "all four answered No reopen as No" <|
+                \_ ->
+                    reopened (savedTest TestNegative allNo)
+                        |> answers
+                        |> Expect.equal ( ( Just False, Just False ), ( Just False, Just False ) )
+            , test "all four answered No are saved again as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative allNo
+                    in
+                    storedSigns saved (reopened saved)
+                        |> Expect.equal allNo
+            , test "partner positive, on ARVs, viral load suppressed reopen as Yes" <|
+                \_ ->
+                    reopened (savedTest TestNegative partnerPositiveOnARVSuppressed)
+                        |> answers
+                        |> Tuple.mapFirst Tuple.second
+                        |> Expect.equal ( Just True, ( Just True, Just True ) )
+            , test "partner positive, on ARVs, viral load suppressed are saved again as given" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative partnerPositiveOnARVSuppressed
+                    in
+                    storedSigns saved (reopened saved)
+                        |> Expect.equal partnerPositiveOnARVSuppressed
+            , test "partner positive but not on ARVs reopens as Yes, then No" <|
+                \_ ->
+                    reopened (savedTest TestNegative (signs [ PartnerHIVPositive ]))
+                        |> (\form -> ( form.partnerHIVPositive, form.partnerTakingARV ))
+                        |> Expect.equal ( Just True, Just False )
+            , test "receiving HIV care here reopens as Yes on a positive result" <|
+                \_ ->
+                    reopened (savedTest TestPositive (signs [ HIVProgramHC ]))
+                        |> .hivProgramHC
+                        |> Expect.equal (Just True)
+            , test "not receiving HIV care here reopens as No on a positive result" <|
+                \_ ->
+                    reopened (savedTest TestPositive allNo)
+                        |> .hivProgramHC
+                        |> Expect.equal (Just False)
+            , test "receiving HIV care here is saved again as given" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive (signs [ HIVProgramHC ])
+                    in
+                    storedSigns saved (reopened saved)
+                        |> Expect.equal (signs [ HIVProgramHC ])
+            ]
+        , describe "An answer the nurse gives or changes is shown and saved as given"
+            [ test "partner not HIV positive, given on a test saved with no answers, is shown" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+
+                        answered =
+                            reopened saved |> setPartnerHIVPositive False
+                    in
+                    hivTestFormWithDefault answered (Just saved)
+                        |> .partnerHIVPositive
+                        |> Expect.equal (Just False)
+            , test "partner not HIV positive, given on a test saved with no answers, is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    reopened saved
+                        |> setPartnerHIVPositive False
+                        |> storedSigns saved
+                        |> Expect.equal allNo
+            , test "partner positive, on ARVs, viral load not suppressed, given on a test saved with no answers, is saved as given" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative Nothing
+                    in
+                    reopened saved
+                        |> setPartnerHIVPositive True
+                        |> setPartnerTakingARV True
+                        |> setPartnerSurpressedViralLoad False
+                        |> storedSigns saved
+                        |> Expect.equal (signs [ PartnerHIVPositive, PartnerTakingARV ])
+            , test "receiving HIV care here, given on a positive test saved with no answers, is shown and saved as Yes" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive Nothing
+
+                        answered =
+                            reopened saved |> setHIVProgramHC True
+                    in
+                    ( hivTestFormWithDefault answered (Just saved) |> .hivProgramHC
+                    , storedSigns saved answered
+                    )
+                        |> Expect.equal ( Just True, signs [ HIVProgramHC ] )
+            , test "not receiving HIV care here, given on a positive test saved with no answers, is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive Nothing
+                    in
+                    reopened saved
+                        |> setHIVProgramHC False
+                        |> storedSigns saved
+                        |> Expect.equal allNo
+            , test "partner HIV positive changed to No clears the partner answers below it and is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestNegative partnerPositiveOnARVSuppressed
+
+                        changed =
+                            reopened saved |> setPartnerHIVPositive False
+                    in
+                    ( hivTestFormWithDefault changed (Just saved)
+                        |> answers
+                        |> Tuple.mapFirst Tuple.second
+                    , storedSigns saved changed
+                    )
+                        |> Expect.equal ( ( Just False, ( Nothing, Nothing ) ), allNo )
+            , test "receiving HIV care here changed from No to Yes is saved as Yes" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive allNo
+                    in
+                    reopened saved
+                        |> setHIVProgramHC True
+                        |> storedSigns saved
+                        |> Expect.equal (signs [ HIVProgramHC ])
+            , test "receiving HIV care here changed from Yes to No is saved as No" <|
+                \_ ->
+                    let
+                        saved =
+                            savedTest TestPositive (signs [ HIVProgramHC ])
+                    in
+                    reopened saved
+                        |> setHIVProgramHC False
+                        |> storedSigns saved
+                        |> Expect.equal allNo
+            , test "a first test with no saved value saves partner not HIV positive as No" <|
+                \_ ->
+                    { emptyHIVTestForm
+                        | knownAsPositive = Just False
+                        , testPerformed = Just True
+                        , testPerformedDirty = True
+                        , testPerformedToday = Just True
+                        , executionNote = Just TestNoteRunToday
+                        , executionNoteDirty = True
+                        , testResult = Just TestNegative
+                        , testResultDirty = True
+                    }
+                        |> setPartnerHIVPositive False
+                        |> toHIVTestValueWithDefault Nothing
+                        |> Maybe.andThen .hivSigns
+                        |> Expect.equal allNo
+            ]
         ]

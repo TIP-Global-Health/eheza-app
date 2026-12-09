@@ -15,6 +15,7 @@ import Gizra.NominalDate exposing (NominalDate)
 import Gizra.Update exposing (sequenceExtra)
 import Maybe.Extra exposing (isJust)
 import Pages.Person.Model exposing (Model, Msg(..))
+import Pages.Person.Utils exposing (nationalIdCheckPending)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -64,34 +65,38 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                                     Form.getOutput formWithDefaults
                                         |> Maybe.map
                                             (\person ->
-                                                let
-                                                    personWithShard =
-                                                        { person | shard = selectedHealthCenter }
-                                                in
-                                                Maybe.andThen
-                                                    (\nationalId ->
-                                                        Dict.get nationalId db.personSearchesByNationalId
-                                                            |> Maybe.andThen RemoteData.toMaybe
-                                                            |> Maybe.andThen (Dict.values >> List.head)
-                                                            |> Maybe.map
-                                                                (\suspectedDuplicate ->
-                                                                    ( []
-                                                                    , [ SetDialogState <|
-                                                                            Just
-                                                                                ( suspectedDuplicate
-                                                                                , PostPerson relation initiator personWithShard
-                                                                                )
-                                                                      ]
+                                                if nationalIdCheckPending formWithDefaults db then
+                                                    ( [], [] )
+
+                                                else
+                                                    let
+                                                        personWithShard =
+                                                            { person | shard = selectedHealthCenter }
+                                                    in
+                                                    Maybe.andThen
+                                                        (\nationalId ->
+                                                            Dict.get nationalId db.personSearchesByNationalId
+                                                                |> Maybe.andThen RemoteData.toMaybe
+                                                                |> Maybe.andThen (Dict.values >> List.head)
+                                                                |> Maybe.map
+                                                                    (\suspectedDuplicate ->
+                                                                        ( []
+                                                                        , [ SetDialogState <|
+                                                                                Just
+                                                                                    ( suspectedDuplicate
+                                                                                    , PostPerson relation initiator personWithShard
+                                                                                    )
+                                                                          ]
+                                                                        )
                                                                     )
-                                                                )
-                                                    )
-                                                    personWithShard.nationalIdNumber
-                                                    |> Maybe.withDefault
-                                                        ( [ Backend.Model.PostPerson relation initiator personWithShard
-                                                                |> App.Model.MsgIndexedDb
-                                                          ]
-                                                        , []
                                                         )
+                                                        personWithShard.nationalIdNumber
+                                                        |> Maybe.withDefault
+                                                            ( [ Backend.Model.PostPerson relation initiator personWithShard
+                                                                    |> App.Model.MsgIndexedDb
+                                                              ]
+                                                            , []
+                                                            )
                                             )
                                         -- If we submit, but can't actually submit,
                                         -- then change the request status to
@@ -138,17 +143,6 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                                         -- We should never get here, because when editing,
                                         -- we always have the ID of person being edited.
                                         |> Maybe.withDefault ( [], [] )
-
-                        Form.Input _ _ (Form.Field.String value) ->
-                            if String.length value > 13 then
-                                ( [ Backend.Model.FetchPeopleByNationalId value
-                                        |> App.Model.MsgIndexedDb
-                                  ]
-                                , []
-                                )
-
-                            else
-                                ( [], [] )
 
                         _ ->
                             ( [], [] )

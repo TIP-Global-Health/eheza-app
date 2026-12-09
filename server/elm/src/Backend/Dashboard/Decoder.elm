@@ -27,6 +27,7 @@ decodeDashboardData =
         |> custom decodeMenuData
         |> hardcoded []
         |> hardcoded Nothing
+        |> hardcoded Nothing
 
 
 decodeCatchmentArea : Decoder CatchmentArea

@@ -9,24 +9,63 @@ import Backend.IndividualEncounterParticipant.Model
         , IndividualEncounterType(..)
         , PregnancyOutcome(..)
         )
-import Backend.Measurement.Model exposing (CSectionScar(..), FetalPresentation(..), HeightInCm(..), LaboratoryTest(..), ObstetricalExamValue, PrenatalMeasurements, emptyPrenatalMeasurements)
-import Backend.PrenatalActivity.Model exposing (HighSeverityAlert(..), ObstetricalDiagnosis(..), PrenatalRecurrentActivity(..))
+import Backend.Measurement.Decoder exposing (decodePrenatalSendToHc)
+import Backend.Measurement.Encoder exposing (encodePrenatalSendToHC)
+import Backend.Measurement.Model
+    exposing
+        ( CSectionScar(..)
+        , FetalPresentation(..)
+        , HeightInCm(..)
+        , LaboratoryTest(..)
+        , NonReferralSign(..)
+        , ObstetricalExamValue
+        , PhaseRecorded
+        , PrenatalMeasurements
+        , PrenatalReferralValue
+        , ReasonForNonReferral(..)
+        , ReferToFacilitySign(..)
+        , ReferralFacility(..)
+        , SendToHCSign(..)
+        , emptyPrenatalMeasurements
+        )
+import Backend.Measurement.Utils exposing (getCurrentReasonForNonReferral)
+import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
+import Backend.PrenatalActivity.Model exposing (HighSeverityAlert(..), ObstetricalDiagnosis(..), PrenatalActivity(..), PrenatalRecurrentActivity(..))
 import Backend.PrenatalActivity.Utils exposing (generateHighSeverityAlertData)
-import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter, PrenatalEncounterType(..), emptyPrenatalEncounter)
+import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter, PrenatalEncounterType(..), PrenatalProgressReportInitiator(..), emptyPrenatalEncounter)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Date
 import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
+import Json.Decode
+import Json.Encode
+import Maybe.Extra
+import Pages.Page exposing (Page(..), UserPage(..))
+import Pages.Prenatal.Activity.Model as Initial
 import Pages.Prenatal.Activity.Types exposing (NextStepsTask(..))
+import Pages.Prenatal.Activity.Update as ActivityUpdate
 import Pages.Prenatal.Activity.Utils exposing (generatePrenatalDiagnosesForNurse, resolveNextStepsTasks)
 import Pages.Prenatal.Encounter.Utils exposing (generateObstetricalDiagnosisAlertData)
-import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
+import Pages.Prenatal.Model exposing (AssembledData, PrenatalEncounterPhase(..), PreviousEncounterData, ReferralForm, emptyReferralForm)
 import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, NurseVisitButtons)
 import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive, pregnancyConcludedInTodaysPostpartumVisit, resolveChwVisitButtons, resolveNurseVisitButtons, resolveShownPregnancy)
+import Pages.Prenatal.RecurrentActivity.Model as Recurrent
+import Pages.Prenatal.RecurrentActivity.Update as RecurrentUpdate
 import Pages.Prenatal.RecurrentActivity.Utils
-import Pages.Prenatal.Utils exposing (marginalBloodPressureCondition, vitalsRecheckAllowed)
+import Pages.Prenatal.Utils
+    exposing
+        ( marginalBloodPressureCondition
+        , prenatalPhaseOnPage
+        , referralFormWithDefaultInitialPhase
+        , referralFormWithDefaultRecurrentPhase
+        , toPrenatalReferralValueWithDefaultInitialPhase
+        , toPrenatalReferralValueWithDefaultRecurrentPhase
+        , vitalsRecheckAllowed
+        )
+import RemoteData
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
+import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
 import TestFixtures
 import Time
@@ -1809,6 +1848,136 @@ nurseVisitPresentationTest =
         ]
 
 
+{-| prenatalPhaseOnPage answers "which part of THIS visit does the page show?"
+for the visit a just-saved result belongs to. The app checks that part for
+completion, and opens the visit's progress report when it is complete, only
+when the answer is `Just`. So `Nothing` means "never open a progress report
+for this result".
+
+Scenario behind the defect: at today's antenatal visit, Laboratory > "Complete
+previous tests" saves the result of a test sent at an earlier visit. The
+result is stored on the EARLIER visit, and the app has already returned the
+nurse to today's Laboratory page when the revision arrives. The page shows
+today's visit, not the earlier one, so the answer for the earlier visit must
+be `Nothing`. A visit's own pages keep their answer.
+
+Criteria about stored data (the earlier visit's end date, where the result is
+stored, today's visit staying open with its activities) are not reachable
+from this function and are not tested here.
+
+-}
+prenatalPhaseOnPageTest : Test
+prenatalPhaseOnPageTest =
+    let
+        todaysVisitId =
+            toEntityUuid "todays-visit"
+
+        earlierVisitId =
+            toEntityUuid "earlier-visit"
+    in
+    describe "prenatalPhaseOnPage"
+        [ describe "After saving an earlier visit's result from today's Laboratory, the nurse stays on today's visit"
+            [ -- The page "Complete previous tests" returns to right after Save.
+              test "After saving an earlier visit's result from today's Laboratory, the earlier visit's progress report does not open" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalActivityPage todaysVisitId Laboratory))
+                        |> Expect.equal Nothing
+
+            -- The revision can also arrive before the redirect, while the
+            -- nurse is still on the labs history page of today's visit.
+            , test "An earlier visit's result arriving on today's Complete previous tests page does not open a progress report" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalLabsHistoryPage todaysVisitId earlierVisitId TestHemoglobin))
+                        |> Expect.equal Nothing
+
+            -- The nurse may have left Laboratory for today's activity list.
+            , test "An earlier visit's result arriving on today's activity list does not open a progress report" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalEncounterPage todaysVisitId))
+                        |> Expect.equal Nothing
+            ]
+        , describe "On a visit's own pages, a result that leaves nothing to do in that part of the visit still opens that visit's progress report"
+            [ test "At the exam: a visit's own activity list checks the exam" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalEncounterPage todaysVisitId))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+
+            -- Saving today's own lab entry on today's Laboratory page.
+            , test "At the exam: a visit's own Laboratory activity checks the exam" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalActivityPage todaysVisitId Laboratory))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+            , test "At the exam: a visit's own Examination activity checks the exam" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalActivityPage todaysVisitId Examination))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+
+            -- Opening an earlier visit's own pages (not from today's
+            -- Laboratory) still checks that earlier visit.
+            , test "At the exam: an earlier visit's own activity page checks that visit's exam" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalActivityPage earlierVisitId NextSteps))
+                        |> Expect.equal (Just PrenatalEncounterPhaseInitial)
+            , test "At lab results: a visit's own lab results list checks lab results" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentEncounterPage earlierVisitId))
+                        |> Expect.equal (Just PrenatalEncounterPhaseRecurrent)
+            , test "At lab results: a visit's own Lab Results activity checks lab results" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentActivityPage earlierVisitId LabResults))
+                        |> Expect.equal (Just PrenatalEncounterPhaseRecurrent)
+            , test "At lab results: a visit's own recurrent Next Steps activity checks lab results" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentActivityPage earlierVisitId RecurrentNextSteps))
+                        |> Expect.equal (Just PrenatalEncounterPhaseRecurrent)
+            ]
+        , describe "A result for another visit that arrives while the nurse is on a visit's pages never opens a progress report"
+            [ test "On another visit's activity list" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalEncounterPage todaysVisitId))
+                        |> Expect.equal Nothing
+            , test "On another visit's Examination activity" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalActivityPage todaysVisitId Examination))
+                        |> Expect.equal Nothing
+
+            -- The other direction: a result for today's visit arriving while
+            -- the nurse is on the earlier visit's pages.
+            , test "Today's result on the earlier visit's activity page" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalActivityPage earlierVisitId Laboratory))
+                        |> Expect.equal Nothing
+            , test "On another visit's lab results list" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalRecurrentEncounterPage earlierVisitId))
+                        |> Expect.equal Nothing
+            , test "On another visit's Lab Results activity" <|
+                \_ ->
+                    prenatalPhaseOnPage todaysVisitId (UserPage (PrenatalRecurrentActivityPage earlierVisitId LabResults))
+                        |> Expect.equal Nothing
+            , test "On another visit's recurrent Next Steps activity" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (PrenatalRecurrentActivityPage todaysVisitId RecurrentNextSteps))
+                        |> Expect.equal Nothing
+            ]
+        , describe "Pages that show no part of a visit never open a progress report"
+            [ -- The progress report page itself, for the same visit.
+              test "The visit's own progress report page" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage (ClinicalProgressReportPage (InitiatorEncounterPage earlierVisitId) earlierVisitId))
+                        |> Expect.equal Nothing
+            , test "The PIN page" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId PinCodePage
+                        |> Expect.equal Nothing
+            , test "The clinical page" <|
+                \_ ->
+                    prenatalPhaseOnPage earlierVisitId (UserPage ClinicalPage)
+                        |> Expect.equal Nothing
+            ]
+        ]
+
+
 all : Test
 all =
     describe "Prenatal tests"
@@ -1816,8 +1985,824 @@ all =
         , isPregnancyActiveTest
         , marginalBloodPressureConditionTest
         , pregnancyConcludedInTodaysPostpartumVisitTest
+        , prenatalPhaseOnPageTest
         , resolveChwVisitButtonsTest
         , resolveNurseVisitButtonsTest
         , resolveShownPregnancyTest
         , vitalsRecheckTest
+        , changedYesNoReferralTest
+        , changedSendToHealthCenterTest
+        ]
+
+
+
+-- A SAVED REFERRAL ANSWER CHANGED BETWEEN YES AND NO
+--
+-- The nurse's Referral asks, for each place, "referred?" and then follow-up
+-- questions that belong to one answer only: "referral form handed" and
+-- "accompanied" belong to Yes, the reason for not referring ("Why not?")
+-- belongs to No. The CHW's Send to health centre asks the same for the health
+-- centre. Both are stored on one Send to HC record. When a saved answer is
+-- changed and the form saved again, the record must hold only the follow-up
+-- answers of the new answer, and the answers for other places stay.
+--
+-- Every scenario drives the page's update and Save the way the screen does:
+-- each tap is a message built from the form the screen shows at that moment
+-- (the form in the model laid over the stored record), sent to the part's real
+-- update function, and Save stores what the part's save function returns from
+-- the form in the model. The exam is the first part of the visit
+-- (Pages.Prenatal.Activity), the lab results part is
+-- Pages.Prenatal.RecurrentActivity; both read and write the same record.
+
+
+referralDate : NominalDate
+referralDate =
+    Date.fromCalendarDate 2026 Time.Oct 1
+
+
+referralEncounterId : PrenatalEncounterId
+referralEncounterId =
+    toEntityUuid "referral-encounter"
+
+
+referralDb : Maybe PrenatalReferralValue -> ModelIndexedDb
+referralDb saved =
+    { emptyModelIndexedDb
+        | prenatalMeasurements =
+            AssocList.singleton referralEncounterId
+                (RemoteData.Success { emptyPrenatalMeasurements | sendToHC = Maybe.andThen (TestFixtures.wrapMeasurement referralDate) saved })
+    }
+
+
+{-| The pieces of one part of the visit that the nurse's taps go through.
+-}
+type alias ReferralPart msg model =
+    { emptyModel : model
+    , formShown : ReferralForm -> Maybe PrenatalReferralValue -> ReferralForm
+    , modelForm : model -> ReferralForm
+    , save : Maybe PrenatalReferralValue -> ReferralForm -> Maybe PrenatalReferralValue
+    , setBool : (Bool -> ReferralForm -> ReferralForm) -> Bool -> msg
+    , setReason : Maybe ReasonForNonReferral -> ReferralFacility -> ReasonForNonReferral -> msg
+    , update : ModelIndexedDb -> msg -> model -> model
+    }
+
+
+examPart : ReferralPart Initial.Msg Initial.Model
+examPart =
+    { emptyModel = Initial.emptyModel
+    , formShown = referralFormWithDefaultInitialPhase
+    , modelForm = .nextStepsData >> .referralForm
+    , save = toPrenatalReferralValueWithDefaultInitialPhase
+    , setBool = Initial.SetReferralBoolInput
+    , setReason = Initial.SetFacilityNonReferralReason
+    , update =
+        \db msg model ->
+            ActivityUpdate.update referralDate SiteRwanda referralEncounterId db msg model
+                |> (\( updated, _, _ ) -> updated)
+    }
+
+
+labResultsPart : ReferralPart Recurrent.Msg Recurrent.Model
+labResultsPart =
+    { emptyModel = Recurrent.emptyModel
+    , formShown = referralFormWithDefaultRecurrentPhase
+    , modelForm = .nextStepsData >> .referralForm
+    , save = toPrenatalReferralValueWithDefaultRecurrentPhase
+    , setBool = Recurrent.SetReferralBoolInput
+    , setReason = Recurrent.SetFacilityNonReferralReason
+    , update =
+        \db msg model ->
+            RecurrentUpdate.update referralEncounterId False db msg model
+                |> (\( updated, _, _ ) -> updated)
+    }
+
+
+{-| The part's model after the nurse's taps, opened on a fresh model with the
+given record saved.
+-}
+referralModelAfter : ReferralPart msg model -> Maybe PrenatalReferralValue -> List (ReferralForm -> msg) -> model
+referralModelAfter part saved taps =
+    List.foldl
+        (\tap model ->
+            part.update (referralDb saved) (tap (part.formShown (part.modelForm model) saved)) model
+        )
+        part.emptyModel
+        taps
+
+
+{-| The form the part shows after the nurse's taps.
+-}
+referralShownAfter : ReferralPart msg model -> Maybe PrenatalReferralValue -> List (ReferralForm -> msg) -> ReferralForm
+referralShownAfter part saved taps =
+    part.formShown (part.modelForm (referralModelAfter part saved taps)) saved
+
+
+{-| The record after the nurse's taps and a tap on Save. When the save function
+gives no record, nothing is written and the saved record stays.
+-}
+referralSavedBy : ReferralPart msg model -> Maybe PrenatalReferralValue -> List (ReferralForm -> msg) -> Maybe PrenatalReferralValue
+referralSavedBy part saved taps =
+    Maybe.Extra.or (part.save saved (part.modelForm (referralModelAfter part saved taps))) saved
+
+
+{-| One place of the nurse's Referral, with what its taps do to the form, as
+the Referral form sets it, and how the record stores its answers.
+-}
+type alias Place =
+    { name : String
+    , facility : ReferralFacility
+    , setReferred : Bool -> ReferralForm -> ReferralForm
+    , setFormHanded : Bool -> ReferralForm -> ReferralForm
+    , setAccompanied : Maybe (Bool -> ReferralForm -> ReferralForm)
+    , referredSign : ReferToFacilitySign
+    , formSign : ReferToFacilitySign
+    , accompaniedSign : Maybe ReferToFacilitySign
+    , reasonSign : ReasonForNonReferral -> NonReferralSign
+    }
+
+
+hospitalPlace : Place
+hospitalPlace =
+    { name = "hospital"
+    , facility = FacilityHospital
+    , setReferred = \value form -> { form | referToHospital = Just value, referralFormHospital = Nothing }
+    , setFormHanded = \value form -> { form | referralFormHospital = Just value }
+    , setAccompanied = Nothing
+    , referredSign = ReferToHospital
+    , formSign = ReferralFormHospital
+    , accompaniedSign = Nothing
+    , reasonSign = NonReferralReasonHospital
+    }
+
+
+mentalHealthSpecialistPlace : Place
+mentalHealthSpecialistPlace =
+    { name = "mental health specialist"
+    , facility = FacilityMentalHealthSpecialist
+    , setReferred =
+        \value form ->
+            { form
+                | referToMentalHealthSpecialist = Just value
+                , referralFormMentalHealthSpecialist = Nothing
+                , accompanyToMentalHealthSpecialist = Nothing
+            }
+    , setFormHanded = \value form -> { form | referralFormMentalHealthSpecialist = Just value }
+    , setAccompanied = Just (\value form -> { form | accompanyToMentalHealthSpecialist = Just value })
+    , referredSign = ReferToMentalHealthSpecialist
+    , formSign = ReferralFormMentalHealthSpecialist
+    , accompaniedSign = Just AccompanyToMentalHealthSpecialist
+    , reasonSign = NonReferralReasonMentalHealthSpecialist
+    }
+
+
+arvProgramPlace : Place
+arvProgramPlace =
+    { name = "ARV program"
+    , facility = FacilityARVProgram
+    , setReferred =
+        \value form ->
+            { form
+                | referToARVProgram = Just value
+                , referralFormARVProgram = Nothing
+                , accompanyToARVProgram = Nothing
+            }
+    , setFormHanded = \value form -> { form | referralFormARVProgram = Just value }
+    , setAccompanied = Just (\value form -> { form | accompanyToARVProgram = Just value })
+    , referredSign = ReferToARVProgram
+    , formSign = ReferralFormARVProgram
+    , accompaniedSign = Just AccompanyToARVProgram
+    , reasonSign = NonReferralReasonARVProgram
+    }
+
+
+ncdProgramPlace : Place
+ncdProgramPlace =
+    { name = "NCD program"
+    , facility = FacilityNCDProgram
+    , setReferred =
+        \value form ->
+            { form
+                | referToNCDProgram = Just value
+                , referralFormNCDProgram = Nothing
+                , accompanyToNCDProgram = Nothing
+            }
+    , setFormHanded = \value form -> { form | referralFormNCDProgram = Just value }
+    , setAccompanied = Just (\value form -> { form | accompanyToNCDProgram = Just value })
+    , referredSign = ReferToNCDProgram
+    , formSign = ReferralFormNCDProgram
+    , accompaniedSign = Just AccompanyToNCDProgram
+    , reasonSign = NonReferralReasonNCDProgram
+    }
+
+
+ultrasoundPlace : Place
+ultrasoundPlace =
+    { name = "ultrasound"
+    , facility = FacilityUltrasound
+    , setReferred = \value form -> { form | referToUltrasound = Just value, referralFormUltrasound = Nothing }
+    , setFormHanded = \value form -> { form | referralFormUltrasound = Just value }
+    , setAccompanied = Nothing
+    , referredSign = ReferToUltrasound
+    , formSign = ReferralFormUltrasound
+    , accompaniedSign = Nothing
+    , reasonSign = NonReferralReasonUltrasound
+    }
+
+
+allPlaces : List Place
+allPlaces =
+    [ hospitalPlace, mentalHealthSpecialistPlace, arvProgramPlace, ncdProgramPlace, ultrasoundPlace ]
+
+
+{-| The nurse answers Yes for the place, hands the form and, where asked,
+accompanies the patient.
+-}
+placeYes : ReferralPart msg model -> Place -> List (ReferralForm -> msg)
+placeYes part place =
+    [ \_ -> part.setBool place.setReferred True
+    , \_ -> part.setBool place.setFormHanded True
+    ]
+        ++ (place.setAccompanied
+                |> Maybe.map (\setAccompanied -> [ \_ -> part.setBool setAccompanied True ])
+                |> Maybe.withDefault []
+           )
+
+
+{-| The nurse answers No for the place and picks a reason. The screen sends the
+reason it shows as the one being replaced.
+-}
+placeNo : ReferralPart msg model -> Place -> ReasonForNonReferral -> List (ReferralForm -> msg)
+placeNo part place reason =
+    [ \_ -> part.setBool place.setReferred False
+    , \form -> part.setReason (shownReasonFor place form) place.facility reason
+    ]
+
+
+{-| The reason the form shows under "Why not?" for the place. Nothing is the
+question with no answer.
+-}
+shownReasonFor : Place -> ReferralForm -> Maybe ReasonForNonReferral
+shownReasonFor place form =
+    getCurrentReasonForNonReferral place.reasonSign form.facilityNonReferralReasons
+
+
+{-| The reason for not referring to the place that the record stores. Nothing
+when it stores none.
+-}
+storedReasonFor : Place -> Maybe PrenatalReferralValue -> Maybe ReasonForNonReferral
+storedReasonFor place =
+    Maybe.andThen .facilityNonReferralReasons
+        >> getCurrentReasonForNonReferral place.reasonSign
+
+
+storesSign : ReferToFacilitySign -> Maybe PrenatalReferralValue -> Bool
+storesSign sign =
+    Maybe.andThen .referToFacilitySigns
+        >> Maybe.map (EverySet.member sign)
+        >> Maybe.withDefault False
+
+
+{-| What the record stores for the place: referred, form handed, accompanied
+(False where the place does not ask it), and the reason for not referring.
+-}
+type alias PlaceAnswer =
+    { referred : Bool
+    , formHanded : Bool
+    , accompanied : Bool
+    , reason : Maybe ReasonForNonReferral
+    }
+
+
+storedAnswerFor : Place -> Maybe PrenatalReferralValue -> PlaceAnswer
+storedAnswerFor place stored =
+    { referred = storesSign place.referredSign stored
+    , formHanded = storesSign place.formSign stored
+    , accompanied =
+        Maybe.map (\sign -> storesSign sign stored) place.accompaniedSign
+            |> Maybe.withDefault False
+    , reason = storedReasonFor place stored
+    }
+
+
+{-| A place referred with the form handed and, where asked, accompanied.
+-}
+referredAnswer : Place -> PlaceAnswer
+referredAnswer place =
+    { referred = True
+    , formHanded = True
+    , accompanied = Maybe.Extra.isJust place.accompaniedSign
+    , reason = Nothing
+    }
+
+
+notReferredAnswer : ReasonForNonReferral -> PlaceAnswer
+notReferredAnswer reason =
+    { referred = False
+    , formHanded = False
+    , accompanied = False
+    , reason = Just reason
+    }
+
+
+examNotReferred : Place -> Maybe PrenatalReferralValue
+examNotReferred place =
+    referralSavedBy examPart Nothing (placeNo examPart place ClientRefused)
+
+
+examReferred : Place -> Maybe PrenatalReferralValue
+examReferred place =
+    referralSavedBy examPart Nothing (placeYes examPart place)
+
+
+{-| An exam record answering every place: the hospital and the ARV program
+not referred, the others referred.
+-}
+examAllPlaces : Maybe PrenatalReferralValue
+examAllPlaces =
+    referralSavedBy examPart
+        Nothing
+        (placeNo examPart hospitalPlace ClientRefused
+            ++ placeYes examPart mentalHealthSpecialistPlace
+            ++ placeNo examPart arvProgramPlace NoAmbulance
+            ++ placeYes examPart ncdProgramPlace
+            ++ placeYes examPart ultrasoundPlace
+        )
+
+
+{-| The record after it is written to the device's database and read back,
+which a reload and a sync both do.
+-}
+referralAfterReload : Maybe PrenatalReferralValue -> Maybe PrenatalReferralValue
+referralAfterReload stored =
+    Maybe.andThen (TestFixtures.wrapMeasurement referralDate) stored
+        |> Maybe.andThen
+            (Tuple.second
+                >> encodePrenatalSendToHC
+                >> Json.Encode.object
+                >> Json.Decode.decodeValue decodePrenatalSendToHc
+                >> Result.toMaybe
+            )
+        |> Maybe.map .value
+
+
+{-| A record saved by an earlier release that kept the reason for not
+referring beside a Yes: the place is referred with the form handed, and a
+reason is stored for it too. The part answering the hospital is not stored.
+-}
+referredWithStaleReason : Place -> Maybe PrenatalReferralValue
+referredWithStaleReason place =
+    Just
+        { sendToHCSigns = Just EverySet.empty
+        , reasonForNotSendingToHC = Nothing
+        , referToFacilitySigns =
+            Just
+                (EverySet.fromList
+                    ([ place.referredSign, place.formSign ] ++ Maybe.Extra.toList place.accompaniedSign)
+                )
+        , facilityNonReferralReasons = Just (EverySet.singleton (place.reasonSign ClientRefused))
+        , hospitalReferralPhase = Nothing
+        }
+
+
+{-| A record saved before the part answering the hospital was stored, with the
+hospital not referred for the given reason.
+-}
+legacyHospitalNotReferred : ReasonForNonReferral -> Maybe PrenatalReferralValue
+legacyHospitalNotReferred reason =
+    Just
+        { sendToHCSigns = Just EverySet.empty
+        , reasonForNotSendingToHC = Nothing
+        , referToFacilitySigns = Just (EverySet.singleton NoReferToFacilitySigns)
+        , facilityNonReferralReasons = Just (EverySet.singleton (NonReferralReasonHospital reason))
+        , hospitalReferralPhase = Nothing
+        }
+
+
+legacyHospitalReferred : Maybe PrenatalReferralValue
+legacyHospitalReferred =
+    Just
+        { sendToHCSigns = Just EverySet.empty
+        , reasonForNotSendingToHC = Nothing
+        , referToFacilitySigns = Just (EverySet.fromList [ ReferToHospital, ReferralFormHospital ])
+        , facilityNonReferralReasons = Nothing
+        , hospitalReferralPhase = Nothing
+        }
+
+
+labResultsHospitalNotReferred : Maybe PrenatalReferralValue -> Maybe PrenatalReferralValue
+labResultsHospitalNotReferred saved =
+    referralSavedBy labResultsPart saved (placeNo labResultsPart hospitalPlace NoAmbulance)
+
+
+labResultsHospitalReferred : Maybe PrenatalReferralValue -> Maybe PrenatalReferralValue
+labResultsHospitalReferred saved =
+    referralSavedBy labResultsPart saved (placeYes labResultsPart hospitalPlace)
+
+
+{-| Records whose hospital answer is a No with a reason that the lab results
+part shows again for a change: it answered the hospital itself, or the record
+says nothing about which part answered.
+-}
+labResultsHospitalNoRecords : List ( String, Maybe PrenatalReferralValue )
+labResultsHospitalNoRecords =
+    [ ( "lab results did not refer, nothing before", labResultsHospitalNotReferred Nothing )
+    , ( "exam did not refer with another reason, lab results did not refer", labResultsHospitalNotReferred (examNotReferred hospitalPlace) )
+    , ( "exam referred, lab results did not refer", labResultsHospitalNotReferred (examReferred hospitalPlace) )
+    , ( "lab results did not refer, read back after a reload", referralAfterReload (labResultsHospitalNotReferred Nothing) )
+    , ( "record saved before the part answering the hospital was stored, not referred", legacyHospitalNotReferred NoAmbulance )
+    ]
+
+
+labResultsHospitalYesRecords : List ( String, Maybe PrenatalReferralValue )
+labResultsHospitalYesRecords =
+    [ ( "lab results referred, nothing before", labResultsHospitalReferred Nothing )
+    , ( "exam did not refer, lab results referred", labResultsHospitalReferred (examNotReferred hospitalPlace) )
+    , ( "lab results referred, read back after a reload", referralAfterReload (labResultsHospitalReferred Nothing) )
+    , ( "record saved before the part answering the hospital was stored, referred", legacyHospitalReferred )
+    ]
+
+
+{-| Whether two records hold the same answers: the same signs and reasons in
+any order, the same reason for not sending to the health centre, and the same
+part marked as having answered the hospital. A missing set counts as empty.
+-}
+sameReferralRecord : Maybe PrenatalReferralValue -> Maybe PrenatalReferralValue -> Bool
+sameReferralRecord first second =
+    let
+        members get =
+            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
+
+        containsAll xs ys =
+            List.all (\x -> List.member x ys) xs
+
+        same get =
+            containsAll (members get first) (members get second)
+                && containsAll (members get second) (members get first)
+    in
+    (Maybe.Extra.isJust first == Maybe.Extra.isJust second)
+        && same .sendToHCSigns
+        && same .referToFacilitySigns
+        && same .facilityNonReferralReasons
+        && (Maybe.andThen .reasonForNotSendingToHC first == Maybe.andThen .reasonForNotSendingToHC second)
+        && (Maybe.andThen .hospitalReferralPhase first == Maybe.andThen .hospitalReferralPhase second)
+
+
+forEachPlace : String -> (Place -> Expect.Expectation) -> List Test
+forEachPlace name expectation =
+    List.map (\place -> test (place.name ++ ": " ++ name) <| \_ -> expectation place) allPlaces
+
+
+changedYesNoReferralTest : Test
+changedYesNoReferralTest =
+    describe "Prenatal (nurse) Referral: a saved Yes/No answer changed and saved again"
+        [ describe "Prenatal (nurse) Referral: changing a saved \"No\" with a reason to \"Yes\" for a facility and saving stores the referral with no reason for not referring to that facility." <|
+            forEachPlace "exam saved No with a reason, changed to Yes: the record holds the referral and no reason"
+                (\place ->
+                    referralSavedBy examPart (examNotReferred place) (placeYes examPart place)
+                        |> storedAnswerFor place
+                        |> Expect.equal (referredAnswer place)
+                )
+                ++ forEachPlace "exam saved No with a reason, read back after a reload, changed to Yes: no reason is stored"
+                    (\place ->
+                        referralSavedBy examPart (referralAfterReload (examNotReferred place)) (placeYes examPart place)
+                            |> storedReasonFor place
+                            |> Expect.equal Nothing
+                    )
+                ++ [ test "hospital: record saved before the part answering the hospital was stored, No with a reason, changed to Yes at the exam: no reason is stored" <|
+                        \_ ->
+                            referralSavedBy examPart (legacyHospitalNotReferred NoAmbulance) (placeYes examPart hospitalPlace)
+                                |> storedAnswerFor hospitalPlace
+                                |> Expect.equal (referredAnswer hospitalPlace)
+                   , test "mental health specialist: changed from No to Yes with the form not handed and not accompanied: no reason is stored" <|
+                        \_ ->
+                            referralSavedBy examPart
+                                (examNotReferred mentalHealthSpecialistPlace)
+                                [ \_ -> examPart.setBool mentalHealthSpecialistPlace.setReferred True
+                                , \_ -> examPart.setBool mentalHealthSpecialistPlace.setFormHanded False
+                                , \_ -> examPart.setBool (\value form -> { form | accompanyToMentalHealthSpecialist = Just value }) False
+                                ]
+                                |> storedAnswerFor mentalHealthSpecialistPlace
+                                |> Expect.equal { referred = True, formHanded = False, accompanied = False, reason = Nothing }
+                   ]
+        , describe "Prenatal (nurse) Referral: other facilities' answers are unchanged. Each test checks only the places left alone; the changed one is checked above." <|
+            List.map
+                (\changed ->
+                    test (changed.name ++ " changed on an exam record answering every place: every other place keeps its answer") <|
+                        \_ ->
+                            let
+                                after =
+                                    if storesSign changed.referredSign examAllPlaces then
+                                        referralSavedBy examPart examAllPlaces (placeNo examPart changed ClientUnableToAffordFees)
+
+                                    else
+                                        referralSavedBy examPart examAllPlaces (placeYes examPart changed)
+                            in
+                            allPlaces
+                                |> List.filter (\place -> place.facility /= changed.facility)
+                                |> List.map (\place -> ( place.name, storedAnswerFor place after ))
+                                |> Expect.equal
+                                    (allPlaces
+                                        |> List.filter (\place -> place.facility /= changed.facility)
+                                        |> List.map (\place -> ( place.name, storedAnswerFor place examAllPlaces ))
+                                    )
+                )
+                allPlaces
+                ++ [ test "precondition: the exam record answering every place stores each answer given" <|
+                        \_ ->
+                            List.map (\place -> storedAnswerFor place examAllPlaces) allPlaces
+                                |> Expect.equal
+                                    [ notReferredAnswer ClientRefused
+                                    , referredAnswer mentalHealthSpecialistPlace
+                                    , notReferredAnswer NoAmbulance
+                                    , referredAnswer ncdProgramPlace
+                                    , referredAnswer ultrasoundPlace
+                                    ]
+                   ]
+        , describe "Prenatal (nurse) Referral: changing a saved \"Yes\" to \"No\" for a facility opens \"Why not?\" unanswered, and the saved record says neither \"referral form handed\" nor \"accompanied\" for that facility." <|
+            forEachPlace "exam saved Yes, changed to No: \"Why not?\" opens unanswered"
+                (\place ->
+                    referralShownAfter examPart (examReferred place) [ \_ -> examPart.setBool place.setReferred False ]
+                        |> shownReasonFor place
+                        |> Expect.equal Nothing
+                )
+                ++ forEachPlace "record from an earlier release holding Yes and a stale reason, changed to No: \"Why not?\" opens unanswered"
+                    (\place ->
+                        referralShownAfter examPart (referredWithStaleReason place) [ \_ -> examPart.setBool place.setReferred False ]
+                            |> shownReasonFor place
+                            |> Expect.equal Nothing
+                    )
+                ++ forEachPlace "exam saved Yes, changed to No with a reason: the record holds neither form handed nor accompanied, only the reason"
+                    (\place ->
+                        referralSavedBy examPart (examReferred place) (placeNo examPart place NoAmbulance)
+                            |> storedAnswerFor place
+                            |> Expect.equal (notReferredAnswer NoAmbulance)
+                    )
+                ++ forEachPlace "exam saved Yes, read back after a reload, changed to No with a reason: neither form handed nor accompanied is stored"
+                    (\place ->
+                        referralSavedBy examPart (referralAfterReload (examReferred place)) (placeNo examPart place NoAmbulance)
+                            |> storedAnswerFor place
+                            |> Expect.equal (notReferredAnswer NoAmbulance)
+                    )
+                ++ [ test "hospital: record saved before the part answering the hospital was stored, Yes, changed to No at the exam: no handed-form answer is stored" <|
+                        \_ ->
+                            referralSavedBy examPart legacyHospitalReferred (placeNo examPart hospitalPlace NoAmbulance)
+                                |> storedAnswerFor hospitalPlace
+                                |> Expect.equal (notReferredAnswer NoAmbulance)
+                   , test "NCD program: on the exam record answering every place, the referred NCD program changed to No: the record holds neither form handed nor accompanied for it" <|
+                        \_ ->
+                            referralSavedBy examPart examAllPlaces (placeNo examPart ncdProgramPlace ClientAlreadyInCare)
+                                |> storedAnswerFor ncdProgramPlace
+                                |> Expect.equal (notReferredAnswer ClientAlreadyInCare)
+                   ]
+        , describe "Prenatal (nurse) Referral: the same holds for the Referral asked in the lab results part." <|
+            List.map
+                (\( name, saved ) ->
+                    test ("lab results, hospital, " ++ name ++ ": changed to Yes, the record holds the referral and no hospital reason") <|
+                        \_ ->
+                            referralSavedBy labResultsPart saved (placeYes labResultsPart hospitalPlace)
+                                |> storedAnswerFor hospitalPlace
+                                |> Expect.equal (referredAnswer hospitalPlace)
+                )
+                labResultsHospitalNoRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": changed to No, \"Why not?\" opens unanswered") <|
+                            \_ ->
+                                referralShownAfter labResultsPart saved [ \_ -> labResultsPart.setBool hospitalPlace.setReferred False ]
+                                    |> shownReasonFor hospitalPlace
+                                    |> Expect.equal Nothing
+                    )
+                    labResultsHospitalYesRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": changed to No with a reason, the record holds no handed-form answer, only the reason") <|
+                            \_ ->
+                                referralSavedBy labResultsPart saved (placeNo labResultsPart hospitalPlace ClientUnableToAffordFees)
+                                    |> storedAnswerFor hospitalPlace
+                                    |> Expect.equal (notReferredAnswer ClientUnableToAffordFees)
+                    )
+                    labResultsHospitalYesRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": answered No with a reason, then Yes, and saved: the record holds the referral and no hospital reason") <|
+                            \_ ->
+                                referralSavedBy labResultsPart
+                                    saved
+                                    (placeNo labResultsPart hospitalPlace NoAmbulance ++ placeYes labResultsPart hospitalPlace)
+                                    |> storedAnswerFor hospitalPlace
+                                    |> Expect.equal (referredAnswer hospitalPlace)
+                    )
+                    ([ ( "exam did not refer", examNotReferred hospitalPlace )
+                     , ( "exam referred", examReferred hospitalPlace )
+                     ]
+                        ++ labResultsHospitalNoRecords
+                        ++ labResultsHospitalYesRecords
+                    )
+                ++ [ test "lab results, on the exam record answering every place, hospital not referred there and then changed to Yes: every other place keeps the exam's answer" <|
+                        \_ ->
+                            referralSavedBy labResultsPart (labResultsHospitalNotReferred examAllPlaces) (placeYes labResultsPart hospitalPlace)
+                                |> (\after ->
+                                        List.map (\place -> storedAnswerFor place after) (List.drop 1 allPlaces)
+                                   )
+                                |> Expect.equal (List.map (\place -> storedAnswerFor place examAllPlaces) (List.drop 1 allPlaces))
+                   ]
+        , describe "Prenatal (nurse) Referral: a saved form reopened and saved without changes keeps all its answers as before." <|
+            let
+                records =
+                    List.concatMap
+                        (\place ->
+                            [ ( "exam referred to " ++ place.name, examReferred place )
+                            , ( "exam did not refer to " ++ place.name ++ ", with a reason", examNotReferred place )
+                            ]
+                        )
+                        allPlaces
+                        ++ [ ( "exam answering every place", examAllPlaces )
+                           , ( "exam answering every place, read back after a reload", referralAfterReload examAllPlaces )
+                           , ( "record saved before the part answering the hospital was stored, hospital referred", legacyHospitalReferred )
+                           , ( "record saved before the part answering the hospital was stored, hospital not referred", legacyHospitalNotReferred NoAmbulance )
+                           ]
+                        ++ labResultsHospitalNoRecords
+                        ++ labResultsHospitalYesRecords
+                        ++ [ ( "exam answering every place, lab results did not refer to hospital", labResultsHospitalNotReferred examAllPlaces ) ]
+            in
+            List.map
+                (\( name, saved ) ->
+                    test ("exam, " ++ name ++ ": saved again unchanged, the record holds the same answers") <|
+                        \_ ->
+                            examPart.save saved emptyReferralForm
+                                |> sameReferralRecord saved
+                                |> Expect.equal True
+                )
+                records
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, " ++ name ++ ": saved again unchanged, the record holds the same answers") <|
+                            \_ ->
+                                labResultsPart.save saved emptyReferralForm
+                                    |> sameReferralRecord saved
+                                    |> Expect.equal True
+                    )
+                    records
+                ++ [ test "precondition: a hospital referral given by lab results is marked differently from one given at the exam" <|
+                        \_ ->
+                            hospitalReferralPhaseOf labResultsReferredWithStaleReason
+                                |> Expect.notEqual (hospitalReferralPhaseOf (examReferred hospitalPlace))
+                   , test "exam, record from an earlier release with the hospital referred by lab results and a stale hospital reason: saved again unchanged, the hospital answer stays marked as given by lab results" <|
+                        \_ ->
+                            examPart.save labResultsReferredWithStaleReason emptyReferralForm
+                                |> hospitalReferralPhaseOf
+                                |> Expect.equal (hospitalReferralPhaseOf labResultsReferredWithStaleReason)
+                   ]
+        ]
+
+
+{-| A hospital referral given by lab results, on a record from an earlier
+release that also kept a reason for not referring to the hospital.
+-}
+labResultsReferredWithStaleReason : Maybe PrenatalReferralValue
+labResultsReferredWithStaleReason =
+    labResultsHospitalReferred Nothing
+        |> Maybe.map (\value -> { value | facilityNonReferralReasons = Just (EverySet.singleton (NonReferralReasonHospital ClientRefused)) })
+
+
+hospitalReferralPhaseOf : Maybe PrenatalReferralValue -> Maybe PhaseRecorded
+hospitalReferralPhaseOf =
+    Maybe.andThen .hospitalReferralPhase
+
+
+
+-- The CHW's Send to health centre: "referred to the health centre?", then
+-- "referral form handed" and "accompanied" for Yes, or the reason for not
+-- sending for No. Taps are the ones the CHW form sends.
+
+
+setReferToHealthCenter : Bool -> ReferralForm -> ReferralForm
+setReferToHealthCenter value form =
+    { form | referToHealthCenter = Just value, reasonForNotSendingToHC = Nothing }
+
+
+setHandReferralForm : Bool -> ReferralForm -> ReferralForm
+setHandReferralForm value form =
+    { form | handReferralForm = Just value }
+
+
+setAccompanyToHealthCenter : Bool -> ReferralForm -> ReferralForm
+setAccompanyToHealthCenter value form =
+    { form | accompanyToHealthCenter = Just value }
+
+
+healthCenterYes : List (ReferralForm -> Initial.Msg)
+healthCenterYes =
+    [ \_ -> Initial.SetReferralBoolInput setReferToHealthCenter True
+    , \_ -> Initial.SetReferralBoolInput setHandReferralForm True
+    , \_ -> Initial.SetReferralBoolInput setAccompanyToHealthCenter True
+    ]
+
+
+healthCenterNo : ReasonForNonReferral -> List (ReferralForm -> Initial.Msg)
+healthCenterNo reason =
+    [ \_ -> Initial.SetReferralBoolInput setReferToHealthCenter False
+    , \_ -> Initial.SetHealthCenterNonReferralReason reason
+    ]
+
+
+{-| What the record stores for the health centre: referred, form handed,
+accompanied, and the reason for not sending. A stored "no reason" value reads
+as no reason.
+-}
+storedHealthCenterAnswer : Maybe PrenatalReferralValue -> PlaceAnswer
+storedHealthCenterAnswer stored =
+    let
+        hasSign sign =
+            Maybe.andThen .sendToHCSigns stored
+                |> Maybe.map (EverySet.member sign)
+                |> Maybe.withDefault False
+    in
+    { referred = hasSign ReferToHealthCenter
+    , formHanded = hasSign HandReferrerForm
+    , accompanied = hasSign PrenatalAccompanyToHC
+    , reason =
+        Maybe.andThen .reasonForNotSendingToHC stored
+            |> Maybe.Extra.filter (\reason -> reason /= NoReasonForNonReferral)
+    }
+
+
+healthCenterSentAnswer : PlaceAnswer
+healthCenterSentAnswer =
+    { referred = True, formHanded = True, accompanied = True, reason = Nothing }
+
+
+chwNotSent : Maybe PrenatalReferralValue
+chwNotSent =
+    referralSavedBy examPart Nothing (healthCenterNo ClientRefused)
+
+
+chwSent : Maybe PrenatalReferralValue
+chwSent =
+    referralSavedBy examPart Nothing healthCenterYes
+
+
+changedSendToHealthCenterTest : Test
+changedSendToHealthCenterTest =
+    describe "Prenatal CHW Send to health centre: changing a saved \"No\" with a reason to \"Yes\" saves no reason; changing a saved \"Yes\" to \"No\" asks for the reason and saves neither \"referral form handed\" nor \"accompanied\"."
+        [ test "precondition: saved No with a reason stores the reason" <|
+            \_ ->
+                storedHealthCenterAnswer chwNotSent
+                    |> Expect.equal (notReferredAnswer ClientRefused)
+        , test "saved No with a reason, changed to Yes: the record holds the referral, form handed, accompanied, and no reason" <|
+            \_ ->
+                referralSavedBy examPart chwNotSent healthCenterYes
+                    |> storedHealthCenterAnswer
+                    |> Expect.equal healthCenterSentAnswer
+        , test "saved No with a reason, read back after a reload, changed to Yes: no reason is stored" <|
+            \_ ->
+                referralSavedBy examPart (referralAfterReload chwNotSent) healthCenterYes
+                    |> storedHealthCenterAnswer
+                    |> Expect.equal healthCenterSentAnswer
+        , test "saved No with a reason, changed to Yes with the form not handed and not accompanied: no reason is stored" <|
+            \_ ->
+                referralSavedBy examPart
+                    chwNotSent
+                    [ \_ -> Initial.SetReferralBoolInput setReferToHealthCenter True
+                    , \_ -> Initial.SetReferralBoolInput setHandReferralForm False
+                    , \_ -> Initial.SetReferralBoolInput setAccompanyToHealthCenter False
+                    ]
+                    |> storedHealthCenterAnswer
+                    |> Expect.equal { referred = True, formHanded = False, accompanied = False, reason = Nothing }
+        , test "saved Yes, changed to No: the reason question opens unanswered" <|
+            \_ ->
+                referralShownAfter examPart chwSent [ \_ -> Initial.SetReferralBoolInput setReferToHealthCenter False ]
+                    |> .reasonForNotSendingToHC
+                    |> Expect.equal Nothing
+        , test "saved Yes, changed to No with a reason: the record holds neither form handed nor accompanied, only the reason" <|
+            \_ ->
+                referralSavedBy examPart chwSent (healthCenterNo NoAmbulance)
+                    |> storedHealthCenterAnswer
+                    |> Expect.equal (notReferredAnswer NoAmbulance)
+        , test "saved Yes, read back after a reload, changed to No with a reason: neither form handed nor accompanied is stored" <|
+            \_ ->
+                referralSavedBy examPart (referralAfterReload chwSent) (healthCenterNo NoAmbulance)
+                    |> storedHealthCenterAnswer
+                    |> Expect.equal (notReferredAnswer NoAmbulance)
+        , describe "Prenatal CHW Send to health centre: a saved form reopened and saved without changes keeps all its answers as before." <|
+            List.map
+                (\( name, saved ) ->
+                    test (name ++ ": saved again unchanged, the record holds the same answers") <|
+                        \_ ->
+                            examPart.save saved emptyReferralForm
+                                |> sameReferralRecord saved
+                                |> Expect.equal True
+                )
+                [ ( "sent with form and accompanied", chwSent )
+                , ( "not sent, with a reason", chwNotSent )
+                , ( "sent without the form, not accompanied"
+                  , referralSavedBy examPart
+                        Nothing
+                        [ \_ -> Initial.SetReferralBoolInput setReferToHealthCenter True
+                        , \_ -> Initial.SetReferralBoolInput setHandReferralForm False
+                        , \_ -> Initial.SetReferralBoolInput setAccompanyToHealthCenter False
+                        ]
+                  )
+                , ( "not sent, read back after a reload", referralAfterReload chwNotSent )
+                ]
         ]

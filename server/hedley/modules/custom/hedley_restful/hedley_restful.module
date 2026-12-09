@@ -26,6 +26,16 @@ const HEDLEY_RESTFUL_ALL_DEVICES = [
 ];
 
 /**
+ * Photo measurement types whose photo can become the person's photo.
+ */
+const HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES = [
+  'family_nutrition_photo',
+  'nutrition_photo',
+  'photo',
+  'well_child_photo',
+];
+
+/**
  * Nodes that are uploaded, but not synced to devices.
  */
 const HEDLEY_RESTFUL_FOR_UPLOAD = [
@@ -288,6 +298,85 @@ function hedley_restful_file_download_access($file_item, $entity_type, $entity) 
 }
 
 /**
+ * The person fields holding a name typed on the device.
+ *
+ * @return array
+ *   Field names, as the sync upload sends them.
+ */
+function hedley_restful_name_fields() {
+  return ['first_name', 'second_name', 'spouse_name', 'next_of_kin_name'];
+}
+
+/**
+ * The name stored for a name typed on the device.
+ *
+ * Keeps letters of any alphabet with accents, digits, spaces, apostrophes,
+ * hyphens and underscores, except 4-byte characters utf8 cannot store.
+ *
+ * @param string $value
+ *   The name as uploaded, e.g. "Désiré 😀".
+ *
+ * @return string
+ *   The name to store, e.g. "Désiré".
+ */
+function hedley_restful_sanitize_name($value) {
+  // Any kind of space becomes a plain one, so it survives the next step.
+  $sanitized = preg_replace('/[\s\p{Z}]/u', ' ', $value);
+  if ($sanitized === NULL) {
+    // Not valid UTF-8: keep the characters the old ASCII rule kept.
+    return trim(preg_replace('/[^a-zA-Z0-9_ \'-]/', '', $value));
+  }
+
+  // Variation selectors and the keycap mark count as accents (\p{M}).
+  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{FE00}-\x{FE0F}\x{20E3}]/u', '', hedley_restful_sanitize_text($sanitized));
+
+  return trim($sanitized);
+}
+
+/**
+ * The value stored for a name field uploaded with a non-empty value.
+ *
+ * @param string $value
+ *   The name as uploaded, e.g. "Désiré 😀".
+ *
+ * @return string|false
+ *   The name to store, e.g. "Désiré", or FALSE to leave the field unchanged.
+ */
+function hedley_restful_upload_name($value) {
+  $name = hedley_restful_sanitize_name($value);
+
+  // Nothing typed could be kept, e.g. "😀": an edit keeps the stored name.
+  return $name === '' ? FALSE : $name;
+}
+
+/**
+ * The value stored for an uploaded field that is not a name or a reference.
+ *
+ * Removes 4-byte characters, which utf8 cannot store, from every string in it:
+ * "0788123456😀" becomes "0788123456".
+ *
+ * @param mixed $value
+ *   The value as uploaded: a string, a number, an array of them, or NULL.
+ *
+ * @return mixed
+ *   The value to store.
+ */
+function hedley_restful_sanitize_text($value) {
+  if (is_array($value)) {
+    return array_map('hedley_restful_sanitize_text', $value);
+  }
+
+  if (!is_string($value)) {
+    return $value;
+  }
+
+  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $value);
+
+  // Not valid UTF-8: stored as sent, as before.
+  return $sanitized === NULL ? $value : $sanitized;
+}
+
+/**
  * Implements hook_ctools_plugin_directory().
  */
 function hedley_restful_ctools_plugin_directory($module, $plugin) {
@@ -340,20 +429,13 @@ function hedley_restful_copy_photo_to_person($measurement_id) {
     return;
   }
 
-  $person_wrapper = $wrapper->field_person;
-  if (empty($person_wrapper->value())) {
+  $split = hedley_restful_person_photo_split($wrapper);
+  if (empty($split)) {
     return;
   }
 
-  $measurements = hedley_restful_person_photo_measurements($person_wrapper->getIdentifier());
-  if (empty($measurements[$measurement_id])) {
-    watchdog('hedley_restful', 'Photo measurement @nid is not of a bundle the person photo copy reads.', ['@nid' => $measurement_id], WATCHDOG_WARNING);
-    return;
-  }
-
-  $measurement = $measurements[$measurement_id];
-  unset($measurements[$measurement_id]);
-  if (!hedley_restful_photo_becomes_person_photo($measurement, array_values($measurements))) {
+  list($person_wrapper, $measurement, $others) = $split;
+  if (!hedley_restful_photo_becomes_person_photo($measurement, $others)) {
     return;
   }
 
@@ -384,27 +466,165 @@ function hedley_restful_copy_photo_to_person($measurement_id) {
  *   TRUE when the person's photo should be set from this measurement.
  */
 function hedley_restful_photo_becomes_person_photo(array $measurement, array $others) {
-  $usable = function (array $photo) {
-    return !empty($photo['has_photo']) && empty($photo['deleted']);
-  };
-
-  if (!$usable($measurement)) {
+  if (!hedley_restful_photo_usable($measurement)) {
     return FALSE;
   }
 
   foreach ($others as $other) {
-    if (!$usable($other)) {
-      continue;
-    }
-
-    // A later date wins; on the same date, the one uploaded last.
-    $order = strcmp((string) $other['date'], (string) $measurement['date']);
-    if ($order > 0 || ($order == 0 && $other['nid'] > $measurement['nid'])) {
+    if (hedley_restful_photo_usable($other) && hedley_restful_photo_newer($other, $measurement)) {
       return FALSE;
     }
   }
 
   return TRUE;
+}
+
+/**
+ * Tells whether a photo measurement has a photo and is not deleted.
+ *
+ * @param array $photo
+ *   A photo measurement, in the shape
+ *   hedley_restful_photo_becomes_person_photo() takes.
+ *
+ * @return bool
+ *   TRUE when its photo can be the person's photo.
+ */
+function hedley_restful_photo_usable(array $photo) {
+  return !empty($photo['has_photo']) && empty($photo['deleted']);
+}
+
+/**
+ * Tells whether one photo measurement is newer than another.
+ *
+ * A later date is newer; on the same date, the one uploaded last.
+ *
+ * @param array $photo
+ *   A photo measurement, in the shape
+ *   hedley_restful_photo_becomes_person_photo() takes.
+ * @param array $other
+ *   The photo measurement to compare with.
+ *
+ * @return bool
+ *   TRUE when $photo is newer than $other.
+ */
+function hedley_restful_photo_newer(array $photo, array $other) {
+  $order = strcmp((string) $photo['date'], (string) $other['date']);
+  return $order > 0 || ($order == 0 && $photo['nid'] > $other['nid']);
+}
+
+/**
+ * Decides the person's photo after one of their photo measurements is deleted.
+ *
+ * Measurements take the shape hedley_restful_photo_becomes_person_photo()
+ * takes, plus 'fid' (the photo's file ID, or NULL).
+ *
+ * @param int|null $person_fid
+ *   The file ID of the person's photo, or NULL when the person has none.
+ * @param array $deleted
+ *   The photo measurement just deleted.
+ * @param array $others
+ *   The person's other photo measurements, without the one above.
+ *
+ * @return int|null|false
+ *   FALSE leaves the person's photo unchanged. Otherwise the file ID of the
+ *   person's new photo, or NULL to clear it.
+ */
+function hedley_restful_person_photo_after_delete($person_fid, array $deleted, array $others) {
+  // A photo set on the person form, or by another measurement, stays.
+  if (empty($person_fid) || empty($deleted['fid']) || (int) $deleted['fid'] !== (int) $person_fid) {
+    return FALSE;
+  }
+
+  $newest = NULL;
+  foreach ($others as $other) {
+    if (hedley_restful_photo_usable($other) && !empty($other['fid']) && ($newest === NULL || hedley_restful_photo_newer($other, $newest))) {
+      $newest = $other;
+    }
+  }
+
+  return $newest === NULL ? NULL : (int) $newest['fid'];
+}
+
+/**
+ * Splits a photo measurement from its person's other photo measurements.
+ *
+ * @param object $wrapper
+ *   The photo measurement's entity metadata wrapper.
+ *
+ * @return array|null
+ *   The person's wrapper, the measurement and the person's other photo
+ *   measurements, in the shape hedley_restful_photo_becomes_person_photo()
+ *   takes. NULL when the measurement has no person or is not listed.
+ */
+function hedley_restful_person_photo_split($wrapper) {
+  $person_wrapper = $wrapper->field_person;
+  if (empty($person_wrapper->value())) {
+    return NULL;
+  }
+
+  $nid = $wrapper->getIdentifier();
+  $measurements = hedley_restful_person_photo_measurements($person_wrapper->getIdentifier());
+  if (empty($measurements[$nid])) {
+    watchdog('hedley_restful', 'Photo measurement @nid is not of a bundle the person photo copy reads.', ['@nid' => $nid], WATCHDOG_WARNING);
+    return NULL;
+  }
+
+  $measurement = $measurements[$nid];
+  unset($measurements[$nid]);
+  return [$person_wrapper, $measurement, array_values($measurements)];
+}
+
+/**
+ * Chooses the person's photo again after a photo measurement is deleted.
+ *
+ * @param object $node
+ *   The deleted photo measurement, as just saved.
+ */
+function hedley_restful_reselect_person_photo($node) {
+  $split = hedley_restful_person_photo_split(entity_metadata_wrapper('node', $node));
+  if (empty($split)) {
+    return;
+  }
+
+  list($person_wrapper, $deleted, $others) = $split;
+  $person_photo = $person_wrapper->field_photo->value();
+  $person_fid = empty($person_photo['fid']) ? NULL : $person_photo['fid'];
+  $fid = hedley_restful_person_photo_after_delete($person_fid, $deleted, $others);
+  if ($fid === FALSE) {
+    return;
+  }
+
+  // A failed person save is logged, so the measurement's deletion still goes
+  // through.
+  try {
+    $person_wrapper->field_photo->set($fid === NULL ? NULL : ['fid' => $fid]);
+    $person_wrapper->save();
+  }
+  catch (Exception $exception) {
+    watchdog('hedley_restful', 'Person @nid photo was not chosen again: @message', [
+      '@nid' => $person_wrapper->getIdentifier(),
+      '@message' => $exception->getMessage(),
+    ], WATCHDOG_ERROR);
+  }
+}
+
+/**
+ * Implements hook_node_update().
+ *
+ * A deleted photo measurement may have set the person's photo, so the photo
+ * is chosen again. This covers deletions from devices and from the
+ * delete-duplicate-measurements.php clean-up.
+ */
+function hedley_restful_node_update($node) {
+  if (!in_array($node->type, HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES) || empty($node->original)) {
+    return;
+  }
+
+  $deleted = !empty($node->field_deleted[LANGUAGE_NONE][0]['value']);
+  $was_deleted = !empty($node->original->field_deleted[LANGUAGE_NONE][0]['value']);
+  if ($deleted && !$was_deleted) {
+    hedley_restful_reselect_person_photo($node);
+  }
 }
 
 /**
@@ -429,12 +649,7 @@ function hedley_restful_person_photo_measurements($person_id) {
   $query->addField('ph', 'field_photo_fid', 'fid');
   $query->condition('fp.entity_type', 'node');
   $query->condition('fp.field_person_target_id', $person_id);
-  $query->condition('n.type', [
-    'family_nutrition_photo',
-    'nutrition_photo',
-    'photo',
-    'well_child_photo',
-  ], 'IN');
+  $query->condition('n.type', HEDLEY_RESTFUL_PERSON_PHOTO_BUNDLES, 'IN');
 
   $measurements = [];
   foreach ($query->execute() as $row) {
@@ -443,6 +658,7 @@ function hedley_restful_person_photo_measurements($person_id) {
       'date' => substr((string) $row->date_measured, 0, 10),
       'deleted' => !empty($row->deleted),
       'has_photo' => !empty($row->fid),
+      'fid' => empty($row->fid) ? NULL : (int) $row->fid,
     ];
   }
 

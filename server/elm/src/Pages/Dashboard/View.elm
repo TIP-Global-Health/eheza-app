@@ -90,7 +90,7 @@ viewDashboard language currentDate data dashboard model =
 
     else
         div [ class dashboardClass ]
-            [ viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload ]
+            [ viewSyncingPlaceholder language (List.length data.records) data.remainingForDownload data.downloadError ]
 
 
 dashboardClass : String
