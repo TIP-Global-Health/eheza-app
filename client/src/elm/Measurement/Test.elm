@@ -99,6 +99,7 @@ import Measurement.Utils
         , setNCDAStep
         , setOutsideCareGivenMedicine
         , setOutsideCareGivenNewDiagnosis
+        , setOutsideCarePlannedFollowUp
         , setOutsideCareSeenAtAnotherFacility
         , showNCDAMeasurementOutOfRange
         , toHIVTestValueUniversalWithDefault
@@ -134,7 +135,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event exposing (Event)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, classes, containing, selected, tag, text)
-import TestFixtures exposing (testChild, testParticipant)
+import TestFixtures exposing (sameListMembers, sameOutsideCare, testChild, testParticipant)
 import Time exposing (Month(..))
 import Translate
 import Translate.Model exposing (Language(..))
@@ -3567,11 +3568,6 @@ outsideCareMedicinesStored =
         >> Maybe.withDefault []
 
 
-sameListMembers : List a -> List a -> Bool
-sameListMembers xs ys =
-    List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
-
-
 type alias OutsideCareAnswers =
     { newDiagnosis : Bool
     , givenMedicine : Bool
@@ -3605,24 +3601,6 @@ noNewDiagnosisAnswers =
 givenMedicineStored : Maybe (OutsideCareValue diagnosis) -> Bool
 givenMedicineStored =
     Maybe.map (.signs >> EverySet.member GivenMedicine) >> Maybe.withDefault False
-
-
-{-| Whether two records hold the same answers, in any order. A missing set
-counts as an empty one.
--}
-sameOutsideCare : Maybe (OutsideCareValue diagnosis) -> Maybe (OutsideCareValue diagnosis) -> Bool
-sameOutsideCare first second =
-    let
-        members get =
-            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
-
-        same get =
-            sameListMembers (members get first) (members get second)
-    in
-    ((first == Nothing) == (second == Nothing))
-        && same (.signs >> Just)
-        && same .diagnoses
-        && same .medications
 
 
 {-| A Prenatal Outside Care record saved by the form: seen at another facility,
@@ -4394,42 +4372,30 @@ outsideCareTasksShown reopened step saved form =
         |> (\tasks -> ( List.length (List.filterMap identity tasks), List.length tasks ))
 
 
-{-| A diagnosis tapped on the page: the form is merged with the saved record,
-then the pick is applied, and the page keeps the result.
+{-| An option tapped in a multi-select on the page: the form is merged with the
+saved record, then the pick is applied, and the page keeps the result.
+-}
+pickOutsideCare :
+    (OutsideCareForm diagnosis -> Maybe (List option))
+    -> (Maybe (List option) -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis)
+    -> option
+    -> option
+    -> Maybe (OutsideCareValue diagnosis)
+    -> OutsideCareForm diagnosis
+    -> OutsideCareForm diagnosis
+pickOutsideCare get set noneOption option saved form =
+    let
+        merged =
+            outsideCareFormWithDefault form saved
+    in
+    setMultiSelectInputValue get (\value -> set value merged) noneOption option merged
+
+
+{-| A diagnosis tapped on the page.
 -}
 pickOutsideCareDiagnosis : ReopenedOutsideCare diagnosis -> diagnosis -> Maybe (OutsideCareValue diagnosis) -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
-pickOutsideCareDiagnosis reopened diagnosis saved form =
-    let
-        merged =
-            outsideCareFormWithDefault form saved
-    in
-    setMultiSelectInputValue .diagnoses
-        (\value -> { merged | diagnoses = value })
-        reopened.program.otherDiagnosis
-        diagnosis
-        merged
-
-
-{-| A hypertension medicine tapped on the page, the same way.
--}
-pickOutsideCareHypertensionMedicine : OutsideCareMedication -> Maybe (OutsideCareValue diagnosis) -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
-pickOutsideCareHypertensionMedicine medication saved form =
-    let
-        merged =
-            outsideCareFormWithDefault form saved
-    in
-    setMultiSelectInputValue .hypertensionMedications
-        (\value -> { merged | hypertensionMedications = value })
-        NoOutsideCareMedicationForHypertension
-        medication
-        merged
-
-
-{-| The planned follow-up tapped on the page: the form view's own setter.
--}
-answerOutsideCareFollowUp : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
-answerOutsideCareFollowUp value form =
-    { form | plannedFollowUp = Just value }
+pickOutsideCareDiagnosis reopened =
+    pickOutsideCare .diagnoses (\value form -> { form | diagnoses = value }) reopened.program.otherDiagnosis
 
 
 {-| The answers below "new diagnosis" the screen shows.
@@ -4790,7 +4756,7 @@ reopenedSaveTests reopened =
         \_ ->
             newDiagnosisNoThenYes
                 |> pickOutsideCareDiagnosis reopened other records.givenMedicine
-                |> answerOutsideCareFollowUp False
+                |> setOutsideCarePlannedFollowUp False
                 |> save records.givenMedicine
                 |> Expect.equal
                     (Just
@@ -4806,9 +4772,9 @@ reopenedSaveTests reopened =
         \_ ->
             newDiagnosisNoThenYes
                 |> pickOutsideCareDiagnosis reopened reopened.hypertension records.givenMedicine
-                |> answerOutsideCareFollowUp False
+                |> setOutsideCarePlannedFollowUp False
                 |> setOutsideCareGivenMedicine True
-                |> pickOutsideCareHypertensionMedicine OutsideCareMedicationCarvedilol records.givenMedicine
+                |> pickOutsideCare .hypertensionMedications (\value form -> { form | hypertensionMedications = value }) NoOutsideCareMedicationForHypertension OutsideCareMedicationCarvedilol records.givenMedicine
                 |> save records.givenMedicine
                 |> Expect.equal
                     (Just
@@ -4824,7 +4790,7 @@ reopenedSaveTests reopened =
         \_ ->
             setOutsideCareGivenNewDiagnosis True seenNoThenYes
                 |> pickOutsideCareDiagnosis reopened other records.givenMedicine
-                |> answerOutsideCareFollowUp True
+                |> setOutsideCarePlannedFollowUp True
                 |> save records.givenMedicine
                 |> Expect.equal
                     (Just
@@ -4841,7 +4807,7 @@ reopenedSaveTests reopened =
             setOutsideCareSeenAtAnotherFacility True emptyOutsideCareForm
                 |> setOutsideCareGivenNewDiagnosis True
                 |> pickOutsideCareDiagnosis reopened other records.notSeen
-                |> answerOutsideCareFollowUp True
+                |> setOutsideCarePlannedFollowUp True
                 |> save records.notSeen
                 |> Expect.equal
                     (Just

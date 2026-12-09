@@ -84,7 +84,7 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (div)
 import Measurement.Model exposing (RangedMeasurement(..), emptyHIVPCRResultForm, emptyOutsideCareForm, emptyPartnerHIVTestForm, emptyVaccinationForm)
-import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, outsideCareFormWithDefault, partnerHIVTestFormWithDefault, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCareSeenAtAnotherFacility, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
+import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, outsideCareFormWithDefault, partnerHIVTestFormWithDefault, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
 import Pages.Prenatal.Activity.Model exposing (Msg(..), UltrasoundForm, emptyModel)
 import Pages.Prenatal.Activity.Types exposing (GWGClassification(..), ImmunisationTask(..), MedicationTask(..), NextStepsTask(..), PrePregnancyClassification(..), WarningPopupType(..))
 import Pages.Prenatal.Activity.Update exposing (update)
@@ -12171,15 +12171,6 @@ outsideCareReopenedPageTest =
 
         members get =
             Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
-
-        sameMembers xs ys =
-            List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
-
-        sameRecord first second =
-            ((first == Nothing) == (second == Nothing))
-                && sameMembers (members (.signs >> Just) first) (members (.signs >> Just) second)
-                && sameMembers (members .diagnoses first) (members .diagnoses second)
-                && sameMembers (members .medications first) (members .medications second)
     in
     describe "Outside Care (Prenatal page): a reopened record asks what was never answered"
         [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
@@ -12206,7 +12197,7 @@ outsideCareReopenedPageTest =
                 outsideCareStoredAfter savedGivenMedicine
                     (newDiagnosisNoThenYes
                         ++ [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate
-                           , tap (\value form -> { form | plannedFollowUp = Just value }) False
+                           , tap setOutsideCarePlannedFollowUp False
                            , tap setOutsideCareGivenMedicine True
                            , SetOutsideCareHypertensionMedication OutsideCareMedicationCarvedilol
                            ]
@@ -12214,13 +12205,13 @@ outsideCareReopenedPageTest =
                     |> (\stored ->
                             ( members .medications stored
                             , members .diagnoses stored
-                            , sameMembers (members (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            , TestFixtures.sameListMembers (members (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
                             )
                        )
                     |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ DiagnosisChronicHypertensionImmediate ], True )
         , test "reopening a saved record and saving without changes keeps every saved answer" <|
             \_ ->
                 [ savedNotSeen, savedGivenMedicine ]
-                    |> List.map (\saved -> sameRecord saved (outsideCareStoredAfter saved []))
+                    |> List.map (\saved -> TestFixtures.sameOutsideCare saved (outsideCareStoredAfter saved []))
                     |> Expect.equal [ True, True ]
         ]

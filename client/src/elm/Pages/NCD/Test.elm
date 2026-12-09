@@ -41,7 +41,7 @@ import Json.Decode
 import Json.Encode
 import Maybe.Extra
 import Measurement.Model exposing (LaboratoryTask(..), emptyOutsideCareForm, emptyRandomBloodSugarTestForm)
-import Measurement.Utils exposing (outsideCareFormWithDefault, rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCareSeenAtAnotherFacility, toHIVTestValueWithDefault, toOutsideCareValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarTestValueWithDefault)
+import Measurement.Utils exposing (outsideCareFormWithDefault, rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, toHIVTestValueWithDefault, toOutsideCareValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarTestValueWithDefault)
 import Pages.NCD.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.NCD.Activity.Types exposing (NextStepsTask(..))
 import Pages.NCD.Activity.Update
@@ -71,7 +71,7 @@ import Pages.NCD.Utils
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (testPerson)
+import TestFixtures exposing (sameListMembers, sameOutsideCare, testPerson)
 import Time
 import Translate.Model exposing (Language(..))
 
@@ -3139,15 +3139,6 @@ outsideCareReopenedPageTest =
 
         members get =
             Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
-
-        sameMembers xs ys =
-            List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
-
-        sameRecord first second =
-            ((first == Nothing) == (second == Nothing))
-                && sameMembers (members (.signs >> Just) first) (members (.signs >> Just) second)
-                && sameMembers (members .diagnoses first) (members .diagnoses second)
-                && sameMembers (members .medications first) (members .medications second)
     in
     describe "Outside Care (NCD page): a reopened record asks what was never answered"
         [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
@@ -3174,7 +3165,7 @@ outsideCareReopenedPageTest =
                 outsideCareStoredAfter savedGivenMedicine
                     (newDiagnosisNoThenYes
                         ++ [ SetOutsideCareDiagnosis MedicalConditionHypertension
-                           , tap (\value form -> { form | plannedFollowUp = Just value }) False
+                           , tap setOutsideCarePlannedFollowUp False
                            , tap setOutsideCareGivenMedicine True
                            , SetOutsideCareHypertensionMedication OutsideCareMedicationCarvedilol
                            ]
@@ -3182,13 +3173,13 @@ outsideCareReopenedPageTest =
                     |> (\stored ->
                             ( members .medications stored
                             , members .diagnoses stored
-                            , sameMembers (members (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            , sameListMembers (members (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
                             )
                        )
                     |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ MedicalConditionHypertension ], True )
         , test "reopening a saved record and saving without changes keeps every saved answer" <|
             \_ ->
                 [ savedNotSeen, savedGivenMedicine ]
-                    |> List.map (\saved -> sameRecord saved (outsideCareStoredAfter saved []))
+                    |> List.map (\saved -> sameOutsideCare saved (outsideCareStoredAfter saved []))
                     |> Expect.equal [ True, True ]
         ]

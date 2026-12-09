@@ -6,6 +6,8 @@ module TestFixtures exposing
     , expectSaveEnabled
     , expectYesAnswerSends
     , labsEntry
+    , sameListMembers
+    , sameOutsideCare
     , testChild
     , testParticipant
     , testPerson
@@ -29,6 +31,7 @@ import Backend.Measurement.Model
         , LaboratoryTest
         , LabsResultsValue
         , Measurement
+        , OutsideCareValue
         , TestExecutionNote(..)
         , TuberculosisMeasurements
         , UrineDipstickTestValue
@@ -348,3 +351,26 @@ expectYesAnswerSends questionIndex msg inputs =
         |> Query.first
         |> Event.simulate Event.click
         |> Event.expect msg
+
+
+sameListMembers : List a -> List a -> Bool
+sameListMembers xs ys =
+    List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
+
+
+{-| Whether two records hold the same answers, in any order. A missing set
+counts as an empty one.
+-}
+sameOutsideCare : Maybe (OutsideCareValue diagnosis) -> Maybe (OutsideCareValue diagnosis) -> Bool
+sameOutsideCare first second =
+    let
+        members get =
+            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
+
+        same get =
+            sameListMembers (members get first) (members get second)
+    in
+    ((first == Nothing) == (second == Nothing))
+        && same (.signs >> Just)
+        && same .diagnoses
+        && same .medications
