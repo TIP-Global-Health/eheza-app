@@ -215,7 +215,7 @@ B-214	3	IMPLEMENTED	MED			23	Child progress report: "the last Well Child encount
 B-215	3	IMPLEMENTED	MED	2196	2197	23	Patient Record (adult): the Acute Illness pane — the DEFAULT filter — never fetches its encounters, so an adult's illnes
 B-216	2	IMPLEMENTED	MED-HIGH	2288	2289	23	Person: correcting an ADULT's birth date rewrites the enrolment/graduation dates of every child they bring to a group
 B-217	3	IMPLEMENTED	MED	2484	2488	23	Patient consolidation: the tool accepts original == duplicate (and unloadable / already-deleted ids) and then soft-delet
-B-218	4	READY	MED-LOW			23	Person: un-deleting a person does not un-delete what its deletion cascaded (relationships, group enrolments, pregnancies
+B-218	4	PARKED	MED-LOW			23	Person: un-deleting a person does not un-delete what its deletion cascaded (relationships, group enrolments, pregnancies
 B-219	4	READY	LOW			23	Patient consolidation: moved measurements/encounters/participants keep the DUPLICATE's shards, so transferred history ca
 B-220	2	IMPLEMENTED	HIGH	2143	2144	23	Acute Illness progress report: the encounter it was opened for is never rendered — a first visit's report shows no diagn
 B-221	1	IMPLEMENTED	MED	2203	2204	23	Prenatal: saving the Partner HIV test never re-runs the diagnosis assessment, so a discordant-partnership diagnosis reac
@@ -684,7 +684,7 @@ B-683	4	PARKED	LOW		2660	B-681	Outside Care (Prenatal and NCD): unticking a diag
 B-684	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): a record saved with No, reopened and changed to Yes, shows the questions below already 
 B-685	4	READY	LOW		2659	B-616	HIV results form (Prenatal recurrent phase, partner HIV): follow-up questions left unanswered are saved as "None", read 
 B-686	4	READY	LOW		2661	B-668	Dashboard statistics: Prenatal and PMTCT figures still count a person marked deleted whose participant is live
-B-687	4	READY	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
+B-687	4	PARKED	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
 B-688	4	READY				89	NCD referral: the cleaning of an old record's stale hospital reason has no test (the NCD twin of B-680's third anchor)
 B-689	3	READY	LOW			89	Prenatal lab history: a positive result reported to a later visit, then corrected to negative, leaves the reported diagn
 B-690	4	READY	LOW			B-604	Registration (free-text ID sites): the duplicate warning can name a person whose national ID only starts with the typed 
