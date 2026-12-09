@@ -89,7 +89,10 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   8. Persons marked deleted are left out of the Acute Illness, NCD, SPV,
    *      Child Scoreboard and Nutrition (individual) figures, while their
    *      participants stay live.
-   *   9. Persons marked deleted are left out of case management, the Nutrition
+   *   9. Persons marked deleted are left out of the Prenatal and PMTCT
+   *      figures, are counted again once restored, and the change refreshes
+   *      those figures at the next recalculation.
+   *  10. Persons marked deleted are left out of case management, the Nutrition
    *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
@@ -297,7 +300,11 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // figures, while their participants stay live.
     $this->assertDeletedPersonsLeftOutOfIndividualPrograms();
 
-    // 9. Persons marked deleted are left out of the other dashboard figures.
+    // 9. Persons marked deleted are left out of the Prenatal and PMTCT
+    // figures, and marking or restoring them refreshes those figures.
+    $this->assertDeletedPersonsLeftOutOfPrenatalAndPmtct();
+
+    // 10. Persons marked deleted are left out of the other dashboard figures.
     // Last, as it is the longest scenario.
     $this->assertDeletedPersonsLeftOut();
   }
@@ -509,6 +516,289 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   }
 
   /**
+   * Persons marked deleted are left out of the Prenatal and PMTCT figures.
+   *
+   * The health center gets a PMTCT group. Prenatal gets three pregnant women,
+   * each with a pregnancy participant and an encounter a week ago. PMTCT gets
+   * three adults, each enrolled today with a child:
+   *
+   *   - 'live': the deleted flag stored as 0, as a person created on the
+   *     server gets it.
+   *   - 'unflagged': no deleted flag stored at all, as on persons whose flag
+   *     was never written.
+   *   - 'deleted': marked deleted, later restored. Only the person is marked:
+   *     the pregnancy participant with its encounter and measurements, or the
+   *     PMTCT enrolments, stay live. That is the state of persons deleted
+   *     before deleting a person also marked their participants deleted. The
+   *     deleted PMTCT adult is enrolled twice, with two children, so a fix
+   *     that drops only one of their rows fails.
+   *
+   * The deleted Prenatal woman starts with the flag stored as 0, and the
+   * deleted PMTCT adult with no flag stored, so that the change on save is
+   * seen from both shapes of "not deleted".
+   *
+   * Steps:
+   *
+   *   1. Everyone live. The health center's statistics are calculated and
+   *      cached, as an existing dashboard holds them.
+   *   2. Each deleted person is marked deleted in turn. Their save is passed to
+   *      hedley_stats_node_update() as saving the person on a web request
+   *      does, and then the next recalculation runs: the queue worker's
+   *      hedley_stats_calculate_stats_for_health_center(), with no cache
+   *      cleared by the test. The cached figures, which the dashboard is sent,
+   *      must then leave the person out.
+   *   3. The figures are calculated from scratch, and compared with step 1.
+   *   4. Each is restored in turn (flag stored as 0), the save passed to the
+   *      hook, and the next recalculation run. The cached figures must count
+   *      them again.
+   *   5. The figures are calculated from scratch once more, and compared with
+   *      step 1.
+   *
+   * The hook is called directly, with only the person's deleted flag changed
+   * between the node and its original. A real node_save() would also run
+   * hedley_person's hooks, which refuse to mark a person with measurements
+   * deleted and soft-delete their participations, and so would not give the
+   * state this scenario is about.
+   */
+  protected function assertDeletedPersonsLeftOutOfPrenatalAndPmtct() {
+    $this->resetHealthCenter();
+    $pmtct_clinic = $this->createClinic($this->healthCenterId, 'pmtct');
+
+    $persons = [
+      'Prenatal' => [
+        'live' => $this->createPrenatalEncounterData(),
+        'unflagged' => $this->createPrenatalEncounterData(),
+        'deleted' => $this->createPrenatalEncounterData(),
+      ],
+      'PMTCT' => [
+        'live' => $this->createPmtctAdult($pmtct_clinic, 1),
+        'unflagged' => $this->createPmtctAdult($pmtct_clinic, 1),
+        'deleted' => $this->createPmtctAdult($pmtct_clinic, 2),
+      ],
+    ];
+    $flag_before_deletion = [
+      'Prenatal' => 0,
+      'PMTCT' => NULL,
+    ];
+    foreach ($persons as $program => $shapes) {
+      $this->storeDeletedFlagOnPersonOnly($shapes['live'], 0);
+      $this->storeDeletedFlagOnPersonOnly($shapes['unflagged'], NULL);
+      $this->storeDeletedFlagOnPersonOnly($shapes['deleted'], $flag_before_deletion[$program]);
+    }
+
+    // Each program's cache, how its figures are calculated from scratch, and
+    // how its participants point at the person.
+    $programs = [
+      'Prenatal' => [
+        'cache' => HEDLEY_STATS_SYNC_PRENATAL_DATA,
+        'build' => function () {
+          return hedley_stats_get_prenatal_data($this->healthCenterId);
+        },
+        'participant' => ['individual_participant', 'field_person'],
+        'not counted' => 'A person marked deleted whose pregnancy participant is still live is counted in no Prenatal dashboard figure.',
+      ],
+      'PMTCT' => [
+        'cache' => HEDLEY_STATS_SYNC_PMTCT_DATA,
+        'build' => function () use ($pmtct_clinic) {
+          return hedley_stats_get_pmtct_data($this->healthCenterId, [$pmtct_clinic]);
+        },
+        'participant' => ['pmtct_participant', 'field_adult'],
+        'not counted' => 'An adult marked deleted whose PMTCT enrolment is still live is counted in no PMTCT dashboard figure.',
+      ],
+    ];
+
+    $cached = function ($program) use ($programs) {
+      return $this->rowsByPerson((array) hedley_stats_handle_cache(HEDLEY_STATS_CACHE_GET, $programs[$program]['cache'], $this->healthCenterId));
+    };
+    $from_scratch = function ($program) use ($programs) {
+      hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, $programs[$program]['cache'], $this->healthCenterId);
+      return $this->rowsByPerson(call_user_func($programs[$program]['build']));
+    };
+
+    // 1. Baseline, everyone live, calculated and cached.
+    $this->recalculateStatistics();
+    $before = [];
+    $while_deleted = [];
+    $reached = [];
+    foreach ($programs as $program => $info) {
+      $before[$program] = $cached($program);
+      $deleted = $persons[$program]['deleted'];
+
+      $reached[$program] = $this->assertTrue(
+        !empty($before[$program][$persons[$program]['live']])
+          && !empty($before[$program][$persons[$program]['unflagged']])
+          && !empty($before[$program][$deleted]),
+        format_string('Scenario: before deletion, all three persons are counted in the cached @program figures.', ['@program' => $program])
+      );
+
+      // What the figures are while the person is marked deleted.
+      $while_deleted[$program] = $before[$program];
+      unset($while_deleted[$program][$deleted]);
+    }
+    if ($reached['PMTCT']) {
+      $this->assertEqual(2, count($before['PMTCT'][$persons['PMTCT']['deleted']]), 'Scenario: before deletion, both PMTCT enrolments of the adult to be deleted are counted.');
+    }
+
+    // 2. Marking a person deleted refreshes their health centre's figures at
+    // the next recalculation.
+    foreach ($programs as $program => $info) {
+      $deleted = $persons[$program]['deleted'];
+      $this->saveDeletedFlag($deleted, 1);
+      [$bundle, $field] = $info['participant'];
+      $this->assertParticipantsLive($deleted, $program, $bundle, $field);
+
+      hedley_stats_calculate_stats_for_health_center($this->healthCenterId);
+      if (!$reached[$program]) {
+        continue;
+      }
+      $this->assertEqual(
+        $while_deleted[$program],
+        $cached($program),
+        format_string('Marking a person deleted refreshes their health centre\'s @program figures at the next recalculation: the cached figures leave the person out, and keep everyone else as before.', ['@program' => $program])
+      );
+    }
+
+    // 3. Calculated from scratch while the persons are marked deleted.
+    $shapes = [
+      'live' => 'the deleted flag stored as 0',
+      'unflagged' => 'no deleted flag stored',
+    ];
+    foreach ($programs as $program => $info) {
+      if (!$reached[$program]) {
+        continue;
+      }
+      $after = $from_scratch($program);
+      $deleted = $persons[$program]['deleted'];
+
+      $this->assertTrue(empty($after[$deleted]), $info['not counted']);
+
+      // A row kept for the deleted person under another ID, or with no ID,
+      // fails this too.
+      $this->assertEqual(
+        $while_deleted[$program],
+        $after,
+        format_string('The @program figures left while the person is marked deleted are exactly those of the people not marked deleted.', ['@program' => $program])
+      );
+
+      foreach ($shapes as $shape => $label) {
+        $person_id = $persons[$program][$shape];
+        $this->assertEqual(
+          $before[$program][$person_id],
+          isset($after[$person_id]) ? $after[$person_id] : [],
+          format_string('People not marked deleted are counted as before: a person with @label is counted in the @program figures exactly as before.', ['@label' => $label, '@program' => $program])
+        );
+      }
+    }
+
+    // 4. Restoring a person refreshes their health centre's figures at the
+    // next recalculation.
+    foreach ($programs as $program => $info) {
+      if ($reached[$program]) {
+        // The cache holds the figures from while the person was deleted, as
+        // they are once step 2 passes. They are stored here so that this check
+        // does not depend on step 2, nor on the figures leaving the person
+        // out.
+        $rows = call_user_func_array('array_merge', array_values($while_deleted[$program]));
+        hedley_stats_handle_cache(HEDLEY_STATS_CACHE_SET, $info['cache'], $this->healthCenterId, NULL, $rows);
+      }
+
+      $this->saveDeletedFlag($persons[$program]['deleted'], 0);
+      hedley_stats_calculate_stats_for_health_center($this->healthCenterId);
+      if (!$reached[$program]) {
+        continue;
+      }
+      $this->assertEqual(
+        $before[$program],
+        $cached($program),
+        format_string('Restoring a person refreshes their health centre\'s @program figures at the next recalculation: the cached figures count them again, exactly as before the deletion.', ['@program' => $program])
+      );
+    }
+
+    // 5. Calculated from scratch once restored.
+    foreach ($programs as $program => $info) {
+      if (!$reached[$program]) {
+        continue;
+      }
+      $this->assertEqual(
+        $before[$program],
+        $from_scratch($program),
+        format_string('A restored person is counted again in the @program figures, and everyone is counted exactly as before the deletion.', ['@program' => $program])
+      );
+    }
+  }
+
+  /**
+   * Change a person's deleted flag, and pass the save to hedley_stats.
+   *
+   * The flag is stored on the person alone, as storeDeletedFlagOnPersonOnly()
+   * does. Then hedley_stats_node_update() is called with the person as saved
+   * and, as its original, the person as loaded before: the deleted flag is the
+   * only difference between them.
+   *
+   * @param int $nid
+   *   The person node ID.
+   * @param int|null $value
+   *   The deleted flag to store, as storeDeletedFlagOnPersonOnly() takes it.
+   */
+  protected function saveDeletedFlag($nid, $value) {
+    $original = node_load($nid, NULL, TRUE);
+    $this->storeDeletedFlagOnPersonOnly($nid, $value);
+    $node = node_load($nid, NULL, TRUE);
+    $node->original = $original;
+
+    $shards = entity_metadata_wrapper('node', $node)->field_shards->value(['identifier' => TRUE]);
+    $this->assertTrue(
+      in_array($this->healthCenterId, (array) $shards),
+      format_string('Scenario: person @nid belongs to the health center through their shards.', ['@nid' => $nid])
+    );
+
+    // hedley_stats leaves saves made from the command line alone, and
+    // SimpleTest may run there. drupal_is_cli() is FALSE once SERVER_SOFTWARE
+    // is set, as it is on a web request.
+    $server_software_set = isset($_SERVER['SERVER_SOFTWARE']);
+    $server_software = $server_software_set ? $_SERVER['SERVER_SOFTWARE'] : NULL;
+    $_SERVER['SERVER_SOFTWARE'] = 'SimpleTest';
+    try {
+      hedley_stats_node_update($node);
+    }
+    finally {
+      if ($server_software_set) {
+        $_SERVER['SERVER_SOFTWARE'] = $server_software;
+      }
+      else {
+        unset($_SERVER['SERVER_SOFTWARE']);
+      }
+    }
+  }
+
+  /**
+   * Create an adult enrolled in a PMTCT group, once per child.
+   *
+   * @param int $clinic_id
+   *   The PMTCT group's clinic node ID.
+   * @param int $enrolments
+   *   The number of children, each enrolled with the adult today.
+   *
+   * @return int
+   *   The adult's node ID.
+   */
+  protected function createPmtctAdult($clinic_id, $enrolments) {
+    $adult = $this->createMother($clinic_id);
+    $children = [];
+    for ($i = 0; $i < $enrolments; $i++) {
+      $children[] = $this->createChild($adult, $this->healthCenterId);
+    }
+
+    // Persons first, so that the enrolments take their shards from them.
+    $this->shardToHealthCenter(array_merge([$adult], $children));
+    foreach ($children as $child) {
+      $this->createPMTCT($child, $adult, $clinic_id);
+    }
+
+    return $adult;
+  }
+
+  /**
    * Recalculate a health center's statistics as the recalculate-stats script.
    *
    * The script clears every statistics cache of the health center, then
@@ -537,19 +827,24 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   }
 
   /**
-   * Assert a person's individual participants exist and are all live.
+   * Assert a person's participants exist and are all live.
    *
    * @param int $person_id
    *   The person node ID.
    * @param string $program
    *   The program, for the assertion message.
+   * @param string $bundle
+   *   Optional; the participant bundle. Defaults to individual_participant.
+   * @param string $field
+   *   Optional; the participant's field referencing the person. Defaults to
+   *   field_person.
    */
-  protected function assertParticipantsLive($person_id, $program) {
-    $participant_ids = db_select('field_data_field_person', 'fp')
+  protected function assertParticipantsLive($person_id, $program, $bundle = 'individual_participant', $field = 'field_person') {
+    $participant_ids = db_select('field_data_' . $field, 'fp')
       ->fields('fp', ['entity_id'])
       ->condition('fp.entity_type', 'node')
-      ->condition('fp.bundle', 'individual_participant')
-      ->condition('fp.field_person_target_id', $person_id)
+      ->condition('fp.bundle', $bundle)
+      ->condition('fp.' . $field . '_target_id', $person_id)
       ->execute()
       ->fetchCol();
 
@@ -1588,6 +1883,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
 
   /**
    * Create prenatal encounter data to assert it's stats.
+   *
+   * @return int
+   *   The pregnancy participant's person node ID.
    */
   protected function createPrenatalEncounterData() {
     $date = strtotime('-1 week');
@@ -1623,6 +1921,8 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $this->createCoreExam('core_physical_exam', $encounter->nid, $mother_id, $date);
     $this->createDangerSigns('danger_signs', $encounter->nid, $mother_id, $date);
     $this->createPrenatalGuExam($encounter->nid, $mother_id, $date);
+
+    return $mother_id;
   }
 
   /**
