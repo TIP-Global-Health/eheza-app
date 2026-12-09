@@ -71,7 +71,7 @@ import Pages.NCD.Utils
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (sameListMembers, sameOutsideCare, testPerson)
+import TestFixtures exposing (outsideCareMembers, sameListMembers, sameOutsideCare, testPerson)
 import Time
 import Translate.Model exposing (Language(..))
 
@@ -3136,9 +3136,6 @@ outsideCareReopenedPageTest =
 
         unanswered =
             ( Nothing, ( Nothing, Nothing ), ( Nothing, Nothing ) )
-
-        members get =
-            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
     in
     describe "Outside Care (NCD page): a reopened record asks what was never answered"
         [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
@@ -3171,12 +3168,36 @@ outsideCareReopenedPageTest =
                            ]
                     )
                     |> (\stored ->
-                            ( members .medications stored
-                            , members .diagnoses stored
-                            , sameListMembers (members (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            ( outsideCareMembers .medications stored
+                            , outsideCareMembers .diagnoses stored
+                            , sameListMembers (outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
                             )
                        )
                     |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ MedicalConditionHypertension ], True )
+        , test "reopen a record saved with only the \"other\" diagnosis, so \"medicine given\" was never asked, and tick a diagnosis that asks for medicine: \"medicine given\" is unanswered" <|
+            \_ ->
+                let
+                    savedOther =
+                        save Nothing
+                            { emptyOutsideCareForm
+                                | seenAtAnotherFacility = Just True
+                                , givenNewDiagnosis = Just True
+                                , plannedFollowUp = Just True
+                                , diagnoses = Just [ MedicalConditionOther ]
+                            }
+                in
+                (outsideCareShownAfter savedOther [ SetOutsideCareDiagnosis MedicalConditionHypertension ]).givenMedicine
+                    |> Expect.equal Nothing
+        , test "the same record with medicine given and follow-up Yes, every saved diagnosis unticked: no diagnosis is shown" <|
+            \_ ->
+                (outsideCareShownAfter savedGivenMedicine [ SetOutsideCareDiagnosis MedicalConditionHypertension, SetOutsideCareDiagnosis MedicalConditionAnemia ]).diagnoses
+                    |> Expect.equal Nothing
+        , test "the same record, every diagnosis that asks for medicine unticked and the \"other\" diagnosis ticked, then saved: no medicine given and no medicines are stored" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    [ SetOutsideCareDiagnosis MedicalConditionHypertension, SetOutsideCareDiagnosis MedicalConditionAnemia, SetOutsideCareDiagnosis MedicalConditionOther ]
+                    |> (\stored -> ( outsideCareMembers .diagnoses stored, outsideCareMembers .medications stored, sameListMembers (outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ] ))
+                    |> Expect.equal ( [ MedicalConditionOther ], [ NoOutsideCareMedications ], True )
         , test "reopening a saved record and saving without changes keeps every saved answer" <|
             \_ ->
                 [ savedNotSeen, savedGivenMedicine ]

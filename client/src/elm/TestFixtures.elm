@@ -6,6 +6,7 @@ module TestFixtures exposing
     , expectSaveEnabled
     , expectYesAnswerSends
     , labsEntry
+    , outsideCareMembers
     , sameListMembers
     , sameOutsideCare
     , testChild
@@ -40,7 +41,7 @@ import Backend.Measurement.Model
         )
 import Backend.Person.Model exposing (Person)
 import Date
-import EverySet
+import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (Html, div)
@@ -353,6 +354,14 @@ expectYesAnswerSends questionIndex msg inputs =
         |> Event.expect msg
 
 
+{-| The members of one set in a stored Outside Care record. A missing record or
+set gives an empty list.
+-}
+outsideCareMembers : (OutsideCareValue diagnosis -> Maybe (EverySet a)) -> Maybe (OutsideCareValue diagnosis) -> List a
+outsideCareMembers get =
+    Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
+
+
 sameListMembers : List a -> List a -> Bool
 sameListMembers xs ys =
     List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
@@ -364,11 +373,8 @@ counts as an empty one.
 sameOutsideCare : Maybe (OutsideCareValue diagnosis) -> Maybe (OutsideCareValue diagnosis) -> Bool
 sameOutsideCare first second =
     let
-        members get =
-            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
-
         same get =
-            sameListMembers (members get first) (members get second)
+            sameListMembers (outsideCareMembers get first) (outsideCareMembers get second)
     in
     ((first == Nothing) == (second == Nothing))
         && same (.signs >> Just)

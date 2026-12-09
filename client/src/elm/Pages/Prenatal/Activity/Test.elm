@@ -12168,9 +12168,6 @@ outsideCareReopenedPageTest =
 
         unanswered =
             ( Nothing, ( Nothing, Nothing ), ( Nothing, Nothing ) )
-
-        members get =
-            Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
     in
     describe "Outside Care (Prenatal page): a reopened record asks what was never answered"
         [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
@@ -12203,12 +12200,36 @@ outsideCareReopenedPageTest =
                            ]
                     )
                     |> (\stored ->
-                            ( members .medications stored
-                            , members .diagnoses stored
-                            , TestFixtures.sameListMembers (members (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            ( TestFixtures.outsideCareMembers .medications stored
+                            , TestFixtures.outsideCareMembers .diagnoses stored
+                            , TestFixtures.sameListMembers (TestFixtures.outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
                             )
                        )
                     |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ DiagnosisChronicHypertensionImmediate ], True )
+        , test "reopen a record saved with only the \"other\" diagnosis, so \"medicine given\" was never asked, and tick a diagnosis that asks for medicine: \"medicine given\" is unanswered" <|
+            \_ ->
+                let
+                    savedOther =
+                        save Nothing
+                            { emptyOutsideCareForm
+                                | seenAtAnotherFacility = Just True
+                                , givenNewDiagnosis = Just True
+                                , plannedFollowUp = Just True
+                                , diagnoses = Just [ DiagnosisOther ]
+                            }
+                in
+                (outsideCareShownAfter savedOther [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ]).givenMedicine
+                    |> Expect.equal Nothing
+        , test "the same record with medicine given and follow-up Yes, every saved diagnosis unticked: no diagnosis is shown" <|
+            \_ ->
+                (outsideCareShownAfter savedGivenMedicine [ SetOutsideCareDiagnosis DiagnosisMalariaInitialPhase, SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ]).diagnoses
+                    |> Expect.equal Nothing
+        , test "the same record, every diagnosis that asks for medicine unticked and the \"other\" diagnosis ticked, then saved: no medicine given and no medicines are stored" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    [ SetOutsideCareDiagnosis DiagnosisMalariaInitialPhase, SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate, SetOutsideCareDiagnosis DiagnosisOther ]
+                    |> (\stored -> ( TestFixtures.outsideCareMembers .diagnoses stored, TestFixtures.outsideCareMembers .medications stored, TestFixtures.sameListMembers (TestFixtures.outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ] ))
+                    |> Expect.equal ( [ DiagnosisOther ], [ NoOutsideCareMedications ], True )
         , test "reopening a saved record and saving without changes keeps every saved answer" <|
             \_ ->
                 [ savedNotSeen, savedGivenMedicine ]
