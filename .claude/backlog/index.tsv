@@ -292,7 +292,7 @@ B-291	3	IMPLEMENTED	MED-LOW	2474	2475	27	NCDA Antenatal Care step (all four host
 B-292	2	IMPLEMENTED	MED	2348	2349	27	Immunisation (Well Child + Child Scoreboard): for a child followed by BOTH programs, the form derives the interval gate 
 B-293	4	IMPLEMENTED	LOW	2199	2201	27	Dashboard immunization donut + NCDA scorecard row: a dose administered ON the reference day is read as not given, so the
 B-294	3	READY	MED			27	Nutrition (individual): the assessment stored on the `nutrition_nutrition` measurement goes stale when signs are saved b
-B-295	4	READY	MED-LOW			27	Nutrition (individual, CHW): saving Height/Weight as "unable to take" leaves the previously saved measurement alive and 
+B-295	4	PARKED	MED-LOW			27	Nutrition (individual, CHW): saving Height/Weight as "unable to take" leaves the previously saved measurement alive and 
 B-296	3	READY	MED-LOW			27	Group sessions: a child enrolled under TWO adults is checked in only through an arbitrary head of the enrolment list — b
 B-297	4	READY	LOW			27	Group sessions: nothing has closed a session since mid-2023 — the close flow was removed but the closed-session guard re
 B-298	4	IMPLEMENTED	MED-LOW	2487	2491	27	Group measurement forms: the save button's double-submission guard and error indication are dead
@@ -680,7 +680,7 @@ B-679	4	READY	LOW		2645	B-522	Family Nutrition: an encounter loaded while two co
 B-680	4	IMPLEMENTED			2631	88	Prenatal and NCD referral, Outside Care: four fixes that review added to PR #2631 have no test, so removing any of them 
 B-681	4	IMPLEMENTED	LOW	2656	2660	B-680	Outside Care (Prenatal and NCD): tapping the already-selected Yes on "new diagnosis" or "seen at another facility" empti
 B-682	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): on a reopened saved record, a No then Yes brings back the saved "given medicine", medic
-B-683	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): unticking a diagnosis keeps the medicines picked for it, and they are saved
+B-683	4	PARKED	LOW		2660	B-681	Outside Care (Prenatal and NCD): unticking a diagnosis keeps the medicines picked for it, and they are saved
 B-684	4	READY	LOW		2660	B-681	Outside Care (Prenatal and NCD): a record saved with No, reopened and changed to Yes, shows the questions below already 
 B-685	4	READY	LOW		2659	B-616	HIV results form (Prenatal recurrent phase, partner HIV): follow-up questions left unanswered are saved as "None", read 
 B-686	4	READY	LOW		2661	B-668	Dashboard statistics: Prenatal and PMTCT figures still count a person marked deleted whose participant is live
