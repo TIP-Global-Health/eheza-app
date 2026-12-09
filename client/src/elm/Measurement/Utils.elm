@@ -1832,25 +1832,47 @@ outsideCareFormWithDefault form saved =
                     seenAtAnotherFacility =
                         or form.seenAtAnotherFacility (EverySet.member SeenAtAnotherFacility value.signs |> Just)
 
+                    -- A saved answer counts only when the question above it was saved as Yes.
+                    -- A question cleared on this visit stays unanswered.
+                    savedAnswerBelow parentSign sign =
+                        if EverySet.member parentSign value.signs then
+                            Just <| EverySet.member sign value.signs
+
+                        else
+                            Nothing
+
                     givenNewDiagnosis =
                         whenAnsweredYes seenAtAnotherFacility
-                            (or form.givenNewDiagnosis (EverySet.member GivenNewDiagnoses value.signs |> Just))
+                            (maybeValueConsideringIsDirtyField form.givenNewDiagnosisDirty
+                                form.givenNewDiagnosis
+                                (savedAnswerBelow SeenAtAnotherFacility GivenNewDiagnoses)
+                            )
 
                     givenMedicine =
                         whenAnsweredYes givenNewDiagnosis
-                            (or form.givenMedicine (EverySet.member GivenMedicine value.signs |> Just))
+                            (maybeValueConsideringIsDirtyField form.givenMedicineDirty
+                                form.givenMedicine
+                                (savedAnswerBelow GivenNewDiagnoses GivenMedicine)
+                            )
 
                     medicationsWhenGiven formValue savedValue =
-                        whenAnsweredYes givenMedicine (or formValue savedValue)
+                        whenAnsweredYes givenMedicine (maybeValueConsideringIsDirtyField form.medicationsDirty formValue savedValue)
                 in
                 { seenAtAnotherFacility = seenAtAnotherFacility
                 , givenNewDiagnosis = givenNewDiagnosis
+                , givenNewDiagnosisDirty = form.givenNewDiagnosisDirty
                 , givenMedicine = givenMedicine
+                , givenMedicineDirty = form.givenMedicineDirty
                 , plannedFollowUp =
                     whenAnsweredYes givenNewDiagnosis
-                        (or form.plannedFollowUp (EverySet.member PlannedFollowUpCareWithSpecialist value.signs |> Just))
+                        (maybeValueConsideringIsDirtyField form.plannedFollowUpDirty
+                            form.plannedFollowUp
+                            (savedAnswerBelow GivenNewDiagnoses PlannedFollowUpCareWithSpecialist)
+                        )
+                , plannedFollowUpDirty = form.plannedFollowUpDirty
                 , diagnoses = maybeValueConsideringIsDirtyField form.diagnosesDirty form.diagnoses (value.diagnoses |> Maybe.map EverySet.toList)
                 , diagnosesDirty = form.diagnosesDirty
+                , medicationsDirty = form.medicationsDirty
                 , malariaMedications = medicationsWhenGiven form.malariaMedications malariaMedications
                 , hypertensionMedications = medicationsWhenGiven form.hypertensionMedications hypertensionMedications
                 , syphilisMedications = medicationsWhenGiven form.syphilisMedications syphilisMedications
@@ -1874,7 +1896,7 @@ setOutsideCareSeenAtAnotherFacility : Bool -> OutsideCareForm diagnosis -> Outsi
 setOutsideCareSeenAtAnotherFacility value form =
     { form | seenAtAnotherFacility = Just value }
         |> clearOutsideCareOnNo value
-            (clearOutsideCareNewDiagnosisAnswers >> (\form_ -> { form_ | givenNewDiagnosis = Nothing }))
+            (clearOutsideCareNewDiagnosisAnswers >> (\form_ -> { form_ | givenNewDiagnosis = Nothing, givenNewDiagnosisDirty = True }))
 
 
 {-| The "new diagnosis" answer. A No clears the answers below it: the diagnoses,
@@ -1891,7 +1913,9 @@ clearOutsideCareNewDiagnosisAnswers form =
     clearOutsideCareMedications
         { form
             | givenMedicine = Nothing
+            , givenMedicineDirty = True
             , plannedFollowUp = Nothing
+            , plannedFollowUpDirty = True
             , diagnoses = Nothing
             , diagnosesDirty = True
         }
@@ -1909,7 +1933,8 @@ setOutsideCareGivenMedicine value form =
 clearOutsideCareMedications : OutsideCareForm diagnosis -> OutsideCareForm diagnosis
 clearOutsideCareMedications form =
     { form
-        | malariaMedications = Nothing
+        | medicationsDirty = True
+        , malariaMedications = Nothing
         , hypertensionMedications = Nothing
         , syphilisMedications = Nothing
         , hivMedications = Nothing

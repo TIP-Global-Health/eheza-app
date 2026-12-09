@@ -3971,6 +3971,19 @@ yesAgainTests set question program =
     ]
 
 
+{-| The form without the marks a No leaves on the answers it cleared. They are
+not shown, and only stop a cleared answer coming back from the saved record.
+-}
+withoutClearMarks : OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+withoutClearMarks form =
+    { form
+        | givenNewDiagnosisDirty = False
+        , givenMedicineDirty = False
+        , plannedFollowUpDirty = False
+        , medicationsDirty = False
+    }
+
+
 {-| "No" tapped again, on a question whose answer is already No, on the form
 filled in this visit and on a reopened saved record.
 -}
@@ -3989,7 +4002,8 @@ noAgainTests set question program answeredNo =
     [ test (prefix ++ " on the form filled in this visit: the form is as it was") <|
         \_ ->
             shownOutsideCare Nothing (set False answeredNo)
-                |> Expect.equal (shownOutsideCare Nothing answeredNo)
+                |> withoutClearMarks
+                |> Expect.equal (withoutClearMarks (shownOutsideCare Nothing answeredNo))
     , test (prefix ++ " on the form filled in this visit, then saved: the record holds the same answers") <|
         \_ ->
             save Nothing (set False answeredNo)
@@ -3998,7 +4012,8 @@ noAgainTests set question program answeredNo =
     , test (prefix ++ " on a reopened saved record: the form is as it was") <|
         \_ ->
             shownOutsideCare saved (set False emptyOutsideCareForm)
-                |> Expect.equal (shownOutsideCare saved emptyOutsideCareForm)
+                |> withoutClearMarks
+                |> Expect.equal (withoutClearMarks (shownOutsideCare saved emptyOutsideCareForm))
     , test (prefix ++ " on a reopened saved record, then saved: the record holds the same answers") <|
         \_ ->
             save saved (set False emptyOutsideCareForm)
