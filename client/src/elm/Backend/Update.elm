@@ -34,6 +34,9 @@ import Backend.Measurement.Model
         , ChildMeasurements
         , HistoricalMeasurements
         , Measurements
+        , NutritionAssessmentRewrites
+        , NutritionFollowUpValue
+        , NutritionValue
         , TestExecutionNote(..)
         , WellChildSymptom(..)
         )
@@ -8547,20 +8550,7 @@ generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw aft
                                     assembledAfter.participant.person
 
                                 updateAssesmentMsgs =
-                                    (Maybe.map
-                                        (\( measurementId, value ) ->
-                                            Backend.NutritionEncounter.Model.SaveFollowUp personId (Just measurementId) value
-                                        )
-                                        rewrites.followUp
-                                        |> Maybe.Extra.toList
-                                    )
-                                        ++ (Maybe.map
-                                                (\( measurementId, value ) ->
-                                                    Backend.NutritionEncounter.Model.SaveNutrition personId (Just measurementId) value
-                                                )
-                                                rewrites.nutrition
-                                                |> Maybe.Extra.toList
-                                           )
+                                    nutritionAssessmentRewriteMsgs (Just >> Backend.NutritionEncounter.Model.SaveFollowUp personId) (Just >> Backend.NutritionEncounter.Model.SaveNutrition personId) rewrites
                                         |> List.map (Backend.Model.MsgNutritionEncounter id >> App.Model.MsgIndexedDb)
                             in
                             if List.isEmpty rewrites.assessment then
@@ -8583,6 +8573,19 @@ generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw aft
                     |> Maybe.withDefault []
             )
         |> Maybe.withDefault []
+
+
+{-| One save message per stored copy to rewrite: the follow-up first, then the
+record stored with the signs.
+-}
+nutritionAssessmentRewriteMsgs :
+    (followUpId -> NutritionFollowUpValue -> msg)
+    -> (nutritionId -> NutritionValue -> msg)
+    -> NutritionAssessmentRewrites nutritionId followUpId
+    -> List msg
+nutritionAssessmentRewriteMsgs saveFollowUp saveNutrition rewrites =
+    Maybe.Extra.toList (Maybe.map (\( measurementId, value ) -> saveFollowUp measurementId value) rewrites.followUp)
+        ++ Maybe.Extra.toList (Maybe.map (\( measurementId, value ) -> saveNutrition measurementId value) rewrites.nutrition)
 
 
 generateNutritionAssessmentGroupMsgs :
@@ -8612,60 +8615,46 @@ generateNutritionAssessmentGroupMsgs currentDate zscores features isChw childId 
             (\rewrites ->
                 let
                     updateAssesmentMsgs =
-                        (Maybe.map
-                            (\( measurementId, value ) ->
-                                Backend.Session.Model.UpdateFollowUpAssessment childId (Just measurementId) value
-                            )
-                            rewrites.followUp
-                            |> Maybe.Extra.toList
-                        )
-                            ++ (Maybe.map
-                                    (\( measurementId, value ) ->
-                                        Backend.Session.Model.UpdateNutritionAssessment childId (Just measurementId) value
-                                    )
-                                    rewrites.nutrition
-                                    |> Maybe.Extra.toList
-                               )
+                        nutritionAssessmentRewriteMsgs (Just >> Backend.Session.Model.UpdateFollowUpAssessment childId) (Just >> Backend.Session.Model.UpdateNutritionAssessment childId) rewrites
                             |> List.map (Backend.Model.MsgSession sessionId >> App.Model.MsgIndexedDb)
 
                     activityByActivityMsgs childActivity =
-                        updateAssesmentMsgs
-                            ++ [ App.Model.SetActivePage (UserPage (SessionPage sessionId (NextStepsPage childId (ChildActivity childActivity))))
-                               , Pages.NextSteps.Model.SetWarningPopupState rewrites.assessment
-                                    |> Pages.Session.Model.MsgNextSteps childId (ChildActivity childActivity)
-                                    |> App.Model.MsgPageSession sessionId
-                                    |> App.Model.MsgLoggedIn
-                               ]
-                in
-                if List.isEmpty rewrites.assessment then
-                    -- No assesment, so, only thing we want to update is the
-                    -- assesment field on Nutrition measurement and FollowUp
-                    -- measurement (if it exists already).
-                    updateAssesmentMsgs
+                        [ App.Model.SetActivePage (UserPage (SessionPage sessionId (NextStepsPage childId (ChildActivity childActivity))))
+                        , Pages.NextSteps.Model.SetWarningPopupState rewrites.assessment
+                            |> Pages.Session.Model.MsgNextSteps childId (ChildActivity childActivity)
+                            |> App.Model.MsgPageSession sessionId
+                            |> App.Model.MsgLoggedIn
+                        ]
 
-                else
-                    case activePage of
-                        UserPage (SessionPage _ (ChildPage _)) ->
-                            updateAssesmentMsgs
-                                ++ [ Pages.Participant.Model.DialogWarning rewrites.assessment
+                    -- The stored copies are rewritten on any page; the page decides only the warning shown.
+                    warningMsgs =
+                        if List.isEmpty rewrites.assessment then
+                            []
+
+                        else
+                            case activePage of
+                                UserPage (SessionPage _ (ChildPage _)) ->
+                                    [ Pages.Participant.Model.DialogWarning rewrites.assessment
                                         |> Just
                                         |> Pages.Participant.Model.SetDialogState
                                         |> Pages.Session.Model.MsgChild childId
                                         |> App.Model.MsgPageSession sessionId
                                         |> App.Model.MsgLoggedIn
-                                   ]
+                                    ]
 
-                        UserPage (SessionPage _ (ActivityPage (ChildActivity Muac))) ->
-                            activityByActivityMsgs Muac
+                                UserPage (SessionPage _ (ActivityPage (ChildActivity Muac))) ->
+                                    activityByActivityMsgs Muac
 
-                        UserPage (SessionPage _ (ActivityPage (ChildActivity NutritionSigns))) ->
-                            activityByActivityMsgs NutritionSigns
+                                UserPage (SessionPage _ (ActivityPage (ChildActivity NutritionSigns))) ->
+                                    activityByActivityMsgs NutritionSigns
 
-                        UserPage (SessionPage _ (ActivityPage (ChildActivity Weight))) ->
-                            activityByActivityMsgs Weight
+                                UserPage (SessionPage _ (ActivityPage (ChildActivity Weight))) ->
+                                    activityByActivityMsgs Weight
 
-                        _ ->
-                            []
+                                _ ->
+                                    []
+                in
+                updateAssesmentMsgs ++ warningMsgs
             )
         |> Maybe.withDefault []
 
@@ -8689,20 +8678,7 @@ generateNutritionAssessmentWellChildlMsgs currentDate zscores site after id =
                                 personId =
                                     assembledAfter.participant.person
                             in
-                            (Maybe.map
-                                (\( measurementId, value ) ->
-                                    Backend.WellChildEncounter.Model.SaveFollowUp personId (Just measurementId) value
-                                )
-                                rewrites.followUp
-                                |> Maybe.Extra.toList
-                            )
-                                ++ (Maybe.map
-                                        (\( measurementId, value ) ->
-                                            Backend.WellChildEncounter.Model.SaveNutrition personId (Just measurementId) value
-                                        )
-                                        rewrites.nutrition
-                                        |> Maybe.Extra.toList
-                                   )
+                            nutritionAssessmentRewriteMsgs (Just >> Backend.WellChildEncounter.Model.SaveFollowUp personId) (Just >> Backend.WellChildEncounter.Model.SaveNutrition personId) rewrites
                                 |> List.map (Backend.Model.MsgWellChildEncounter id >> App.Model.MsgIndexedDb)
                         )
                     |> Maybe.withDefault []

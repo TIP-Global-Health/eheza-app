@@ -4,10 +4,12 @@
  * @file
  * Copies the assessment from Follow Up to Nutrition measurement.
  *
- * Handles Group and Individual Nutrition encounters, and Well Child visits.
+ * Covers group and individual Nutrition, and Well Child.
  *
  * Execution:
  *   drush scr profiles/hedley/modules/custom/hedley_admin/scripts/populate-nutrition-assessment.php.
+ *
+ * To resume, pass the --type and --nid it printed.
  */
 
 if (!drupal_is_cli()) {
@@ -22,9 +24,17 @@ $batch = drush_get_option('batch', 50);
 $memory_limit = drush_get_option('memory_limit', 800);
 
 $types = ['follow_up', 'nutrition_follow_up', 'well_child_follow_up'];
+$start_type = drush_get_option('type', $types[0]);
+if (!in_array($start_type, $types)) {
+  drush_print("Unknown type $start_type.");
+  return;
+}
+$types = array_slice($types, array_search($start_type, $types));
+// The given node ID applies only to the type the run starts with.
+$start_nid = drush_get_option('nid', 0);
 
 foreach ($types as $type) {
-  $nid = drush_get_option('nid', 0);
+  $nid = $type == $start_type ? $start_nid : 0;
 
   $base_query = base_query_for_bundle($type);
   $count_query = clone $base_query;
@@ -72,7 +82,7 @@ foreach ($types as $type) {
     $nid = end($ids);
 
     if (round(memory_get_usage() / 1048576) >= $memory_limit) {
-      drush_print(dt('Stopped before out of memory. Start process from the node ID @nid', ['@nid' => $nid]));
+      drush_print(dt('Stopped before out of memory. Resume with --type=@type --nid=@nid', ['@type' => $type, '@nid' => $nid]));
       return;
     }
 
