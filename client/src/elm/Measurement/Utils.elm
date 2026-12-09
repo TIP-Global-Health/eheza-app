@@ -1817,15 +1817,24 @@ outsideCareFormWithDefault form saved =
                     hivMedications =
                         filterIllnessOptions outsideCareMedicationOptionsHIV
 
+                    -- An illness with no saved medicine, not even "None of these", was not asked.
                     filterIllnessOptions options =
-                        Maybe.map
+                        Maybe.andThen
                             (EverySet.toList
                                 >> List.filter
                                     (\medication ->
                                         List.member medication options
                                     )
+                                >> nonEmptyList
                             )
                             value.medications
+
+                    nonEmptyList list =
+                        if List.isEmpty list then
+                            Nothing
+
+                        else
+                            Just list
 
                     -- Each question is asked only after a Yes to the one above it:
                     -- seen elsewhere, then new diagnosis, then follow-up and medicine given.
@@ -1833,13 +1842,15 @@ outsideCareFormWithDefault form saved =
                         or form.seenAtAnotherFacility (EverySet.member SeenAtAnotherFacility value.signs |> Just)
 
                     -- A saved answer counts only when the question above it was saved as Yes.
-                    -- A question cleared on this visit stays unanswered.
-                    savedAnswerBelow parentSign sign =
+                    savedBelow parentSign savedValue =
                         if EverySet.member parentSign value.signs then
-                            Just <| EverySet.member sign value.signs
+                            savedValue
 
                         else
                             Nothing
+
+                    savedAnswerBelow parentSign sign =
+                        savedBelow parentSign (Just <| EverySet.member sign value.signs)
 
                     givenNewDiagnosis =
                         whenAnsweredYes seenAtAnotherFacility
@@ -1855,8 +1866,13 @@ outsideCareFormWithDefault form saved =
                                 (savedAnswerBelow GivenNewDiagnoses GivenMedicine)
                             )
 
+                    -- An answer cleared by a No on this visit stays unanswered.
                     medicationsWhenGiven formValue savedValue =
-                        whenAnsweredYes givenMedicine (maybeValueConsideringIsDirtyField form.medicationsDirty formValue savedValue)
+                        whenAnsweredYes givenMedicine
+                            (maybeValueConsideringIsDirtyField form.medicationsDirty
+                                formValue
+                                (savedBelow GivenMedicine savedValue)
+                            )
                 in
                 { seenAtAnotherFacility = seenAtAnotherFacility
                 , givenNewDiagnosis = givenNewDiagnosis
@@ -1870,7 +1886,10 @@ outsideCareFormWithDefault form saved =
                             (savedAnswerBelow GivenNewDiagnoses PlannedFollowUpCareWithSpecialist)
                         )
                 , plannedFollowUpDirty = form.plannedFollowUpDirty
-                , diagnoses = maybeValueConsideringIsDirtyField form.diagnosesDirty form.diagnoses (value.diagnoses |> Maybe.map EverySet.toList)
+                , diagnoses =
+                    maybeValueConsideringIsDirtyField form.diagnosesDirty
+                        form.diagnoses
+                        (savedBelow GivenNewDiagnoses (Maybe.map EverySet.toList value.diagnoses))
                 , diagnosesDirty = form.diagnosesDirty
                 , medicationsDirty = form.medicationsDirty
                 , malariaMedications = medicationsWhenGiven form.malariaMedications malariaMedications
