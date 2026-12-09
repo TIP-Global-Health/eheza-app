@@ -7,16 +7,20 @@ import Backend.Measurement.Model
     exposing
         ( AdministrationNote(..)
         , BirthDefect(..)
+        , ChildNutritionSign(..)
         , DeliveryComplication(..)
         , ECDSign(..)
         , HeadCircumferenceInCm(..)
         , HeightInCm(..)
         , MeasurementNote(..)
+        , MuacInCm(..)
+        , NutritionAssessment(..)
         , PregnancySummarySign(..)
         , PregnancySummaryValue
         , VaccinationValue
         , VaccineDose(..)
         , WeightInGrm(..)
+        , WeightInKg(..)
         , WellChildVaccineType(..)
         )
 import Backend.Measurement.Utils exposing (getMeasurementValueFunc)
@@ -58,9 +62,32 @@ import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, text)
-import TestFixtures exposing (emptyWellChildMeasurements, expectDoseInHistory, expectSaveEnabled, expectYesAnswerSends, testParticipant, testPerson, vaccinationQuestionPrevious, vaccinationQuestionToday, vitalsValueWith, wrapMeasurement)
+import TestFixtures
+    exposing
+        ( emptyNutritionAssessmentVisit
+        , emptyWellChildMeasurements
+        , expectDoseInHistory
+        , expectSaveEnabled
+        , expectYesAnswerSends
+        , followUpRecordId
+        , followUpRewritten
+        , rewritesOutcome
+        , signsRecordId
+        , signsRewritten
+        , testChild
+        , testParticipant
+        , testPerson
+        , vaccinationQuestionPrevious
+        , vaccinationQuestionToday
+        , visitFollowUpValue
+        , visitSignsValue
+        , vitalsValueWith
+        , wrapMeasurement
+        , wrapMeasurementWithId
+        )
 import Time
 import Translate.Model exposing (Language(..))
+import ZScore.Model
 
 
 all : Test
@@ -82,6 +109,7 @@ all =
         , previousHeadCircumferenceTests
         , doseFallingDueTodayTests
         , nextVisitAfterCorrectionTests
+        , nutritionAssessmentRewritesTests
         ]
 
 
@@ -2391,4 +2419,233 @@ nextVisitAfterCorrectionTests =
                     |> refreshNextVisitValue today SiteRwanda fiveWeeksOneNo
                     |> .resolutionDate
                     |> Expect.equal (Just today)
+        ]
+
+
+{-| What is saved once a nutrition assessment task of a Well Child visit is
+saved: `nutritionAssessmentRewrites` gives the assessment and says which
+stored copies of it to rewrite.
+
+There are two stored copies: the one stored with the nutrition signs, and the
+one on the follow-up. The copy stored with the signs is worked out when the
+signs are saved, from the measurements saved before them, so it can be stale
+("none") once the tasks are complete.
+
+The app passes the database and the visit as they were before the save and as
+they are after. The "before" ones are to go away, so every scenario carries
+its meaning in the "after" visit: what each record stores there. The "before"
+visit is the realistic one, the "after" one less the measurement just saved
+(or with its old value, for an edit).
+
+MUAC decides the assessment in these scenarios (normal 13.5, moderate 12,
+severe 11), with the signs. Weight never does: there are no growth charts
+loaded. For a child of 12 months Height, Head Circumference, MUAC, Nutrition
+signs and Weight are mandatory; at a Newborn Exam, Head Circumference,
+Nutrition signs and Weight.
+
+-}
+nutritionAssessmentRewritesTests : Test
+nutritionAssessmentRewritesTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Nov 20
+
+        childId =
+            toEntityUuid "child"
+
+        measurementsOf visit =
+            { emptyWellChildMeasurements
+                | height = Maybe.andThen (HeightInCm >> wrapMeasurementWithId "height" today) visit.height
+                , headCircumference =
+                    Maybe.andThen
+                        (\cm ->
+                            wrapMeasurementWithId "head-circumference"
+                                today
+                                { headCircumference = HeadCircumferenceInCm cm, notes = EverySet.singleton NoMeasurementNotes }
+                        )
+                        visit.headCircumference
+                , muac = Maybe.andThen (MuacInCm >> wrapMeasurementWithId "muac" today) visit.muac
+                , nutrition = Maybe.andThen (visitSignsValue >> wrapMeasurementWithId signsRecordId today) visit.signs
+                , weight = Maybe.andThen (WeightInKg >> wrapMeasurementWithId "weight" today) visit.weight
+                , followUp = Maybe.andThen (visitFollowUpValue >> wrapMeasurementWithId followUpRecordId today) visit.followUp
+            }
+
+        assembledFor encounterType person visit =
+            let
+                participant =
+                    testParticipant today WellChildEncounter
+            in
+            { id = toEntityUuid "encounter"
+            , encounter = Backend.WellChildEncounter.Model.emptyWellChildEncounter (toEntityUuid "participant") today encounterType Nothing
+            , participant = { participant | person = childId }
+            , person = person
+            , measurements = measurementsOf visit
+            , previousMeasurementsWithDates = []
+            , vaccinationHistory = Dict.empty
+            , vaccinationProgress = Dict.empty
+            }
+
+        rewritesAt encounterType ageInMonths before after =
+            let
+                person =
+                    testChild (Date.add Date.Months -ageInMonths today)
+
+                db =
+                    { emptyModelIndexedDb | people = Dict.singleton childId (Success person) }
+            in
+            Pages.WellChild.Activity.Utils.nutritionAssessmentRewrites today
+                ZScore.Model.emptyModel
+                db
+                db
+                (assembledFor encounterType person before)
+                (assembledFor encounterType person after)
+                |> rewritesOutcome
+
+        rewrites =
+            rewritesAt PediatricCare 12
+
+        -- A severe MUAC and no danger signs, in the order the popup is
+        -- compared in (by name).
+        severe =
+            [ AssesmentDangerSignsNotPresent, AssesmentAcuteMalnutritionSevere ]
+
+        -- Every mandatory task done; the signs (edema) were saved with
+        -- "none", worked out before them.
+        edemaFirstSaved =
+            { emptyNutritionAssessmentVisit
+                | height = Just 75
+                , headCircumference = Just 45
+                , muac = Just 13.5
+                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                , weight = Just 9
+            }
+
+        edemaRewritten =
+            Just
+                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                , followUp = Nothing
+                }
+    in
+    describe "nutritionAssessmentRewrites (Well Child)"
+        [ describe "in any activity order"
+            [ test "Well Child visit: entering Height, Head Circumference, MUAC, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    rewrites { edemaFirstSaved | weight = Nothing } edemaFirstSaved
+                        |> Expect.equal edemaRewritten
+            , test "Well Child visit: entering Height, MUAC, Nutrition signs, Weight, then Head Circumference, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    rewrites { edemaFirstSaved | headCircumference = Nothing } edemaFirstSaved
+                        |> Expect.equal edemaRewritten
+
+            -- MUAC last changes the assessment, from the signs alone to a
+            -- severe MUAC.
+            , test "Well Child visit: entering Height, Head Circumference, Nutrition signs, Weight, then MUAC, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    let
+                        after =
+                            { edemaFirstSaved | muac = Just 11 }
+                    in
+                    rewrites { after | muac = Nothing } after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
+                                , nutrition = signsRewritten [ Edema ] [ "danger-signs-present", "malnutrition-severe" ]
+                                , followUp = Nothing
+                                }
+                            )
+
+            -- A one month old at a Newborn Exam: no Height or MUAC.
+            , test "Well Child Newborn Exam: entering Head Circumference, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | headCircumference = Just 36
+                                , signs = Just ( [ Apathy ], [ NoNutritionAssessment ] )
+                                , weight = Just 4
+                            }
+                    in
+                    rewritesAt NewbornExam 1 { after | weight = Nothing } after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Apathy ] ]
+                                , nutrition = signsRewritten [ Apathy ] [ "malnutrition-signs" ]
+                                , followUp = Nothing
+                                }
+                            )
+            ]
+
+        -- MUAC was 12 (moderate) when the signs were saved, then corrected
+        -- to 13.5 before Weight; nothing is rewritten while a mandatory task
+        -- is missing.
+        , test "Well Child visit: when there is no assessment, the copy stored with the signs means \"no assessment\": a stale assessment is replaced" <|
+            \_ ->
+                let
+                    after =
+                        { edemaFirstSaved | signs = Just ( [ NormalChildNutrition ], [ AssesmentAcuteMalnutritionModerate, AssesmentDangerSignsNotPresent ] ) }
+                in
+                rewrites { after | weight = Nothing } after
+                    |> Expect.equal
+                        (Just
+                            { popup = []
+                            , nutrition = signsRewritten [ NormalChildNutrition ] [ "none" ]
+                            , followUp = Nothing
+                            }
+                        )
+
+        -- Both copies store the severe assessment. MUAC is corrected from
+        -- 11 to 13.5: no assessment any more.
+        , test "Well Child visit: editing a measurement so the assessment changes still updates both stored copies" <|
+            \_ ->
+                let
+                    after =
+                        { edemaFirstSaved
+                            | signs = Just ( [ NormalChildNutrition ], severe )
+                            , followUp = Just severe
+                        }
+                in
+                rewrites { after | muac = Just 11 } after
+                    |> Expect.equal
+                        (Just
+                            { popup = []
+                            , nutrition = signsRewritten [ NormalChildNutrition ] [ "none" ]
+                            , followUp = followUpRewritten [ "none" ]
+                            }
+                        )
+
+        -- Weight is corrected; both copies already store the severe
+        -- assessment.
+        , test "Well Child visit: when the stored copy already matches, nothing is saved again" <|
+            \_ ->
+                let
+                    after =
+                        { edemaFirstSaved
+                            | muac = Just 11
+                            , signs = Just ( [ NormalChildNutrition ], severe )
+                            , weight = Just 9.2
+                            , followUp = Just severe
+                        }
+                in
+                rewrites { after | weight = Just 9 } after
+                    |> Expect.equal (Just { popup = severe, nutrition = Nothing, followUp = Nothing })
+
+        -- The follow-up was saved from Next Steps with the right
+        -- assessment; the copy stored with the signs is still "none". Height
+        -- is corrected. Only the stale copy is saved.
+        , test "Well Child visit: when the follow-up's copy already matches, only the copy stored with the signs is saved" <|
+            \_ ->
+                let
+                    after =
+                        { edemaFirstSaved
+                            | height = Just 76
+                            , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
+                        }
+                in
+                rewrites { after | height = Just 75 } after
+                    |> Expect.equal edemaRewritten
+        , test "Well Child visit: while a mandatory task is missing, there is nothing to save" <|
+            \_ ->
+                rewrites { edemaFirstSaved | weight = Nothing, headCircumference = Nothing } { edemaFirstSaved | weight = Nothing }
+                    |> Expect.equal Nothing
         ]

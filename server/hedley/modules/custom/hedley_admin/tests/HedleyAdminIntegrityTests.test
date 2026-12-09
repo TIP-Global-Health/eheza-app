@@ -64,6 +64,9 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *   4. Session unpublishing -- forbidden.
    *   5. Person association fields -- the canonical list is complete.
    *   6. Admin content lists -- content marked deleted is left out.
+   *   7. Nutrition assessment repair -- the follow-up's assessment is
+   *      copied onto the nutrition signs record, and the completion report
+   *      reads it.
    */
   public function testIntegrityInvariants() {
     // 1. Device pairing code.
@@ -161,6 +164,254 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->checkAdminListsLeaveOutDeletedContent();
     $this->checkChildWithOnlyDeletedMotherStaysListed();
     $this->checkDeletedLinkAddsNoMeasurementRow();
+
+    // 7. Nutrition assessment repair.
+    $this->checkCopyFollowUpAssessment();
+    $this->checkCompletionReportAfterAssessmentRepair();
+  }
+
+  /**
+   * The repair step copies a follow-up's assessment onto the signs record.
+   *
+   * Each nutrition encounter stores the assessment twice: on the nutrition
+   * signs record and on the follow-up. The copy on the signs record can be
+   * stale, often "none". The repair script calls
+   * hedley_admin_copy_follow_up_assessment() for every follow-up; it copies
+   * the follow-up's assessment onto the signs record of the same child and
+   * encounter (group: session), only where the two differ, and returns the
+   * ID of the record it saved, or FALSE.
+   *
+   * Every scenario runs for a group session, an individual Nutrition
+   * encounter and a Well Child visit, each in an encounter of its own.
+   */
+  protected function checkCopyFollowUpAssessment() {
+    foreach (array_keys($this->assessmentPrograms()) as $program) {
+      // The follow-up shows an assessment; the signs record says "none".
+      $records = $this->createAssessedEncounter($program, ['none'], ['malnutrition-severe', 'danger-signs-present']);
+      $saved = hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+      $this->assertTrue($saved !== FALSE && (int) $saved === (int) $records['nutrition'], format_string('@program: the repair script copies the follow-up\'s assessment onto the record stored with the signs, where the two differ, and returns that record.', ['@program' => $program]));
+      $this->assertIdentical($this->storedAssessment($records['nutrition'], TRUE), ['danger-signs-present', 'malnutrition-severe'], format_string('@program: after the repair, the record stored with the signs holds the follow-up\'s assessment.', ['@program' => $program]));
+      $this->assertIdentical($this->storedAssessment($records['follow_up'], TRUE), ['danger-signs-present', 'malnutrition-severe'], format_string('@program: the repair leaves the follow-up as it was.', ['@program' => $program]));
+
+      // Both copies already hold the same assessment.
+      $records = $this->createAssessedEncounter($program, ['malnutrition-signs'], ['malnutrition-signs']);
+      $saved = hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+      $this->assertIdentical($saved, FALSE, format_string('@program: the repair script saves nothing where the follow-up and the record stored with the signs hold the same assessment.', ['@program' => $program]));
+      $this->assertIdentical($this->storedAssessment($records['nutrition'], FALSE), ['malnutrition-signs'], format_string('@program: a record stored with the signs that matches the follow-up keeps its assessment.', ['@program' => $program]));
+
+      // The same assessment, stored in another order. The field is a set of
+      // assessments, so the two do not differ.
+      $records = $this->createAssessedEncounter($program, ['danger-signs-not-present', 'malnutrition-moderate'], ['malnutrition-moderate', 'danger-signs-not-present']);
+      $saved = hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+      $this->assertIdentical($saved, FALSE, format_string('@program: the repair script saves nothing where the two hold the same assessment in another order.', ['@program' => $program]));
+
+      // The follow-up stores "none"; the signs record has an assessment.
+      $records = $this->createAssessedEncounter($program, ['malnutrition-severe', 'danger-signs-not-present'], ['none']);
+      $saved = hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+      $this->assertIdentical($saved, FALSE, format_string('@program: where the record stored with the signs has an assessment and the follow-up stores "none", the script saves nothing.', ['@program' => $program]));
+      $this->assertIdentical($this->storedAssessment($records['nutrition'], FALSE), ['malnutrition-severe', 'danger-signs-not-present'], format_string('@program: where the record stored with the signs has an assessment the follow-up does not ("none"), the script leaves that record unchanged.', ['@program' => $program]));
+
+      // The follow-up stores no assessment at all.
+      $records = $this->createAssessedEncounter($program, ['malnutrition-severe', 'danger-signs-not-present'], []);
+      $saved = hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+      $this->assertIdentical($saved, FALSE, format_string('@program: where the follow-up stores no assessment, the script saves nothing.', ['@program' => $program]));
+      $this->assertIdentical($this->storedAssessment($records['nutrition'], FALSE), ['malnutrition-severe', 'danger-signs-not-present'], format_string('@program: where the record stored with the signs has an assessment the follow-up does not (empty), the script leaves that record unchanged.', ['@program' => $program]));
+    }
+  }
+
+  /**
+   * After the repair, the completion report expects Next Steps.
+   *
+   * The completion report decides whether Next Steps were expected from the
+   * assessment on the nutrition signs record. The follow-up shows an
+   * assessment and the signs record says "none"; once the repair step has
+   * run for the follow-up, the report expects the four Next Steps.
+   */
+  protected function checkCompletionReportAfterAssessmentRepair() {
+    $assessment = ['malnutrition-severe', 'danger-signs-present'];
+    // Codes of the four Next Steps, the same in the group and individual
+    // mappings: contributing factors, follow-up, health education, send to
+    // HC.
+    $next_steps = ['f', 'g', 'h', 'i'];
+
+    // Group session.
+    $records = $this->createAssessedEncounter('group', ['none'], $assessment);
+    hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+    entity_get_controller('node')->resetCache();
+    $data = hedley_reports_generate_completion_data_for_nutrition_group_encounter(node_load($records['attendance'], NULL, TRUE));
+    $expected = $this->expectedCompletionCodes($data['children']);
+    $this->assertIdentical(array_values(array_intersect($next_steps, $expected)), $next_steps, 'Group session: the completion report expects next steps for a child whose follow-up shows an assessment, once the script has run.');
+
+    // Individual Nutrition.
+    $records = $this->createAssessedEncounter('individual', ['none'], $assessment);
+    hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+    entity_get_controller('node')->resetCache();
+    $data = hedley_reports_generate_completion_data_for_nutrition_individual_encounter(node_load($records['encounter'], NULL, TRUE));
+    $expected = $this->expectedCompletionCodes($data['completion']);
+    $this->assertIdentical(array_values(array_intersect($next_steps, $expected)), $next_steps, 'Individual Nutrition: the completion report expects next steps for a child whose follow-up shows an assessment, once the script has run.');
+
+    // Well Child. Next Steps are added from the encounter's measurements by
+    // type, the shape the Well Child completion data builds.
+    $records = $this->createAssessedEncounter('Well Child', ['none'], $assessment);
+    hedley_admin_copy_follow_up_assessment(node_load($records['follow_up'], NULL, TRUE));
+    entity_get_controller('node')->resetCache();
+    $encounter_data = [
+      'encounter_type' => 'pediatric-care',
+      'measurements_by_type' => [
+        'well_child_nutrition' => node_load($records['nutrition'], NULL, TRUE),
+        'well_child_follow_up' => node_load($records['follow_up'], NULL, TRUE),
+      ],
+    ];
+    $expected = [];
+    hedley_reports_well_child_add_next_steps_activities($encounter_data, NULL, 'male', $expected);
+    $this->assertIdentical($expected, [
+      'well_child_contributing_factors',
+      'well_child_follow_up',
+      'well_child_health_education',
+      'well_child_send_to_hc',
+    ], 'Well Child: the completion report expects next steps for a child whose follow-up shows an assessment, once the script has run.');
+  }
+
+  /**
+   * The follow-up and signs record bundles, and their encounter field.
+   *
+   * @return array
+   *   Keyed by program name: the follow-up bundle, the nutrition signs
+   *   bundle, and the field both use to point at the encounter or session.
+   */
+  protected function assessmentPrograms() {
+    return [
+      'group' => ['follow_up', 'nutrition', 'field_session'],
+      'individual' => [
+        'nutrition_follow_up',
+        'nutrition_nutrition',
+        'field_nutrition_encounter',
+      ],
+      'Well Child' => [
+        'well_child_follow_up',
+        'well_child_nutrition',
+        'field_well_child_encounter',
+      ],
+    ];
+  }
+
+  /**
+   * Creates an encounter with a signs record and a follow-up.
+   *
+   * A new child each time, in a new group session (with the mother checked
+   * in) or a new individual encounter, so the repair step can only find this
+   * encounter's signs record.
+   *
+   * @param string $program
+   *   A key of assessmentPrograms().
+   * @param array $nutrition_assessment
+   *   The assessment stored with the signs, in the order stored.
+   * @param array $follow_up_assessment
+   *   The assessment stored on the follow-up; empty for none at all.
+   *
+   * @return array
+   *   Node IDs keyed 'nutrition', 'follow_up', 'encounter' (the session for
+   *   a group) and, for a group, 'attendance'.
+   */
+  protected function createAssessedEncounter($program, array $nutrition_assessment, array $follow_up_assessment) {
+    list($follow_up_type, $nutrition_type, $encounter_field) = $this->assessmentPrograms()[$program];
+    $child = $this->createNamedPerson('Cassessed' . $this->randomName(8), 'male', '-18 months');
+    $date = date('Y-m-d', REQUEST_TIME);
+    $records = [];
+
+    switch ($program) {
+      case 'group':
+        $health_center = $this->createHealthCenter();
+        $clinic = $this->createClinic($health_center);
+        $mother = $this->createNamedPerson('Massessed' . $this->randomName(8), 'female', '1995-03-10');
+        $this->createPMTCT($child, $mother, $clinic);
+        $records['encounter'] = $this->createSession($clinic);
+        $records['attendance'] = $this->createAttendance($health_center, $records['encounter'], $this->createNurse($clinic)->uid, $mother);
+        break;
+
+      case 'individual':
+        $participant = $this->createIndividualParticipant($child, REQUEST_TIME, 'nutrition');
+        $encounter = (object) [
+          'type' => 'nutrition_encounter',
+          'field_individual_participant' => [LANGUAGE_NONE => [['target_id' => $participant->nid]]],
+          'field_nutrition_encounter_type' => [LANGUAGE_NONE => [['value' => 'nurse']]],
+          'field_scheduled_date' => [LANGUAGE_NONE => [['value' => $date, 'value2' => $date]]],
+        ];
+        node_save($encounter);
+        $records['encounter'] = $encounter->nid;
+        break;
+
+      default:
+        $participant = $this->createIndividualParticipant($child, REQUEST_TIME, 'well-child');
+        $encounter = (object) [
+          'type' => 'well_child_encounter',
+          'title' => 'Well child encounter',
+          'field_individual_participant' => [LANGUAGE_NONE => [['target_id' => $participant->nid]]],
+          'field_scheduled_date' => [LANGUAGE_NONE => [['value' => $date, 'value2' => $date]]],
+        ];
+        node_save($encounter);
+        $records['encounter'] = $encounter->nid;
+        break;
+    }
+
+    $values = function (array $list) {
+      return array_map(function ($value) {
+        return ['value' => $value];
+      }, $list);
+    };
+    $common = function ($type, array $assessment) use ($child, $encounter_field, $records, $values) {
+      return [
+        'type' => $type,
+        'field_person' => [LANGUAGE_NONE => [['target_id' => $child]]],
+        $encounter_field => [LANGUAGE_NONE => [['target_id' => $records['encounter']]]],
+        'field_date_measured' => [LANGUAGE_NONE => [['value' => date('Y-m-d H:i:s', REQUEST_TIME)]]],
+        'field_nutrition_assesment' => empty($assessment) ? [] : [LANGUAGE_NONE => $values($assessment)],
+      ];
+    };
+
+    $records['nutrition'] = $this->drupalCreateNode($common($nutrition_type, $nutrition_assessment) + [
+      'field_nutrition_signs' => [LANGUAGE_NONE => $values(['edema'])],
+    ])->nid;
+    $records['follow_up'] = $this->drupalCreateNode($common($follow_up_type, $follow_up_assessment) + [
+      'field_follow_up_options' => [LANGUAGE_NONE => $values(['1-w'])],
+    ])->nid;
+
+    return $records;
+  }
+
+  /**
+   * The assessment a node stores, read from the database.
+   *
+   * @param int $nid
+   *   The node ID.
+   * @param bool $sorted
+   *   TRUE to sort the values, for a comparison where order does not matter.
+   *
+   * @return array
+   *   The stored values.
+   */
+  protected function storedAssessment($nid, $sorted) {
+    $node = node_load($nid, NULL, TRUE);
+    $items = field_get_items('node', $node, 'field_nutrition_assesment');
+    $values = $items ? array_column($items, 'value') : [];
+    if ($sorted) {
+      sort($values);
+    }
+    return $values;
+  }
+
+  /**
+   * The expected activity codes of a completion string.
+   *
+   * @param string $completion
+   *   A completion string, expected codes then completed ones: "a,b|a".
+   *
+   * @return array
+   *   The expected codes.
+   */
+  protected function expectedCompletionCodes($completion) {
+    list($expected) = explode('|', $completion);
+    return explode(',', $expected);
   }
 
   /**

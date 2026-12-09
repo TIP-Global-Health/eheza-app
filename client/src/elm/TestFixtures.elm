@@ -1,11 +1,21 @@
 module TestFixtures exposing
-    ( emptyAcuteIllnessMeasurements
+    ( NutritionAssessmentVisit
+    , RewritesOutcome
+    , emptyAcuteIllnessMeasurements
+    , emptyNutritionAssessmentVisit
+    , emptyNutritionMeasurements
     , emptyTuberculosisMeasurements
     , emptyWellChildMeasurements
     , expectDoseInHistory
     , expectSaveEnabled
     , expectYesAnswerSends
+    , followUpRecordId
+    , followUpRewritten
     , labsEntry
+    , rewritesOutcome
+    , signsRecordId
+    , signsRewritten
+    , storedAssessment
     , testChild
     , testParticipant
     , testPerson
@@ -13,8 +23,11 @@ module TestFixtures exposing
     , urineGlucoseValue
     , vaccinationQuestionPrevious
     , vaccinationQuestionToday
+    , visitFollowUpValue
+    , visitSignsValue
     , vitalsValueWith
     , wrapMeasurement
+    , wrapMeasurementWithId
     )
 
 {-| Fixtures shared by the unit-test modules (the `*/Test.elm` files).
@@ -24,24 +37,32 @@ import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounte
 import Backend.Measurement.Model
     exposing
         ( AcuteIllnessMeasurements
+        , ChildNutritionSign
+        , FollowUpOption(..)
         , Gender(..)
         , GlucoseValue
         , LaboratoryTest
         , LabsResultsValue
         , Measurement
+        , NutritionAssessment(..)
+        , NutritionAssessmentRewrites
+        , NutritionFollowUpValue
+        , NutritionMeasurements
+        , NutritionValue
         , TestExecutionNote(..)
         , TuberculosisMeasurements
         , UrineDipstickTestValue
         , VitalsValue
         , WellChildMeasurements
         )
+import Backend.Measurement.Utils exposing (nutritionAssessmentToString, nutritionSignToString)
 import Backend.Person.Model exposing (Person)
 import Date
-import EverySet
+import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (Html, div)
-import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
+import Restful.Endpoint exposing (EntityUuid, fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..), SyncInfoStatus(..))
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -123,9 +144,17 @@ unifies with each concrete measurements field type.
 
 -}
 wrapMeasurement : NominalDate -> value -> Maybe ( EntityUuid id, Measurement encounter value )
-wrapMeasurement dateMeasured value =
+wrapMeasurement =
+    wrapMeasurementWithId "dummy-id"
+
+
+{-| `wrapMeasurement` with the entity id given, for tests that must tell two
+saved records apart (for example the nutrition signs and the follow-up).
+-}
+wrapMeasurementWithId : String -> NominalDate -> value -> Maybe ( EntityUuid id, Measurement encounter value )
+wrapMeasurementWithId id dateMeasured value =
     Just
-        ( toEntityUuid "dummy-id"
+        ( toEntityUuid id
         , { dateMeasured = dateMeasured
           , nurse = Nothing
           , healthCenter = Nothing
@@ -172,6 +201,167 @@ urineGlucoseValue glucose =
     , ketone = Nothing
     , bilirubin = Nothing
     }
+
+
+emptyNutritionMeasurements : NutritionMeasurements
+emptyNutritionMeasurements =
+    { muac = Nothing
+    , height = Nothing
+    , nutrition = Nothing
+    , photo = Nothing
+    , weight = Nothing
+    , sendToHC = Nothing
+    , healthEducation = Nothing
+    , contributingFactors = Nothing
+    , followUp = Nothing
+    , ncda = Nothing
+    }
+
+
+{-| The nutrition measurements of one visit, in the same words for Nutrition
+(individual), a group session and Well Child. Each program's tests turn it
+into that program's measurements.
+
+`signs` holds the nutrition signs together with the assessment stored with
+them. `followUp` holds the assessment stored on the follow-up; `Nothing` means
+there is no follow-up yet. `headCircumference` is used by Well Child only, and
+`height` is not mandatory in a group session.
+
+-}
+type alias NutritionAssessmentVisit =
+    { height : Maybe Float
+    , headCircumference : Maybe Float
+    , muac : Maybe Float
+    , signs : Maybe ( List ChildNutritionSign, List NutritionAssessment )
+    , weight : Maybe Float
+    , followUp : Maybe (List NutritionAssessment)
+    }
+
+
+emptyNutritionAssessmentVisit : NutritionAssessmentVisit
+emptyNutritionAssessmentVisit =
+    { height = Nothing
+    , headCircumference = Nothing
+    , muac = Nothing
+    , signs = Nothing
+    , weight = Nothing
+    , followUp = Nothing
+    }
+
+
+{-| The id a visit's nutrition signs record is saved under.
+-}
+signsRecordId : String
+signsRecordId =
+    "nutrition"
+
+
+{-| The id a visit's follow-up record is saved under.
+-}
+followUpRecordId : String
+followUpRecordId =
+    "follow-up"
+
+
+{-| The nutrition signs record of a visit: the signs, and the assessment
+stored with them.
+-}
+visitSignsValue : ( List ChildNutritionSign, List NutritionAssessment ) -> NutritionValue
+visitSignsValue ( signs, stored ) =
+    { signs = EverySet.fromList signs
+    , assesment = EverySet.fromList stored
+    }
+
+
+{-| The follow-up record of a visit, follow up in one week, with the given
+assessment stored on it.
+-}
+visitFollowUpValue : List NutritionAssessment -> NutritionFollowUpValue
+visitFollowUpValue stored =
+    { options = EverySet.singleton OneWeek
+    , resolutionDate = Nothing
+    , assesment = EverySet.fromList stored
+    }
+
+
+{-| The expected rewrite of the record stored with the signs: the same
+record, the same signs, storing the given assessment (as `storedAssessment`
+gives it).
+-}
+signsRewritten : List ChildNutritionSign -> List String -> Maybe { id : String, signs : List String, assessment : List String }
+signsRewritten signs assessment =
+    Just
+        { id = signsRecordId
+        , signs = List.map nutritionSignToString signs |> List.sort
+        , assessment = assessment
+        }
+
+
+{-| The expected rewrite of the follow-up: the same record, the same option,
+storing the given assessment.
+-}
+followUpRewritten : List String -> Maybe { id : String, options : List FollowUpOption, assessment : List String }
+followUpRewritten assessment =
+    Just
+        { id = followUpRecordId
+        , options = [ OneWeek ]
+        , assessment = assessment
+        }
+
+
+{-| An assessment as the server keeps it: the names only, sorted, so
+`AssesmentMalnutritionSigns [ Edema ]` is "malnutrition-signs". An empty set
+and `NoNutritionAssessment` both read as "none", the stored shape that means
+"no assessment".
+-}
+storedAssessment : EverySet NutritionAssessment -> List String
+storedAssessment assessment =
+    if EverySet.isEmpty assessment then
+        [ nutritionAssessmentToString NoNutritionAssessment ]
+
+    else
+        EverySet.toList assessment
+            |> List.map nutritionAssessmentToString
+            |> List.sort
+
+
+{-| What `nutritionAssessmentRewrites` returned, in a shape that compares the
+same for all three programs: entity ids as strings, assessments as the
+server keeps them (`storedAssessment`), signs sorted. The popup keeps the full
+assessment, signs included, sorted by name.
+-}
+type alias RewritesOutcome =
+    { popup : List NutritionAssessment
+    , nutrition : Maybe { id : String, signs : List String, assessment : List String }
+    , followUp : Maybe { id : String, options : List FollowUpOption, assessment : List String }
+    }
+
+
+rewritesOutcome : Maybe (NutritionAssessmentRewrites (EntityUuid a) (EntityUuid b)) -> Maybe RewritesOutcome
+rewritesOutcome =
+    Maybe.map
+        (\rewrites ->
+            { popup = List.sortBy nutritionAssessmentToString rewrites.assessment
+            , nutrition =
+                Maybe.map
+                    (\( id, value ) ->
+                        { id = fromEntityUuid id
+                        , signs = EverySet.toList value.signs |> List.map nutritionSignToString |> List.sort
+                        , assessment = storedAssessment value.assesment
+                        }
+                    )
+                    rewrites.nutrition
+            , followUp =
+                Maybe.map
+                    (\( id, value ) ->
+                        { id = fromEntityUuid id
+                        , options = EverySet.toList value.options
+                        , assessment = storedAssessment value.assesment
+                        }
+                    )
+                    rewrites.followUp
+            }
+        )
 
 
 emptyAcuteIllnessMeasurements : AcuteIllnessMeasurements
