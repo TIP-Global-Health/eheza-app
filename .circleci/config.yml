@@ -109,6 +109,9 @@ jobs:
           name: Run standalone name sanitize tests
           command: php server/hedley/modules/custom/hedley_restful/tests/run_name_sanitize_tests.php
       - run:
+          name: Run standalone upload text tests
+          command: php server/hedley/modules/custom/hedley_restful/tests/run_upload_text_tests.php
+      - run:
           name: Run standalone Prenatal completion tests
           command: php server/hedley/modules/custom/hedley_reports/tests/run_prenatal_completion_tests.php
       - run:
