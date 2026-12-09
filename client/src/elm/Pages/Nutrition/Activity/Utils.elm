@@ -14,7 +14,6 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionActivity.Model exposing (NutritionActivity(..))
 import Backend.NutritionEncounter.Utils
 import Backend.Person.Utils exposing (ageInMonths)
-import Backend.Utils exposing (everySetsEqual)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import Maybe.Extra exposing (isJust)
@@ -141,36 +140,14 @@ nutritionAssessmentRewrites :
     -> Bool
     -> ModelIndexedDb
     -> AssembledData
-    -> AssembledData
     -> Maybe (NutritionAssessmentRewrites NutritionNutritionId NutritionFollowUpId)
-nutritionAssessmentRewrites currentDate zscores features isChw db assembledBefore assembledAfter =
-    if mandatoryActivitiesCompleted currentDate zscores features isChw assembledAfter db then
-        let
-            assessmentBefore =
-                generateNutritionAssessment currentDate zscores db assembledBefore
-                    |> Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend
-
-            assessment =
-                generateNutritionAssessment currentDate zscores db assembledAfter
-
-            assessmentForBackend =
-                Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend assessment
-
-            rewrite =
-                Maybe.andThen
-                    (\( measurementId, measurement ) ->
-                        if everySetsEqual assessmentBefore assessmentForBackend then
-                            Nothing
-
-                        else
-                            Just ( measurementId, measurement.value |> (\value -> { value | assesment = assessmentForBackend }) )
-                    )
-        in
-        Just
-            { assessment = assessment
-            , nutrition = rewrite assembledAfter.measurements.nutrition
-            , followUp = rewrite assembledAfter.measurements.followUp
-            }
+nutritionAssessmentRewrites currentDate zscores features isChw db assembled =
+    if mandatoryActivitiesCompleted currentDate zscores features isChw assembled db then
+        Just <|
+            Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (generateNutritionAssessment currentDate zscores db assembled)
+                assembled.measurements.nutrition
+                assembled.measurements.followUp
 
     else
         Nothing

@@ -1,4 +1,4 @@
-module Backend.NutritionEncounter.Utils exposing (calculateZScoreWeightForAge, generateIndividualChildScoreboardMeasurementsForChild, generateIndividualNutritionMeasurementsForChild, generateIndividualWellChildMeasurementsForChild, generateNutritionAssessment, getAcuteIllnessEncountersForParticipant, getChildScoreboardEncountersForParticipant, getChildScoreboardEncountersForPerson, getHIVEncountersForParticipant, getHomeVisitEncountersForParticipant, getHomeVisitEncountersForPerson, getNCDEncountersForParticipant, getNCDEncountersForPerson, getNewbornExamPregnancySummary, getNutritionEncountersForParticipant, getNutritionEncountersForPerson, getParticipantEncountersByEncounterType, getPrenatalEncountersForParticipant, getTuberculosisEncountersForParticipant, getWellChildEncountersForParticipant, getWellChildEncountersForPerson, nutritionAssessmentForBackend, resolveAllWeightMeasurementsForChild, resolveLatestValue, resolveNCDANeverFilled, resolveNCDANotFilledAfterAgeOfSixMonths, resolvePreviousValuesSetForChild, zScoreWeightForAgeModerate, zScoreWeightForAgeSevere)
+module Backend.NutritionEncounter.Utils exposing (assessmentRewritesFor, calculateZScoreWeightForAge, generateIndividualChildScoreboardMeasurementsForChild, generateIndividualNutritionMeasurementsForChild, generateIndividualWellChildMeasurementsForChild, generateNutritionAssessment, getAcuteIllnessEncountersForParticipant, getChildScoreboardEncountersForParticipant, getChildScoreboardEncountersForPerson, getHIVEncountersForParticipant, getHomeVisitEncountersForParticipant, getHomeVisitEncountersForPerson, getNCDEncountersForParticipant, getNCDEncountersForPerson, getNewbornExamPregnancySummary, getNutritionEncountersForParticipant, getNutritionEncountersForPerson, getParticipantEncountersByEncounterType, getPrenatalEncountersForParticipant, getTuberculosisEncountersForParticipant, getWellChildEncountersForParticipant, getWellChildEncountersForPerson, nutritionAssessmentForBackend, resolveAllWeightMeasurementsForChild, resolveLatestValue, resolveNCDANeverFilled, resolveNCDANotFilledAfterAgeOfSixMonths, resolvePreviousValuesSetForChild, zScoreWeightForAgeModerate, zScoreWeightForAgeSevere)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (AcuteIllnessEncounter)
@@ -26,7 +26,7 @@ import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonths)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter)
 import Backend.TuberculosisEncounter.Model exposing (TuberculosisEncounter)
-import Backend.Utils exposing (resolveIndividualParticipantsForPerson)
+import Backend.Utils exposing (everySetsEqual, resolveIndividualParticipantsForPerson)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounter)
 import Date exposing (Unit(..))
 import EverySet exposing (EverySet)
@@ -673,6 +673,52 @@ muacSevere muac =
 muacModerate : MuacInCm -> Bool
 muacModerate muac =
     muacIndicationForChild muac == ColorAlertYellow
+
+
+{-| The assessment, and each stored copy that differs from it, rewritten.
+Empty counts as "none"; malnutrition signs are ignored, as they are read back
+from the record's own signs.
+-}
+assessmentRewritesFor :
+    List NutritionAssessment
+    -> Maybe ( nutritionId, { a | value : NutritionValue } )
+    -> Maybe ( followUpId, { b | value : NutritionFollowUpValue } )
+    -> NutritionAssessmentRewrites nutritionId followUpId
+assessmentRewritesFor assessment nutrition followUp =
+    let
+        assessmentForBackend =
+            nutritionAssessmentForBackend assessment
+
+        asStored =
+            ifEverySetEmpty NoNutritionAssessment
+                >> EverySet.map
+                    (\value ->
+                        case value of
+                            AssesmentMalnutritionSigns _ ->
+                                AssesmentMalnutritionSigns []
+
+                            _ ->
+                                value
+                    )
+
+        rewrite =
+            Maybe.andThen
+                (\( measurementId, measurement ) ->
+                    let
+                        value =
+                            measurement.value
+                    in
+                    if everySetsEqual (asStored value.assesment) (asStored assessmentForBackend) then
+                        Nothing
+
+                    else
+                        Just ( measurementId, { value | assesment = assessmentForBackend } )
+                )
+    in
+    { assessment = assessment
+    , nutrition = rewrite nutrition
+    , followUp = rewrite followUp
+    }
 
 
 nutritionAssessmentForBackend : List NutritionAssessment -> EverySet NutritionAssessment

@@ -513,13 +513,12 @@ nutritionAssessmentRewritesTests =
             , previousMeasurementsWithDates = []
             }
 
-        rewritesWith person skippedForms before after =
+        rewritesWith person skippedForms after =
             nutritionAssessmentRewrites today
                 ZScore.Model.emptyModel
                 EverySet.empty
                 False
                 { emptyModelIndexedDb | people = Dict.singleton childId (Success person) }
-                (assembledFor person skippedForms before)
                 (assembledFor person skippedForms after)
                 |> rewritesOutcome
 
@@ -546,7 +545,7 @@ nutritionAssessmentRewritesTests =
                             , weight = Just 9
                         }
                 in
-                rewrites { after | weight = Nothing } after
+                rewrites after
                     |> Expect.equal
                         (Just
                             { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
@@ -569,7 +568,7 @@ nutritionAssessmentRewritesTests =
                             , weight = Just 9
                         }
                 in
-                rewrites { after | weight = Nothing } after
+                rewrites after
                     |> Expect.equal
                         (Just
                             { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
@@ -589,7 +588,7 @@ nutritionAssessmentRewritesTests =
                             , weight = Just 5
                         }
                 in
-                rewritesWith infant EverySet.empty { after | weight = Nothing } after
+                rewritesWith infant EverySet.empty after
                     |> Expect.equal
                         (Just
                             { popup = [ AssesmentMalnutritionSigns [ Apathy, PoorAppetite ] ]
@@ -609,7 +608,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | height = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
@@ -630,7 +629,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewritesWith child (EverySet.singleton SkippedHeight) { after | weight = Nothing } after
+                    rewritesWith child (EverySet.singleton SkippedHeight) after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
@@ -652,7 +651,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | muac = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
@@ -674,7 +673,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | signs = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
@@ -699,7 +698,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | weight = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = []
@@ -718,7 +717,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | weight = Nothing } after
+                    rewrites after
                         |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
             , test "Individual Nutrition: when there is no assessment, an empty copy stored with the signs already means \"no assessment\", and nothing is saved" <|
                 \_ ->
@@ -731,7 +730,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | weight = Nothing } after
+                    rewrites after
                         |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
             ]
         , describe "editing a measurement"
@@ -749,7 +748,7 @@ nutritionAssessmentRewritesTests =
                                 , followUp = Just severe
                             }
                     in
-                    rewrites { after | muac = Just 11 } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = []
@@ -775,7 +774,7 @@ nutritionAssessmentRewritesTests =
                                 , followUp = Just moderate
                             }
                     in
-                    rewrites { after | muac = Just 12 } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = severe
@@ -800,7 +799,7 @@ nutritionAssessmentRewritesTests =
                                 , followUp = Just severe
                             }
                     in
-                    rewrites { after | weight = Just 9 } after
+                    rewrites after
                         |> Expect.equal (Just { popup = severe, nutrition = Nothing, followUp = Nothing })
 
             -- The follow-up was saved from Next Steps with the right
@@ -818,7 +817,7 @@ nutritionAssessmentRewritesTests =
                                 , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
                             }
                     in
-                    rewrites { after | height = Just 75 } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
@@ -846,7 +845,7 @@ nutritionAssessmentRewritesTests =
                                 , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
                             }
                     in
-                    rewrites { after | weight = Just 9 } after
+                    rewrites after
                         |> Expect.equal (Just { popup = [ AssesmentMalnutritionSigns [ Edema ] ], nutrition = Nothing, followUp = Nothing })
             ]
         , test "Individual Nutrition: while a mandatory measurement is missing, there is nothing to show or save" <|
@@ -859,6 +858,6 @@ nutritionAssessmentRewritesTests =
                             , weight = Just 9
                         }
                 in
-                rewrites { after | weight = Nothing } after
+                rewrites after
                     |> Expect.equal Nothing
         ]

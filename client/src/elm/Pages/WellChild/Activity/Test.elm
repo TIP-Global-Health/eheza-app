@@ -2485,7 +2485,7 @@ nutritionAssessmentRewritesTests =
             , vaccinationProgress = Dict.empty
             }
 
-        rewritesAt encounterType ageInMonths before after =
+        rewritesAt encounterType ageInMonths after =
             let
                 person =
                     testChild (Date.add Date.Months -ageInMonths today)
@@ -2496,8 +2496,6 @@ nutritionAssessmentRewritesTests =
             Pages.WellChild.Activity.Utils.nutritionAssessmentRewrites today
                 ZScore.Model.emptyModel
                 db
-                db
-                (assembledFor encounterType person before)
                 (assembledFor encounterType person after)
                 |> rewritesOutcome
 
@@ -2531,11 +2529,11 @@ nutritionAssessmentRewritesTests =
         [ describe "in any activity order"
             [ test "Well Child visit: entering Height, Head Circumference, MUAC, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
                 \_ ->
-                    rewrites { edemaFirstSaved | weight = Nothing } edemaFirstSaved
+                    rewrites edemaFirstSaved
                         |> Expect.equal edemaRewritten
             , test "Well Child visit: entering Height, MUAC, Nutrition signs, Weight, then Head Circumference, ends with the assessment stored with the signs matching the one in the warning popup" <|
                 \_ ->
-                    rewrites { edemaFirstSaved | headCircumference = Nothing } edemaFirstSaved
+                    rewrites edemaFirstSaved
                         |> Expect.equal edemaRewritten
 
             -- MUAC last changes the assessment, from the signs alone to a
@@ -2546,7 +2544,7 @@ nutritionAssessmentRewritesTests =
                         after =
                             { edemaFirstSaved | muac = Just 11 }
                     in
-                    rewrites { after | muac = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
@@ -2566,7 +2564,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 4
                             }
                     in
-                    rewritesAt NewbornExam 1 { after | weight = Nothing } after
+                    rewritesAt NewbornExam 1 after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentMalnutritionSigns [ Apathy ] ]
@@ -2585,7 +2583,7 @@ nutritionAssessmentRewritesTests =
                     after =
                         { edemaFirstSaved | signs = Just ( [ NormalChildNutrition ], [ AssesmentAcuteMalnutritionModerate, AssesmentDangerSignsNotPresent ] ) }
                 in
-                rewrites { after | weight = Nothing } after
+                rewrites after
                     |> Expect.equal
                         (Just
                             { popup = []
@@ -2605,7 +2603,7 @@ nutritionAssessmentRewritesTests =
                             , followUp = Just severe
                         }
                 in
-                rewrites { after | muac = Just 11 } after
+                rewrites after
                     |> Expect.equal
                         (Just
                             { popup = []
@@ -2627,7 +2625,7 @@ nutritionAssessmentRewritesTests =
                             , followUp = Just severe
                         }
                 in
-                rewrites { after | weight = Just 9 } after
+                rewrites after
                     |> Expect.equal (Just { popup = severe, nutrition = Nothing, followUp = Nothing })
 
         -- The follow-up was saved from Next Steps with the right
@@ -2642,10 +2640,10 @@ nutritionAssessmentRewritesTests =
                             , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
                         }
                 in
-                rewrites { after | height = Just 75 } after
+                rewrites after
                     |> Expect.equal edemaRewritten
         , test "Well Child visit: while a mandatory task is missing, there is nothing to save" <|
             \_ ->
-                rewrites { edemaFirstSaved | weight = Nothing, headCircumference = Nothing } { edemaFirstSaved | weight = Nothing }
+                rewrites { edemaFirstSaved | weight = Nothing }
                     |> Expect.equal Nothing
         ]

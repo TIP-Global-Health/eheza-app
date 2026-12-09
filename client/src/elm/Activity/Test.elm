@@ -81,14 +81,13 @@ nutritionAssessmentRewritesTests =
         child =
             testChild (Date.add Date.Months -12 today)
 
-        rewrites before after =
+        rewrites after =
             nutritionAssessmentRewrites today
                 ZScore.Model.emptyModel
                 EverySet.empty
                 False
                 childId
                 { emptyModelIndexedDb | people = Dict.singleton childId (Success child) }
-                (sessionWith today childId child before)
                 (sessionWith today childId child after)
                 |> rewritesOutcome
 
@@ -110,7 +109,7 @@ nutritionAssessmentRewritesTests =
               -- saved with no assessment, then Weight completes the child.
               test "Group session: entering MUAC, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
                 \_ ->
-                    rewrites { edemaFirstSaved | weight = Nothing } edemaFirstSaved
+                    rewrites edemaFirstSaved
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
@@ -131,7 +130,7 @@ nutritionAssessmentRewritesTests =
                                 , weight = Just 9
                             }
                     in
-                    rewrites { after | signs = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = severe
@@ -148,7 +147,7 @@ nutritionAssessmentRewritesTests =
                         after =
                             { edemaFirstSaved | muac = Just 11 }
                     in
-                    rewrites { after | muac = Nothing } after
+                    rewrites after
                         |> Expect.equal
                             (Just
                                 { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
@@ -167,7 +166,7 @@ nutritionAssessmentRewritesTests =
                             , weight = Just 9
                         }
                 in
-                rewrites { after | weight = Nothing } after
+                rewrites after
                     |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
 
         -- Both copies store the severe assessment. MUAC is corrected from
@@ -183,7 +182,7 @@ nutritionAssessmentRewritesTests =
                             , followUp = Just severe
                         }
                 in
-                rewrites { after | muac = Just 11 } after
+                rewrites after
                     |> Expect.equal
                         (Just
                             { popup = []
@@ -205,7 +204,7 @@ nutritionAssessmentRewritesTests =
                             , followUp = Just severe
                         }
                 in
-                rewrites { after | weight = Just 9 } after
+                rewrites after
                     |> Expect.equal (Just { popup = severe, nutrition = Nothing, followUp = Nothing })
 
         -- The follow-up was saved from Next Steps with the right
@@ -220,7 +219,7 @@ nutritionAssessmentRewritesTests =
                             , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
                         }
                 in
-                rewrites { after | height = Nothing } after
+                rewrites after
                     |> Expect.equal
                         (Just
                             { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
@@ -230,7 +229,7 @@ nutritionAssessmentRewritesTests =
                         )
         , test "Group session: while a mandatory activity is missing, there is nothing to show or save" <|
             \_ ->
-                rewrites { edemaFirstSaved | weight = Nothing, muac = Nothing } { edemaFirstSaved | weight = Nothing }
+                rewrites { edemaFirstSaved | weight = Nothing }
                     |> Expect.equal Nothing
         ]
 

@@ -746,13 +746,14 @@ function hedley_admin_get_enabled_features_string() {
 }
 
 /**
- * Copies a nutrition follow-up's assessment onto its nutrition measurement.
+ * Copies a follow-up's assessment onto its nutrition measurement.
  *
- * The follow-up is matched to the nutrition measurement of the same person
- * and encounter (or group session).
+ * Only when they differ, and not when the measurement holds a value the
+ * follow-up lacks. Empty counts as "none".
  *
  * @param object $follow_up
- *   A follow-up node: follow_up (group) or nutrition_follow_up.
+ *   A follow-up node: follow_up (group), nutrition_follow_up or
+ *   well_child_follow_up.
  *
  * @return int|false
  *   The ID of the nutrition measurement it saved, or FALSE when none was saved.
@@ -766,6 +767,10 @@ function hedley_admin_copy_follow_up_assessment($follow_up) {
     'nutrition_follow_up' => [
       'session_field' => 'field_nutrition_encounter',
       'target_type' => 'nutrition_nutrition',
+    ],
+    'well_child_follow_up' => [
+      'session_field' => 'field_well_child_encounter',
+      'target_type' => 'well_child_nutrition',
     ],
   ];
 
@@ -801,6 +806,20 @@ function hedley_admin_copy_follow_up_assessment($follow_up) {
 
   $nutrition_id = key($result['node']);
   $target_wrapper = entity_metadata_wrapper('node', $nutrition_id);
+
+  // The values other than "none", sorted, so the order does not matter.
+  $values = function (array $assessment) {
+    $values = array_values(array_diff($assessment, ['none']));
+    sort($values);
+    return $values;
+  };
+  $from = $values($assessment);
+  $current = $values((array) $target_wrapper->field_nutrition_assesment->value());
+
+  if ($from == $current || array_diff($current, $from)) {
+    return FALSE;
+  }
+
   $target_wrapper->field_nutrition_assesment->set($assessment);
   $target_wrapper->save();
 

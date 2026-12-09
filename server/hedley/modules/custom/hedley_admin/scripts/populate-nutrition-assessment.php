@@ -4,7 +4,7 @@
  * @file
  * Copies the assessment from Follow Up to Nutrition measurement.
  *
- * Handles Group and Individual Nutrition encounters.
+ * Handles Group and Individual Nutrition encounters, and Well Child visits.
  *
  * Execution:
  *   drush scr profiles/hedley/modules/custom/hedley_admin/scripts/populate-nutrition-assessment.php.
@@ -21,7 +21,7 @@ $batch = drush_get_option('batch', 50);
 // Get allowed memory limit.
 $memory_limit = drush_get_option('memory_limit', 800);
 
-$types = ['follow_up', 'nutrition_follow_up'];
+$types = ['follow_up', 'nutrition_follow_up', 'well_child_follow_up'];
 
 foreach ($types as $type) {
   $nid = drush_get_option('nid', 0);

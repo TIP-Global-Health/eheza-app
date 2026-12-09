@@ -22,7 +22,6 @@ import Backend.Person.Model exposing (Person)
 import Backend.PmtctParticipant.Model exposing (AdultActivities(..))
 import Backend.Session.Model exposing (CheckedIn, EditableSession, OfflineSession)
 import Backend.Session.Utils exposing (getChildMeasurementData2, getChildren, getMotherMeasurementData2)
-import Backend.Utils exposing (everySetsEqual)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffMonths)
 import LocalData
@@ -379,43 +378,20 @@ nutritionAssessmentRewrites :
     -> PersonId
     -> ModelIndexedDb
     -> OfflineSession
-    -> OfflineSession
     -> Maybe (NutritionAssessmentRewrites ChildNutritionId FollowUpId)
-nutritionAssessmentRewrites currentDate zscores features isChw childId db offlineSessionBefore offlineSessionAfter =
-    if mandatoryActivitiesCompleted currentDate zscores features offlineSessionAfter childId isChw db then
+nutritionAssessmentRewrites currentDate zscores features isChw childId db offlineSession =
+    if mandatoryActivitiesCompleted currentDate zscores features offlineSession childId isChw db then
         let
-            assessmentBefore =
-                generateNutritionAssessment currentDate zscores childId db offlineSessionBefore
-                    |> Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend
-
-            assessment =
-                generateNutritionAssessment currentDate zscores childId db offlineSessionAfter
-
-            assessmentForBackend =
-                Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend assessment
-
-            measurementsAfter =
-                getChildMeasurementData2 childId offlineSessionAfter
+            currentMeasurement getMeasurement =
+                getChildMeasurementData2 childId offlineSession
                     |> LocalData.toMaybe
-
-            rewrite getMeasurement =
-                if everySetsEqual assessmentBefore assessmentForBackend then
-                    Nothing
-
-                else
-                    Maybe.andThen
-                        (\measurements ->
-                            mapMeasurementData getMeasurement measurements
-                                |> .current
-                                |> Maybe.map (\( measurementId, measurement ) -> ( measurementId, measurement.value |> (\value -> { value | assesment = assessmentForBackend }) ))
-                        )
-                        measurementsAfter
+                    |> Maybe.andThen (mapMeasurementData getMeasurement >> .current)
         in
-        Just
-            { assessment = assessment
-            , nutrition = rewrite .nutrition
-            , followUp = rewrite .followUp
-            }
+        Just <|
+            Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (generateNutritionAssessment currentDate zscores childId db offlineSession)
+                (currentMeasurement .nutrition)
+                (currentMeasurement .followUp)
 
     else
         Nothing

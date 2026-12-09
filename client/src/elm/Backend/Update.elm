@@ -2061,7 +2061,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                             List.foldl (handleRevision currentDate healthCenterId villageId) ( model, False ) revisions
 
                         extraMsgs =
-                            Maybe.map (generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw model newModel)
+                            Maybe.map (generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw newModel)
                                 encounterId
                                 |> Maybe.withDefault []
                     in
@@ -2117,7 +2117,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                             List.foldl (handleRevision currentDate healthCenterId villageId) ( model, False ) revisions
 
                         extraMsgs =
-                            Maybe.map (generateNutritionAssessmentWellChildlMsgs currentDate zscores site model newModel)
+                            Maybe.map (generateNutritionAssessmentWellChildlMsgs currentDate zscores site newModel)
                                 encounterId
                                 |> Maybe.withDefault []
                     in
@@ -8532,57 +8532,56 @@ generateNutritionAssessmentIndividualMsgs :
     -> EverySet SiteFeature
     -> Bool
     -> ModelIndexedDb
-    -> ModelIndexedDb
     -> NutritionEncounterId
     -> List App.Model.Msg
-generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw before after id =
-    Maybe.map2
-        (\assembledBefore assembledAfter ->
-            Pages.Nutrition.Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw after assembledBefore assembledAfter
-                |> Maybe.map
-                    (\rewrites ->
-                        let
-                            personId =
-                                assembledAfter.participant.person
+generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw after id =
+    Pages.Nutrition.Encounter.Utils.generateAssembledData id after
+        |> RemoteData.toMaybe
+        |> Maybe.map
+            (\assembledAfter ->
+                Pages.Nutrition.Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw after assembledAfter
+                    |> Maybe.map
+                        (\rewrites ->
+                            let
+                                personId =
+                                    assembledAfter.participant.person
 
-                            updateAssesmentMsgs =
-                                (Maybe.map
-                                    (\( measurementId, value ) ->
-                                        Backend.NutritionEncounter.Model.SaveFollowUp personId (Just measurementId) value
+                                updateAssesmentMsgs =
+                                    (Maybe.map
+                                        (\( measurementId, value ) ->
+                                            Backend.NutritionEncounter.Model.SaveFollowUp personId (Just measurementId) value
+                                        )
+                                        rewrites.followUp
+                                        |> Maybe.Extra.toList
                                     )
-                                    rewrites.followUp
-                                    |> Maybe.Extra.toList
-                                )
-                                    ++ (Maybe.map
-                                            (\( measurementId, value ) ->
-                                                Backend.NutritionEncounter.Model.SaveNutrition personId (Just measurementId) value
-                                            )
-                                            rewrites.nutrition
-                                            |> Maybe.Extra.toList
-                                       )
-                                    |> List.map (Backend.Model.MsgNutritionEncounter id >> App.Model.MsgIndexedDb)
-                        in
-                        if List.isEmpty rewrites.assessment then
-                            -- No assesment, so, only thing we want to update is the
-                            -- assesment field on Nutrition measurement and FollowUp
-                            -- measurement (if it exists already).
-                            updateAssesmentMsgs
+                                        ++ (Maybe.map
+                                                (\( measurementId, value ) ->
+                                                    Backend.NutritionEncounter.Model.SaveNutrition personId (Just measurementId) value
+                                                )
+                                                rewrites.nutrition
+                                                |> Maybe.Extra.toList
+                                           )
+                                        |> List.map (Backend.Model.MsgNutritionEncounter id >> App.Model.MsgIndexedDb)
+                            in
+                            if List.isEmpty rewrites.assessment then
+                                -- No assesment, so, only thing we want to update is the
+                                -- assesment field on Nutrition measurement and FollowUp
+                                -- measurement (if it exists already).
+                                updateAssesmentMsgs
 
-                        else
-                            updateAssesmentMsgs
-                                ++ [ -- Navigate to Nutrition encounter page.
-                                     App.Model.SetActivePage (UserPage (NutritionActivityPage id Backend.NutritionActivity.Model.NextSteps))
+                            else
+                                updateAssesmentMsgs
+                                    ++ [ -- Navigate to Nutrition encounter page.
+                                         App.Model.SetActivePage (UserPage (NutritionActivityPage id Backend.NutritionActivity.Model.NextSteps))
 
-                                   -- Show warning popup with new assesment.
-                                   , Pages.Nutrition.Activity.Model.SetWarningPopupState rewrites.assessment
-                                        |> App.Model.MsgPageNutritionActivity id Backend.NutritionActivity.Model.NextSteps
-                                        |> App.Model.MsgLoggedIn
-                                   ]
-                    )
-                |> Maybe.withDefault []
-        )
-        (RemoteData.toMaybe <| Pages.Nutrition.Encounter.Utils.generateAssembledData id before)
-        (RemoteData.toMaybe <| Pages.Nutrition.Encounter.Utils.generateAssembledData id after)
+                                       -- Show warning popup with new assesment.
+                                       , Pages.Nutrition.Activity.Model.SetWarningPopupState rewrites.assessment
+                                            |> App.Model.MsgPageNutritionActivity id Backend.NutritionActivity.Model.NextSteps
+                                            |> App.Model.MsgLoggedIn
+                                       ]
+                        )
+                    |> Maybe.withDefault []
+            )
         |> Maybe.withDefault []
 
 
@@ -8607,7 +8606,7 @@ generateNutritionAssessmentGroupMsgs currentDate zscores features isChw childId 
                     offlineSessionAfter =
                         mapChildMeasurementsAtOfflineSession childId updateFunc session.offlineSession
                 in
-                Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw childId db session.offlineSession offlineSessionAfter
+                Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw childId db offlineSessionAfter
             )
         |> Maybe.map
             (\rewrites ->
@@ -8676,39 +8675,38 @@ generateNutritionAssessmentWellChildlMsgs :
     -> ZScore.Model.Model
     -> Site
     -> ModelIndexedDb
-    -> ModelIndexedDb
     -> WellChildEncounterId
     -> List App.Model.Msg
-generateNutritionAssessmentWellChildlMsgs currentDate zscores site before after id =
-    Maybe.map2
-        (\assembledBefore assembledAfter ->
-            Pages.WellChild.Activity.Utils.nutritionAssessmentRewrites currentDate zscores before after assembledBefore assembledAfter
-                |> Maybe.map
-                    (\rewrites ->
-                        let
-                            personId =
-                                assembledAfter.participant.person
-                        in
-                        (Maybe.map
-                            (\( measurementId, value ) ->
-                                Backend.WellChildEncounter.Model.SaveFollowUp personId (Just measurementId) value
+generateNutritionAssessmentWellChildlMsgs currentDate zscores site after id =
+    Pages.WellChild.Encounter.Utils.generateAssembledData site id after
+        |> RemoteData.toMaybe
+        |> Maybe.map
+            (\assembledAfter ->
+                Pages.WellChild.Activity.Utils.nutritionAssessmentRewrites currentDate zscores after assembledAfter
+                    |> Maybe.map
+                        (\rewrites ->
+                            let
+                                personId =
+                                    assembledAfter.participant.person
+                            in
+                            (Maybe.map
+                                (\( measurementId, value ) ->
+                                    Backend.WellChildEncounter.Model.SaveFollowUp personId (Just measurementId) value
+                                )
+                                rewrites.followUp
+                                |> Maybe.Extra.toList
                             )
-                            rewrites.followUp
-                            |> Maybe.Extra.toList
+                                ++ (Maybe.map
+                                        (\( measurementId, value ) ->
+                                            Backend.WellChildEncounter.Model.SaveNutrition personId (Just measurementId) value
+                                        )
+                                        rewrites.nutrition
+                                        |> Maybe.Extra.toList
+                                   )
+                                |> List.map (Backend.Model.MsgWellChildEncounter id >> App.Model.MsgIndexedDb)
                         )
-                            ++ (Maybe.map
-                                    (\( measurementId, value ) ->
-                                        Backend.WellChildEncounter.Model.SaveNutrition personId (Just measurementId) value
-                                    )
-                                    rewrites.nutrition
-                                    |> Maybe.Extra.toList
-                               )
-                            |> List.map (Backend.Model.MsgWellChildEncounter id >> App.Model.MsgIndexedDb)
-                    )
-                |> Maybe.withDefault []
-        )
-        (RemoteData.toMaybe <| Pages.WellChild.Encounter.Utils.generateAssembledData site id before)
-        (RemoteData.toMaybe <| Pages.WellChild.Encounter.Utils.generateAssembledData site id after)
+                    |> Maybe.withDefault []
+            )
         |> Maybe.withDefault []
 
 

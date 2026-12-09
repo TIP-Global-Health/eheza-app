@@ -15,7 +15,6 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
 import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonthsReached, personAgeInMonthsReached)
-import Backend.Utils exposing (everySetsEqual)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..))
 import Date exposing (Unit(..))
@@ -443,38 +442,15 @@ nutritionAssessmentRewrites :
     NominalDate
     -> ZScore.Model.Model
     -> ModelIndexedDb
-    -> ModelIndexedDb
-    -> AssembledData
     -> AssembledData
     -> Maybe (NutritionAssessmentRewrites WellChildNutritionId WellChildFollowUpId)
-nutritionAssessmentRewrites currentDate zscores dbBefore dbAfter assembledBefore assembledAfter =
-    if mandatoryNutritionAssessmentTasksCompleted currentDate assembledAfter then
-        let
-            assessmentBefore =
-                generateNutritionAssessment currentDate zscores dbBefore assembledBefore
-                    |> Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend
-
-            assessment =
-                generateNutritionAssessment currentDate zscores dbAfter assembledAfter
-
-            assessmentForBackend =
-                Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend assessment
-
-            rewrite =
-                Maybe.andThen
-                    (\( measurementId, measurement ) ->
-                        if everySetsEqual assessmentBefore assessmentForBackend then
-                            Nothing
-
-                        else
-                            Just ( measurementId, measurement.value |> (\value -> { value | assesment = assessmentForBackend }) )
-                    )
-        in
-        Just
-            { assessment = assessment
-            , nutrition = rewrite assembledAfter.measurements.nutrition
-            , followUp = rewrite assembledAfter.measurements.followUp
-            }
+nutritionAssessmentRewrites currentDate zscores db assembled =
+    if mandatoryNutritionAssessmentTasksCompleted currentDate assembled then
+        Just <|
+            Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (generateNutritionAssessment currentDate zscores db assembled)
+                assembled.measurements.nutrition
+                assembled.measurements.followUp
 
     else
         Nothing
