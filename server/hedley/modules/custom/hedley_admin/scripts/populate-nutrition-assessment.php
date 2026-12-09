@@ -21,24 +21,10 @@ $batch = drush_get_option('batch', 50);
 // Get allowed memory limit.
 $memory_limit = drush_get_option('memory_limit', 800);
 
-$config = [
-  // Group Encounter.
-  'follow_up' => [
-    'session_field' => 'field_session',
-    'target_type' => 'nutrition',
-  ],
-  // Nutrition Encounter.
-  'nutrition_follow_up' => [
-    'session_field' => 'field_nutrition_encounter',
-    'target_type' => 'nutrition_nutrition',
-  ],
-];
+$types = ['follow_up', 'nutrition_follow_up'];
 
-foreach ($config as $type => $data) {
+foreach ($types as $type) {
   $nid = drush_get_option('nid', 0);
-
-  $session_field = $data['session_field'];
-  $target_type = $data['target_type'];
 
   $base_query = base_query_for_bundle($type);
   $count_query = clone $base_query;
@@ -76,39 +62,11 @@ foreach ($config as $type => $data) {
     $ids = array_keys($result['node']);
     $nodes = node_load_multiple($ids);
     foreach ($nodes as $node) {
-      $wrapper = entity_metadata_wrapper('node', $node);
-      $person_id = $wrapper->field_person->getIdentifier();
-      $session_id = $wrapper->{$session_field}->getIdentifier();
-      $assessment = $wrapper->field_nutrition_assesment->value();
-
-      if (empty($person_id) || empty($session_id) || empty($assessment)) {
-        continue;
+      $nutrition_id = hedley_admin_copy_follow_up_assessment($node);
+      if ($nutrition_id) {
+        $updated++;
+        wlog("Follow Up ID: $node->nid => Nutrition ID: $nutrition_id");
       }
-
-      // Trace Nutrition measurement for the Follow up.
-      $trace_query = hedley_general_create_entity_field_query_excluding_deleted();
-      $trace_query
-        ->entityCondition('entity_type', 'node')
-        ->propertyCondition('type', $target_type)
-        ->propertyCondition('status', NODE_PUBLISHED)
-        ->fieldCondition('field_person', 'target_id', $person_id)
-        ->fieldCondition($session_field, 'target_id', $session_id)
-        ->range(0, $batch);
-
-      $result = $trace_query->execute();
-
-      if (empty($result['node'])) {
-        // Nutrition measurement was not located for the Follow Up.
-        continue;
-      }
-
-      $nutrition_id = key($result['node']);
-      $target_wrapper = entity_metadata_wrapper('node', $nutrition_id);
-      $target_wrapper->field_nutrition_assesment->set($assessment);
-      $target_wrapper->save();
-      $updated++;
-
-      wlog("Follow Up ID: $node->nid => Nutrition ID: $nutrition_id");
     }
 
     $nid = end($ids);
@@ -124,7 +82,7 @@ foreach ($config as $type => $data) {
   }
 
   drush_print('');
-  drush_print("Updated Assessment for $updated nodes of type $target_type.");
+  drush_print("Updated Assessment for $updated nodes from $type.");
   drush_print('');
 }
 
