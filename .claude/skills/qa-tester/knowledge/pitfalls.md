@@ -1476,3 +1476,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** none here; caught while writing (PR #2674). After "No then Yes", develop's form is already complete, so a script that then answers the follow-up would hide what develop saves.
 - **Wrong conclusion:** the same taps on both builds make a fair control.
 - **Rule:** where the PR leaves a question unanswered, branch on the form's Save state: save it as it stands when Save is on (develop), answer it only when Save is off.
+
+## A `return` in a body file that is not last (met again, twice)
+
+- **Symptom:** a popup stayed open after a fixture chain, and a recorded test stopped after its first part, leaving a short video to delete (PR #2675).
+- **Wrong conclusion:** the later files ran. Two body files ended with `return`, so the files chained after them never ran.
+- **Rule:** the same pit as "A `return` in a body file wrapped in `{ … }`". Before every chain, `grep -c '^return' <files>`; only the last file may hold one.
+
+## Finding a child's device record by a name that starts its mother's
+
+- **Symptom:** a group child's device rows read empty although its Nutrition save had gone out (PR #2675, develop control).
+- **Wrong conclusion:** the save stored nothing.
+- **Rule:** a `shards` search with `label.includes('<child>')` can pick the mother "<child>Mom" first. Match the person's label exactly (`'E2ETest ' + name`).
+
+## Comparing only stored values in a hold row about rewrites
+
+- **Symptom:** none; caught by the save count. After a weight edit both builds stored the same copies, but the PR saved the follow-up twice (PR #2675, test 2).
+- **Wrong conclusion:** equal stored records mean "same as develop".
+- **Rule:** when a diff changes when records are re-saved, log every non-GET `/sw/nodes/` request per step (`context.on('request')`, with its body) on both builds, and compare the counts.
