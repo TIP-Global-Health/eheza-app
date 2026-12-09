@@ -39,10 +39,8 @@ import Backend.Measurement.Model
         )
 import Backend.Measurement.Utils
     exposing
-        ( getMeasurementValueFunc
-        , labsResultsTestAddedMsgs
+        ( labsResultsTestAddedMsgs
         , mapChildMeasurementsAtOfflineSession
-        , mapMeasurementData
         , splitChildMeasurements
         , splitMotherMeasurements
         , testPerformedByExecutionNote
@@ -56,7 +54,6 @@ import Backend.Nurse.Update
 import Backend.NutritionActivity.Model
 import Backend.NutritionEncounter.Model exposing (emptyNutritionEncounter)
 import Backend.NutritionEncounter.Update
-import Backend.NutritionEncounter.Utils exposing (nutritionAssessmentForBackend)
 import Backend.Person.Model exposing (Initiator(..), PatchPersonInitator(..), Person)
 import Backend.Person.Utils exposing (ageInMonths, ageInMonthsReached, graduatingAgeInMonth, groupTakesChildOfAnyAge)
 import Backend.PmtctParticipant.Model exposing (AdultActivities(..))
@@ -76,7 +73,7 @@ import Backend.ResilienceSurvey.Model
 import Backend.ResilienceSurvey.Update
 import Backend.Session.Model exposing (CheckedIn, EditableSession, OfflineSession)
 import Backend.Session.Update
-import Backend.Session.Utils exposing (getChildMeasurementData2, getMyMother)
+import Backend.Session.Utils exposing (getMyMother)
 import Backend.StockUpdate.Model
 import Backend.StockUpdate.Update
 import Backend.StockUpdate.Utils exposing (generateStockManagementData, resolveVillageStockManagementData)
@@ -84,7 +81,7 @@ import Backend.TraceContact.Model
 import Backend.TraceContact.Update
 import Backend.TuberculosisEncounter.Model
 import Backend.TuberculosisEncounter.Update
-import Backend.Utils exposing (clearFinishedPost, everySetsEqual, gpsCoordinatesEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, resolveMeasurementSlot, storedDiagnosesEqual, sw, updatePersonCaches, updateVillageStockManagementCaches)
+import Backend.Utils exposing (clearFinishedPost, gpsCoordinatesEnabled, isPostInFlight, mapAcuteIllnessMeasurements, mapChildMeasurements, mapChildScoreboardMeasurements, mapFamilyNutritionMeasurements, mapFollowUpMeasurements, mapHIVMeasurements, mapHomeVisitMeasurements, mapMotherMeasurements, mapNCDMeasurements, mapNutritionMeasurements, mapPrenatalMeasurements, mapStockManagementMeasurements, mapTuberculosisMeasurements, mapWellChildMeasurements, resolveMeasurementSlot, storedDiagnosesEqual, sw, updatePersonCaches, updateVillageStockManagementCaches)
 import Backend.Village.Utils exposing (getVillageById, getVillageClinicId)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), emptyWellChildEncounter)
 import Backend.WellChildEncounter.Update
@@ -8541,92 +8538,48 @@ generateNutritionAssessmentIndividualMsgs :
 generateNutritionAssessmentIndividualMsgs currentDate zscores features isChw before after id =
     Maybe.map2
         (\assembledBefore assembledAfter ->
-            let
-                mandatoryActivitiesCompleted =
-                    Pages.Nutrition.Activity.Utils.mandatoryActivitiesCompleted
-                        currentDate
-                        zscores
-                        features
-                        isChw
-                        assembledAfter
-                        after
-            in
-            if not mandatoryActivitiesCompleted then
-                -- Assement is done only when all mandatory measurements were recorded.
-                []
+            Pages.Nutrition.Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw after assembledBefore assembledAfter
+                |> Maybe.map
+                    (\rewrites ->
+                        let
+                            personId =
+                                assembledAfter.participant.person
 
-            else
-                let
-                    assessmentBefore =
-                        Pages.Nutrition.Activity.Utils.generateNutritionAssessment currentDate zscores after assembledBefore
-                            |> nutritionAssessmentForBackend
-
-                    assessmentAfter =
-                        Pages.Nutrition.Activity.Utils.generateNutritionAssessment currentDate zscores after assembledAfter
-
-                    assessmentForBackend =
-                        nutritionAssessmentForBackend assessmentAfter
-
-                    updateAssesmentMsgs =
-                        if assessmentChanged then
-                            let
-                                updateAssesmentOnFollowUpMsg =
-                                    assembledAfter.measurements.followUp
-                                        |> Maybe.map
-                                            (\( measurementId, measurement ) ->
-                                                let
-                                                    updatedValue =
-                                                        measurement.value
-                                                            |> (\value -> { value | assesment = assessmentForBackend })
-                                                in
-                                                Backend.NutritionEncounter.Model.SaveFollowUp assembledAfter.participant.person (Just measurementId) updatedValue
-                                                    |> Backend.Model.MsgNutritionEncounter id
-                                                    |> App.Model.MsgIndexedDb
-                                                    |> List.singleton
+                            updateAssesmentMsgs =
+                                (Maybe.map
+                                    (\( measurementId, value ) ->
+                                        Backend.NutritionEncounter.Model.SaveFollowUp personId (Just measurementId) value
+                                    )
+                                    rewrites.followUp
+                                    |> Maybe.Extra.toList
+                                )
+                                    ++ (Maybe.map
+                                            (\( measurementId, value ) ->
+                                                Backend.NutritionEncounter.Model.SaveNutrition personId (Just measurementId) value
                                             )
-                                        |> Maybe.withDefault []
-
-                                -- Update the assesment field on Nutrition measurement.
-                                updateAssesmentOnNutritionMsg =
-                                    assembledAfter.measurements.nutrition
-                                        |> Maybe.map
-                                            (\( measurementId, measurement ) ->
-                                                let
-                                                    updatedValue =
-                                                        measurement.value
-                                                            |> (\value -> { value | assesment = assessmentForBackend })
-                                                in
-                                                Backend.NutritionEncounter.Model.SaveNutrition assembledAfter.participant.person (Just measurementId) updatedValue
-                                                    |> Backend.Model.MsgNutritionEncounter id
-                                                    |> App.Model.MsgIndexedDb
-                                                    |> List.singleton
-                                            )
-                                        |> Maybe.withDefault []
-                            in
-                            updateAssesmentOnFollowUpMsg ++ updateAssesmentOnNutritionMsg
+                                            rewrites.nutrition
+                                            |> Maybe.Extra.toList
+                                       )
+                                    |> List.map (Backend.Model.MsgNutritionEncounter id >> App.Model.MsgIndexedDb)
+                        in
+                        if List.isEmpty rewrites.assessment then
+                            -- No assesment, so, only thing we want to update is the
+                            -- assesment field on Nutrition measurement and FollowUp
+                            -- measurement (if it exists already).
+                            updateAssesmentMsgs
 
                         else
-                            []
+                            updateAssesmentMsgs
+                                ++ [ -- Navigate to Nutrition encounter page.
+                                     App.Model.SetActivePage (UserPage (NutritionActivityPage id Backend.NutritionActivity.Model.NextSteps))
 
-                    assessmentChanged =
-                        not (everySetsEqual assessmentBefore assessmentForBackend)
-                in
-                if List.isEmpty assessmentAfter then
-                    -- No assesment, so, only thing we want to update is the
-                    -- assesment field on Nutrition measurement and FollowUp
-                    -- measurement (if it exists already).
-                    updateAssesmentMsgs
-
-                else
-                    updateAssesmentMsgs
-                        ++ [ -- Navigate to Nutrition encounter page.
-                             App.Model.SetActivePage (UserPage (NutritionActivityPage id Backend.NutritionActivity.Model.NextSteps))
-
-                           -- Show warning popup with new assesment.
-                           , Pages.Nutrition.Activity.Model.SetWarningPopupState assessmentAfter
-                                |> App.Model.MsgPageNutritionActivity id Backend.NutritionActivity.Model.NextSteps
-                                |> App.Model.MsgLoggedIn
-                           ]
+                                   -- Show warning popup with new assesment.
+                                   , Pages.Nutrition.Activity.Model.SetWarningPopupState rewrites.assessment
+                                        |> App.Model.MsgPageNutritionActivity id Backend.NutritionActivity.Model.NextSteps
+                                        |> App.Model.MsgLoggedIn
+                                   ]
+                    )
+                |> Maybe.withDefault []
         )
         (RemoteData.toMaybe <| Pages.Nutrition.Encounter.Utils.generateAssembledData id before)
         (RemoteData.toMaybe <| Pages.Nutrition.Encounter.Utils.generateAssembledData id after)
@@ -8647,162 +8600,73 @@ generateNutritionAssessmentGroupMsgs :
 generateNutritionAssessmentGroupMsgs currentDate zscores features isChw childId sessionId activePage updateFunc db =
     Dict.get sessionId db.editableSessions
         |> Maybe.andThen RemoteData.toMaybe
-        |> Maybe.map
+        |> Maybe.andThen
             (\session ->
                 let
                     -- We simulate session data after measurement data is performed.
                     offlineSessionAfter =
                         mapChildMeasurementsAtOfflineSession childId updateFunc session.offlineSession
-
-                    mandatoryActivitiesCompleted =
-                        Activity.Utils.mandatoryActivitiesCompleted
-                            currentDate
-                            zscores
-                            features
-                            offlineSessionAfter
-                            childId
-                            isChw
-                            db
                 in
-                if not mandatoryActivitiesCompleted then
-                    []
+                Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw childId db session.offlineSession offlineSessionAfter
+            )
+        |> Maybe.map
+            (\rewrites ->
+                let
+                    updateAssesmentMsgs =
+                        (Maybe.map
+                            (\( measurementId, value ) ->
+                                Backend.Session.Model.UpdateFollowUpAssessment childId (Just measurementId) value
+                            )
+                            rewrites.followUp
+                            |> Maybe.Extra.toList
+                        )
+                            ++ (Maybe.map
+                                    (\( measurementId, value ) ->
+                                        Backend.Session.Model.UpdateNutritionAssessment childId (Just measurementId) value
+                                    )
+                                    rewrites.nutrition
+                                    |> Maybe.Extra.toList
+                               )
+                            |> List.map (Backend.Model.MsgSession sessionId >> App.Model.MsgIndexedDb)
+
+                    activityByActivityMsgs childActivity =
+                        updateAssesmentMsgs
+                            ++ [ App.Model.SetActivePage (UserPage (SessionPage sessionId (NextStepsPage childId (ChildActivity childActivity))))
+                               , Pages.NextSteps.Model.SetWarningPopupState rewrites.assessment
+                                    |> Pages.Session.Model.MsgNextSteps childId (ChildActivity childActivity)
+                                    |> App.Model.MsgPageSession sessionId
+                                    |> App.Model.MsgLoggedIn
+                               ]
+                in
+                if List.isEmpty rewrites.assessment then
+                    -- No assesment, so, only thing we want to update is the
+                    -- assesment field on Nutrition measurement and FollowUp
+                    -- measurement (if it exists already).
+                    updateAssesmentMsgs
 
                 else
-                    let
-                        assessmentBefore =
-                            Activity.Utils.generateNutritionAssessment
-                                currentDate
-                                zscores
-                                childId
-                                db
-                                session.offlineSession
-                                |> nutritionAssessmentForBackend
-
-                        assessmentAfter =
-                            Activity.Utils.generateNutritionAssessment
-                                currentDate
-                                zscores
-                                childId
-                                db
-                                offlineSessionAfter
-
-                        assessmentForBackend =
-                            nutritionAssessmentForBackend assessmentAfter
-
-                        updateAssesmentMsgs =
-                            if assessmentChanged then
-                                let
-                                    measurementsAfter =
-                                        getChildMeasurementData2 childId offlineSessionAfter
-
-                                    updateAssesmentOnFollowUpMsg =
-                                        measurementsAfter
-                                            |> LocalData.unwrap
-                                                []
-                                                (\measurements ->
-                                                    let
-                                                        followUp =
-                                                            mapMeasurementData .followUp measurements
-                                                                |> .current
-
-                                                        followUpValue =
-                                                            getMeasurementValueFunc followUp
-                                                    in
-                                                    Maybe.map
-                                                        (\value ->
-                                                            let
-                                                                followUpId =
-                                                                    Maybe.map Tuple.first followUp
-
-                                                                updatedValue =
-                                                                    { value | assesment = assessmentForBackend }
-                                                            in
-                                                            Backend.Session.Model.UpdateFollowUpAssessment childId followUpId updatedValue
-                                                                |> Backend.Model.MsgSession sessionId
-                                                                |> App.Model.MsgIndexedDb
-                                                                |> List.singleton
-                                                        )
-                                                        followUpValue
-                                                        |> Maybe.withDefault []
-                                                )
-
-                                    updateAssesmentOnNutritionMsg =
-                                        measurementsAfter
-                                            |> LocalData.unwrap
-                                                []
-                                                (\measurements ->
-                                                    let
-                                                        nutrition =
-                                                            mapMeasurementData .nutrition measurements
-                                                                |> .current
-
-                                                        nutritionValue =
-                                                            getMeasurementValueFunc nutrition
-                                                    in
-                                                    Maybe.map
-                                                        (\value ->
-                                                            let
-                                                                nutritionId =
-                                                                    Maybe.map Tuple.first nutrition
-
-                                                                updatedValue =
-                                                                    { value | assesment = assessmentForBackend }
-                                                            in
-                                                            Backend.Session.Model.UpdateNutritionAssessment childId nutritionId updatedValue
-                                                                |> Backend.Model.MsgSession sessionId
-                                                                |> App.Model.MsgIndexedDb
-                                                                |> List.singleton
-                                                        )
-                                                        nutritionValue
-                                                        |> Maybe.withDefault []
-                                                )
-                                in
-                                updateAssesmentOnFollowUpMsg ++ updateAssesmentOnNutritionMsg
-
-                            else
-                                []
-
-                        assessmentChanged =
-                            not (everySetsEqual assessmentBefore assessmentForBackend)
-
-                        activityByActivityMsgs childActivity =
+                    case activePage of
+                        UserPage (SessionPage _ (ChildPage _)) ->
                             updateAssesmentMsgs
-                                ++ [ App.Model.SetActivePage (UserPage (SessionPage sessionId (NextStepsPage childId (ChildActivity childActivity))))
-                                   , Pages.NextSteps.Model.SetWarningPopupState assessmentAfter
-                                        |> Pages.Session.Model.MsgNextSteps childId (ChildActivity childActivity)
+                                ++ [ Pages.Participant.Model.DialogWarning rewrites.assessment
+                                        |> Just
+                                        |> Pages.Participant.Model.SetDialogState
+                                        |> Pages.Session.Model.MsgChild childId
                                         |> App.Model.MsgPageSession sessionId
                                         |> App.Model.MsgLoggedIn
                                    ]
-                    in
-                    if List.isEmpty assessmentAfter then
-                        -- No assesment, so, only thing we want to update is the
-                        -- assesment field on Nutrition measurement and FollowUp
-                        -- measurement (if it exists already).
-                        updateAssesmentMsgs
 
-                    else
-                        case activePage of
-                            UserPage (SessionPage _ (ChildPage _)) ->
-                                updateAssesmentMsgs
-                                    ++ [ Pages.Participant.Model.DialogWarning assessmentAfter
-                                            |> Just
-                                            |> Pages.Participant.Model.SetDialogState
-                                            |> Pages.Session.Model.MsgChild childId
-                                            |> App.Model.MsgPageSession sessionId
-                                            |> App.Model.MsgLoggedIn
-                                       ]
+                        UserPage (SessionPage _ (ActivityPage (ChildActivity Muac))) ->
+                            activityByActivityMsgs Muac
 
-                            UserPage (SessionPage _ (ActivityPage (ChildActivity Muac))) ->
-                                activityByActivityMsgs Muac
+                        UserPage (SessionPage _ (ActivityPage (ChildActivity NutritionSigns))) ->
+                            activityByActivityMsgs NutritionSigns
 
-                            UserPage (SessionPage _ (ActivityPage (ChildActivity NutritionSigns))) ->
-                                activityByActivityMsgs NutritionSigns
+                        UserPage (SessionPage _ (ActivityPage (ChildActivity Weight))) ->
+                            activityByActivityMsgs Weight
 
-                            UserPage (SessionPage _ (ActivityPage (ChildActivity Weight))) ->
-                                activityByActivityMsgs Weight
-
-                            _ ->
-                                []
+                        _ ->
+                            []
             )
         |> Maybe.withDefault []
 
@@ -8818,69 +8682,30 @@ generateNutritionAssessmentWellChildlMsgs :
 generateNutritionAssessmentWellChildlMsgs currentDate zscores site before after id =
     Maybe.map2
         (\assembledBefore assembledAfter ->
-            let
-                mandatoryActivitiesCompleted =
-                    Pages.WellChild.Activity.Utils.mandatoryNutritionAssessmentTasksCompleted
-                        currentDate
-                        assembledAfter
-            in
-            if not mandatoryActivitiesCompleted then
-                -- Assement is done only when all mandatory measurements were recorded.
-                []
-
-            else
-                let
-                    assessmentBefore =
-                        Pages.WellChild.Activity.Utils.generateNutritionAssessment currentDate zscores before assembledBefore
-                            |> nutritionAssessmentForBackend
-
-                    assessmentForBackend =
-                        Pages.WellChild.Activity.Utils.generateNutritionAssessment currentDate zscores after assembledAfter
-                            |> nutritionAssessmentForBackend
-
-                    assessmentChanged =
-                        not (everySetsEqual assessmentBefore assessmentForBackend)
-                in
-                if assessmentChanged then
-                    let
-                        -- Update the assesment field on Follow Up measurement (if it exists already).
-                        updateAssesmentOnFollowUpMsg =
-                            assembledAfter.measurements.followUp
-                                |> Maybe.map
-                                    (\( measurementId, measurement ) ->
-                                        let
-                                            updatedValue =
-                                                measurement.value
-                                                    |> (\value -> { value | assesment = assessmentForBackend })
-                                        in
-                                        Backend.WellChildEncounter.Model.SaveFollowUp assembledAfter.participant.person (Just measurementId) updatedValue
-                                            |> Backend.Model.MsgWellChildEncounter id
-                                            |> App.Model.MsgIndexedDb
-                                            |> List.singleton
+            Pages.WellChild.Activity.Utils.nutritionAssessmentRewrites currentDate zscores before after assembledBefore assembledAfter
+                |> Maybe.map
+                    (\rewrites ->
+                        let
+                            personId =
+                                assembledAfter.participant.person
+                        in
+                        (Maybe.map
+                            (\( measurementId, value ) ->
+                                Backend.WellChildEncounter.Model.SaveFollowUp personId (Just measurementId) value
+                            )
+                            rewrites.followUp
+                            |> Maybe.Extra.toList
+                        )
+                            ++ (Maybe.map
+                                    (\( measurementId, value ) ->
+                                        Backend.WellChildEncounter.Model.SaveNutrition personId (Just measurementId) value
                                     )
-                                |> Maybe.withDefault []
-
-                        -- Update the assesment field on Nutrition measurement.
-                        updateAssesmentOnNutritionMsg =
-                            assembledAfter.measurements.nutrition
-                                |> Maybe.map
-                                    (\( measurementId, measurement ) ->
-                                        let
-                                            updatedValue =
-                                                measurement.value
-                                                    |> (\value -> { value | assesment = assessmentForBackend })
-                                        in
-                                        Backend.WellChildEncounter.Model.SaveNutrition assembledAfter.participant.person (Just measurementId) updatedValue
-                                            |> Backend.Model.MsgWellChildEncounter id
-                                            |> App.Model.MsgIndexedDb
-                                            |> List.singleton
-                                    )
-                                |> Maybe.withDefault []
-                    in
-                    updateAssesmentOnFollowUpMsg ++ updateAssesmentOnNutritionMsg
-
-                else
-                    []
+                                    rewrites.nutrition
+                                    |> Maybe.Extra.toList
+                               )
+                            |> List.map (Backend.Model.MsgWellChildEncounter id >> App.Model.MsgIndexedDb)
+                    )
+                |> Maybe.withDefault []
         )
         (RemoteData.toMaybe <| Pages.WellChild.Encounter.Utils.generateAssembledData site id before)
         (RemoteData.toMaybe <| Pages.WellChild.Encounter.Utils.generateAssembledData site id after)

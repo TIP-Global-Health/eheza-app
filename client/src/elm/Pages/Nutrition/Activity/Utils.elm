@@ -1,8 +1,10 @@
-module Pages.Nutrition.Activity.Utils exposing (activityCompleted, allMandatoryActivities, expectActivity, generateNutritionAssessment, mandatoryActivitiesCompleted, nextStepsTasksCompletedFromTotal)
+module Pages.Nutrition.Activity.Utils exposing (activityCompleted, allMandatoryActivities, expectActivity, generateNutritionAssessment, mandatoryActivitiesCompleted, nextStepsTasksCompletedFromTotal, nutritionAssessmentRewrites)
 
+import Backend.Entities exposing (NutritionFollowUpId, NutritionNutritionId)
 import Backend.Measurement.Model
     exposing
         ( NutritionAssessment
+        , NutritionAssessmentRewrites
         , NutritionMeasurements
         , ReferralFacility(..)
         , SkippedForm(..)
@@ -12,6 +14,7 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionActivity.Model exposing (NutritionActivity(..))
 import Backend.NutritionEncounter.Utils
 import Backend.Person.Utils exposing (ageInMonths)
+import Backend.Utils exposing (everySetsEqual)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import Maybe.Extra exposing (isJust)
@@ -126,6 +129,51 @@ activityCompleted currentDate zscores features isChw assembled db activity =
                         && isJust measurements.contributingFactors
                         && isJust measurements.followUp
                    )
+
+
+{-| Once every mandatory measurement is in, the assessment to show and the
+stored copies to rewrite with it. Nothing while a mandatory measurement is missing.
+-}
+nutritionAssessmentRewrites :
+    NominalDate
+    -> ZScore.Model.Model
+    -> EverySet SiteFeature
+    -> Bool
+    -> ModelIndexedDb
+    -> AssembledData
+    -> AssembledData
+    -> Maybe (NutritionAssessmentRewrites NutritionNutritionId NutritionFollowUpId)
+nutritionAssessmentRewrites currentDate zscores features isChw db assembledBefore assembledAfter =
+    if mandatoryActivitiesCompleted currentDate zscores features isChw assembledAfter db then
+        let
+            assessmentBefore =
+                generateNutritionAssessment currentDate zscores db assembledBefore
+                    |> Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend
+
+            assessment =
+                generateNutritionAssessment currentDate zscores db assembledAfter
+
+            assessmentForBackend =
+                Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend assessment
+
+            rewrite =
+                Maybe.andThen
+                    (\( measurementId, measurement ) ->
+                        if everySetsEqual assessmentBefore assessmentForBackend then
+                            Nothing
+
+                        else
+                            Just ( measurementId, measurement.value |> (\value -> { value | assesment = assessmentForBackend }) )
+                    )
+        in
+        Just
+            { assessment = assessment
+            , nutrition = rewrite assembledAfter.measurements.nutrition
+            , followUp = rewrite assembledAfter.measurements.followUp
+            }
+
+    else
+        Nothing
 
 
 mandatoryActivitiesCompleted : NominalDate -> ZScore.Model.Model -> EverySet SiteFeature -> Bool -> AssembledData -> ModelIndexedDb -> Bool

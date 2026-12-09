@@ -1,4 +1,4 @@
-module Activity.Utils exposing (activityFromString, activityToString, generateNutritionAssessment, getActivityCountForMother, getActivityIcon, getAllChildActivities, getAllChildActivitiesExcludingNextSteps, getAllMotherActivities, getParticipantCountForActivity, isCaregiver, mandatoryActivitiesCompleted, motherIsCheckedIn, summarizeChildActivity, summarizeChildParticipant, summarizeMotherActivity, summarizeMotherParticipant)
+module Activity.Utils exposing (activityFromString, activityToString, generateNutritionAssessment, getActivityCountForMother, getActivityIcon, getAllChildActivities, getAllChildActivitiesExcludingNextSteps, getAllMotherActivities, getParticipantCountForActivity, isCaregiver, mandatoryActivitiesCompleted, motherIsCheckedIn, nutritionAssessmentRewrites, summarizeChildActivity, summarizeChildParticipant, summarizeMotherActivity, summarizeMotherParticipant)
 
 {-| Various utilities that deal with "activities". An activity represents the
 need for a nurse to do something with respect to a person who is checked in.
@@ -22,6 +22,7 @@ import Backend.Person.Model exposing (Person)
 import Backend.PmtctParticipant.Model exposing (AdultActivities(..))
 import Backend.Session.Model exposing (CheckedIn, EditableSession, OfflineSession)
 import Backend.Session.Utils exposing (getChildMeasurementData2, getChildren, getMotherMeasurementData2)
+import Backend.Utils exposing (everySetsEqual)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffMonths)
 import LocalData
@@ -365,6 +366,59 @@ expectChildActivity currentDate zscores features offlineSession childId isChw db
         _ ->
             -- In all other cases, we always view the ativity.
             True
+
+
+{-| Once every mandatory activity is done for the child, the assessment to show
+and the stored copies to rewrite with it. Nothing while a mandatory activity is missing.
+-}
+nutritionAssessmentRewrites :
+    NominalDate
+    -> ZScore.Model.Model
+    -> EverySet SiteFeature
+    -> Bool
+    -> PersonId
+    -> ModelIndexedDb
+    -> OfflineSession
+    -> OfflineSession
+    -> Maybe (NutritionAssessmentRewrites ChildNutritionId FollowUpId)
+nutritionAssessmentRewrites currentDate zscores features isChw childId db offlineSessionBefore offlineSessionAfter =
+    if mandatoryActivitiesCompleted currentDate zscores features offlineSessionAfter childId isChw db then
+        let
+            assessmentBefore =
+                generateNutritionAssessment currentDate zscores childId db offlineSessionBefore
+                    |> Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend
+
+            assessment =
+                generateNutritionAssessment currentDate zscores childId db offlineSessionAfter
+
+            assessmentForBackend =
+                Backend.NutritionEncounter.Utils.nutritionAssessmentForBackend assessment
+
+            measurementsAfter =
+                getChildMeasurementData2 childId offlineSessionAfter
+                    |> LocalData.toMaybe
+
+            rewrite getMeasurement =
+                if everySetsEqual assessmentBefore assessmentForBackend then
+                    Nothing
+
+                else
+                    Maybe.andThen
+                        (\measurements ->
+                            mapMeasurementData getMeasurement measurements
+                                |> .current
+                                |> Maybe.map (\( measurementId, measurement ) -> ( measurementId, measurement.value |> (\value -> { value | assesment = assessmentForBackend }) ))
+                        )
+                        measurementsAfter
+        in
+        Just
+            { assessment = assessment
+            , nutrition = rewrite .nutrition
+            , followUp = rewrite .followUp
+            }
+
+    else
+        Nothing
 
 
 mandatoryActivitiesCompleted :
