@@ -7,6 +7,8 @@ import Backend.Entities exposing (..)
 import Backend.HIVEncounter.Model exposing (HIVEncounter)
 import Backend.HomeVisitEncounter.Model exposing (HomeVisitEncounter)
 import Backend.IndividualEncounterParticipant.Model
+import Backend.Measurement.Decoder exposing (decodeNutritionFollowUpValue, decodeNutritionValue)
+import Backend.Measurement.Encoder exposing (encodeNutritionFollowUpValueWithType, encodeNutritionValueWithType)
 import Backend.Measurement.Model exposing (..)
 import Backend.Measurement.Utils
     exposing
@@ -31,6 +33,8 @@ import Backend.WellChildEncounter.Model exposing (WellChildEncounter)
 import Date exposing (Unit(..))
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Json.Decode
+import Json.Encode
 import List.Extra
 import Maybe.Extra
 import Pages.Utils exposing (ifEverySetEmpty)
@@ -675,9 +679,8 @@ muacModerate muac =
     muacIndicationForChild muac == ColorAlertYellow
 
 
-{-| The assessment, and each stored copy that differs from it, rewritten.
-Empty counts as "none"; malnutrition signs are ignored, as they are read back
-from the record's own signs.
+{-| The assessment, and each stored copy rewritten with it, when the copy differs
+from what the device would read back once that is saved. Empty counts as "none".
 -}
 assessmentRewritesFor :
     List NutritionAssessment
@@ -689,35 +692,34 @@ assessmentRewritesFor assessment nutrition followUp =
         assessmentForBackend =
             nutritionAssessmentForBackend assessment
 
-        asStored =
-            ifEverySetEmpty NoNutritionAssessment
-                >> EverySet.map
-                    (\value ->
-                        case value of
-                            AssesmentMalnutritionSigns _ ->
-                                AssesmentMalnutritionSigns []
-
-                            _ ->
-                                value
-                    )
-
-        rewrite =
+        -- The decoder rebuilds malnutrition signs from the saved signs, so a
+        -- copy is compared after the same encoding and decoding.
+        rewrite encode decoder =
             Maybe.andThen
                 (\( measurementId, measurement ) ->
                     let
                         value =
                             measurement.value
+
+                        rewritten =
+                            { value | assesment = assessmentForBackend }
+
+                        readBack =
+                            Json.Encode.object (encode "" rewritten)
+                                |> Json.Decode.decodeValue decoder
+                                |> Result.map .assesment
+                                |> Result.withDefault assessmentForBackend
                     in
-                    if everySetsEqual (asStored value.assesment) (asStored assessmentForBackend) then
+                    if everySetsEqual (ifEverySetEmpty NoNutritionAssessment value.assesment) readBack then
                         Nothing
 
                     else
-                        Just ( measurementId, { value | assesment = assessmentForBackend } )
+                        Just ( measurementId, rewritten )
                 )
     in
     { assessment = assessment
-    , nutrition = rewrite nutrition
-    , followUp = rewrite followUp
+    , nutrition = rewrite encodeNutritionValueWithType decodeNutritionValue nutrition
+    , followUp = rewrite encodeNutritionFollowUpValueWithType decodeNutritionFollowUpValue followUp
     }
 
 

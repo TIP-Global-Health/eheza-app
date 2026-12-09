@@ -826,6 +826,23 @@ nutritionAssessmentRewritesTests =
                                 }
                             )
 
+            -- The follow-up keeps the malnutrition signs with its assessment,
+            -- so a sign added later, under 6 months, must reach it.
+            , test "Individual Nutrition, a child under 6 months: when a malnutrition sign is added, the follow-up's copy is rewritten with the new signs" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 60
+                                , signs = Just ( [ Apathy, PoorAppetite ], [ AssesmentMalnutritionSigns [ Apathy, PoorAppetite ] ] )
+                                , weight = Just 5
+                                , followUp = Just [ AssesmentMalnutritionSigns [ Apathy ] ]
+                            }
+                    in
+                    rewritesWith infant EverySet.empty after
+                        |> Maybe.map (\outcome -> ( outcome.nutrition, outcome.followUp ))
+                        |> Expect.equal (Just ( Nothing, followUpRewritten [ "malnutrition-signs" ] ))
+
             -- How the records read back from the device. The server keeps
             -- "malnutrition-signs" without the signs, and reading it back
             -- fills in the record's own signs: all of them on the record
