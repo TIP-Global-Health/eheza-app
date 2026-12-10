@@ -2382,15 +2382,6 @@ update currentTime activePage dbVersion device msg model =
                                     { model | lastSaveError = Nothing }
                             in
                             case indexDbSaveResult.table of
-                                IndexDbSaveResultTableAutority ->
-                                    update
-                                        currentTime
-                                        activePage
-                                        dbVersion
-                                        device
-                                        (BackendAuthorityFetchedDataSavedHandle indexDbSaveResult.timestamp)
-                                        clearedModel
-
                                 IndexDbSaveResultTableAuthorityStats ->
                                     -- The statistics are on the device now, so their hash is recorded
                                     -- and sent with the next request, and the server stops resending them.
@@ -2428,6 +2419,15 @@ update currentTime activePage dbVersion device msg model =
                                                     clearedModel.syncInfoAuthorities
                                             )
                                         |> Maybe.withDefault (SubModelReturn clearedModel Cmd.none noError [])
+
+                                IndexDbSaveResultTableAutority ->
+                                    update
+                                        currentTime
+                                        activePage
+                                        dbVersion
+                                        device
+                                        (BackendAuthorityFetchedDataSavedHandle indexDbSaveResult.timestamp)
+                                        clearedModel
 
                                 IndexDbSaveResultTableDeferredPhotos ->
                                     -- Deferred-photo rows have just landed in IndexedDB.
