@@ -2710,7 +2710,9 @@ function hedley_stats_get_family_planning_stats_by_period($health_center_id, $pe
 
   // Prepare data to be consumed by client side.
   foreach ($result as &$row) {
-    $row->created = hedley_stats_convert_timestamp_to_nominal($row->created);
+    // Devices file each record under the month of `created`, so it carries
+    // the date measured, not the date the upload reached the server.
+    $row->created = date_format(date_create($row->field_date_measured), 'Y-m-d');
     $row->signs = explode(',', $row->signs);
 
     // Remove unused data, to save bandwidth.
@@ -2721,6 +2723,7 @@ function hedley_stats_get_family_planning_stats_by_period($health_center_id, $pe
     unset($row->field_group_type);
     unset($row->field_shards);
     unset($row->field_family_planning_signs);
+    unset($row->field_date_measured);
   }
 
   // Free up memory.
