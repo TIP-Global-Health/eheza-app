@@ -650,6 +650,9 @@ type alias IndexDbSaveResult =
     -- Error name reported by the JS port on failure (e.g.
     -- "QuotaExceededError"); `Nothing` on success.
     , reason : Maybe String
+
+    -- The health centre the saved rows belong to, when the save had one.
+    , shard : Maybe String
     }
 
 

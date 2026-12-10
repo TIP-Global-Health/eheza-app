@@ -664,7 +664,7 @@ elmApp.ports.sendSyncedDataToIndexDb.subscribe(function(info) {
 
   table.bulkPut(entities)
       .then(function() {
-          return sendIndexedDbSaveResult('Success', info.table, info.timestamp, null);
+          return sendIndexedDbSaveResult('Success', info.table, info.timestamp, null, info.shard);
       }).catch(function (e) {
           // Catch EVERY failure, not just Dexie.BulkError. A QuotaExceededError
           // (the device storage is full) or a transaction AbortError is not a
@@ -672,18 +672,19 @@ elmApp.ports.sendSyncedDataToIndexDb.subscribe(function(info) {
           // rejection -- Elm was never told the save failed, and the sync lane
           // silently retried the same batch forever. Report the error name so
           // Elm can tell a storage-full condition apart from other failures.
-          return sendIndexedDbSaveResult('Failure', info.table, info.timestamp, indexedDbErrorName(e));
+          return sendIndexedDbSaveResult('Failure', info.table, info.timestamp, indexedDbErrorName(e), info.shard);
       });
 
   /**
    * Report the outcome of a save operation back to Elm.
    */
-  function sendIndexedDbSaveResult(status, table, timestamp, reason) {
+  function sendIndexedDbSaveResult(status, table, timestamp, reason, shard) {
     const dataForSend = {
       'status': status,
       'table': table,
       'timestamp': timestamp,
-      'reason': reason || null
+      'reason': reason || null,
+      'shard': shard || null
     }
 
     elmApp.ports.savedAtIndexedDb.send(dataForSend);
