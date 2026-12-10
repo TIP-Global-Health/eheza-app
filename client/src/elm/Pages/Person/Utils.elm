@@ -42,9 +42,8 @@ nationalIdCheckPending form db =
         |> Maybe.withDefault False
 
 
-{-| Among the national ID search results, a person whose ID is the given one.
-The search also returns IDs that only start with it, e.g. "12345" for "123".
-Case and surrounding spaces are ignored.
+{-| The search result whose national ID is the given one, ignoring case and
+spaces. The search also returns IDs that only start with it, e.g. "12345" for "123".
 -}
 personWithSameNationalId : String -> Dict PersonId Person -> Maybe Person
 personWithSameNationalId nationalId results =
