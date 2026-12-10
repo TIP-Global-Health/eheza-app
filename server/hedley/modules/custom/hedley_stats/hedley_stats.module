@@ -139,6 +139,7 @@ function hedley_stats_trigger_stats_recalculation($node) {
         HEDLEY_STATS_SYNC_PMTCT_DATA,
         HEDLEY_STATS_SYNC_PRENATAL_DATA,
         HEDLEY_STATS_SYNC_SPV_DATA,
+        HEDLEY_STATS_SYNC_TOTAL_ENCOUNTERS,
       ];
       foreach ($caches as $cache) {
         hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, $cache, $health_center_id);
