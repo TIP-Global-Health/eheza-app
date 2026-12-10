@@ -1500,3 +1500,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** `completeNutritionAssessment(page, { nutritionSigns: ['None'] })` timed out on a checkbox labelled "None", leaving a half-done visit (PR #2675 re-test, develop control).
 - **Wrong conclusion:** none; the individual helper takes `['None']`, so the option looked shared.
 - **Rule:** for "None of These" the Well Child helper wants `nutritionSigns: []`; the group form's label is "None of these". Read each host's helper before reusing a config.
+
+## Comparing national ID check counts between rows run in a different order
+
+- **Symptom:** a hold row sent one ID check on develop and three with the PR, on the same shape of fixture (PR #2682, row 3).
+- **Wrong conclusion:** the PR sends more checks.
+- **Rule:** a registration in the row before brings a person down by sync, and the page then checks each digit from the 14th again. On develop the rows before had cancelled. Compare counts only between rows with the same history, or repeat the row with nothing saved before it.
+
+## Taking a Burundi-only defect as unreachable on the Rwanda site
+
+- **Symptom:** none; caught while planning (PR #2682). The defect needs an ID that only starts another, which Rwanda's 16-digit box cannot type.
+- **Wrong conclusion:** the whole run is blocked without the Burundi site.
+- **Rule:** when the changed code reads stored data, build the odd value on the stored side (app-map, Registration). Report what only the other site's form can type as not run, by name.
