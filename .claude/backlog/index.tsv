@@ -248,7 +248,7 @@ B-247	3	IMPLEMENTED	MED-HIGH			25	Nutrition report: the Elm half throws away ede
 B-248	4	IMPLEMENTED	MED	2608	2612	25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
 B-249	3	READY	MED			25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
 B-250	3	IMPLEMENTED	MED	2626	2629	25	Dashboard stats: soft-deleted people still appear in case management, beneficiaries and attendance, so a merged-away dup
-B-251	3	READY	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
+B-251	3	PARKED	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
 B-252	4	IMPLEMENTED	LOW	2198	2200	25	NCD progress report: the Partner HIV lab row ignores its own display flag, so every NCD report shows a permanently blank
 B-253	4	IMPLEMENTED	LOW			25	Pregnancy Outcome page reads an arbitrary encounter instead of the latest, so Gravida and Para can render as `----`
 B-254	4	IMPLEMENTED	LOW	2408	2409	25	Prenatal participant page picks an arbitrary pregnancy when a person has two active ones, so encounters can land on the 
