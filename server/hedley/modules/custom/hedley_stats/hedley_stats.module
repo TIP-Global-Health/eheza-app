@@ -3069,6 +3069,8 @@ function hedley_stats_get_total_encounters_by_patients_at_clinic($health_center_
   hedley_general_join_field_to_query($query, 'node', 'field_clinic', TRUE, 'field_session.field_session_target_id');
   hedley_general_join_field_to_query($query, 'node', 'field_group_type', TRUE, 'field_clinic.field_clinic_target_id');
   hedley_general_join_field_to_query($query, 'node', 'field_person');
+  // People marked as deleted are left out.
+  $query->where(hedley_stats_not_deleted_condition('field_person.field_person_target_id'));
   // Only participants who actually attended the sessions.
   $query->condition('field_attended.field_attended_value', TRUE);
   $result = hedley_stats_run_node_query_in_batches($query);
@@ -3165,6 +3167,8 @@ function hedley_stats_get_total_nutrition_encounters_by_patient($health_center_i
   $query = hedley_stats_get_base_query($health_center_id, 'nutrition_encounter', $period);
   hedley_general_join_field_to_query($query, 'node', 'field_individual_participant');
   hedley_general_join_field_to_query($query, 'node', 'field_person', TRUE, 'field_individual_participant.field_individual_participant_target_id');
+  // People marked as deleted are left out.
+  $query->where(hedley_stats_not_deleted_condition('field_person.field_person_target_id'));
   $result = $query->execute()->fetchAll();
 
   $total_by_patient = [];
