@@ -606,10 +606,14 @@ type alias OutsideCareForm diagnosis =
     { step : OutsideCareStep
     , seenAtAnotherFacility : Maybe Bool
     , givenNewDiagnosis : Maybe Bool
+    , givenNewDiagnosisDirty : Bool
     , givenMedicine : Maybe Bool
+    , givenMedicineDirty : Bool
     , plannedFollowUp : Maybe Bool
+    , plannedFollowUpDirty : Bool
     , diagnoses : Maybe (List diagnosis)
     , diagnosesDirty : Bool
+    , medicationsDirty : Bool
     , malariaMedications : Maybe (List OutsideCareMedication)
     , hypertensionMedications : Maybe (List OutsideCareMedication)
     , syphilisMedications : Maybe (List OutsideCareMedication)
@@ -623,10 +627,14 @@ emptyOutsideCareForm =
     { step = OutsideCareStepDiagnoses
     , seenAtAnotherFacility = Nothing
     , givenNewDiagnosis = Nothing
+    , givenNewDiagnosisDirty = False
     , givenMedicine = Nothing
+    , givenMedicineDirty = False
     , plannedFollowUp = Nothing
+    , plannedFollowUpDirty = False
     , diagnoses = Nothing
     , diagnosesDirty = False
+    , medicationsDirty = False
     , malariaMedications = Nothing
     , hypertensionMedications = Nothing
     , syphilisMedications = Nothing
