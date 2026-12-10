@@ -381,6 +381,10 @@ type alias Model =
     -- acknowledgement was requested.
     , downloadAuthorityAtRequest : SyncInfoAuthority
 
+    -- Statistics hashes by health centre uuid, while their statistics are being saved.
+    -- A hash moves to `syncInfoAuthorities` only once its save succeeds.
+    , statsCacheHashesBeingSaved : Dict String String
+
     -- Used to determine if download request has timed out.
     , downloadRequestTime : Time.Posix
 
@@ -439,6 +443,7 @@ emptyModel flags =
     , downloadAuthorityResponse = NotAsked
     , downloadGeneralResponse = NotAsked
     , downloadAuthorityAtRequest = emptySyncInfoAuthority ""
+    , statsCacheHashesBeingSaved = Dict.empty
     , downloadRequestTime = Time.millisToPosix 0
     , downloadPhotosMode = DownloadPhotosAll emptyDownloadPhotosAllRec
     , downloadPhotosBatchSize = flags.batchSize
