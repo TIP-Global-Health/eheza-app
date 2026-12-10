@@ -38,6 +38,7 @@ import Measurement.Utils
         , hivTestFormWithDefault
         , outsideCareFormWithDefault
         , pregnancyTestFormWithDefault
+        , setOutsideCareDiagnosis
         , toCorePhysicalExamValueWithDefault
         , toCreatinineTestValueWithEmptyResults
         , toFamilyPlanningValueWithDefault
@@ -53,7 +54,7 @@ import Measurement.Utils
         , toVitalsValueWithDefault
         )
 import Pages.NCD.Activity.Model exposing (Model, Msg(..))
-import Pages.NCD.Activity.Utils exposing (coMorbiditiesFormWithDefault, dangerSignsFormWithDefault, familyHistoryFormWithDefault, medicationHistoryFormWithDefault, symptomReviewFormWithDefault, toCoMorbiditiesValueWithDefault, toDangerSignsValueWithDefault, toFamilyHistoryValueWithDefault, toHealthEducationValueWithDefault, toMedicationHistoryValueWithDefault, toSocialHistoryValueWithDefault, toSymptomReviewValueWithDefault)
+import Pages.NCD.Activity.Utils exposing (coMorbiditiesFormWithDefault, dangerSignsFormWithDefault, familyHistoryFormWithDefault, medicationHistoryFormWithDefault, outsideCareDiagnosesWithMedication, symptomReviewFormWithDefault, toCoMorbiditiesValueWithDefault, toDangerSignsValueWithDefault, toFamilyHistoryValueWithDefault, toHealthEducationValueWithDefault, toMedicationHistoryValueWithDefault, toSocialHistoryValueWithDefault, toSymptomReviewValueWithDefault)
 import Pages.NCD.Utils exposing (medicationDistributionFormWithDefault, referralFormWithDefaultInitialPhase, toMedicationDistributionValueWithDefault, toReferralValueWithDefaultInitialPhase)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (saveMeasurementMsgs, setMultiSelectInputValue)
@@ -842,11 +843,7 @@ update currentDate id db msg model =
         SetOutsideCareDiagnosis diagnosis ->
             let
                 updatedForm =
-                    setMultiSelectInputValue .diagnoses
-                        (\value -> { outsideCareForm | diagnoses = value })
-                        MedicalConditionOther
-                        diagnosis
-                        outsideCareForm
+                    setOutsideCareDiagnosis outsideCareDiagnosesWithMedication MedicalConditionOther diagnosis outsideCareForm
 
                 updatedData =
                     model.medicalHistoryData
@@ -861,7 +858,7 @@ update currentDate id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .malariaMedications
-                        (\medication -> { outsideCareForm | malariaMedications = medication })
+                        (\medication -> { outsideCareForm | malariaMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForMalaria
                         value
                         outsideCareForm
@@ -879,7 +876,7 @@ update currentDate id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .hypertensionMedications
-                        (\medication -> { outsideCareForm | hypertensionMedications = medication })
+                        (\medication -> { outsideCareForm | hypertensionMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForHypertension
                         value
                         outsideCareForm
@@ -897,7 +894,7 @@ update currentDate id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .syphilisMedications
-                        (\medication -> { outsideCareForm | syphilisMedications = medication })
+                        (\medication -> { outsideCareForm | syphilisMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForSyphilis
                         value
                         outsideCareForm
@@ -915,7 +912,7 @@ update currentDate id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .anemiaMedications
-                        (\medication -> { outsideCareForm | anemiaMedications = medication })
+                        (\medication -> { outsideCareForm | anemiaMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForAnemia
                         value
                         outsideCareForm
@@ -933,7 +930,7 @@ update currentDate id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .hivMedications
-                        (\medication -> { outsideCareForm | hivMedications = medication })
+                        (\medication -> { outsideCareForm | hivMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForHIV
                         value
                         outsideCareForm

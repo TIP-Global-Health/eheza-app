@@ -417,8 +417,13 @@ flag simply does not appear.
   Signs: `seen-at-another-facility`, `given-new-diagnoses`, `given-medicine`, `follow-up-with-specialist`; a plain No stores `none`. A medicine's box reads "Coartem: 4 tablets by mouth 2x a day for 7 days".
 - The NCD first visit's Outside Care tab opens without saving the four tabs before it (~15 s with registration); its Save moves to Co-Morbidities and Medical History stays under To Do.
   Since #2660 a Yes tapped again keeps the answers below it, and a No also clears the medicines and the follow-up (develop: each tap, Yes included, emptied the answers below).
-- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Once such a record exists, a changed answer opens the questions below it as No, and the
-  medicine list counts as done with nothing ticked (1/1, Save on), on every build; a first-time form reads 0/1 with Save off.
+- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Before #2674, once such a record existed, a changed answer opened the questions below it as No, and
+  the medicine list counted as done with nothing ticked (1/1, Save on); a first-time form reads 0/1 with Save off.
+  Since #2674 a saved answer shows only under a parent saved as Yes, a No then Yes leaves everything below unanswered, and a diagnosis tick that brings or removes
+  "medicine given" asks it afresh. Before it, the last ticked diagnosis or medicine of a saved record could not be unticked (the saved one came back).
+- NCD Outside Care boxes: Neuropathy, HIV, Rental Complications, Malaria, Tuberculosis, Hypertension, Hepatitis B, Syphilis, Eye Complications, Anemia, Pregnancy, Diabetes, Other.
+  Hypertension's medicines: three Methyldopa doses, Carvedilol, Amlodipine, None of these. Diabetes asks for no medicine. One saved record serves a
+  save-unchanged row and then a change row; ten such rows on both builds, with fixtures, took about 25 minutes.
 - Later-visit fixtures for Outside Care (~25 s each): antenatal — first visit with Pregnancy Dating only, upload, `backdatePrenatalEncounter(name, 14)`, sync twice,
   reload, Subsequent Antenatal. NCD — start a visit, leave, upload, `backdateNCDEncounter(name)`, sync twice, reload, NCD Encounter starts the later visit.
 - The antenatal progress report lists an outside-care diagnosis as "Malaria - diagnosed by outside care, treated with Coartem, added to patient record on DD/MM/YYYY":
@@ -783,6 +788,14 @@ flag simply does not appear.
   tabs on that page (Contributing Factors, Health Education, Send to Health Center, Follow Up), each saving with `#save-form`.
   The assessment is kept on the `follow_up` node; the `nutrition` node's own `field_nutrition_assesment` stays empty when the Nutrition
   save completes the set for a child whose history was already loaded.
+- Nutrition assessment copies: `nutrition_nutrition` / `nutrition_follow_up` (individual), `nutrition` / `follow_up` (group), `well_child_nutrition` / `well_child_follow_up`;
+  device rows hold `nutrition_assesment` and `nutrition_signs`, the server `field_nutrition_assesment`. To make the signs copy go stale on a build without #2675: save signs Edema
+  before a normal Weight (2-year-old: 87 cm, MUAC 14.5, 12.2 kg; 1-year-old: 75 cm, MUAC 14, 9.6 kg). Weight 7.5 kg at 2 years gives "Severely underweight".
+- Assessment that changes after the follow-up is saved (2-year-old 7.5 kg, or group 1-year-old 6.0 kg, signs none, Next Steps done): a weight edit to normal saves the signs record and the
+  follow-up once each, both `none`, and the Next Steps tasks leave the page. A signs edit to Edema saves the signs record twice and the follow-up once, on develop too.
+  A group child's saved activity is reopened from the child's page `Completed (n)` tab (`.ui.tabular.menu .item`), then its icon in `.ui.task.segment`.
+- Group mandatory measurements are MUAC, Nutrition and Weight, not Height. A Well Child visit shows its assessment warning when the NEXT STEPS card is opened, not after the Weight save.
+- The Height activity page lists children by full name in `.participant.card`; its Save is `#save-form`.
 - A mother's FBF Mother tab shows only after Lactation is answered Yes. Tabs reachable: Family Planning, Lactation, then FBF Mother.
 - A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter.
 - `ul.links-head` (attendance, participants, activities icons) is on the Attendance, Participants and Activities pages only, not on a child's or mother's page: press `.link-back` first.

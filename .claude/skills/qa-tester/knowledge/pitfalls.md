@@ -1464,3 +1464,39 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the recorded run of a row sent no national ID check for the typed digits; the rehearsal a minute earlier had typed the same ID (PR #2668).
 - **Wrong conclusion:** the build stopped checking the ID.
 - **Rule:** `page.goto('…/#')` only changes the hash, so data the app loaded stays for five minutes. After an unrecorded try, `page.goto('/')` and `page.reload()` before recording the same scenario, and install page hooks after that.
+
+## Reading the ledger and the shots folder whole
+
+- **Symptom:** `verified.md` passed the read limit, and a plain listing of `.driver/shots/` printed 300 lines from earlier runs (PR #2674).
+- **Wrong conclusion:** none; but both cost the run's working room.
+- **Rule:** grep the ledger for the feature's words and the issue and PR numbers. List shots by today's prefix (`ls shots/ | grep "^$(date -u +%Y%m%d)"`).
+
+## One scenario file for both builds, with the PR's answers written in
+
+- **Symptom:** none here; caught while writing (PR #2674). After "No then Yes", develop's form is already complete, so a script that then answers the follow-up would hide what develop saves.
+- **Wrong conclusion:** the same taps on both builds make a fair control.
+- **Rule:** where the PR leaves a question unanswered, branch on the form's Save state: save it as it stands when Save is on (develop), answer it only when Save is off.
+
+## A `return` in a body file that is not last (met again, twice)
+
+- **Symptom:** a popup stayed open after a fixture chain, and a recorded test stopped after its first part, leaving a short video to delete (PR #2675).
+- **Wrong conclusion:** the later files ran. Two body files ended with `return`, so the files chained after them never ran.
+- **Rule:** the same pit as "A `return` in a body file wrapped in `{ … }`". Before every chain, `grep -c '^return' <files>`; only the last file may hold one.
+
+## Finding a child's device record by a name that starts its mother's
+
+- **Symptom:** a group child's device rows read empty although its Nutrition save had gone out (PR #2675, develop control).
+- **Wrong conclusion:** the save stored nothing.
+- **Rule:** a `shards` search with `label.includes('<child>')` can pick the mother "<child>Mom" first. Match the person's label exactly (`'E2ETest ' + name`).
+
+## Comparing only stored values in a hold row about rewrites
+
+- **Symptom:** none; caught by the save count. After a weight edit both builds stored the same copies, but the PR saved the follow-up twice (PR #2675, test 2).
+- **Wrong conclusion:** equal stored records mean "same as develop".
+- **Rule:** when a diff changes when records are re-saved, log every non-GET `/sw/nodes/` request per step (`context.on('request')`, with its body) on both builds, and compare the counts.
+
+## Giving the Well Child helper a "None" sign
+
+- **Symptom:** `completeNutritionAssessment(page, { nutritionSigns: ['None'] })` timed out on a checkbox labelled "None", leaving a half-done visit (PR #2675 re-test, develop control).
+- **Wrong conclusion:** none; the individual helper takes `['None']`, so the option looked shared.
+- **Rule:** for "None of These" the Well Child helper wants `nutritionSigns: []`; the group form's label is "None of these". Read each host's helper before reusing a config.

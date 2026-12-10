@@ -39,6 +39,8 @@ import Backend.Measurement.Model
         , NonReferralSign(..)
         , ObstetricHistoryStep2Sign(..)
         , OccursInFamilySign(..)
+        , OutsideCareMedication(..)
+        , OutsideCareSign(..)
         , PartnerHIVTestValue
         , PostpartumChildDangerSign(..)
         , PostpartumMotherDangerSign(..)
@@ -81,8 +83,8 @@ import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (div)
-import Measurement.Model exposing (RangedMeasurement(..), emptyHIVPCRResultForm, emptyPartnerHIVTestForm, emptyVaccinationForm)
-import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, partnerHIVTestFormWithDefault, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
+import Measurement.Model exposing (RangedMeasurement(..), emptyHIVPCRResultForm, emptyOutsideCareForm, emptyPartnerHIVTestForm, emptyVaccinationForm)
+import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, outsideCareFormWithDefault, partnerHIVTestFormWithDefault, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
 import Pages.Prenatal.Activity.Model exposing (Msg(..), UltrasoundForm, emptyModel)
 import Pages.Prenatal.Activity.Types exposing (GWGClassification(..), ImmunisationTask(..), MedicationTask(..), NextStepsTask(..), PrePregnancyClassification(..), WarningPopupType(..))
 import Pages.Prenatal.Activity.Update exposing (update)
@@ -3536,6 +3538,7 @@ all =
         , reportedDiabetesKnownAtReportingVisitTest
         , secondLabHistoryResultTest
         , reportedBloodSugarNotPerformedTest
+        , outsideCareReopenedPageTest
         ]
 
 
@@ -12084,4 +12087,152 @@ diabetesOnOwnLabResultsStillDiagnosedTest =
                 storedAfter ( 8, 0 ) [ bloodSugarEnteredOnOwnPage 130 ]
                     |> diabetesAndRisk DiagnosisDiabetesRecurrentPhase
                     |> Expect.equal ( True, False )
+        ]
+
+
+{-| Outside Care on a reopened record, driven through the Prenatal page's own
+update: every Yes/No tap, diagnosis pick and medicine pick goes in as the
+message the screen sends, against a database holding the saved record. What the
+screen shows is the page's form read through outsideCareFormWithDefault, and
+what Save stores is toOutsideCareValueWithDefault, as the page's view and Save
+do.
+
+A question the record never held, or one a No above it cleared, comes back
+unanswered after a Yes; a record reopened and saved untouched keeps every
+answer.
+
+-}
+outsideCareReopenedPageTest : Test
+outsideCareReopenedPageTest =
+    let
+        encounterId =
+            toEntityUuid "encounter"
+
+        save =
+            toOutsideCareValueWithDefault NoPrenatalDiagnosis
+
+        -- Saved with "seen at another facility" No.
+        savedNotSeen =
+            save Nothing { emptyOutsideCareForm | seenAtAnotherFacility = Just False }
+
+        -- Saved with new diagnosis Yes (malaria and chronic hypertension),
+        -- medicine given Yes with Coartem and Methyldopa, follow-up Yes.
+        savedGivenMedicine =
+            save Nothing
+                { emptyOutsideCareForm
+                    | seenAtAnotherFacility = Just True
+                    , givenNewDiagnosis = Just True
+                    , givenMedicine = Just True
+                    , plannedFollowUp = Just True
+                    , diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisChronicHypertensionImmediate ]
+                    , malariaMedications = Just [ OutsideCareMedicationCoartem ]
+                    , hypertensionMedications = Just [ OutsideCareMedicationMethyldopa2 ]
+                }
+
+        outsideCareFormAfter saved msgs =
+            let
+                db =
+                    { emptyModelIndexedDb
+                        | prenatalMeasurements =
+                            Dict.singleton encounterId
+                                (RemoteData.Success { emptyPrenatalMeasurements | outsideCare = Maybe.andThen wrapMeasurement saved })
+                    }
+            in
+            List.foldl
+                (\msg model ->
+                    update dummyDate SiteRwanda encounterId db msg model
+                        |> (\( updated, _, _ ) -> updated)
+                )
+                emptyModel
+                msgs
+                |> .historyData
+                |> .outsideCareForm
+
+        outsideCareShownAfter saved msgs =
+            outsideCareFormWithDefault (outsideCareFormAfter saved msgs) saved
+
+        outsideCareStoredAfter saved msgs =
+            save saved (outsideCareFormAfter saved msgs)
+
+        tap setter value =
+            SetOutsideCareSignBoolInput setter value
+
+        newDiagnosisNoThenYes =
+            [ tap setOutsideCareGivenNewDiagnosis False, tap setOutsideCareGivenNewDiagnosis True ]
+
+        seenNoThenYes =
+            [ tap setOutsideCareSeenAtAnotherFacility False, tap setOutsideCareSeenAtAnotherFacility True ]
+
+        belowNewDiagnosis form =
+            ( form.diagnoses, ( form.givenMedicine, form.plannedFollowUp ), ( form.malariaMedications, form.hypertensionMedications ) )
+
+        unanswered =
+            ( Nothing, ( Nothing, Nothing ), ( Nothing, Nothing ) )
+    in
+    describe "Outside Care (Prenatal page): a reopened record asks what was never answered"
+        [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
+            \_ ->
+                (outsideCareShownAfter savedNotSeen [ tap setOutsideCareSeenAtAnotherFacility True ]).givenNewDiagnosis
+                    |> Expect.equal Nothing
+        , test "reopen a record saved with medicine given and follow-up Yes; tap No on \"new diagnosis\", then Yes: diagnoses, \"medicine given\", the medicines and \"planned follow-up\" are all unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine newDiagnosisNoThenYes
+                    |> belowNewDiagnosis
+                    |> Expect.equal unanswered
+        , test "the same record, No then Yes on \"new diagnosis\", then a hypertension diagnosis picked: \"medicine given\", the medicines and \"planned follow-up\" are still unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine (newDiagnosisNoThenYes ++ [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ])
+                    |> belowNewDiagnosis
+                    |> Expect.equal ( Just [ DiagnosisChronicHypertensionImmediate ], ( Nothing, Nothing ), ( Nothing, Nothing ) )
+        , test "the same record, No then Yes on \"seen at another facility\", then Yes on \"new diagnosis\": diagnoses, \"medicine given\", the medicines and \"planned follow-up\" are all unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine (seenNoThenYes ++ [ tap setOutsideCareGivenNewDiagnosis True ])
+                    |> belowNewDiagnosis
+                    |> Expect.equal unanswered
+        , test "the same record, No then Yes on \"new diagnosis\", a hypertension diagnosis, follow-up No, medicine given Yes and Carvedilol picked, then saved: stores Carvedilol only, and no follow-up" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    (newDiagnosisNoThenYes
+                        ++ [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate
+                           , tap setOutsideCarePlannedFollowUp False
+                           , tap setOutsideCareGivenMedicine True
+                           , SetOutsideCareHypertensionMedication OutsideCareMedicationCarvedilol
+                           ]
+                    )
+                    |> (\stored ->
+                            ( TestFixtures.outsideCareMembers .medications stored
+                            , TestFixtures.outsideCareMembers .diagnoses stored
+                            , TestFixtures.sameListMembers (TestFixtures.outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            )
+                       )
+                    |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ DiagnosisChronicHypertensionImmediate ], True )
+        , test "reopen a record saved with only the \"other\" diagnosis, so \"medicine given\" was never asked, and tick a diagnosis that asks for medicine: \"medicine given\" is unanswered" <|
+            \_ ->
+                let
+                    savedOther =
+                        save Nothing
+                            { emptyOutsideCareForm
+                                | seenAtAnotherFacility = Just True
+                                , givenNewDiagnosis = Just True
+                                , plannedFollowUp = Just True
+                                , diagnoses = Just [ DiagnosisOther ]
+                            }
+                in
+                (outsideCareShownAfter savedOther [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ]).givenMedicine
+                    |> Expect.equal Nothing
+        , test "the same record with medicine given and follow-up Yes, every saved diagnosis unticked: no diagnosis is shown" <|
+            \_ ->
+                (outsideCareShownAfter savedGivenMedicine [ SetOutsideCareDiagnosis DiagnosisMalariaInitialPhase, SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ]).diagnoses
+                    |> Expect.equal Nothing
+        , test "the same record, every diagnosis that asks for medicine unticked and the \"other\" diagnosis ticked, then saved: no medicine given and no medicines are stored" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    [ SetOutsideCareDiagnosis DiagnosisMalariaInitialPhase, SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate, SetOutsideCareDiagnosis DiagnosisOther ]
+                    |> (\stored -> ( TestFixtures.outsideCareMembers .diagnoses stored, TestFixtures.outsideCareMembers .medications stored, TestFixtures.sameListMembers (TestFixtures.outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ] ))
+                    |> Expect.equal ( [ DiagnosisOther ], [ NoOutsideCareMedications ], True )
+        , test "reopening a saved record and saving without changes keeps every saved answer" <|
+            \_ ->
+                [ savedNotSeen, savedGivenMedicine ]
+                    |> List.map (\saved -> TestFixtures.sameOutsideCare saved (outsideCareStoredAfter saved []))
+                    |> Expect.equal [ True, True ]
         ]
