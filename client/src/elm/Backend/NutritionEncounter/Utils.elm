@@ -679,15 +679,16 @@ muacModerate muac =
     muacIndicationForChild muac == ColorAlertYellow
 
 
-{-| The assessment, and each stored copy rewritten with it, when the copy differs
-from what the device would read back once that is saved. Empty counts as "none".
+{-| The assessment, and each stored copy that reads back differently once
+rewritten. Empty counts as "none". A follow-up still being saved is skipped.
 -}
 assessmentRewritesFor :
-    List NutritionAssessment
+    Bool
+    -> List NutritionAssessment
     -> Maybe ( nutritionId, { a | value : NutritionValue } )
     -> Maybe ( followUpId, { b | value : NutritionFollowUpValue } )
     -> NutritionAssessmentRewrites nutritionId followUpId
-assessmentRewritesFor assessment nutrition followUp =
+assessmentRewritesFor followUpSaving assessment nutrition followUp =
     let
         assessmentForBackend =
             nutritionAssessmentForBackend assessment
@@ -719,7 +720,14 @@ assessmentRewritesFor assessment nutrition followUp =
     in
     { assessment = assessment
     , nutrition = rewrite encodeNutritionValueWithType decodeNutritionValue nutrition
-    , followUp = rewrite encodeNutritionFollowUpValueWithType decodeNutritionFollowUpValue followUp
+    , followUp =
+        -- The signs' copy is never skipped: the check runs while the signs'
+        -- own save is still on its way.
+        if followUpSaving then
+            Nothing
+
+        else
+            rewrite encodeNutritionFollowUpValueWithType decodeNutritionFollowUpValue followUp
     }
 
 

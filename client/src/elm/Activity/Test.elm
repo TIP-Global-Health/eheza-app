@@ -81,15 +81,28 @@ nutritionAssessmentRewritesTests =
         child =
             testChild (Date.add Date.Months -12 today)
 
-        rewrites after =
+        sessionId =
+            toEntityUuid "session"
+
+        rewritesWithRequests requests after =
             nutritionAssessmentRewrites today
                 ZScore.Model.emptyModel
                 EverySet.empty
                 False
+                sessionId
                 childId
-                { emptyModelIndexedDb | people = Dict.singleton childId (Success child) }
+                { emptyModelIndexedDb
+                    | people = Dict.singleton childId (Success child)
+                    , sessionRequests = Dict.singleton sessionId requests
+                }
                 (sessionWith today childId child after)
                 |> rewritesOutcome
+
+        rewrites =
+            rewritesWithRequests noSaves
+
+        noSaves =
+            Backend.Session.Model.emptyModel
 
         -- A severe MUAC and no danger signs, in the order the popup is
         -- compared in (by name).
@@ -152,6 +165,33 @@ nutritionAssessmentRewritesTests =
                             (Just
                                 { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
                                 , nutrition = signsRewritten [ Edema ] [ "danger-signs-present", "malnutrition-severe" ]
+                                , followUp = Nothing
+                                }
+                            )
+            ]
+        , describe "a save still on its way"
+            [ -- The copy stored with the signs is up to date; the follow-up's
+              -- new save is still on its way.
+              test "Group session: while the follow-up's save is on its way, it is not saved again" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | muac = Just 13.5
+                                , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                                , followUp = Just severe
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveFollowUpRequest = Dict.singleton childId Loading } after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
+            , test "Group session: while the signs' own save is on its way, the copy stored with them is still rewritten" <|
+                \_ ->
+                    rewritesWithRequests { noSaves | saveNutritionRequest = Dict.singleton childId Loading } edemaFirstSaved
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
                                 , followUp = Nothing
                                 }
                             )

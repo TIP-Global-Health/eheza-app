@@ -22,6 +22,7 @@ import Backend.Person.Model exposing (Person)
 import Backend.PmtctParticipant.Model exposing (AdultActivities(..))
 import Backend.Session.Model exposing (CheckedIn, EditableSession, OfflineSession)
 import Backend.Session.Utils exposing (getChildMeasurementData2, getChildren, getMotherMeasurementData2)
+import Backend.Utils exposing (isPostInFlight)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffMonths)
 import LocalData
@@ -375,11 +376,12 @@ nutritionAssessmentRewrites :
     -> ZScore.Model.Model
     -> EverySet SiteFeature
     -> Bool
+    -> SessionId
     -> PersonId
     -> ModelIndexedDb
     -> OfflineSession
     -> Maybe (NutritionAssessmentRewrites ChildNutritionId FollowUpId)
-nutritionAssessmentRewrites currentDate zscores features isChw childId db offlineSession =
+nutritionAssessmentRewrites currentDate zscores features isChw sessionId childId db offlineSession =
     if mandatoryActivitiesCompleted currentDate zscores features offlineSession childId isChw db then
         let
             currentMeasurement getMeasurement =
@@ -389,6 +391,9 @@ nutritionAssessmentRewrites currentDate zscores features isChw childId db offlin
         in
         Just <|
             Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (Dict.get sessionId db.sessionRequests
+                    |> Maybe.Extra.unwrap False (.saveFollowUpRequest >> isPostInFlight childId)
+                )
                 (generateNutritionAssessment currentDate zscores childId db offlineSession)
                 (currentMeasurement .nutrition)
                 (currentMeasurement .followUp)

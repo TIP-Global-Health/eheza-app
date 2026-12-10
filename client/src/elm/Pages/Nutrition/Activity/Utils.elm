@@ -1,5 +1,6 @@
 module Pages.Nutrition.Activity.Utils exposing (activityCompleted, allMandatoryActivities, expectActivity, generateNutritionAssessment, mandatoryActivitiesCompleted, nextStepsTasksCompletedFromTotal, nutritionAssessmentRewrites)
 
+import AssocList as Dict
 import Backend.Entities exposing (NutritionFollowUpId, NutritionNutritionId)
 import Backend.Measurement.Model
     exposing
@@ -35,6 +36,7 @@ import Measurement.View
 import Pages.Nutrition.Activity.Model exposing (NextStepsData)
 import Pages.Nutrition.Encounter.Model exposing (AssembledData)
 import Pages.Utils exposing (resolveTasksCompletedFromTotal)
+import RemoteData
 import SyncManager.Model exposing (SiteFeature)
 import Translate.Model exposing (Language(..))
 import ZScore.Model
@@ -145,6 +147,9 @@ nutritionAssessmentRewrites currentDate zscores features isChw db assembled =
     if mandatoryActivitiesCompleted currentDate zscores features isChw assembled db then
         Just <|
             Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (Dict.get assembled.id db.nutritionEncounterRequests
+                    |> Maybe.Extra.unwrap False (.saveFollowUp >> RemoteData.isLoading)
+                )
                 (generateNutritionAssessment currentDate zscores db assembled)
                 assembled.measurements.nutrition
                 assembled.measurements.followUp

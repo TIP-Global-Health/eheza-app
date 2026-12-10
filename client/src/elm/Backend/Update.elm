@@ -8609,7 +8609,7 @@ generateNutritionAssessmentGroupMsgs currentDate zscores features isChw childId 
                     offlineSessionAfter =
                         mapChildMeasurementsAtOfflineSession childId updateFunc session.offlineSession
                 in
-                Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw childId db offlineSessionAfter
+                Activity.Utils.nutritionAssessmentRewrites currentDate zscores features isChw sessionId childId db offlineSessionAfter
             )
         |> Maybe.map
             (\rewrites ->

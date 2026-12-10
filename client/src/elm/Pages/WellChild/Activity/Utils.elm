@@ -61,6 +61,7 @@ import Pages.Utils
 import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, ImmunisationData, MedicationData, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WellChildECDForm, WellChildVaccinationForm, medicationTasks)
 import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
+import RemoteData
 import SyncManager.Model exposing (Site(..), SiteFeature)
 import Translate exposing (translate)
 import Translate.Model exposing (Language(..))
@@ -448,6 +449,9 @@ nutritionAssessmentRewrites currentDate zscores db assembled =
     if mandatoryNutritionAssessmentTasksCompleted currentDate assembled then
         Just <|
             Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (Dict.get assembled.id db.wellChildEncounterRequests
+                    |> Maybe.Extra.unwrap False (.saveFollowUp >> RemoteData.isLoading)
+                )
                 (generateNutritionAssessment currentDate zscores db assembled)
                 assembled.measurements.nutrition
                 assembled.measurements.followUp

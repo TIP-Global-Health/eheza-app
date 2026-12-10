@@ -513,14 +513,23 @@ nutritionAssessmentRewritesTests =
             , previousMeasurementsWithDates = []
             }
 
-        rewritesWith person skippedForms after =
+        rewritesWithRequests requests person skippedForms after =
             nutritionAssessmentRewrites today
                 ZScore.Model.emptyModel
                 EverySet.empty
                 False
-                { emptyModelIndexedDb | people = Dict.singleton childId (Success person) }
+                { emptyModelIndexedDb
+                    | people = Dict.singleton childId (Success person)
+                    , nutritionEncounterRequests = Dict.singleton encounterId requests
+                }
                 (assembledFor person skippedForms after)
                 |> rewritesOutcome
+
+        noSaves =
+            Backend.NutritionEncounter.Model.emptyModel
+
+        rewritesWith =
+            rewritesWithRequests noSaves
 
         rewrites =
             rewritesWith child EverySet.empty
@@ -864,6 +873,64 @@ nutritionAssessmentRewritesTests =
                     in
                     rewrites after
                         |> Expect.equal (Just { popup = [ AssesmentMalnutritionSigns [ Edema ] ], nutrition = Nothing, followUp = Nothing })
+            ]
+        , describe "a save still on its way"
+            [ -- The weight edit has rewritten both copies to "no assessment".
+              -- The copy stored with the signs is back on the device; the
+              -- follow-up's save is still on its way.
+              test "Individual Nutrition: while the follow-up's save is on its way, it is not saved again" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 87
+                                , muac = Just 14.5
+                                , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+                                , weight = Just 12.2
+                                , followUp = Just severe
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveFollowUp = Loading } child EverySet.empty after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
+
+            -- The same, once the follow-up's save is done: a copy still
+            -- stale on the device then is saved again.
+            , test "Individual Nutrition: once the follow-up's save is done, a follow-up still stale is saved" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 87
+                                , muac = Just 14.5
+                                , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+                                , weight = Just 12.2
+                                , followUp = Just severe
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveFollowUp = Success () } child EverySet.empty after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = followUpRewritten [ "none" ] })
+
+            -- The signs were just saved, and their save is still on its way
+            -- when the check runs: their copy is still rewritten.
+            , test "Individual Nutrition: while the signs' own save is on its way, the copy stored with them is still rewritten" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveNutrition = Loading } child EverySet.empty after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                                , followUp = Nothing
+                                }
+                            )
             ]
         , test "Individual Nutrition: while a mandatory measurement is missing, there is nothing to show or save" <|
             \_ ->

@@ -2485,13 +2485,16 @@ nutritionAssessmentRewritesTests =
             , vaccinationProgress = Dict.empty
             }
 
-        rewritesAt encounterType ageInMonths after =
+        rewritesWithRequests requests encounterType ageInMonths after =
             let
                 person =
                     testChild (Date.add Date.Months -ageInMonths today)
 
                 db =
-                    { emptyModelIndexedDb | people = Dict.singleton childId (Success person) }
+                    { emptyModelIndexedDb
+                        | people = Dict.singleton childId (Success person)
+                        , wellChildEncounterRequests = Dict.singleton (toEntityUuid "encounter") requests
+                    }
             in
             Pages.WellChild.Activity.Utils.nutritionAssessmentRewrites today
                 ZScore.Model.emptyModel
@@ -2499,8 +2502,14 @@ nutritionAssessmentRewritesTests =
                 (assembledFor encounterType person after)
                 |> rewritesOutcome
 
+        rewritesAt =
+            rewritesWithRequests noSaves
+
         rewrites =
             rewritesAt PediatricCare 12
+
+        noSaves =
+            Backend.WellChildEncounter.Model.emptyModel
 
         -- A severe MUAC and no danger signs, in the order the popup is
         -- compared in (by name).
@@ -2642,6 +2651,25 @@ nutritionAssessmentRewritesTests =
                 in
                 rewrites after
                     |> Expect.equal edemaRewritten
+        , describe "a save still on its way"
+            [ -- The follow-up was saved with the old assessment, and its new
+              -- save is still on its way.
+              test "Well Child visit: while the follow-up's save is on its way, it is not saved again" <|
+                \_ ->
+                    let
+                        after =
+                            { edemaFirstSaved
+                                | signs = Just ( [ Edema ], [ AssesmentMalnutritionSigns [ Edema ] ] )
+                                , followUp = Just severe
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveFollowUp = Loading } PediatricCare 12 after
+                        |> Expect.equal (Just { popup = [ AssesmentMalnutritionSigns [ Edema ] ], nutrition = Nothing, followUp = Nothing })
+            , test "Well Child visit: while the signs' own save is on its way, the copy stored with them is still rewritten" <|
+                \_ ->
+                    rewritesWithRequests { noSaves | saveNutrition = Loading } PediatricCare 12 edemaFirstSaved
+                        |> Expect.equal edemaRewritten
+            ]
         , test "Well Child visit: while a mandatory task is missing, there is nothing to save" <|
             \_ ->
                 rewrites { edemaFirstSaved | weight = Nothing }
