@@ -246,7 +246,7 @@ B-245	3	IMPLEMENTED	MED-HIGH	2258	2259	25	Statistical Queries: 15 prenatal diagn
 B-246	3	READY	MED			25	Completion report: its query filters on publication status instead of the soft-delete flag, so encounters an administrat
 B-247	3	IMPLEMENTED	MED-HIGH			25	Nutrition report: the Elm half throws away edema on well-child encounters, so the same child is SAM at district scope an
 B-248	4	IMPLEMENTED	MED	2608	2612	25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
-B-249	3	READY	MED			25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
+B-249	3	IMPLEMENTED	MED	2676	2680	25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
 B-250	3	IMPLEMENTED	MED	2626	2629	25	Dashboard stats: soft-deleted people still appear in case management, beneficiaries and attendance, so a merged-away dup
 B-251	3	PARKED	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
 B-252	4	IMPLEMENTED	LOW	2198	2200	25	NCD progress report: the Partner HIV lab row ignores its own display flag, so every NCD report shows a permanently blank
@@ -622,7 +622,7 @@ B-621	4	IMPLEMENTED	LOW	2617	2621	B-610	Group-session photo pages: a sync stage 
 B-622	1	IMPLEMENTED	LOW	2566	2570	59	Prenatal lab history: a second result saved for the same earlier visit stores diabetes and the preeclampsia risk on that
 B-623	3	IMPLEMENTED	MED-LOW			60	Translate: copied-neighbour label batch, second pass — six labels carry another entry's translation (Somali ×3, Kirundi 
 B-624	4	READY	LOW			60	Prenatal Outside Care medication list: Coartem dosage says 7 days and folic acid says 3x a day, against every other text
-B-625	4	READY	LOW			60	Dashboard statistics: the device records the new statistics hash before the statistics are saved, so a failed save leave
+B-625	4	IMPLEMENTED	LOW	2679	2683	60	Dashboard statistics: the device records the new statistics hash before the statistics are saved, so a failed save leave
 B-626	4	READY	LOW			61	Demo data: the Burundi demo villages are not in the Burundi location list, so a demo CHW cannot register a new adult; th
 B-627	4	READY	LOW			61	Village import script: running the same file again creates every village a second time, each with its own CHW group and 
 B-628	3	IMPLEMENTED	MED			62	Statistical Queries › Postnatal Care: the "up to date with immunization" rows forget every dose given before the FROM da
@@ -687,8 +687,8 @@ B-686	4	IMPLEMENTED	LOW	2672	2673	B-668	Dashboard statistics: Prenatal and PMTCT
 B-687	4	PARKED	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
 B-688	4	READY				89	NCD referral: the cleaning of an old record's stale hospital reason has no test (the NCD twin of B-680's third anchor)
 B-689	3	READY	LOW			89	Prenatal lab history: a positive result reported to a later visit, then corrected to negative, leaves the reported diagn
-B-690	4	READY	LOW			B-604	Registration (free-text ID sites): the duplicate warning can name a person whose national ID only starts with the typed 
-B-691	4	READY	LOW		2673	B-686	Dashboard statistics: total encounters count group attendance of a person marked deleted
+B-690	4	IMPLEMENTED	LOW	2678	2682	B-604	Registration (free-text ID sites): the duplicate warning can name a person whose national ID only starts with the typed 
+B-691	4	IMPLEMENTED	LOW	2677	2681	B-686	Dashboard statistics: total encounters count group attendance of a person marked deleted
 B-692	4	READY	LOW		2675	B-294	Nutrition (individual and group): the assessment warning can reopen after the nurse closed it
 B-693	4	READY	LOW		2682	B-690	Registration (Burundi, Somalia): a national ID of 13 characters or fewer is never checked for duplicates
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
