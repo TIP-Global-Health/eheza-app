@@ -92,7 +92,10 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   9. Persons marked deleted are left out of the Prenatal and PMTCT
    *      figures, are counted again once restored, and the change refreshes
    *      those figures at the next recalculation.
-   *  10. Persons marked deleted are left out of case management, the Nutrition
+   *  10. Persons marked deleted are left out of the total encounters, are
+   *      counted again once restored, and the change refreshes the totals at
+   *      the next recalculation.
+   *  11. Persons marked deleted are left out of case management, the Nutrition
    *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
@@ -304,7 +307,11 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // figures, and marking or restoring them refreshes those figures.
     $this->assertDeletedPersonsLeftOutOfPrenatalAndPmtct();
 
-    // 10. Persons marked deleted are left out of the other dashboard figures.
+    // 10. Persons marked deleted are left out of the total encounters, and
+    // marking or restoring them refreshes the totals.
+    $this->assertDeletedPersonsLeftOutOfTotalEncounters();
+
+    // 11. Persons marked deleted are left out of the other dashboard figures.
     // Last, as it is the longest scenario.
     $this->assertDeletedPersonsLeftOut();
   }
@@ -725,6 +732,272 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
         format_string('A restored person is counted again in the @program figures, and everyone is counted exactly as before the deletion.', ['@program' => $program])
       );
     }
+  }
+
+  /**
+   * Persons marked deleted are left out of the total encounters.
+   *
+   * The health center gets a group of every type (FBF, PMTCT, SORWATHE, ACHI
+   * and CHW), each with one session last year (18 months ago) and two this
+   * year (9 and 3 months ago). Three children each attend sessions of every
+   * group type, and have individual Nutrition encounters on the same dates:
+   *
+   *   - 'live': the deleted flag stored as 0, as a person created on the
+   *     server gets it. Attends last year's session and this year's first,
+   *     and has one Nutrition encounter last year and one this year.
+   *   - 'unflagged': no deleted flag stored at all, as on persons whose flag
+   *     was never written. The same encounters as 'live'.
+   *   - 'deleted': starts with no deleted flag stored, is marked deleted, and
+   *     is later restored. Attends all three sessions of each group type, and
+   *     has one Nutrition encounter last year and two this year, so a fix
+   *     that drops only one of their encounters fails. Only the person is
+   *     marked: their attendance, Nutrition participants and encounters stay
+   *     live, which is the state of persons deleted before deleting a person
+   *     also marked their participants deleted.
+   *
+   * So each group type, and individual Nutrition, has 3 encounters last year
+   * and 4 this year with everyone live, and 2 and 2 while 'deleted' is
+   * marked deleted.
+   *
+   * The villages passed in are listed with their residents, as the health
+   * center's villages-with-residents data gives them:
+   *
+   *   - 'live and deleted': 'live' and 'deleted'.
+   *   - 'unflagged': 'unflagged' alone.
+   *   - 'deleted only': 'deleted' alone, so its totals drop to zero.
+   *   - 'live': 'live' alone.
+   *   - 'no residents': nobody.
+   *
+   * The village list keeps naming 'deleted' while they are marked deleted:
+   * the totals must leave out a person marked deleted whatever village list
+   * they are given.
+   *
+   * Steps:
+   *
+   *   1. Everyone live. The totals are calculated and cached, as an existing
+   *      dashboard holds them.
+   *   2. 'deleted' is marked deleted. The save is passed to
+   *      hedley_stats_node_update() as saving the person on a web request
+   *      does, then the next recalculation runs (the queue worker's
+   *      hedley_stats_calculate_stats_for_health_center(), with no cache
+   *      cleared by the test). The cached health center totals, which the
+   *      dashboard is sent, must leave the person out.
+   *   3. The totals are calculated from scratch, with the villages above.
+   *   4. 'deleted' is restored (flag stored as 0), the save passed to the
+   *      hook, and the next recalculation run. The cached totals must count
+   *      them again.
+   *   5. The totals are calculated from scratch once more.
+   *
+   * The recalculation reads the health center's own villages, of which it has
+   * none, so steps 2 and 4 check the health center totals only.
+   */
+  protected function assertDeletedPersonsLeftOutOfTotalEncounters() {
+    $this->resetHealthCenter();
+
+    $group_types = hedley_stats_get_all_clinic_types();
+    $clinics = [];
+    foreach ($group_types as $group_type) {
+      $clinics[$group_type] = $group_type == HEDLEY_PERSON_CLINIC_TYPE_FBF ? $this->clinicId : $this->createClinic($this->healthCenterId, $group_type);
+    }
+
+    // Persons first, sharded to the health center, so that the content
+    // created for them takes its shards from them.
+    $mother = $this->createMother($this->clinicId);
+    $persons = [
+      'live' => $this->createChild($mother, $this->healthCenterId),
+      'unflagged' => $this->createChild($mother, $this->healthCenterId),
+      'deleted' => $this->createChild($mother, $this->healthCenterId),
+    ];
+    $this->shardToHealthCenter(array_merge([$mother], array_values($persons)));
+    $this->storeDeletedFlagOnPersonOnly($persons['live'], 0);
+    $this->storeDeletedFlagOnPersonOnly($persons['unflagged'], NULL);
+    $this->storeDeletedFlagOnPersonOnly($persons['deleted'], NULL);
+
+    $dates = [
+      'last_year' => strtotime('-18 months'),
+      'this_year' => strtotime('-9 months'),
+      'this_year_again' => strtotime('-3 months'),
+    ];
+    // The dates on which each person attends a session of every group type,
+    // and has an individual Nutrition encounter.
+    $attended = [
+      'live' => ['last_year', 'this_year'],
+      'unflagged' => ['last_year', 'this_year'],
+      'deleted' => ['last_year', 'this_year', 'this_year_again'],
+    ];
+
+    $nurse = $this->createNurse($this->clinicId);
+    foreach ($clinics as $clinic_id) {
+      foreach ($dates as $date_key => $date) {
+        $session = $this->createSession($clinic_id, $date);
+        foreach ($attended as $person_key => $date_keys) {
+          if (in_array($date_key, $date_keys)) {
+            $this->createAttendance($this->healthCenterId, $session, $nurse->uid, $persons[$person_key], TRUE, $date);
+          }
+        }
+      }
+    }
+    foreach ($attended as $person_key => $date_keys) {
+      foreach ($date_keys as $date_key) {
+        $this->createIndividualNutritionEncounter($persons[$person_key], $dates[$date_key]);
+      }
+    }
+
+    // The totals expected for a list of persons: each group type, and
+    // individual Nutrition, count every encounter of theirs in its period.
+    $totals_for = function (array $person_keys) use ($attended, $group_types) {
+      $count = [
+        'last_year' => 0,
+        'this_year' => 0,
+      ];
+      foreach ($person_keys as $person_key) {
+        foreach ($attended[$person_key] as $date_key) {
+          $count[$date_key == 'last_year' ? 'last_year' : 'this_year']++;
+        }
+      }
+
+      $totals = [];
+      foreach (array_merge($group_types, ['individual']) as $type) {
+        $totals[$type] = $count;
+      }
+      return $totals;
+    };
+
+    $village_residents = [
+      'village-live-and-deleted' => ['live', 'deleted'],
+      'village-unflagged' => ['unflagged'],
+      'village-deleted-only' => ['deleted'],
+      'village-live' => ['live'],
+      'village-no-residents' => [],
+    ];
+    $villages_with_residents = [];
+    foreach ($village_residents as $village_uuid => $person_keys) {
+      $villages_with_residents[$village_uuid] = [];
+      foreach ($person_keys as $person_key) {
+        $villages_with_residents[$village_uuid][] = $persons[$person_key];
+      }
+    }
+
+    // The totals with everyone counted, and with 'deleted' left out.
+    $expected = function ($counted) use ($totals_for, $village_residents) {
+      $result = [
+        'global' => $totals_for(array_intersect(['live', 'unflagged', 'deleted'], $counted)),
+        'villages' => [],
+      ];
+      foreach ($village_residents as $village_uuid => $person_keys) {
+        $result['villages'][$village_uuid] = $totals_for(array_intersect($person_keys, $counted));
+      }
+      return $result;
+    };
+    $everyone = $expected(['live', 'unflagged', 'deleted']);
+    $while_deleted = $expected(['live', 'unflagged']);
+
+    $cached = function () {
+      return hedley_stats_handle_cache(HEDLEY_STATS_CACHE_GET, HEDLEY_STATS_SYNC_TOTAL_ENCOUNTERS, $this->healthCenterId);
+    };
+    $from_scratch = function () use ($villages_with_residents) {
+      hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_TOTAL_ENCOUNTERS, $this->healthCenterId);
+      return hedley_stats_get_total_encounters($this->healthCenterId, $villages_with_residents);
+    };
+
+    // 1. Baseline, everyone live, calculated and cached.
+    $before = $from_scratch();
+    $reached = $this->assertEqual(
+      $everyone,
+      $before,
+      'Scenario: before deletion, every encounter of the three persons is counted, in each group type and in individual Nutrition, for this year and last year, for the health center and for each village.'
+    );
+    if (!$reached) {
+      return;
+    }
+
+    // 2. Marking a person deleted refreshes their health centre's total
+    // encounters at the next recalculation.
+    $this->saveDeletedFlag($persons['deleted'], 1);
+    $this->assertParticipantsLive($persons['deleted'], 'Nutrition (individual)');
+    hedley_stats_calculate_stats_for_health_center($this->healthCenterId);
+    $refreshed = $cached();
+    $this->assertEqual(
+      $while_deleted['global'],
+      isset($refreshed['global']) ? $refreshed['global'] : NULL,
+      'Marking a person deleted refreshes their health centre\'s total encounters at the next recalculation: the cached totals leave the person out, and count everyone else as before.'
+    );
+
+    // 3. Calculated from scratch while the person is marked deleted.
+    $after = $from_scratch();
+
+    foreach ($group_types as $group_type) {
+      $this->assertEqual(
+        $while_deleted['global'][$group_type],
+        isset($after['global'][$group_type]) ? $after['global'][$group_type] : NULL,
+        format_string('A person marked deleted is not counted in the total encounters of any group type: the @type totals leave out their attendance, this year and last year.', ['@type' => $group_type])
+      );
+    }
+
+    $this->assertEqual(
+      $while_deleted['global']['individual'],
+      isset($after['global']['individual']) ? $after['global']['individual'] : NULL,
+      'A person marked deleted is not counted in the individual Nutrition total encounters: the totals leave out their encounters, this year and last year.'
+    );
+
+    $this->assertEqual(
+      $while_deleted['villages']['village-deleted-only'],
+      isset($after['villages']['village-deleted-only']) ? $after['villages']['village-deleted-only'] : NULL,
+      'A village whose only resident is marked deleted has no encounters counted, in any group type nor in individual Nutrition, this year or last year.'
+    );
+    $this->assertEqual(
+      $while_deleted['villages']['village-live-and-deleted'],
+      isset($after['villages']['village-live-and-deleted']) ? $after['villages']['village-live-and-deleted'] : NULL,
+      'A village with a person marked deleted counts only the encounters of its other residents.'
+    );
+    $this->assertEqual(
+      $while_deleted,
+      $after,
+      'This holds for this year\'s and last year\'s totals, for the health centre and for each village: every total leaves out the person marked deleted, and nothing else.'
+    );
+
+    // People not marked deleted are counted as before, whether their flag is
+    // stored as 0 ('live') or not stored at all ('unflagged').
+    $shapes = [
+      'village-live' => 'the deleted flag stored as 0',
+      'village-unflagged' => 'no deleted flag stored',
+    ];
+    foreach ($shapes as $village_uuid => $label) {
+      $this->assertEqual(
+        $before['villages'][$village_uuid],
+        isset($after['villages'][$village_uuid]) ? $after['villages'][$village_uuid] : NULL,
+        format_string('People not marked deleted are counted as before: the encounters of a person with @label are counted exactly as before, in each group type and in individual Nutrition.', ['@label' => $label])
+      );
+    }
+    $this->assertEqual(
+      $before['villages']['village-no-residents'],
+      isset($after['villages']['village-no-residents']) ? $after['villages']['village-no-residents'] : NULL,
+      'People not marked deleted are counted as before: a village with no residents still counts no encounters.'
+    );
+
+    // 4. Restoring a person refreshes their health centre's total encounters
+    // at the next recalculation. The cache is given the totals from while
+    // the person was deleted, as it holds them once step 2 passes, so that
+    // this check does not depend on step 2.
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_SET, HEDLEY_STATS_SYNC_TOTAL_ENCOUNTERS, $this->healthCenterId, NULL, [
+      'global' => $while_deleted['global'],
+      'villages' => [],
+    ]);
+    $this->saveDeletedFlag($persons['deleted'], 0);
+    hedley_stats_calculate_stats_for_health_center($this->healthCenterId);
+    $refreshed = $cached();
+    $this->assertEqual(
+      $everyone['global'],
+      isset($refreshed['global']) ? $refreshed['global'] : NULL,
+      'Restoring a person refreshes their health centre\'s total encounters at the next recalculation: the cached totals count them again, exactly as before the deletion.'
+    );
+
+    // 5. Calculated from scratch once restored.
+    $this->assertEqual(
+      $everyone,
+      $from_scratch(),
+      'A restored person is counted again: every total, for the health centre and for each village, is exactly as before the deletion.'
+    );
   }
 
   /**
