@@ -43,7 +43,7 @@ nationalIdCheckPending form db =
 
 
 {-| The search result whose national ID is the given one, ignoring case and
-spaces around it. The search also returns IDs starting with it, e.g. "12345" for "123".
+spaces around it. The search also returns longer IDs that start with it.
 -}
 personWithSameNationalId : String -> Dict PersonId Person -> Maybe Person
 personWithSameNationalId nationalId results =
