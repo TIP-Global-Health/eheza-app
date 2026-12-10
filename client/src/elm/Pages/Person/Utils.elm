@@ -1,9 +1,12 @@
-module Pages.Person.Utils exposing (nationalIdCheckPending, nationalIdToCheck)
+module Pages.Person.Utils exposing (nationalIdCheckPending, nationalIdToCheck, personWithSameNationalId)
 
-import AssocList as Dict
+import AssocList as Dict exposing (Dict)
+import Backend.Entities exposing (PersonId)
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.Person.Form exposing (PersonForm, nationalIdNumber)
+import Backend.Person.Model exposing (Person)
 import Form
+import List.Extra
 import Maybe.Extra
 import RemoteData exposing (RemoteData(..))
 
@@ -37,3 +40,19 @@ nationalIdCheckPending form db =
                         True
             )
         |> Maybe.withDefault False
+
+
+{-| The search result whose national ID is the given one, ignoring case and
+spaces around it. The search also returns longer IDs that start with it.
+-}
+personWithSameNationalId : String -> Dict PersonId Person -> Maybe Person
+personWithSameNationalId nationalId results =
+    let
+        normalize =
+            String.trim >> String.toLower
+
+        normalizedId =
+            normalize nationalId
+    in
+    Dict.values results
+        |> List.Extra.find (.nationalIdNumber >> Maybe.map normalize >> (==) (Just normalizedId))

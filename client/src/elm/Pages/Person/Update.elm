@@ -15,7 +15,7 @@ import Gizra.NominalDate exposing (NominalDate)
 import Gizra.Update exposing (sequenceExtra)
 import Maybe.Extra exposing (isJust)
 import Pages.Person.Model exposing (Model, Msg(..))
-import Pages.Person.Utils exposing (nationalIdCheckPending)
+import Pages.Person.Utils exposing (nationalIdCheckPending, personWithSameNationalId)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -77,7 +77,7 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                                                         (\nationalId ->
                                                             Dict.get nationalId db.personSearchesByNationalId
                                                                 |> Maybe.andThen RemoteData.toMaybe
-                                                                |> Maybe.andThen (Dict.values >> List.head)
+                                                                |> Maybe.andThen (personWithSameNationalId nationalId)
                                                                 |> Maybe.map
                                                                     (\suspectedDuplicate ->
                                                                         ( []
