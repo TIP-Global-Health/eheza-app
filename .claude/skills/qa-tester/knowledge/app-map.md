@@ -57,6 +57,9 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   (PR #2644: upload handler first, the CSV export module later). A file the PR adds is untracked after `git reset`; delete it when restoring.
 - Person name columns (`node.title`, first, second, spouse, next-of-kin names) are `utf8` locally, as on live: a 4-byte character in an uncleaned field
   fails the upload with HTTP 500 (watchdog `1366 Incorrect string value`). Device Status then reads "Status: Error" with "Remaining for Upload: 0".
+  PR #2666 removes 4-byte characters from every other uploaded text, so only develop without it refuses a batch number, a note or a phone number.
+- An upload naming a uuid the server lacks answers 400 "Could not find UUID: …", logs `[MAIN] … [DATA] …` under watchdog type `hedley_restful` and saves a
+  `sync_incident` node (admin `/node/<nid>` shows Incident details); the tablet then posts `/api/report-incident-details`. One incident per device and uuid.
 - Re-pairing an already-paired device needs super user mode
   (`ddev drush vset hedley_super_user_mode 1`, back to 0 after).
 - `node_delete` on the server fails with "Content deletion is forbidden!" unless super user mode is on; hide a stray record with `field_deleted` 1 instead.
@@ -147,6 +150,8 @@ flag simply does not appear.
 - The upload is a main-thread XHR to `/api/sync`, so `page.on('request')` in the driver sees
   its body (`request.postData()`). That is the only way to tell a dropped key from a null
   one, since the backend treats both alike. Downloads go through the service worker.
+- **Changing an upload on its way**: `page.context().route(/\/api\/sync(\?|$)/, …)`, and for a POST `route.fetch({ postData: <edited JSON> })` then `route.fulfill({ response })`.
+  It sends what an older app would (a phone number with an emoji: the form takes digits only) or a reference the server lacks. The reply's status and body are readable there.
 - **Holding a sync download in flight** (to land a save during it): `page.context().route(/\/api\/sync/, …)`
   sees the download GETs, though `page.route` does not. Downloads are `GET /api/sync` (general) and
   `GET /api/sync/<hc uuid>` (authority). The same URL with `statistics=1` is the dashboard-stats
@@ -235,6 +240,9 @@ flag simply does not appear.
   (Rwanda adult; a child has next of kin only; other sites have neither section). The edit form shows the stored values.
 - Since #2644 the server keeps letters of any alphabet, accents, digits, spaces, apostrophes, hyphens and underscores in the four names and removes the rest.
   A first name of only removed characters is stored empty, title "<second name> " (B-678).
+  With PR #2666 an edit to such a name leaves the stored name, and the tablet shows it again after the next sync; a new person gets no first-name value.
+- Participant Directory: `.icon-task-participant-directory` → `input.search-input` → `.item.participant-view` (name in `h2`) → `.action-icon.forward` → person page →
+  `.action-icon.edit` opens the edit form. The three phone boxes take digits only.
 - The local Rwanda Province list is the blank option plus Amajyaruguru, Iburasirazuba, Umujyi wa kigali; Amajyaruguru's districts are Gakenke and Rulindo.
   The address lists come from the site the device stores; since #2571 they are built at app start, and rebuilt when a general sync brings another site.
 - Address values: Amajyaruguru 2755 → Gakenke 2756 → Coko 2803 → Mbirima 2809 → Akanduga
@@ -251,6 +259,10 @@ flag simply does not appear.
   `/` and `-` need the Burundi site, or a server edit (`field_national_id_number`, reaching `shards` `national_id_number` on
   the next sync). Once the field holds more than 13 characters, Save warns "National ID … is already assigned to patient
   …" (CANCEL / CONTINUE) when a stored ID starts with it.
+- The national ID check is a device request, `/sw/nodes/person?national_id_contains=<id>&range=500` (`context.on('request')` sees it), one per digit from the 14th.
+  Since #2668 only the create form sends it, again after each sync that brings a person, and Save is grey (`disabled`) until it answers; before, any text field over 13
+  characters sent it, on the edit form too. Hold or fail its answer with the device-answer hook (Device, sync and local data); calling the request's `error` listener makes it fail.
+  Rwanda's Save with 14 digits answers "national_id_number should contain 16 characters". The form from an Antenatal search is `#person/antenatal/new`.
 - Burundi registration: Second Name comes first; the address is Province → Commune → Zone → Colline → Sub-Colline. A
   CHW's registration fails there ("cell/district/… is a required field"): the local villages are Rwandan. Use the nurse.
   `registerChild` and `createChildAndStartWellChildEncounter` select the Rwandan labels (District, Sector, …), so walk the Burundi
@@ -402,8 +414,16 @@ flag simply does not appear.
   and `given-medicine` once a ticked diagnosis has medicines (Malaria, hypertension, Syphilis, anemia, HIV). With medicine Yes, the first Save opens the medicine
   list ("< Back" / "Save"; Malaria: Quinine, Coartem). Server `ncd_outside_care` / `prenatal_outside_care`: `field_outside_care_signs`,
   `field_outside_care_medications` (`coartem`, `methyldopa-2`, `none`), `field_medical_conditions` / `field_prenatal_diagnoses`.
-- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Once such a record exists, a changed answer opens the questions below it as No, and the
-  medicine list counts as done with nothing ticked (1/1, Save on), on every build; a first-time form reads 0/1 with Save off.
+  Signs: `seen-at-another-facility`, `given-new-diagnoses`, `given-medicine`, `follow-up-with-specialist`; a plain No stores `none`. A medicine's box reads "Coartem: 4 tablets by mouth 2x a day for 7 days".
+- The NCD first visit's Outside Care tab opens without saving the four tabs before it (~15 s with registration); its Save moves to Co-Morbidities and Medical History stays under To Do.
+  Since #2660 a Yes tapped again keeps the answers below it, and a No also clears the medicines and the follow-up (develop: each tap, Yes included, emptied the answers below).
+- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Before #2674, once such a record existed, a changed answer opened the questions below it as No, and
+  the medicine list counted as done with nothing ticked (1/1, Save on); a first-time form reads 0/1 with Save off.
+  Since #2674 a saved answer shows only under a parent saved as Yes, a No then Yes leaves everything below unanswered, and a diagnosis tick that brings or removes
+  "medicine given" asks it afresh. Before it, the last ticked diagnosis or medicine of a saved record could not be unticked (the saved one came back).
+- NCD Outside Care boxes: Neuropathy, HIV, Rental Complications, Malaria, Tuberculosis, Hypertension, Hepatitis B, Syphilis, Eye Complications, Anemia, Pregnancy, Diabetes, Other.
+  Hypertension's medicines: three Methyldopa doses, Carvedilol, Amlodipine, None of these. Diabetes asks for no medicine. One saved record serves a
+  save-unchanged row and then a change row; ten such rows on both builds, with fixtures, took about 25 minutes.
 - Later-visit fixtures for Outside Care (~25 s each): antenatal — first visit with Pregnancy Dating only, upload, `backdatePrenatalEncounter(name, 14)`, sync twice,
   reload, Subsequent Antenatal. NCD — start a visit, leave, upload, `backdateNCDEncounter(name)`, sync twice, reload, NCD Encounter starts the later visit.
 - The antenatal progress report lists an outside-care diagnosis as "Malaria - diagnosed by outside care, treated with Coartem, added to patient record on DD/MM/YYYY":
@@ -768,6 +788,14 @@ flag simply does not appear.
   tabs on that page (Contributing Factors, Health Education, Send to Health Center, Follow Up), each saving with `#save-form`.
   The assessment is kept on the `follow_up` node; the `nutrition` node's own `field_nutrition_assesment` stays empty when the Nutrition
   save completes the set for a child whose history was already loaded.
+- Nutrition assessment copies: `nutrition_nutrition` / `nutrition_follow_up` (individual), `nutrition` / `follow_up` (group), `well_child_nutrition` / `well_child_follow_up`;
+  device rows hold `nutrition_assesment` and `nutrition_signs`, the server `field_nutrition_assesment`. To make the signs copy go stale on a build without #2675: save signs Edema
+  before a normal Weight (2-year-old: 87 cm, MUAC 14.5, 12.2 kg; 1-year-old: 75 cm, MUAC 14, 9.6 kg). Weight 7.5 kg at 2 years gives "Severely underweight".
+- Assessment that changes after the follow-up is saved (2-year-old 7.5 kg, or group 1-year-old 6.0 kg, signs none, Next Steps done): a weight edit to normal saves the signs record and the
+  follow-up once each, both `none`, and the Next Steps tasks leave the page. A signs edit to Edema saves the signs record twice and the follow-up once, on develop too.
+  A group child's saved activity is reopened from the child's page `Completed (n)` tab (`.ui.tabular.menu .item`), then its icon in `.ui.task.segment`.
+- Group mandatory measurements are MUAC, Nutrition and Weight, not Height. A Well Child visit shows its assessment warning when the NEXT STEPS card is opened, not after the Weight save.
+- The Height activity page lists children by full name in `.participant.card`; its Save is `#save-form`.
 - A mother's FBF Mother tab shows only after Lactation is answered Yes. Tabs reachable: Family Planning, Lactation, then FBF Mother.
 - A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter.
 - `ul.links-head` (attendance, participants, activities icons) is on the Attendance, Participants and Activities pages only, not on a child's or mother's page: press `.link-back` first.
@@ -943,6 +971,11 @@ flag simply does not appear.
   years back, so a past month's receipt can be entered through the form with `h.common.setDate`.
 - Details rows: `.pane.month-details .row:not(.header)`; the signature cell holds only an image,
   so a row's joined `textContent` ends in an empty cell.
+  Cells: date, from/to, batch, expiry, received, issued, balance, months of stock, signature. Same-day rows come in no fixed order.
+- Receive Stock: "What is the batch number?" (`input.form-input.batch-number`) and Observations (`textarea.form-input.textarea`) take any character, emoji included.
+  With the person names they are the nurse's only free-text boxes on the Rwanda site. The server record is `stock_update` (`field_batch_number`, `field_notes`).
+- Receive Stock's signature: typing the quantity adds "Months of Stock" when the centre has a consumption average (locally it has), and the pad then takes no ink.
+  Sign and press Accept before the quantity. A receipt saved while the upload lane is in error uploads without its `signature` key, on any build.
 - The page's three cards are `.dashboard-card` (`.header`, `.value`): MTD in, MTD out, Current Stock. A CHW's "MTD out" is the Aheza given this month
   to residents of the village, and shows without any stock received. The local `stock_management_village` flag was off on 2026-12-01 and was set to 1.
 - Aheza fixture (CHW, ~12 s): `h.familyNutrition.createMotherAndNavigateToPersonPage`, `continueToParticipantPage`, `startFamilyNutritionEncounter`,
@@ -995,6 +1028,25 @@ flag simply does not appear.
   `private://hedley_view_export/…csv` (`file_managed`) at `/system/files/hedley_view_export/<name>` with `fetch` in the admin page. It is the only view with this export.
 - Prenatal data sits under `individual.antenatal`. Each encounter is `date|nurse|<diagnosis codes>|<indicator codes>`;
   the codes are in `hedley_reports_prenatal_*_mapping()` (for example `h` is intra-uterine death).
+
+## Admin content lists (admin)
+
+- Lists: `admin/content/children`, `/mothers`, `/sessions` (Group Encounters), `/measurements`, `/clinics` (Groups), `/nurses`, `admin/measurement-historical-mother`,
+  `admin/measurement-historical-child`, `admin/ledger/<child nid>`, and the general `admin/content`. Views `admin_views`, `historical_child`, `ledger`; `admin/content` is `admin_views_node`.
+- Filters: Children `#edit-child-name`, `#edit-mother-name`; Mothers `#edit-mother-name`; Historical Mother `#edit-title-1`; Content `#edit-title`. Apply is
+  `.views-exposed-form input[value=Apply]`. Rows are `.view-content table tbody tr`. Lists page by 50 with a lite pager that always shows "next".
+- A Group Encounters row's "Measurements" link opens `admin/content/measurements/<session nid>`: that encounter's rows (no person names). A Children row's "ledger" link opens the ledger.
+- CSV: the feed icon (`a[href*="childs/csv"]`, `mothers/csv`, `sessions/csv`, `measurements/csv`, `clinics/csv`) downloads at once (Playwright `download`). The link carries the list's
+  filter, and a name filter gives a file with only the header (develop, 2026-12-07). The reply is cached 60 s by the browser.
+- Mothers' "Children" figure is children × group enrolments (two children in a group read 4). The ledger's MUAC column is not tied to the child: it showed another child's MUAC of the same encounter.
+- Marking deleted: Content page, tick the row, Operations "Mark as deleted", Execute (no confirm step); or the node's edit form, `#edit-field-deleted-und`, Save. By drush:
+  `hedley_admin_mark_as_deleted_action(node_load($nid))`. Restoring is the edit form with Deleted unticked. Deleting a person also marks their relationships and group enrolments;
+  restoring the person leaves those deleted (B-687), so the restored child shows no mother.
+- Every local node of the listed types has a `field_deleted` row (0 from the tablet and the migration alike), so "flag never set" cannot be reached locally.
+- A group-encounter family (`createMotherOnAttendancePage` + `addChildToMother`) gets an attendance record, so the mother cannot be marked deleted. A family registered from the
+  Participant Directory has none: "Register a new participant", then the person page's `.add-participant-icon`; on the Relationship page Save stays off until a group is picked
+  in the "Add to Group" select, so `addChildToMother` times out there. The same icon with a search links an existing child to a second parent.
+- Nurse groups by programme: FBF has Nyange I, PMTCT has Nyagne II; opening a group creates today's session node.
 
 ## HealthyStart dashboards (admin)
 

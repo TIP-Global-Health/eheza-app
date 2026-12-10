@@ -39,6 +39,8 @@ import Backend.Measurement.Model
         , NonReferralSign(..)
         , ObstetricHistoryStep2Sign(..)
         , OccursInFamilySign(..)
+        , OutsideCareMedication(..)
+        , OutsideCareSign(..)
         , PartnerHIVTestValue
         , PostpartumChildDangerSign(..)
         , PostpartumMotherDangerSign(..)
@@ -81,12 +83,12 @@ import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (div)
-import Measurement.Model exposing (RangedMeasurement(..), emptyHIVPCRResultForm, emptyPartnerHIVTestForm, emptyVaccinationForm)
-import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, partnerHIVTestFormWithDefault, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
+import Measurement.Model exposing (RangedMeasurement(..), emptyHIVPCRResultForm, emptyOutsideCareForm, emptyPartnerHIVTestForm, emptyVaccinationForm)
+import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, outsideCareFormWithDefault, partnerHIVTestFormWithDefault, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
 import Pages.Prenatal.Activity.Model exposing (Msg(..), UltrasoundForm, emptyModel)
 import Pages.Prenatal.Activity.Types exposing (GWGClassification(..), ImmunisationTask(..), MedicationTask(..), NextStepsTask(..), PrePregnancyClassification(..), WarningPopupType(..))
 import Pages.Prenatal.Activity.Update exposing (update)
-import Pages.Prenatal.Activity.Utils exposing (activityCompleted, bmiToPrePregnancyClassification, expectActivity, generatePrenatalAssesmentForChw, generatePrenatalDiagnosesForNurse, generatePrenatalDiagnosesFromOwnResults, immunisationTasksCompletedFromTotal, mandatoryActivitiesForNextStepsCompleted, nextStepsTaskCompleted, resolveGWGClassification, resolveGWGClassificationForHealthyStart, resolveGWGClassificationSincePreviousVisit, resolveMedicationTasks, resolveNextStepsTasks, resolveWarningPopupContentForUrgentDiagnoses, setUltrasoundEDDDays, setUltrasoundEDDWeeks, setUltrasoundExecutionDate, setUltrasoundExecutionDateSelectorState, suicideRiskDiagnosedBySigns, toUltrasoundValueWithDefault, ultrasoundEDDDate, ultrasoundFormWithDefault, ultrasoundTasks, zscoreToPrePregnancyClassification)
+import Pages.Prenatal.Activity.Utils exposing (activityCompleted, bmiToPrePregnancyClassification, expectActivity, generatePrenatalAssesmentForChw, generatePrenatalDiagnosesForNurse, generatePrenatalDiagnosesFromOwnResults, immunisationTasksCompletedFromTotal, mandatoryActivitiesForNextStepsCompleted, nextStepsTaskCompleted, resolveBookingWeight, resolveGWGBaselineWeight, resolveGWGClassification, resolveGWGClassificationForHealthyStart, resolveGWGClassificationSincePreviousVisit, resolveMedicationTasks, resolveNextStepsTasks, resolvePrePregnancyWeight, resolveWarningPopupContentForUrgentDiagnoses, setUltrasoundEDDDays, setUltrasoundEDDWeeks, setUltrasoundExecutionDate, setUltrasoundExecutionDateSelectorState, suicideRiskDiagnosedBySigns, toUltrasoundValueWithDefault, ultrasoundEDDDate, ultrasoundFormWithDefault, ultrasoundTasks, zscoreToPrePregnancyClassification)
 import Pages.Prenatal.Encounter.Utils exposing (generateAssembledData, generateGravida, generatePara, getAllActivities, skipObstetricHistorySecondStep)
 import Pages.Prenatal.Model exposing (AssembledData, PrenatalEncounterPhase(..), PreviousEncounterData, ReferralForm, emptyHealthEducationForm, emptyReferralForm)
 import Pages.Prenatal.ProgressReport.Model exposing (obstetricalDiagnoses)
@@ -893,6 +895,367 @@ resolveGWGClassificationTest =
                 Expect.all
                     [ \_ -> hsVerdict PrePregnancyNormal hsJuly20 (hsExampleVisit hsJune1) 62.52 |> Expect.equal (Just GWGAdequate)
                     , \_ -> hsVerdict PrePregnancyNormal hsJuly20 (hsExampleVisit hsJune1) 62.4 |> Expect.equal (Just GWGInadequate)
+                    ]
+                    ()
+        ]
+
+
+
+-- WEIGHT-GAIN BASELINE (sites without Healthy Start)
+--
+-- On a site without Healthy Start, a visit's weight gain is measured from a
+-- baseline weight: the pre-pregnancy weight when the mother knew it, and
+-- otherwise the pregnancy's first Nutrition Assessment weight.
+--
+-- The visit that holds that first weight has nothing to measure its gain
+-- from, so its form gives no weight-gain verdict (and stores no indicator),
+-- whether it is the first save or a later reopen or re-save. A re-save is
+-- recorded as the visit's own Nutrition measurement, dated the day of the
+-- re-save; a reopened visit ended again later carries the later end date.
+--
+-- The pregnancy used throughout has LMP `gwgLmp`. The first weight is 60.0
+-- kg, taken at a visit at week 12. A later visit at week 20 weighs 64.0 kg:
+-- 4.0 kg gained, adequate for a normal pre-pregnancy BMI (week-20 target 4.36
+-- kg). At week 12 the first-trimester target is 1 kg, so 1.0 kg gained is
+-- adequate and no gain at all is severely inadequate.
+
+
+{-| `measurements` with a Nutrition Assessment weight saved on `savedOn`.
+-}
+gwgBaselineWithWeight : NominalDate -> Float -> PrenatalMeasurements -> PrenatalMeasurements
+gwgBaselineWithWeight savedOn weight measurements =
+    { measurements | nutrition = (hsNutritionWithWeight savedOn weight).nutrition }
+
+
+{-| `measurements` with an LMP record saved on `savedOn`. A `Nothing`
+pre-pregnancy weight is the stored shape for "the mother does not know it".
+-}
+gwgBaselineWithLmp : NominalDate -> Maybe Float -> PrenatalMeasurements -> PrenatalMeasurements
+gwgBaselineWithLmp savedOn prePregnancyWeight measurements =
+    { measurements
+        | lastMenstrualPeriod =
+            TestFixtures.wrapMeasurement savedOn
+                { date = gwgLmp
+                , prePregnancyWeight = Maybe.map WeightInKg prePregnancyWeight
+                , confident = True
+                , notConfidentReason = Nothing
+                , lateFirstVisitReason = Nothing
+                , confirmation = True
+                }
+    }
+
+
+{-| LMP recorded on `savedOn`, pre-pregnancy weight not known.
+-}
+gwgBaselineLmpUnknownWeight : NominalDate -> PrenatalMeasurements
+gwgBaselineLmpUnknownWeight savedOn =
+    gwgBaselineWithLmp savedOn Nothing emptyPrenatalMeasurements
+
+
+{-| A previous nurse visit held on `visitDate`.
+-}
+gwgBaselinePreviousVisit : NominalDate -> PrenatalMeasurements -> PreviousEncounterData
+gwgBaselinePreviousVisit visitDate measurements =
+    { startDate = visitDate
+    , diagnoses = EverySet.empty
+    , pastDiagnoses = EverySet.empty
+    , measurements = measurements
+    }
+
+
+{-| The current nurse visit, held on `visitDate`, with its own measurements
+and the previous nurse visits (oldest first).
+-}
+gwgBaselineVisit : NominalDate -> PrenatalMeasurements -> List PreviousEncounterData -> AssembledData
+gwgBaselineVisit visitDate measurements previousVisits =
+    let
+        base =
+            hsCurrentVisit gwgLmp visitDate previousVisits
+    in
+    { base | measurements = measurements }
+
+
+{-| `assembled` with the given earlier CHW encounters.
+-}
+gwgBaselineWithChw : List ( NominalDate, PrenatalEncounterType, PrenatalMeasurements ) -> AssembledData -> AssembledData
+gwgBaselineWithChw chwEncounters assembled =
+    { assembled | chwPreviousMeasurementsWithDates = chwEncounters }
+
+
+{-| The baseline the form measures weight gain from, in kg.
+-}
+gwgBaselineOf : AssembledData -> Maybe Float
+gwgBaselineOf =
+    resolveGWGBaselineWeight >> Maybe.map (\(WeightInKg weight) -> weight)
+
+
+{-| The weight-gain verdict the Nutrition Assessment form shows on a site
+without Healthy Start, when its weight input holds `formWeight` and the
+pre-pregnancy BMI is normal. No baseline means no verdict.
+-}
+gwgBaselineVerdict : AssembledData -> Float -> Maybe GWGClassification
+gwgBaselineVerdict assembled formWeight =
+    gwgBaselineOf assembled
+        |> Maybe.andThen
+            (\baseline ->
+                resolveGWGClassification PrePregnancyNormal baseline formWeight assembled
+            )
+
+
+{-| What saving the form stores on the encounter: `Just True` for the adequate
+weight-gain indicator, `Just False` for the inadequate one, `Nothing` for no
+indicator.
+-}
+gwgBaselineStoredIndicator : AssembledData -> Float -> Maybe Bool
+gwgBaselineStoredIndicator assembled formWeight =
+    gwgBaselineVerdict assembled formWeight
+        |> Maybe.map ((==) GWGAdequate)
+
+
+{-| The week-12 visit holding the pregnancy's first weight, LMP recorded there
+with the pre-pregnancy weight unknown, in its four states: before the first
+save (form filled, nothing saved yet), saved on the visit day, re-saved a week
+later, and saved on the visit day then reopened and ended again 4 weeks later.
+-}
+gwgFirstWeightVisitStates : List ( String, AssembledData )
+gwgFirstWeightVisitStates =
+    let
+        lmp =
+            gwgBaselineLmpUnknownWeight (gwgWeek 12)
+    in
+    [ ( "before the first save", gwgBaselineVisit (gwgWeek 12) lmp [] )
+    , ( "saved on the visit day", gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 60.0 lmp) [] )
+    , ( "re-saved a week later"
+      , gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 13) 60.0 lmp) []
+            |> hsEndedOn (gwgWeek 13)
+      )
+    , ( "reopened 4 weeks later"
+      , gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 60.0 lmp) []
+            |> hsEndedOn (gwgWeek 16)
+      )
+    ]
+
+
+{-| The previous visit at week 12 that took the first weight, 60.0 kg, with the
+pre-pregnancy weight unknown.
+-}
+gwgFirstWeightPreviousVisit : PreviousEncounterData
+gwgFirstWeightPreviousVisit =
+    gwgBaselineLmpUnknownWeight (gwgWeek 12)
+        |> gwgBaselineWithWeight (gwgWeek 12) 60.0
+        |> gwgBaselinePreviousVisit (gwgWeek 12)
+
+
+{-| The week-20 visit after `gwgFirstWeightPreviousVisit`, in three states:
+before its first save, saved at 64.0 kg on the visit day, and re-saved and
+ended again 2 weeks later.
+-}
+gwgLaterVisitStates : List ( String, AssembledData )
+gwgLaterVisitStates =
+    [ ( "before the first save", gwgBaselineVisit (gwgWeek 20) emptyPrenatalMeasurements [ gwgFirstWeightPreviousVisit ] )
+    , ( "saved on the visit day", gwgBaselineVisit (gwgWeek 20) (gwgBaselineWithWeight (gwgWeek 20) 64.0 emptyPrenatalMeasurements) [ gwgFirstWeightPreviousVisit ] )
+    , ( "re-saved 2 weeks later"
+      , gwgBaselineVisit (gwgWeek 20) (gwgBaselineWithWeight (gwgWeek 22) 64.0 emptyPrenatalMeasurements) [ gwgFirstWeightPreviousVisit ]
+            |> hsEndedOn (gwgWeek 22)
+      )
+    ]
+
+
+{-| Expect `expected` from `check` for every labelled state, naming the state
+that differs.
+-}
+gwgBaselineForEachState : (AssembledData -> a) -> a -> List ( String, AssembledData ) -> Expect.Expectation
+gwgBaselineForEachState check expected states =
+    List.map (\( label, assembled ) -> ( label, check assembled )) states
+        |> Expect.equal (List.map (\( label, _ ) -> ( label, expected )) states)
+
+
+resolveGWGBaselineWeightTest : Test
+resolveGWGBaselineWeightTest =
+    describe "resolveGWGBaselineWeight (sites without Healthy Start: what weight gain is measured from)"
+        [ test "On a site without Healthy Start, at the visit holding the pregnancy's first Nutrition Assessment weight, with no pre-pregnancy weight, the form shows no weight-gain verdict, on the first save and on every reopen or re-save, the same day or later" <|
+            \_ ->
+                -- Without a baseline the form shows neither a verdict nor a
+                -- gestational weight gain.
+                Expect.all
+                    [ \_ -> gwgBaselineForEachState gwgBaselineOf Nothing gwgFirstWeightVisitStates
+                    , \_ -> gwgBaselineForEachState (\assembled -> gwgBaselineVerdict assembled 60.0) Nothing gwgFirstWeightVisitStates
+                    ]
+                    ()
+        , test "first-weight visit, no LMP record at all at the visit: no verdict once saved" <|
+            \_ ->
+                -- The pregnancy is dated (globalLmpDate is set) but the visit
+                -- holds no LMP measurement, so no pre-pregnancy weight either.
+                let
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 60.0 emptyPrenatalMeasurements) []
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 60.0 )
+                    |> Expect.equal ( Nothing, Nothing )
+        , test "first-weight visit after an earlier nurse visit that took no weight: still no verdict once saved" <|
+            \_ ->
+                -- The week-8 nurse visit recorded the LMP (pre-pregnancy
+                -- weight unknown) and no Nutrition Assessment. The week-12
+                -- visit holds the first weight.
+                let
+                    visitWithoutWeight =
+                        gwgBaselinePreviousVisit (gwgWeek 8) (gwgBaselineLmpUnknownWeight (gwgWeek 8))
+
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 60.0 emptyPrenatalMeasurements) [ visitWithoutWeight ]
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 60.0 )
+                    |> Expect.equal ( Nothing, Nothing )
+        , test "first-weight visit after an earlier CHW encounter that took no weight: still no verdict once saved" <|
+            \_ ->
+                -- The week-8 CHW encounter recorded the LMP (pre-pregnancy
+                -- weight unknown) and no weight.
+                let
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 60.0 emptyPrenatalMeasurements) []
+                            |> gwgBaselineWithChw [ ( gwgWeek 8, ChwFirstEncounter, gwgBaselineLmpUnknownWeight (gwgWeek 8) ) ]
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 60.0 )
+                    |> Expect.equal ( Nothing, Nothing )
+        , test "Re-saving that visit's Nutrition Assessment doesn't store an inadequate weight-gain indicator on the encounter" <|
+            \_ ->
+                -- The saved visits from the first-weight scenario, re-saved
+                -- with the weight unchanged and with it corrected to 60.5 kg.
+                -- With no verdict, no indicator is stored at all.
+                let
+                    savedStates =
+                        List.drop 1 gwgFirstWeightVisitStates
+                in
+                Expect.all
+                    [ \_ -> gwgBaselineForEachState (\assembled -> gwgBaselineStoredIndicator assembled 60.0) Nothing savedStates
+                    , \_ -> gwgBaselineForEachState (\assembled -> gwgBaselineStoredIndicator assembled 60.5) Nothing savedStates
+                    ]
+                    ()
+        , test "At a later visit, weight gain is judged against that first weight" <|
+            \_ ->
+                -- First weight 60.0 kg at week 12, 64.0 kg at week 20:
+                -- adequate, before and after the later visit is saved.
+                Expect.all
+                    [ \_ -> gwgBaselineForEachState gwgBaselineOf (Just 60.0) gwgLaterVisitStates
+                    , \_ -> gwgBaselineForEachState (\assembled -> gwgBaselineVerdict assembled 64.0) (Just GWGAdequate) gwgLaterVisitStates
+                    , \_ -> gwgBaselineForEachState (\assembled -> gwgBaselineStoredIndicator assembled 64.0) (Just True) gwgLaterVisitStates
+                    ]
+                    ()
+        , test "later visit, an earlier nurse visit without a weight before the first weight: judged against the first weight taken" <|
+            \_ ->
+                let
+                    visitWithoutWeight =
+                        gwgBaselinePreviousVisit (gwgWeek 8) (gwgBaselineLmpUnknownWeight (gwgWeek 8))
+
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 20)
+                            (gwgBaselineWithWeight (gwgWeek 20) 64.0 emptyPrenatalMeasurements)
+                            [ visitWithoutWeight
+                            , gwgBaselinePreviousVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 60.0 emptyPrenatalMeasurements)
+                            ]
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 64.0 )
+                    |> Expect.equal ( Just 60.0, Just GWGAdequate )
+        , test "later visit after two earlier weights: judged against the first, not the latest" <|
+            \_ ->
+                -- 60.0 kg at week 12, 62.0 kg at week 16, 64.0 kg at week 20.
+                -- Against 62.0 kg the 2.0 kg gain would not be adequate.
+                let
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 20)
+                            (gwgBaselineWithWeight (gwgWeek 20) 64.0 emptyPrenatalMeasurements)
+                            [ gwgFirstWeightPreviousVisit
+                            , gwgBaselinePreviousVisit (gwgWeek 16) (gwgBaselineWithWeight (gwgWeek 16) 62.0 emptyPrenatalMeasurements)
+                            ]
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 64.0 )
+                    |> Expect.equal ( Just 60.0, Just GWGAdequate )
+        , test "When the pre-pregnancy weight was entered, every visit's verdict is judged against it" <|
+            \_ ->
+                -- Pre-pregnancy weight 60.0 kg. The week-12 visit weighs 61.0
+                -- kg: 1.0 kg gained, adequate. The week-20 visit weighs 64.0
+                -- kg: 4.0 kg gained, adequate. Against the first Nutrition
+                -- Assessment weight (61.0 kg) the week-12 gain would be zero
+                -- and the week-20 gain 3.0 kg, neither adequate.
+                let
+                    firstVisitMeasurements =
+                        gwgBaselineWithLmp (gwgWeek 12) (Just 60.0) emptyPrenatalMeasurements
+                            |> gwgBaselineWithWeight (gwgWeek 12) 61.0
+
+                    firstVisitSaved =
+                        gwgBaselineVisit (gwgWeek 12) firstVisitMeasurements []
+
+                    firstVisitResavedLater =
+                        gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 14) 61.0 firstVisitMeasurements) []
+                            |> hsEndedOn (gwgWeek 14)
+
+                    laterVisit =
+                        gwgBaselineVisit (gwgWeek 20)
+                            (gwgBaselineWithWeight (gwgWeek 20) 64.0 emptyPrenatalMeasurements)
+                            [ gwgBaselinePreviousVisit (gwgWeek 12) firstVisitMeasurements ]
+                in
+                Expect.all
+                    [ \_ -> gwgBaselineForEachState gwgBaselineOf (Just 60.0) [ ( "first visit", firstVisitSaved ), ( "first visit re-saved later", firstVisitResavedLater ), ( "later visit", laterVisit ) ]
+                    , \_ -> gwgBaselineForEachState (\assembled -> gwgBaselineVerdict assembled 61.0) (Just GWGAdequate) [ ( "first visit", firstVisitSaved ), ( "first visit re-saved later", firstVisitResavedLater ) ]
+                    , \_ -> gwgBaselineVerdict laterVisit 64.0 |> Expect.equal (Just GWGAdequate)
+                    ]
+                    ()
+        , test "pre-pregnancy weight entered at the visit, before its first save: judged against it" <|
+            \_ ->
+                -- The LMP record with the weight is saved, the Nutrition
+                -- Assessment not yet.
+                let
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithLmp (gwgWeek 12) (Just 60.0) emptyPrenatalMeasurements) []
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 61.0 )
+                    |> Expect.equal ( Just 60.0, Just GWGAdequate )
+        , test "pre-pregnancy weight entered at an earlier CHW encounter: the first nurse visit is judged against it" <|
+            \_ ->
+                -- CHW encounter at week 8 recorded the LMP with a 60.0 kg
+                -- pre-pregnancy weight; the week-12 nurse visit weighs 61.0 kg.
+                let
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 12) (gwgBaselineWithWeight (gwgWeek 12) 61.0 emptyPrenatalMeasurements) []
+                            |> gwgBaselineWithChw [ ( gwgWeek 8, ChwFirstEncounter, gwgBaselineWithLmp (gwgWeek 8) (Just 60.0) emptyPrenatalMeasurements ) ]
+                in
+                ( gwgBaselineOf assembled, gwgBaselineVerdict assembled 61.0 )
+                    |> Expect.equal ( Just 60.0, Just GWGAdequate )
+        , test "The progress report's weight-gain chart still starts from the first Nutrition Assessment weight" <|
+            \_ ->
+                -- With no pre-pregnancy weight, the chart's starting weight
+                -- is 60.0 kg at the visit that took it, once saved, and at
+                -- every later visit.
+                let
+                    startingWeight =
+                        resolvePrePregnancyWeight >> Maybe.map (\(WeightInKg weight) -> weight)
+                in
+                Expect.all
+                    [ \_ -> gwgBaselineForEachState startingWeight (Just 60.0) (List.drop 1 gwgFirstWeightVisitStates)
+                    , \_ -> gwgBaselineForEachState startingWeight (Just 60.0) gwgLaterVisitStates
+                    ]
+                    ()
+        , test "progress report chart, pre-pregnancy weight entered: starts from it" <|
+            \_ ->
+                let
+                    assembled =
+                        gwgBaselineVisit (gwgWeek 20)
+                            (gwgBaselineWithWeight (gwgWeek 20) 64.0 emptyPrenatalMeasurements)
+                            [ gwgBaselinePreviousVisit (gwgWeek 12)
+                                (gwgBaselineWithLmp (gwgWeek 12) (Just 58.0) emptyPrenatalMeasurements
+                                    |> gwgBaselineWithWeight (gwgWeek 12) 60.0
+                                )
+                            ]
+                in
+                resolvePrePregnancyWeight assembled
+                    |> Expect.equal (Just (WeightInKg 58.0))
+        , test "Sites with Healthy Start are unchanged" <|
+            \_ ->
+                -- Healthy Start measures from the booking weight: the first
+                -- visit's own weight there, an earlier visit's weight later.
+                Expect.all
+                    [ \_ -> gwgBaselineForEachState resolveBookingWeight (Just (WeightInKg 60.0)) (List.drop 1 gwgFirstWeightVisitStates)
+                    , \_ -> gwgBaselineForEachState resolveBookingWeight (Just (WeightInKg 60.0)) gwgLaterVisitStates
                     ]
                     ()
         ]
@@ -3104,6 +3467,7 @@ all =
         , resolveGWGClassificationForHealthyStartTest
         , resolveGWGClassificationSincePreviousVisitTest
         , resolveGWGClassificationTest
+        , resolveGWGBaselineWeightTest
         , generatePrenatalDiagnosesForNurseLabsTest
         , generatePrenatalDiagnosesForNurseRecurrentLabsTest
         , generatePrenatalAssesmentForChwTest
@@ -3174,6 +3538,7 @@ all =
         , reportedDiabetesKnownAtReportingVisitTest
         , secondLabHistoryResultTest
         , reportedBloodSugarNotPerformedTest
+        , outsideCareReopenedPageTest
         ]
 
 
@@ -11722,4 +12087,152 @@ diabetesOnOwnLabResultsStillDiagnosedTest =
                 storedAfter ( 8, 0 ) [ bloodSugarEnteredOnOwnPage 130 ]
                     |> diabetesAndRisk DiagnosisDiabetesRecurrentPhase
                     |> Expect.equal ( True, False )
+        ]
+
+
+{-| Outside Care on a reopened record, driven through the Prenatal page's own
+update: every Yes/No tap, diagnosis pick and medicine pick goes in as the
+message the screen sends, against a database holding the saved record. What the
+screen shows is the page's form read through outsideCareFormWithDefault, and
+what Save stores is toOutsideCareValueWithDefault, as the page's view and Save
+do.
+
+A question the record never held, or one a No above it cleared, comes back
+unanswered after a Yes; a record reopened and saved untouched keeps every
+answer.
+
+-}
+outsideCareReopenedPageTest : Test
+outsideCareReopenedPageTest =
+    let
+        encounterId =
+            toEntityUuid "encounter"
+
+        save =
+            toOutsideCareValueWithDefault NoPrenatalDiagnosis
+
+        -- Saved with "seen at another facility" No.
+        savedNotSeen =
+            save Nothing { emptyOutsideCareForm | seenAtAnotherFacility = Just False }
+
+        -- Saved with new diagnosis Yes (malaria and chronic hypertension),
+        -- medicine given Yes with Coartem and Methyldopa, follow-up Yes.
+        savedGivenMedicine =
+            save Nothing
+                { emptyOutsideCareForm
+                    | seenAtAnotherFacility = Just True
+                    , givenNewDiagnosis = Just True
+                    , givenMedicine = Just True
+                    , plannedFollowUp = Just True
+                    , diagnoses = Just [ DiagnosisMalariaInitialPhase, DiagnosisChronicHypertensionImmediate ]
+                    , malariaMedications = Just [ OutsideCareMedicationCoartem ]
+                    , hypertensionMedications = Just [ OutsideCareMedicationMethyldopa2 ]
+                }
+
+        outsideCareFormAfter saved msgs =
+            let
+                db =
+                    { emptyModelIndexedDb
+                        | prenatalMeasurements =
+                            Dict.singleton encounterId
+                                (RemoteData.Success { emptyPrenatalMeasurements | outsideCare = Maybe.andThen wrapMeasurement saved })
+                    }
+            in
+            List.foldl
+                (\msg model ->
+                    update dummyDate SiteRwanda encounterId db msg model
+                        |> (\( updated, _, _ ) -> updated)
+                )
+                emptyModel
+                msgs
+                |> .historyData
+                |> .outsideCareForm
+
+        outsideCareShownAfter saved msgs =
+            outsideCareFormWithDefault (outsideCareFormAfter saved msgs) saved
+
+        outsideCareStoredAfter saved msgs =
+            save saved (outsideCareFormAfter saved msgs)
+
+        tap setter value =
+            SetOutsideCareSignBoolInput setter value
+
+        newDiagnosisNoThenYes =
+            [ tap setOutsideCareGivenNewDiagnosis False, tap setOutsideCareGivenNewDiagnosis True ]
+
+        seenNoThenYes =
+            [ tap setOutsideCareSeenAtAnotherFacility False, tap setOutsideCareSeenAtAnotherFacility True ]
+
+        belowNewDiagnosis form =
+            ( form.diagnoses, ( form.givenMedicine, form.plannedFollowUp ), ( form.malariaMedications, form.hypertensionMedications ) )
+
+        unanswered =
+            ( Nothing, ( Nothing, Nothing ), ( Nothing, Nothing ) )
+    in
+    describe "Outside Care (Prenatal page): a reopened record asks what was never answered"
+        [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
+            \_ ->
+                (outsideCareShownAfter savedNotSeen [ tap setOutsideCareSeenAtAnotherFacility True ]).givenNewDiagnosis
+                    |> Expect.equal Nothing
+        , test "reopen a record saved with medicine given and follow-up Yes; tap No on \"new diagnosis\", then Yes: diagnoses, \"medicine given\", the medicines and \"planned follow-up\" are all unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine newDiagnosisNoThenYes
+                    |> belowNewDiagnosis
+                    |> Expect.equal unanswered
+        , test "the same record, No then Yes on \"new diagnosis\", then a hypertension diagnosis picked: \"medicine given\", the medicines and \"planned follow-up\" are still unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine (newDiagnosisNoThenYes ++ [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ])
+                    |> belowNewDiagnosis
+                    |> Expect.equal ( Just [ DiagnosisChronicHypertensionImmediate ], ( Nothing, Nothing ), ( Nothing, Nothing ) )
+        , test "the same record, No then Yes on \"seen at another facility\", then Yes on \"new diagnosis\": diagnoses, \"medicine given\", the medicines and \"planned follow-up\" are all unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine (seenNoThenYes ++ [ tap setOutsideCareGivenNewDiagnosis True ])
+                    |> belowNewDiagnosis
+                    |> Expect.equal unanswered
+        , test "the same record, No then Yes on \"new diagnosis\", a hypertension diagnosis, follow-up No, medicine given Yes and Carvedilol picked, then saved: stores Carvedilol only, and no follow-up" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    (newDiagnosisNoThenYes
+                        ++ [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate
+                           , tap setOutsideCarePlannedFollowUp False
+                           , tap setOutsideCareGivenMedicine True
+                           , SetOutsideCareHypertensionMedication OutsideCareMedicationCarvedilol
+                           ]
+                    )
+                    |> (\stored ->
+                            ( TestFixtures.outsideCareMembers .medications stored
+                            , TestFixtures.outsideCareMembers .diagnoses stored
+                            , TestFixtures.sameListMembers (TestFixtures.outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            )
+                       )
+                    |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ DiagnosisChronicHypertensionImmediate ], True )
+        , test "reopen a record saved with only the \"other\" diagnosis, so \"medicine given\" was never asked, and tick a diagnosis that asks for medicine: \"medicine given\" is unanswered" <|
+            \_ ->
+                let
+                    savedOther =
+                        save Nothing
+                            { emptyOutsideCareForm
+                                | seenAtAnotherFacility = Just True
+                                , givenNewDiagnosis = Just True
+                                , plannedFollowUp = Just True
+                                , diagnoses = Just [ DiagnosisOther ]
+                            }
+                in
+                (outsideCareShownAfter savedOther [ SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ]).givenMedicine
+                    |> Expect.equal Nothing
+        , test "the same record with medicine given and follow-up Yes, every saved diagnosis unticked: no diagnosis is shown" <|
+            \_ ->
+                (outsideCareShownAfter savedGivenMedicine [ SetOutsideCareDiagnosis DiagnosisMalariaInitialPhase, SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate ]).diagnoses
+                    |> Expect.equal Nothing
+        , test "the same record, every diagnosis that asks for medicine unticked and the \"other\" diagnosis ticked, then saved: no medicine given and no medicines are stored" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    [ SetOutsideCareDiagnosis DiagnosisMalariaInitialPhase, SetOutsideCareDiagnosis DiagnosisChronicHypertensionImmediate, SetOutsideCareDiagnosis DiagnosisOther ]
+                    |> (\stored -> ( TestFixtures.outsideCareMembers .diagnoses stored, TestFixtures.outsideCareMembers .medications stored, TestFixtures.sameListMembers (TestFixtures.outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ] ))
+                    |> Expect.equal ( [ DiagnosisOther ], [ NoOutsideCareMedications ], True )
+        , test "reopening a saved record and saving without changes keeps every saved answer" <|
+            \_ ->
+                [ savedNotSeen, savedGivenMedicine ]
+                    |> List.map (\saved -> TestFixtures.sameOutsideCare saved (outsideCareStoredAfter saved []))
+                    |> Expect.equal [ True, True ]
         ]

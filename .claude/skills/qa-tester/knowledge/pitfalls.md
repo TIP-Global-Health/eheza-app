@@ -1374,3 +1374,129 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the run ended its turn to wait for a background fixture chain, and stopped; the loop had to restart it (PR #2648).
 - **Wrong conclusion:** a `run_in_background` Bash job keeps a subagent's run alive until its notice.
 - **Rule:** in a watch-mode subagent never end the turn while anything is building. Start the chain in the background, then wait in the foreground with loops capped under 175 s (`for i in $(seq 1 34); do grep -q DONE out && break; sleep 5; done`), repeated.
+
+## A hold row planned on a path the PR changes on purpose
+
+- **Symptom:** "No then Yes still clears, as today" was first planned as a hold row; develop brought the follow-up back as Yes and the PR as unanswered (PR #2660).
+- **Wrong conclusion:** the difference is a FAIL, or the row is "same as develop".
+- **Rule:** before naming a row hold, read the diff's own comments and tests for that path. Where they state the new value, the row is a boundary row with that statement as its oracle, and the report names develop's value beside it.
+
+## Evidence below the fold of a recorded form (met a fourth time)
+
+- **Symptom:** test 8's video showed the 2/4 counter, but the unanswered follow-up question sat under the 13 diagnosis boxes; a `down(400)` repeated after each tap had also scrolled the first question off the top in test 1 (PR #2660).
+- **Wrong conclusion:** none; the report says the answer was read from the page.
+- **Rule:** the same pit. On Outside Care, 400 px shows all five questions from the form's top; scroll once per page draw, not once per tap, and scroll before the shot that proves a question below the diagnoses.
+
+## Reading a CSV export of two builds within a minute
+
+- **Symptom:** straight after the switch back to develop, `fetch('/admin/content/childs/csv')` returned the PR's 169 lines, without the deleted child (PR #2662).
+- **Wrong conclusion:** develop leaves deleted people out of the CSV too, or the module was not restored.
+- **Rule:** the views CSV answers with `Cache-Control: max-age=60`, so the browser hands back the other build's file. Fetch with `cache: 'no-store'` (a download by click is not cached), and check `function_exists` of a PR function after each `cc all`.
+
+## Downloading an admin CSV after filtering the list
+
+- **Symptom:** test 1's recorded check "CSV has the sibling" failed: the file held only the header (PR #2662).
+- **Wrong conclusion:** the PR empties the export.
+- **Rule:** the CSV link carries the list's filter, and a name filter gives an empty Children / Mothers CSV on develop too. Download from the unfiltered list, then filter. The same pit as "A new comparison check first run inside a recording".
+
+## A runner that deletes the video of a failed run
+
+- **Symptom:** a good 72 s restore video was removed because the last check expected ten measurements when only one of two deleted ones had been restored (PR #2662).
+- **Wrong conclusion:** a failed check means the video is worthless.
+- **Rule:** keep the video and judge after reading the log. Write each expected value from the state the script itself leaves, not from the first baseline.
+
+## Comparing a downloaded CSV with a fetched one
+
+- **Symptom:** "Groups CSV same as develop" failed on identical data (PR #2662).
+- **Wrong conclusion:** the PR changes the Groups export.
+- **Rule:** the file starts with a byte-order mark; `fetch().text()` drops it, a file read keeps it. Strip `\uFEFF` before comparing.
+
+## Following the admin lists' pager until it has no "next"
+
+- **Symptom:** a snapshot of every admin list took 196 s and asked for 200 pages of each (PR #2662).
+- **Wrong conclusion:** the lists are that long.
+- **Rule:** the lite pager shows "next" on every page. Stop on a page with no rows, or whose first row repeats.
+
+## A request rewrite cleared only after the step that can throw
+
+- **Symptom:** the first recorded sync on the PR was refused with 400 "Could not find UUID": the upload rewrite of an earlier develop control was still on, because that command had failed before its last line cleared it (PR #2666).
+- **Wrong conclusion:** the PR refuses the stuck tablet's upload.
+- **Rule:** set a route rewrite or hold in `try` and clear it in `finally`. Log whether one is active at the top of every command, and read that line before a recording.
+
+## A PR fixture named like its develop control (met again)
+
+- **Symptom:** test 5 registered the same names as its develop oracle; the directory search then opened develop's person, and the uuid guard stopped the recording (PR #2666).
+- **Wrong conclusion:** none; the plan already said to hide develop's copy, but the step was left for "before the re-pair".
+- **Rule:** hide a develop fixture (`field_deleted` 1, sync) as soon as its record is dumped, before the PR registers its twin. A hold row needs the same typed values, so the names cannot differ.
+
+## Reading Device Status the moment it opens after an earlier error
+
+- **Symptom:** a sync waiter returned "Status: Error" at once with no upload sent: the text was left from the round before (PR #2666).
+- **Wrong conclusion:** this round was refused too.
+- **Rule:** count the upload replies before pressing sync and wait until one more arrives when the queue is not empty; only then read the status. "Try syncing with backend" is disabled while a round runs.
+
+## Expecting an upload to wait for the next sync press after leaving the app
+
+- **Symptom:** test 10's last check found no upload reply: coming back from an admin page reloaded the app, whose start-up round had already sent the record (PR #2666).
+- **Wrong conclusion:** the record did not upload.
+- **Rule:** a load of the app starts a sync round. After `page.goto` back to the app, prove the upload by the empty queue and the server record, not by a reply to your own press.
+
+## `completeReceiveStock` on a database with stock consumption
+
+- **Symptom:** the helper timed out waiting for `.signature img`; the signature canvas was 300×150 and took no ink (PR #2666).
+- **Wrong conclusion:** the driver cannot draw, or the helper's coordinates are off.
+- **Rule:** typing the quantity adds "Months of Stock" when the centre has a consumption average, and the canvas is replaced without its pad. Draw and Accept the signature before filling the quantity.
+
+## Expecting month details rows in the order they were saved
+
+- **Symptom:** the after-re-pair check on the receipts' batch numbers failed in its unrecorded try: a new device lists same-day rows in another order (PR #2666).
+- **Wrong conclusion:** a receipt is missing or changed.
+- **Rule:** compare same-day stock rows as a sorted set, and find a row by its batch and quantity, never by position.
+
+## A hold control run at a fast sync speed, seconds after an upload
+
+- **Symptom:** develop's plain "duplicate ID shows the warning" control registered the duplicate with no warning (PR #2668).
+- **Wrong conclusion:** develop never warns, or the fixture's ID was not stored.
+- **Rule:** with `syncSpeed` idle 3000 the person just registered uploads and comes back as a download within seconds, which is the defect's own trigger. Before a hold control a sync can disturb, wait for the queue to empty plus 20 s, or set the default speed back.
+
+## A rehearsal that leaves its answer in the app's memory
+
+- **Symptom:** the recorded run of a row sent no national ID check for the typed digits; the rehearsal a minute earlier had typed the same ID (PR #2668).
+- **Wrong conclusion:** the build stopped checking the ID.
+- **Rule:** `page.goto('…/#')` only changes the hash, so data the app loaded stays for five minutes. After an unrecorded try, `page.goto('/')` and `page.reload()` before recording the same scenario, and install page hooks after that.
+
+## Reading the ledger and the shots folder whole
+
+- **Symptom:** `verified.md` passed the read limit, and a plain listing of `.driver/shots/` printed 300 lines from earlier runs (PR #2674).
+- **Wrong conclusion:** none; but both cost the run's working room.
+- **Rule:** grep the ledger for the feature's words and the issue and PR numbers. List shots by today's prefix (`ls shots/ | grep "^$(date -u +%Y%m%d)"`).
+
+## One scenario file for both builds, with the PR's answers written in
+
+- **Symptom:** none here; caught while writing (PR #2674). After "No then Yes", develop's form is already complete, so a script that then answers the follow-up would hide what develop saves.
+- **Wrong conclusion:** the same taps on both builds make a fair control.
+- **Rule:** where the PR leaves a question unanswered, branch on the form's Save state: save it as it stands when Save is on (develop), answer it only when Save is off.
+
+## A `return` in a body file that is not last (met again, twice)
+
+- **Symptom:** a popup stayed open after a fixture chain, and a recorded test stopped after its first part, leaving a short video to delete (PR #2675).
+- **Wrong conclusion:** the later files ran. Two body files ended with `return`, so the files chained after them never ran.
+- **Rule:** the same pit as "A `return` in a body file wrapped in `{ … }`". Before every chain, `grep -c '^return' <files>`; only the last file may hold one.
+
+## Finding a child's device record by a name that starts its mother's
+
+- **Symptom:** a group child's device rows read empty although its Nutrition save had gone out (PR #2675, develop control).
+- **Wrong conclusion:** the save stored nothing.
+- **Rule:** a `shards` search with `label.includes('<child>')` can pick the mother "<child>Mom" first. Match the person's label exactly (`'E2ETest ' + name`).
+
+## Comparing only stored values in a hold row about rewrites
+
+- **Symptom:** none; caught by the save count. After a weight edit both builds stored the same copies, but the PR saved the follow-up twice (PR #2675, test 2).
+- **Wrong conclusion:** equal stored records mean "same as develop".
+- **Rule:** when a diff changes when records are re-saved, log every non-GET `/sw/nodes/` request per step (`context.on('request')`, with its body) on both builds, and compare the counts.
+
+## Giving the Well Child helper a "None" sign
+
+- **Symptom:** `completeNutritionAssessment(page, { nutritionSigns: ['None'] })` timed out on a checkbox labelled "None", leaving a half-done visit (PR #2675 re-test, develop control).
+- **Wrong conclusion:** none; the individual helper takes `['None']`, so the option looked shared.
+- **Rule:** for "None of These" the Well Child helper wants `nutritionSigns: []`; the group form's label is "None of these". Read each host's helper before reusing a config.

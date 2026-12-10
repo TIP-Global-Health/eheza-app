@@ -1,8 +1,11 @@
-module Pages.Nutrition.Activity.Utils exposing (activityCompleted, allMandatoryActivities, expectActivity, generateNutritionAssessment, mandatoryActivitiesCompleted, nextStepsTasksCompletedFromTotal)
+module Pages.Nutrition.Activity.Utils exposing (activityCompleted, allMandatoryActivities, expectActivity, generateNutritionAssessment, mandatoryActivitiesCompleted, nextStepsTasksCompletedFromTotal, nutritionAssessmentRewrites)
 
+import AssocList as Dict
+import Backend.Entities exposing (NutritionFollowUpId, NutritionNutritionId)
 import Backend.Measurement.Model
     exposing
         ( NutritionAssessment
+        , NutritionAssessmentRewrites
         , NutritionMeasurements
         , ReferralFacility(..)
         , SkippedForm(..)
@@ -33,6 +36,7 @@ import Measurement.View
 import Pages.Nutrition.Activity.Model exposing (NextStepsData)
 import Pages.Nutrition.Encounter.Model exposing (AssembledData)
 import Pages.Utils exposing (resolveTasksCompletedFromTotal)
+import RemoteData
 import SyncManager.Model exposing (SiteFeature)
 import Translate.Model exposing (Language(..))
 import ZScore.Model
@@ -126,6 +130,32 @@ activityCompleted currentDate zscores features isChw assembled db activity =
                         && isJust measurements.contributingFactors
                         && isJust measurements.followUp
                    )
+
+
+{-| Once every mandatory measurement is in, the assessment to show and the
+stored copies to rewrite with it. Nothing while a mandatory measurement is missing.
+-}
+nutritionAssessmentRewrites :
+    NominalDate
+    -> ZScore.Model.Model
+    -> EverySet SiteFeature
+    -> Bool
+    -> ModelIndexedDb
+    -> AssembledData
+    -> Maybe (NutritionAssessmentRewrites NutritionNutritionId NutritionFollowUpId)
+nutritionAssessmentRewrites currentDate zscores features isChw db assembled =
+    if mandatoryActivitiesCompleted currentDate zscores features isChw assembled db then
+        Just <|
+            Backend.NutritionEncounter.Utils.assessmentRewritesFor
+                (Dict.get assembled.id db.nutritionEncounterRequests
+                    |> Maybe.Extra.unwrap False (.saveFollowUp >> RemoteData.isLoading)
+                )
+                (generateNutritionAssessment currentDate zscores db assembled)
+                assembled.measurements.nutrition
+                assembled.measurements.followUp
+
+    else
+        Nothing
 
 
 mandatoryActivitiesCompleted : NominalDate -> ZScore.Model.Model -> EverySet SiteFeature -> Bool -> AssembledData -> ModelIndexedDb -> Bool

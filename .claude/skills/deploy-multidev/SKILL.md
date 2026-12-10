@@ -71,13 +71,14 @@ Report a ✅/❌ checklist. **Stop and surface any ❌.**
 ## Step 2 — Local prep
 
 1. 🟢 You run: `git checkout <source-branch> && git pull` (pull only if it tracks a remote).
-2. **Restart DDEV — always, deciding reinstall first.** Ask the user (AskUserQuestion) whether to reinstall the project on this restart — **default No**:
+2. **Restart DDEV — always, deciding reinstall first.** Ask the user (AskUserQuestion) whether to reinstall the project on this restart — **default No**. A reinstall only resets the local database; the deploy never needs one, because item 3 below refreshes a stale `www`.
    - **No (default):** ensure the `post-start` hook in `.ddev/config.local.yaml` is in its default state (only `- exec-host: ddev client-install` active; everything below commented). No reinstall.
    - **Yes:** uncomment the entire commented `post-start` block (see *Reinstall-on-restart toggle* in the shared reference) so the restart runs `site-install` + migrations + feature flags for the selected `$EHEZA_SITE`. Re-comment afterward if future restarts shouldn't reinstall.
    Then run `ddev restart` (local-only and safe to run; the reinstall answer is the confirmation for the destructive local-DB wipe a reinstall performs).
-3. 🟢 You run: `ddev auth ssh` — injects SSH keys so the deploy can push to Pantheon. (Hand to the user only if it prompts for a key passphrase.)
-4. 🟢 You run: `ddev composer install -d server/www/sites/default/files/composer` — installs the PHP packages the composer_manager `composer.lock` lists, so the deploy's vendor check passes. Plain `ddev composer install` fails: the repo root has no `composer.json`. If the deploy still says the vendor tree does not match, tell the user: `composer.lock` is older than `composer.json` and needs a `composer update` in a PR.
-5. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client from the checked-out branch. Long (allow several minutes); let it finish before deploying.
+3. 🟢 You run: `ddev exec 'cd .. && scripts/www-checksum.sh check'`. If it fails, run `ddev exec 'cd .. && ./scripts/build'`: it rebuilds core and contrib from the make files, keeping the database.
+4. 🟢 You run: `ddev auth ssh` — injects SSH keys so the deploy can push to Pantheon. (Hand to the user only if it prompts for a key passphrase.)
+5. 🟢 You run: `ddev composer install -d server/www/sites/default/files/composer` — installs the PHP packages the composer_manager `composer.lock` lists, so the deploy's vendor check passes. Plain `ddev composer install` fails: the repo root has no `composer.json`. If the deploy still says the vendor tree does not match, tell the user: `composer.lock` is older than `composer.json` and needs a `composer update` in a PR.
+6. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client from the checked-out branch. Long (allow several minutes); let it finish before deploying.
 
 ## Step 3 — Deploy to the multidev env
 

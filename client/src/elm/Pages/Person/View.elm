@@ -65,6 +65,7 @@ import Maybe.Extra exposing (isJust)
 import Measurement.Decoder exposing (decodeDropZoneFile)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Person.Model exposing (Model, Msg(..))
+import Pages.Person.Utils exposing (nationalIdCheckPending)
 import Pages.Utils exposing (viewConfirmationDialog, viewPhotoThumb, viewVillageLine)
 import RemoteData exposing (RemoteData(..), WebData)
 import Restful.Endpoint exposing (fromEntityUuid)
@@ -1425,12 +1426,20 @@ viewCreateEditForm language currentDate coordinates site features geoInfo revers
                     |> Html.map (MsgForm operation initiator)
                 ]
 
+        saveWaitsForNationalIdCheck =
+            case operation of
+                CreatePerson _ ->
+                    nationalIdCheckPending personForm db
+
+                EditPerson _ ->
+                    False
+
         submitButton =
             button
                 [ classList
                     [ ( "ui button primary fluid", True )
                     , ( "loading", RemoteData.isLoading request )
-                    , ( "disabled", RemoteData.isLoading request )
+                    , ( "disabled", RemoteData.isLoading request || saveWaitsForNationalIdCheck )
                     ]
                 , type_ "submit"
                 , onClick Form.Submit

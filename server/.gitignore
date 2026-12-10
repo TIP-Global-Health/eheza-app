@@ -10,6 +10,7 @@ hedley/modules/custom/hedley_device/vendor
 
 # Local Configuration
 config.sh
+.www-checksum
 prepare_db_for_dev.sh
 
 # DDEV

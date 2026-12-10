@@ -294,6 +294,66 @@ function hedley_admin_views_pre_view(&$view, &$display_id) {
 }
 
 /**
+ * Implements hook_views_query_alter().
+ *
+ * Leaves content marked deleted out of the admin lists and the rows they join.
+ * The Groups, Nurses and general Content pages list everything.
+ */
+function hedley_admin_views_query_alter(&$view, &$query) {
+  // The lists that hide deleted content, each with the displays that do not.
+  $lists = [
+    'admin_views' => ['page_1', 'page_5', 'views_data_export_2'],
+    'historical_child' => [],
+    'ledger' => [],
+  ];
+  if (!isset($lists[$view->name]) || in_array($view->current_display, $lists[$view->name])) {
+    return;
+  }
+
+  $deleted = function ($nid) {
+    return "EXISTS (SELECT 1 FROM {field_data_field_deleted} hd WHERE hd.entity_type = 'node' AND hd.deleted = 0 AND hd.entity_id = $nid AND hd.field_deleted_value = 1)";
+  };
+
+  // Children and Mothers tell a child by its links to a mother, so a deleted
+  // link still counts there: restoring a person leaves their links deleted.
+  $kept = [];
+  if ($view->name == 'admin_views' && !empty($view->relationship['reverse_field_related_to_node']->alias)) {
+    $kept[] = $view->relationship['reverse_field_related_to_node']->alias;
+  }
+
+  foreach ($query->table_queue as $alias => $table) {
+    if ($table['table'] != 'node' || in_array($alias, $kept)) {
+      continue;
+    }
+
+    if (empty($table['join'])) {
+      // The row itself.
+      $query->add_where_expression(0, 'NOT ' . $deleted("$alias.nid"));
+      continue;
+    }
+
+    // A node reached back through a field that points at the row is left out
+    // at that field, so it adds no empty row.
+    $join = $table['join'];
+    $nid = "$alias.nid";
+    $field = $join->left_table;
+    if ($join->left_field == 'entity_id' && isset($query->table_queue[$field]) && strpos($query->table_queue[$field]['table'], 'field_data_') === 0) {
+      $join = $query->table_queue[$field]['join'];
+      $nid = "$field.entity_id";
+    }
+
+    // Left out also with a deleted kept link it hangs from.
+    $conditions = [$deleted($nid)];
+    for ($link = $table['relationship']; isset($query->relationships[$link]['link']); $link = $query->relationships[$link]['link']) {
+      if (in_array($link, $kept)) {
+        $conditions[] = $deleted("$link.nid");
+      }
+    }
+    $join->extra = array_merge((array) $join->extra, ['NOT (' . implode(' OR ', $conditions) . ')']);
+  }
+}
+
+/**
  * Implements hook_views_post_execute().
  *
  * Handle special Caregiver field.
@@ -303,6 +363,10 @@ function hedley_admin_views_post_execute(&$view) {
     return;
   }
   foreach ($view->result as $result) {
+    // A row whose link to the mother is marked deleted shows no link.
+    if (empty($result->field_field_related_by[0])) {
+      continue;
+    }
     // We have a Caregiver field in the output, where we'd like to simply
     // tell if the given person, displayed in another field, is a mother
     // or a caregiver. So we transform the output of the view to show
@@ -679,4 +743,85 @@ function hedley_admin_get_enabled_features_string() {
     }
   );
   return implode(' ', $enabled);
+}
+
+/**
+ * Copies a follow-up's assessment onto its nutrition measurement.
+ *
+ * Only when they differ, and not when the measurement holds a value the
+ * follow-up lacks. Empty counts as "none".
+ *
+ * @param object $follow_up
+ *   A follow-up node: follow_up (group), nutrition_follow_up or
+ *   well_child_follow_up.
+ *
+ * @return int|false
+ *   The ID of the nutrition measurement it saved, or FALSE when none was saved.
+ */
+function hedley_admin_copy_follow_up_assessment($follow_up) {
+  $pairs = [
+    'follow_up' => [
+      'session_field' => 'field_session',
+      'target_type' => 'nutrition',
+    ],
+    'nutrition_follow_up' => [
+      'session_field' => 'field_nutrition_encounter',
+      'target_type' => 'nutrition_nutrition',
+    ],
+    'well_child_follow_up' => [
+      'session_field' => 'field_well_child_encounter',
+      'target_type' => 'well_child_nutrition',
+    ],
+  ];
+
+  if (empty($pairs[$follow_up->type])) {
+    return FALSE;
+  }
+
+  $session_field = $pairs[$follow_up->type]['session_field'];
+  $target_type = $pairs[$follow_up->type]['target_type'];
+
+  $wrapper = entity_metadata_wrapper('node', $follow_up);
+  $person_id = $wrapper->field_person->getIdentifier();
+  $session_id = $wrapper->{$session_field}->getIdentifier();
+  $assessment = $wrapper->field_nutrition_assesment->value();
+
+  if (empty($person_id) || empty($session_id) || empty($assessment)) {
+    return FALSE;
+  }
+
+  $query = hedley_general_create_entity_field_query_excluding_deleted();
+  $result = $query
+    ->entityCondition('entity_type', 'node')
+    ->propertyCondition('type', $target_type)
+    ->propertyCondition('status', NODE_PUBLISHED)
+    ->fieldCondition('field_person', 'target_id', $person_id)
+    ->fieldCondition($session_field, 'target_id', $session_id)
+    ->range(0, 1)
+    ->execute();
+
+  if (empty($result['node'])) {
+    return FALSE;
+  }
+
+  $nutrition_id = key($result['node']);
+  $target_wrapper = entity_metadata_wrapper('node', $nutrition_id);
+
+  // The values other than "none", sorted, so the order does not matter.
+  $values = function (array $assessment) {
+    $values = array_values(array_diff($assessment, ['none']));
+    sort($values);
+    return $values;
+  };
+  $from = $values($assessment);
+  $current = $values((array) $target_wrapper->field_nutrition_assesment->value());
+
+  if ($from == $current || array_diff($current, $from)) {
+    return FALSE;
+  }
+
+  $target_wrapper->field_nutrition_assesment->set($assessment);
+  $target_wrapper->save();
+
+  return $nutrition_id;
 }
