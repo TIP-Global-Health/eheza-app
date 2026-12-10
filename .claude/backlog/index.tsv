@@ -291,7 +291,7 @@ B-290	3	IMPLEMENTED	MED			26	NCD Social History: the drinks-per-week answer is n
 B-291	3	IMPLEMENTED	MED-LOW	2474	2475	27	NCDA Antenatal Care step (all four hosts): tapping an already-recorded ANC month silently stores a phantom ANC visit dat
 B-292	2	IMPLEMENTED	MED	2348	2349	27	Immunisation (Well Child + Child Scoreboard): for a child followed by BOTH programs, the form derives the interval gate 
 B-293	4	IMPLEMENTED	LOW	2199	2201	27	Dashboard immunization donut + NCDA scorecard row: a dose administered ON the reference day is read as not given, so the
-B-294	3	READY	MED			27	Nutrition (individual): the assessment stored on the `nutrition_nutrition` measurement goes stale when signs are saved b
+B-294	3	IMPLEMENTED	MED	2670	2675	27	Nutrition (individual): the assessment stored on the `nutrition_nutrition` measurement goes stale when signs are saved b
 B-295	4	PARKED	MED-LOW			27	Nutrition (individual, CHW): saving Height/Weight as "unable to take" leaves the previously saved measurement alive and 
 B-296	3	READY	MED-LOW			27	Group sessions: a child enrolled under TWO adults is checked in only through an arbitrary head of the enrolment list — b
 B-297	4	READY	LOW			27	Group sessions: nothing has closed a session since mid-2023 — the close flow was removed but the closed-session guard re
