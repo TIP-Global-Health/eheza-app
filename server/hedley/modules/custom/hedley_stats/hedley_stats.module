@@ -2262,7 +2262,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
     $data[$row->clinic_type][$row->person_id][$row->session_id] = [
-      'start_date' => date_format(date_create($row->field_date_measured), 'Y-m-d'),
+      'start_date' => hedley_stats_convert_date_to_nominal($row->field_date_measured),
       'zscore_wasting' => hedley_stats_extract_first_value($row->wasting),
       'zscore_underweight' => hedley_stats_extract_first_value($row->underweight),
     ];
@@ -2277,7 +2277,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
 
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
-    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $data[$row->clinic_type][$row->person_id][$row->session_id]['zscore_stunting'] = hedley_stats_extract_first_value($row->stunting);
   }
 
@@ -2290,7 +2290,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
 
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
-    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $data[$row->clinic_type][$row->person_id][$row->session_id]['muac'] = hedley_stats_extract_first_value($row->muac);
   }
 
@@ -2303,7 +2303,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
 
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
-    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $data[$row->clinic_type][$row->person_id][$row->session_id]['nutrition_signs'] = explode(',', $row->nutrition_signs);
   }
 
@@ -2712,7 +2712,7 @@ function hedley_stats_get_family_planning_stats_by_period($health_center_id, $pe
   foreach ($result as &$row) {
     // Devices file each record under the month of `created`, so it carries
     // the date measured, not the date the upload reached the server.
-    $row->created = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $row->created = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $row->signs = explode(',', $row->signs);
 
     // Remove unused data, to save bandwidth.
@@ -3811,6 +3811,19 @@ function hedley_stats_get_range_for_period($period, $extend = FALSE) {
  */
 function hedley_stats_convert_timestamp_to_nominal($timestamp) {
   return date('Y-m-d', $timestamp);
+}
+
+/**
+ * Converts a stored date, e.g. "2026-12-10 00:00:00", to Y-m-d format.
+ *
+ * @param string $date
+ *   The date, as stored in a date field.
+ *
+ * @return string
+ *   The date in Y-m-d format.
+ */
+function hedley_stats_convert_date_to_nominal($date) {
+  return date_format(date_create($date), 'Y-m-d');
 }
 
 /**
