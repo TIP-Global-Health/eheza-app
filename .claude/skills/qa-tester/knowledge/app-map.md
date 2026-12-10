@@ -791,6 +791,9 @@ flag simply does not appear.
 - Nutrition assessment copies: `nutrition_nutrition` / `nutrition_follow_up` (individual), `nutrition` / `follow_up` (group), `well_child_nutrition` / `well_child_follow_up`;
   device rows hold `nutrition_assesment` and `nutrition_signs`, the server `field_nutrition_assesment`. To make the signs copy go stale on a build without #2675: save signs Edema
   before a normal Weight (2-year-old: 87 cm, MUAC 14.5, 12.2 kg; 1-year-old: 75 cm, MUAC 14, 9.6 kg). Weight 7.5 kg at 2 years gives "Severely underweight".
+- Assessment that changes after the follow-up is saved (2-year-old 7.5 kg, or group 1-year-old 6.0 kg, signs none, Next Steps done): a weight edit to normal saves the signs record and the
+  follow-up once each, both `none`, and the Next Steps tasks leave the page. A signs edit to Edema saves the signs record twice and the follow-up once, on develop too.
+  A group child's saved activity is reopened from the child's page `Completed (n)` tab (`.ui.tabular.menu .item`), then its icon in `.ui.task.segment`.
 - Group mandatory measurements are MUAC, Nutrition and Weight, not Height. A Well Child visit shows its assessment warning when the NEXT STEPS card is opened, not after the Weight save.
 - The Height activity page lists children by full name in `.participant.card`; its Save is `#save-form`.
 - A mother's FBF Mother tab shows only after Lactation is answered Yes. Tabs reachable: Family Planning, Lactation, then FBF Mother.

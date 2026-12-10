@@ -1494,3 +1494,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** none; caught by the save count. After a weight edit both builds stored the same copies, but the PR saved the follow-up twice (PR #2675, test 2).
 - **Wrong conclusion:** equal stored records mean "same as develop".
 - **Rule:** when a diff changes when records are re-saved, log every non-GET `/sw/nodes/` request per step (`context.on('request')`, with its body) on both builds, and compare the counts.
+
+## Giving the Well Child helper a "None" sign
+
+- **Symptom:** `completeNutritionAssessment(page, { nutritionSigns: ['None'] })` timed out on a checkbox labelled "None", leaving a half-done visit (PR #2675 re-test, develop control).
+- **Wrong conclusion:** none; the individual helper takes `['None']`, so the option looked shared.
+- **Rule:** for "None of These" the Well Child helper wants `nutritionSigns: []`; the group form's label is "None of these". Read each host's helper before reusing a config.
