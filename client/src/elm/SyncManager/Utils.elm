@@ -1,6 +1,7 @@
-module SyncManager.Utils exposing (backendAuthorityEntityToRevision, backendGeneralEntityToRevision, determineDownloadPhotosStatus, determineSyncStatus, encodeBackendAuthorityEntity, encodeBackendGeneralEntity, getBackendAuthorityEntityIdentifier, getBackendGeneralEntityIdentifier, getDataToSendAuthority, getDataToSendGeneral, getDownloadPhotosSpeedForSubscriptions, getImageFromBackendAuthorityEntity, getSyncSpeedForSubscriptions, getSyncedHealthCenters, indexDbSaveErrorFromReason, isCurrentAuthorityRequest, isInDownloadLane, pageAllowsBackgroundRefresh, resolveIncidentDetailsMsg, siteFeaturesFromString, siteFromString, syncHeldOnPage, syncInfoAuthorityForPort, syncInfoAuthorityFromPort, syncInfoGeneralForPort, syncInfoGeneralFromPort, syncInfoStatusToString, updateGeoInfo)
+module SyncManager.Utils exposing (backendAuthorityEntityToRevision, backendGeneralEntityToRevision, determineDownloadPhotosStatus, determineSyncStatus, encodeBackendAuthorityEntity, encodeBackendGeneralEntity, getBackendAuthorityEntityIdentifier, getBackendGeneralEntityIdentifier, getDataToSendAuthority, getDataToSendGeneral, getDownloadPhotosSpeedForSubscriptions, getImageFromBackendAuthorityEntity, getSyncSpeedForSubscriptions, getSyncedHealthCenters, indexDbSaveErrorFromReason, isCurrentAuthorityRequest, isInDownloadLane, pageAllowsBackgroundRefresh, popStatsCacheHashBeingSaved, resolveIncidentDetailsMsg, siteFeaturesFromString, siteFromString, syncHeldOnPage, syncInfoAuthorityForPort, syncInfoAuthorityFromPort, syncInfoGeneralForPort, syncInfoGeneralFromPort, syncInfoStatusToString, updateGeoInfo)
 
 import Activity.Model exposing (Activity(..), ChildActivity(..))
+import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Encoder
 import Backend.ChildScoreboardEncounter.Encoder
 import Backend.Clinic.Encoder
@@ -2941,3 +2942,22 @@ updateGeoInfo model =
             getGeoInfo model.syncInfoGeneral.site
     in
     { model | geoInfo = geoInfo, reverseGeoInfo = getReverseGeoInfo geoInfo }
+
+
+{-| The oldest statistics hash being saved for a health centre, and the hashes
+left. Saves to one table finish in the order they started.
+-}
+popStatsCacheHashBeingSaved : String -> Dict String (List String) -> ( Maybe String, Dict String (List String) )
+popStatsCacheHashBeingSaved shard hashes =
+    case Dict.get shard hashes of
+        Just (hash :: rest) ->
+            ( Just hash
+            , if List.isEmpty rest then
+                Dict.remove shard hashes
+
+              else
+                Dict.insert shard rest hashes
+            )
+
+        _ ->
+            ( Nothing, hashes )
