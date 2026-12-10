@@ -381,9 +381,9 @@ type alias Model =
     -- acknowledgement was requested.
     , downloadAuthorityAtRequest : SyncInfoAuthority
 
-    -- Statistics hashes by health centre uuid, while their statistics are being saved.
-    -- A hash moves to `syncInfoAuthorities` only once its save succeeds.
-    , statsCacheHashesBeingSaved : Dict String String
+    -- Statistics hashes by health centre uuid, oldest first, while their statistics are
+    -- being saved. A hash moves to `syncInfoAuthorities` only once its save succeeds.
+    , statsCacheHashesBeingSaved : Dict String (List String)
 
     -- Used to determine if download request has timed out.
     , downloadRequestTime : Time.Posix
