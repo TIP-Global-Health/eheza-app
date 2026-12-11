@@ -691,6 +691,7 @@ B-690	4	IMPLEMENTED	LOW	2678	2682	B-604	Registration (free-text ID sites): the d
 B-691	4	IMPLEMENTED	LOW	2677	2681	B-686	Dashboard statistics: total encounters count group attendance of a person marked deleted
 B-692	4	READY	LOW		2675	B-294	Nutrition (individual and group): the assessment warning can reopen after the nurse closed it
 B-693	4	READY	LOW		2682	B-690	Registration (Burundi, Somalia): a national ID of 13 characters or fewer is never checked for duplicates
+B-694	4	READY	LOW			90	Admin Groups list and its CSV: "Mothers/Caregivers assigned" and "Latest session" still count participants and sessions 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
