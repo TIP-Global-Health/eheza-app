@@ -533,8 +533,9 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *
    * There is one check per expected behaviour, and each of their assertion
    * messages starts with that behaviour's name in brackets, so a CI failure
-   * names the behaviour it breaks. The restore check runs last, because it
-   * changes the content the others read.
+   * names the behaviour it breaks. The restore check runs last of those,
+   * because it changes the content the others read. The Groups checks follow,
+   * on content of their own.
    */
   protected function checkAdminListsLeaveOutDeletedContent() {
     $fixture = $this->createAdminListsFixture();
@@ -548,6 +549,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->checkGroupsAndNursesListsAreUnchanged($fixture);
     $this->checkContentPageStillListsDeletedContent($fixture);
     $this->checkRestoredContentAppearsInTheListsAgain($fixture);
+    $this->checkGroupsListLeavesOutDeletedParticipantsAndSessions();
   }
 
   /**
@@ -1126,6 +1128,369 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
     $this->drupalGet('admin/measurement-historical-mother');
     $this->assertText($names['mother_fp_deleted'], "$label The restored family planning is shown on admin/measurement-historical-mother.");
+  }
+
+  /**
+   * The Groups list and its CSV leave out deleted participants and sessions.
+   *
+   * On admin/content/clinics, "Mothers/Caregivers assigned" counts a group's
+   * participants (pmtct_participant) that have a mother or caregiver, and
+   * "Latest session" is the latest scheduled date of the group's sessions.
+   * admin/content/clinics/csv carries the same count as "Mothers Assigned".
+   *
+   * Groups and nurses have no deleted flag themselves, so whatever leaves out
+   * the deleted participants and sessions must keep every group and nurse
+   * listed. One check per expected behaviour, each with the behaviour's name
+   * in brackets at the start of its assertion messages.
+   */
+  protected function checkGroupsListLeavesOutDeletedParticipantsAndSessions() {
+    $fixture = $this->createGroupsFixture();
+
+    $this->checkGroupCountLeavesOutDeletedParticipant($fixture);
+    $this->checkGroupCountLeavesOutParticipantOfDeletedAdult($fixture);
+    $this->checkLatestSessionIgnoresDeletedSessions($fixture);
+    $this->checkGroupsCsvMothersAssignedMatchesPage($fixture);
+    $this->checkGroupWithAllParticipantsOrSessionsDeletedIsListed($fixture);
+    $this->checkNursesPageIsUnchanged($fixture);
+  }
+
+  /**
+   * Builds the groups the Groups-list checks read.
+   *
+   * Five groups, each named with a prefix of its own:
+   *
+   *   - participants: three participants with live people - one with the
+   *     participant's flag stored FALSE, one with no flag row on the
+   *     participant, its mother and its child (older content), and one
+   *     participant marked deleted. Sessions: a live one on 2025-04-15 and a
+   *     deleted one on 2025-01-05, earlier, so the latest is live either way.
+   *     Expected: 2 assigned, latest session 2025 Apr 15.
+   *   - adults: four participants, every participant flag FALSE except the
+   *     last: one ordinary; one whose mother is marked deleted; one whose
+   *     caregiver (adult activities "caregiver") is marked deleted; and one
+   *     whose mother is marked deleted together with the participant, as
+   *     the delete cascade leaves it. Marking a person deleted cascades to
+   *     their participants (see hedley_person_process_deleted_update()), so
+   *     the two meant to stay live are set back to FALSE right after.
+   *     No sessions. Expected: 1 assigned, no latest session.
+   *   - sessions: no participants. Sessions: live (FALSE) on 2025-02-01, no
+   *     flag row on 2025-03-10, and deleted on 2025-05-20, the latest date.
+   *     Expected: 0 assigned, latest session 2025 Mar 10.
+   *   - all_deleted: one participant marked deleted, and one whose caregiver
+   *     is marked deleted (the participant with them, by the cascade); two
+   *     sessions, both marked deleted. Expected: still listed, 0 assigned,
+   *     no latest session.
+   *   - empty: no participants and no sessions at all, to show what a group
+   *     with nothing to count looks like. Expected: 0 assigned, no latest
+   *     session.
+   *
+   * A nurse node is assigned to the all_deleted and participants groups.
+   *
+   * @return array
+   *   Node IDs keyed by role, under 'groups', 'participants', 'adults',
+   *   'children', 'sessions' and 'nurse'; group names under 'group_names';
+   *   the expected cells under 'expected_count' and 'expected_latest'.
+   */
+  protected function createGroupsFixture() {
+    $fixture = [];
+    $health_center_id = $this->createHealthCenter();
+
+    $groups = [
+      'participants' => 'Grpparticipants',
+      'adults' => 'Grpadults',
+      'sessions' => 'Grpsessions',
+      'all_deleted' => 'Grpalldeleted',
+      'empty' => 'Grpempty',
+    ];
+    foreach ($groups as $key => $prefix) {
+      $node = $this->drupalCreateNode([
+        'type' => 'clinic',
+        'title' => $prefix . $this->randomName(8),
+      ]);
+      $wrapper = entity_metadata_wrapper('node', $node);
+      $wrapper->field_health_center->set($health_center_id);
+      $wrapper->field_group_type->set('pmtct');
+      $wrapper->save();
+      $fixture['groups'][$key] = $node->nid;
+      $fixture['group_names'][$key] = node_load($node->nid, NULL, TRUE)->title;
+    }
+    $g = $fixture['groups'];
+
+    // Participant => [group, adult activities].
+    $participants = [
+      'participants_live' => ['participants', 'mother'],
+      'participants_never' => ['participants', 'mother'],
+      'participants_deleted' => ['participants', 'mother'],
+      'adults_live' => ['adults', 'mother'],
+      'adults_mother_deleted' => ['adults', 'mother'],
+      'adults_caregiver_deleted' => ['adults', 'caregiver'],
+      'adults_both_deleted' => ['adults', 'mother'],
+      'all_deleted_participant' => ['all_deleted', 'mother'],
+      'all_deleted_caregiver' => ['all_deleted', 'caregiver'],
+    ];
+    foreach ($participants as $key => $participant) {
+      list($group, $activities) = $participant;
+      $adult = $this->createNamedPerson('Gadult' . $this->randomName(8), 'female', '1995-03-10');
+      $child = $this->createNamedPerson('Gchild' . $this->randomName(8), 'male', '2024-01-15');
+      $nid = $this->createPMTCT($child, $adult, $g[$group]);
+      $wrapper = entity_metadata_wrapper('node', node_load($nid, NULL, TRUE));
+      $wrapper->field_adult_activities->set($activities);
+      $wrapper->save();
+      $fixture['adults'][$key] = $adult;
+      $fixture['children'][$key] = $child;
+      $fixture['participants'][$key] = $nid;
+    }
+    $a = $fixture['adults'];
+    $p = $fixture['participants'];
+
+    // Session => [group, scheduled date].
+    $sessions = [
+      'participants_live' => ['participants', '2025-04-15'],
+      'participants_deleted' => ['participants', '2025-01-05'],
+      'sessions_live' => ['sessions', '2025-02-01'],
+      'sessions_never' => ['sessions', '2025-03-10'],
+      'sessions_deleted' => ['sessions', '2025-05-20'],
+      'all_deleted_1' => ['all_deleted', '2025-06-30'],
+      'all_deleted_2' => ['all_deleted', '2025-07-01'],
+    ];
+    foreach ($sessions as $key => $session) {
+      list($group, $date) = $session;
+      $fixture['sessions'][$key] = $this->createSession($g[$group], strtotime($date . ' 12:00:00'));
+    }
+    $s = $fixture['sessions'];
+
+    // Participants marked deleted with their people live.
+    $this->setDeletedFlag($p['participants_deleted'], TRUE);
+    $this->setDeletedFlag($p['all_deleted_participant'], TRUE);
+
+    // Adults marked deleted. The cascade deletes their participants too; the
+    // two meant to stay live are set back.
+    $deleted_adults = [
+      'adults_mother_deleted',
+      'adults_caregiver_deleted',
+      'adults_both_deleted',
+      'all_deleted_caregiver',
+    ];
+    foreach ($deleted_adults as $key) {
+      $this->setDeletedFlag($a[$key], TRUE);
+    }
+    foreach (['adults_mother_deleted', 'adults_caregiver_deleted'] as $key) {
+      $this->setDeletedFlag($p[$key], FALSE);
+    }
+
+    $deleted_sessions = [
+      'participants_deleted',
+      'sessions_deleted',
+      'all_deleted_1',
+      'all_deleted_2',
+    ];
+    foreach ($deleted_sessions as $key) {
+      $this->setDeletedFlag($s[$key], TRUE);
+    }
+
+    $nurse = $this->drupalCreateNode([
+      'type' => 'nurse',
+      'title' => 'Nrsgroups' . $this->randomName(8),
+    ]);
+    $wrapper = entity_metadata_wrapper('node', $nurse);
+    $wrapper->field_clinics->set([$g['all_deleted'], $g['participants']]);
+    $wrapper->save();
+    $fixture['nurse'] = $nurse->nid;
+
+    // Last, once nothing saves these nodes again: no flag row at all.
+    $this->removeDeletedFlag($p['participants_never']);
+    $this->removeDeletedFlag($a['participants_never']);
+    $this->removeDeletedFlag($fixture['children']['participants_never']);
+    $this->removeDeletedFlag($s['sessions_never']);
+
+    $fixture['expected_count'] = [
+      'participants' => '2',
+      'adults' => '1',
+      'sessions' => '0',
+      'all_deleted' => '0',
+      'empty' => '0',
+    ];
+    $fixture['expected_latest'] = [
+      'participants' => '2025 Apr 15',
+      'adults' => '',
+      'sessions' => '2025 Mar 10',
+      'all_deleted' => '',
+      'empty' => '',
+    ];
+
+    return $fixture;
+  }
+
+  /**
+   * The assigned count leaves out a participant marked deleted.
+   *
+   * That is the "Mothers/Caregivers assigned" column.
+   *
+   * The participants group has one participant with the flag stored FALSE,
+   * one with no flag row and one marked deleted, all with live people: the
+   * count is 2. In the all_deleted group every participant is marked deleted,
+   * so it counts 0, the same as the empty group (a guard: nothing to count
+   * already shows 0).
+   *
+   * @param array $fixture
+   *   The content built by createGroupsFixture().
+   */
+  protected function checkGroupCountLeavesOutDeletedParticipant(array $fixture) {
+    $label = '[Assigned count leaves out a deleted participant]';
+    $names = $fixture['group_names'];
+
+    $this->drupalGet('admin/content/clinics');
+    $this->assertIdentical($this->groupCell($names['empty'], 'views-field-nid'), '0', "$label The empty group shows 0 assigned on admin/content/clinics.");
+    $this->assertIdentical($this->groupCell($names['participants'], 'views-field-nid'), $fixture['expected_count']['participants'], "$label The participants group counts only its two participants not marked deleted, one stored FALSE and one with no flag row, on admin/content/clinics.");
+    $this->assertIdentical($this->groupCell($names['all_deleted'], 'views-field-nid'), $fixture['expected_count']['all_deleted'], "$label The all_deleted group, whose participants are all marked deleted, counts 0 on admin/content/clinics.");
+  }
+
+  /**
+   * It also leaves out a participant whose mother or caregiver is deleted.
+   *
+   * The adults group has four participants: an ordinary one, one whose
+   * mother is marked deleted and one whose caregiver is, both with the
+   * participant itself still FALSE, and one whose mother and participant are
+   * both marked deleted. The count is 1.
+   *
+   * @param array $fixture
+   *   The content built by createGroupsFixture().
+   */
+  protected function checkGroupCountLeavesOutParticipantOfDeletedAdult(array $fixture) {
+    $label = '[Assigned count leaves out a participant whose mother or caregiver is deleted]';
+
+    $this->drupalGet('admin/content/clinics');
+    $this->assertIdentical($this->groupCell($fixture['group_names']['adults'], 'views-field-nid'), $fixture['expected_count']['adults'], "$label The adults group counts only its one participant whose mother or caregiver is not marked deleted, on admin/content/clinics.");
+  }
+
+  /**
+   * The "Latest session" column ignores sessions marked deleted.
+   *
+   * The sessions group's latest date belongs to a deleted session; the
+   * latest live one has no flag row. The participants group's deleted
+   * session is the earlier one, so its live latest date must stay (a guard).
+   * A group whose sessions are all deleted shows no latest session, the same
+   * as a group with no sessions at all.
+   *
+   * @param array $fixture
+   *   The content built by createGroupsFixture().
+   */
+  protected function checkLatestSessionIgnoresDeletedSessions(array $fixture) {
+    $label = '[Latest session ignores deleted sessions]';
+    $names = $fixture['group_names'];
+    $class = 'views-field-field-scheduled-date';
+
+    $this->drupalGet('admin/content/clinics');
+    $this->assertIdentical($this->groupCell($names['empty'], $class), '', "$label The empty group shows no latest session on admin/content/clinics.");
+    $this->assertIdentical($this->groupCell($names['participants'], $class), $fixture['expected_latest']['participants'], "$label The participants group shows its live latest session, 2025 Apr 15, on admin/content/clinics.");
+    $this->assertIdentical($this->groupCell($names['sessions'], $class), $fixture['expected_latest']['sessions'], "$label The sessions group shows 2025 Mar 10, its latest session not marked deleted, rather than the deleted 2025 May 20, on admin/content/clinics.");
+    $this->assertIdentical($this->groupCell($names['all_deleted'], $class), $fixture['expected_latest']['all_deleted'], "$label The all_deleted group, whose sessions are all marked deleted, shows no latest session on admin/content/clinics.");
+  }
+
+  /**
+   * The CSV's "Mothers Assigned" column matches the page.
+   *
+   * For every group, the CSV value is the page's "Mothers/Caregivers
+   * assigned" and the expected count, so a CSV left counting deleted
+   * participants fails even while the page is wrong the same way.
+   *
+   * @param array $fixture
+   *   The content built by createGroupsFixture().
+   */
+  protected function checkGroupsCsvMothersAssignedMatchesPage(array $fixture) {
+    $label = '[CSV Mothers Assigned matches the page]';
+    $names = $fixture['group_names'];
+
+    $this->drupalGet('admin/content/clinics');
+    $page = [];
+    foreach ($names as $key => $name) {
+      $page[$key] = $this->groupCell($name, 'views-field-nid');
+    }
+
+    $rows = $this->fetchCsv('admin/content/clinics/csv');
+    foreach ($names as $key => $name) {
+      $csv = $this->csvValue($rows, $name, 'Mothers Assigned');
+      $this->assertIdentical($csv, $page[$key], "$label The $key group's Mothers Assigned in admin/content/clinics/csv matches admin/content/clinics.");
+      $this->assertIdentical($csv, $fixture['expected_count'][$key], "$label The $key group's Mothers Assigned in admin/content/clinics/csv is {$fixture['expected_count'][$key]}.");
+    }
+  }
+
+  /**
+   * A group is still listed when all its participants or sessions are deleted.
+   *
+   * Once each on the page and in the CSV: the all_deleted group (every
+   * participant and session marked deleted), the adults group (no sessions,
+   * most participants deleted), the sessions group (no participants) and the
+   * empty group.
+   *
+   * @param array $fixture
+   *   The content built by createGroupsFixture().
+   */
+  protected function checkGroupWithAllParticipantsOrSessionsDeletedIsListed(array $fixture) {
+    $label = '[Group still listed when all its participants or sessions are deleted]';
+    $names = $fixture['group_names'];
+
+    $this->drupalGet('admin/content/clinics');
+    foreach ($names as $key => $name) {
+      $this->assertEqual(count($this->nameRows($name)), 1, "$label The $key group is listed once on admin/content/clinics.");
+    }
+
+    $csv = $this->csvColumn($this->fetchCsv('admin/content/clinics/csv'), 'Name');
+    foreach ($names as $key => $name) {
+      $this->assertEqual(count(array_keys($csv, $name, TRUE)), 1, "$label The $key group is listed once in admin/content/clinics/csv.");
+    }
+  }
+
+  /**
+   * The Nurses page does not change.
+   *
+   * Every published nurse is listed exactly once, including the one assigned
+   * to the all_deleted and participants groups.
+   *
+   * @param array $fixture
+   *   The content built by createGroupsFixture().
+   */
+  protected function checkNursesPageIsUnchanged(array $fixture) {
+    $label = '[Nurses page unchanged]';
+
+    $titles = db_select('node', 'n')
+      ->fields('n', ['nid', 'title'])
+      ->condition('n.type', 'nurse')
+      ->condition('n.status', NODE_PUBLISHED)
+      ->execute()
+      ->fetchAllKeyed();
+    $this->assertTrue(isset($titles[$fixture['nurse']]), "$label The nurse assigned to the groups is published.");
+
+    $this->drupalGet('admin/content/nurses');
+    foreach ($titles as $nid => $title) {
+      $rows = $this->xpath('//tr[td[contains(concat(" ", normalize-space(@class), " "), " views-field-title ") and normalize-space(.) = :title]]', [':title' => $title]);
+      $this->assertEqual(count($rows ?: []), 1, "$label Nurse $nid is listed once on admin/content/nurses.");
+    }
+  }
+
+  /**
+   * One cell of a group's row on the Groups page.
+   *
+   * @param string $name
+   *   The group's name.
+   * @param string $class
+   *   The cell's views-field class, e.g. views-field-nid for the
+   *   "Mothers/Caregivers assigned" count.
+   *
+   * @return string|null
+   *   The cell's text, trimmed, or NULL when the group has no row.
+   */
+  protected function groupCell($name, $class) {
+    $cells = $this->xpath('//tr[td[contains(concat(" ", normalize-space(@class), " "), " views-field-title ") and contains(., :name)]]/td[contains(concat(" ", normalize-space(@class), " "), :class)]', [
+      ':name' => $name,
+      ':class' => ' ' . $class . ' ',
+    ]);
+    if (empty($cells)) {
+      return NULL;
+    }
+    // A non-breaking space counts as whitespace, so an empty cell reads ''.
+    $text = html_entity_decode(strip_tags($cells[0]->asXML()), ENT_QUOTES, 'UTF-8');
+    return trim(preg_replace('/[\s\x{00A0}]+/u', ' ', $text));
   }
 
   /**
