@@ -998,8 +998,8 @@
                     var nationalIdContains = params.get('national_id_contains');
                     if (nationalIdContains) {
                         modifyQuery = modifyQuery.then(function () {
-                            // Persons whose national ID starts with the input. Case is ignored, since some IDs hold letters.
-                            // Exact matches are listed first, so the result limit cannot leave out a duplicate ID.
+                            // Persons whose national ID starts with the input, ignoring case. Exact matches
+                            // come first, so the result limit cannot leave out a duplicate ID.
                             var byNationalId = function () {
                               return table.where('national_id_number').equalsIgnoreCase(nationalIdContains)
                                 .or('national_id_number').startsWithIgnoreCase(nationalIdContains)
