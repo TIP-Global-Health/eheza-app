@@ -1,10 +1,22 @@
 module Pages.Nutrition.Activity.Test exposing (all)
 
 import App.Model
+import AssocList as Dict
 import Backend.Entities exposing (..)
-import Backend.Measurement.Model exposing (HeightInCm(..), NutritionHeight, NutritionWeight, SkippedForm(..), WeightInKg(..))
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
+import Backend.Measurement.Model
+    exposing
+        ( ChildNutritionSign(..)
+        , HeightInCm(..)
+        , MuacInCm(..)
+        , NutritionAssessment(..)
+        , NutritionHeight
+        , NutritionWeight
+        , SkippedForm(..)
+        , WeightInKg(..)
+        )
 import Backend.Model exposing (emptyModelIndexedDb)
-import Backend.NutritionEncounter.Model
+import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..))
 import Date
 import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
@@ -12,12 +24,30 @@ import Gizra.NominalDate exposing (NominalDate)
 import Measurement.Model exposing (RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyWeightForm)
 import Pages.Nutrition.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.Nutrition.Activity.Update exposing (update)
+import Pages.Nutrition.Activity.Utils exposing (nutritionAssessmentRewrites)
 import Pages.Page exposing (Page(..), UserPage(..))
+import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (wrapMeasurement)
+import TestFixtures
+    exposing
+        ( emptyNutritionAssessmentVisit
+        , emptyNutritionMeasurements
+        , followUpRecordId
+        , followUpRewritten
+        , rewritesOutcome
+        , signsRecordId
+        , signsRewritten
+        , testChild
+        , testParticipant
+        , visitFollowUpValue
+        , visitSignsValue
+        , wrapMeasurement
+        , wrapMeasurementWithId
+        )
 import Time exposing (Month(..))
+import ZScore.Model
 
 
 all : Test
@@ -25,6 +55,7 @@ all =
     describe "Pages.Nutrition.Activity"
         [ measurementOutOfRangeTests
         , notTakenAfterReloadTests
+        , nutritionAssessmentRewritesTests
         ]
 
 
@@ -420,3 +451,497 @@ childId =
 measuredOn : NominalDate
 measuredOn =
     Date.fromCalendarDate 2026 Nov 10
+
+
+{-| What is saved once a measurement of the Nutrition encounter is saved:
+`nutritionAssessmentRewrites` gives the assessment for the warning popup, and
+says which stored copies of it to rewrite.
+
+There are two stored copies: the one stored with the nutrition signs, and the
+one on the follow-up. The copy stored with the signs is worked out when the
+signs are saved, from the measurements saved before them, so it can be stale
+("none") once the visit is complete.
+
+The app passes the encounter as it was before the save and as it is after.
+The "before" encounter is to go away, so every scenario carries its meaning in
+the "after" encounter: what each record stores there. The "before" encounter
+is the realistic one, the "after" one less the measurement just saved (or with
+its old value, for an edit).
+
+MUAC decides the assessment in these scenarios (normal 13.5, moderate 12,
+severe 11), with the signs. Weight never does: there are no growth charts
+loaded and no earlier visits, so weight-for-age gives nothing.
+
+-}
+nutritionAssessmentRewritesTests : Test
+nutritionAssessmentRewritesTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Nov 20
+
+        -- 12 months old: Height, MUAC, Nutrition signs and Weight are all
+        -- mandatory.
+        child =
+            testChild (Date.add Date.Months -12 today)
+
+        -- 3 months old: MUAC is not expected, so the signs alone decide.
+        infant =
+            testChild (Date.add Date.Months -3 today)
+
+        measurementsOf visit =
+            { emptyNutritionMeasurements
+                | height = Maybe.andThen (HeightInCm >> wrapMeasurementWithId "height" today) visit.height
+                , muac = Maybe.andThen (MuacInCm >> wrapMeasurementWithId "muac" today) visit.muac
+                , nutrition = Maybe.andThen (visitSignsValue >> wrapMeasurementWithId signsRecordId today) visit.signs
+                , weight = Maybe.andThen (WeightInKg >> wrapMeasurementWithId "weight" today) visit.weight
+                , followUp = Maybe.andThen (visitFollowUpValue >> wrapMeasurementWithId followUpRecordId today) visit.followUp
+            }
+
+        assembledFor person skippedForms visit =
+            let
+                encounter =
+                    Backend.NutritionEncounter.Model.emptyNutritionEncounter (toEntityUuid "participant") today NutritionEncounterNurse Nothing
+
+                participant =
+                    testParticipant today NutritionEncounter
+            in
+            { id = encounterId
+            , encounter = { encounter | skippedForms = skippedForms }
+            , participant = { participant | person = childId }
+            , person = person
+            , measurements = measurementsOf visit
+            , previousMeasurementsWithDates = []
+            }
+
+        rewritesWithRequests requests person skippedForms after =
+            nutritionAssessmentRewrites today
+                ZScore.Model.emptyModel
+                EverySet.empty
+                False
+                { emptyModelIndexedDb
+                    | people = Dict.singleton childId (Success person)
+                    , nutritionEncounterRequests = Dict.singleton encounterId requests
+                }
+                (assembledFor person skippedForms after)
+                |> rewritesOutcome
+
+        noSaves =
+            Backend.NutritionEncounter.Model.emptyModel
+
+        rewritesWith =
+            rewritesWithRequests noSaves
+
+        rewrites =
+            rewritesWith child EverySet.empty
+
+        -- A severe MUAC and no danger signs, in the order the popup is
+        -- compared in (by name).
+        severe =
+            [ AssesmentDangerSignsNotPresent, AssesmentAcuteMalnutritionSevere ]
+    in
+    describe "nutritionAssessmentRewrites (individual Nutrition)"
+        [ -- The defect as reported. The signs (edema) are saved before
+          -- Weight, and stored with "none": the assessment worked out from
+          -- Height and MUAC alone. Weight does not change the assessment.
+          test "Individual Nutrition: entering Height, MUAC, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
+            \_ ->
+                let
+                    after =
+                        { emptyNutritionAssessmentVisit
+                            | height = Just 75
+                            , muac = Just 13.5
+                            , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                            , weight = Just 9
+                        }
+                in
+                rewrites after
+                    |> Expect.equal
+                        (Just
+                            { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                            , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                            , followUp = Nothing
+                            }
+                        )
+
+        -- MUAC is severe before the signs are saved, so the copy stored with
+        -- the signs says "no danger signs": the signs were not in yet. The
+        -- popup says danger signs are present.
+        , test "Individual Nutrition: entering Height, a severe MUAC, Nutrition signs with a danger sign, then Weight, stores the popup's danger signs with the signs" <|
+            \_ ->
+                let
+                    after =
+                        { emptyNutritionAssessmentVisit
+                            | height = Just 75
+                            , muac = Just 11
+                            , signs = Just ( [ Apathy ], severe )
+                            , weight = Just 9
+                        }
+                in
+                rewrites after
+                    |> Expect.equal
+                        (Just
+                            { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
+                            , nutrition = signsRewritten [ Apathy ] [ "danger-signs-present", "malnutrition-severe" ]
+                            , followUp = Nothing
+                            }
+                        )
+
+        -- Under 6 months MUAC is not taken: Height, signs, then Weight.
+        , test "Individual Nutrition, a child under 6 months: entering Height, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
+            \_ ->
+                let
+                    after =
+                        { emptyNutritionAssessmentVisit
+                            | height = Just 60
+                            , signs = Just ( [ Apathy, PoorAppetite ], [ NoNutritionAssessment ] )
+                            , weight = Just 5
+                        }
+                in
+                rewritesWith infant EverySet.empty after
+                    |> Expect.equal
+                        (Just
+                            { popup = [ AssesmentMalnutritionSigns [ Apathy, PoorAppetite ] ]
+                            , nutrition = signsRewritten [ Apathy, PoorAppetite ] [ "malnutrition-signs" ]
+                            , followUp = Nothing
+                            }
+                        )
+        , describe "in any activity order"
+            [ test "Individual Nutrition: entering MUAC, Nutrition signs, Weight, then Height, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                                , followUp = Nothing
+                                }
+                            )
+
+            -- Height recorded as "unable to take" (CHW, Burundi) completes
+            -- Height as a measured one does.
+            , test "Individual Nutrition: Height recorded as unable to take, MUAC, Nutrition signs, then Weight, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | muac = Just 13.5
+                                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewritesWith child (EverySet.singleton SkippedHeight) after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                                , followUp = Nothing
+                                }
+                            )
+
+            -- MUAC last changes the assessment, from the signs alone to a
+            -- severe MUAC.
+            , test "Individual Nutrition: entering Height, Nutrition signs, Weight, then MUAC, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 11
+                                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
+                                , nutrition = signsRewritten [ Edema ] [ "danger-signs-present", "malnutrition-severe" ]
+                                , followUp = Nothing
+                                }
+                            )
+
+            -- Signs last: stored with the assessment worked out before them,
+            -- a severe MUAC with no danger signs.
+            , test "Individual Nutrition: entering Height, MUAC, Weight, then Nutrition signs, ends with the assessment stored with the signs matching the one in the warning popup" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 11
+                                , signs = Just ( [ Edema ], severe )
+                                , weight = Just 9
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentDangerSignsPresent, AssesmentAcuteMalnutritionSevere ]
+                                , nutrition = signsRewritten [ Edema ] [ "danger-signs-present", "malnutrition-severe" ]
+                                , followUp = Nothing
+                                }
+                            )
+            ]
+        , describe "no assessment"
+            [ -- MUAC was 12 (moderate) when the signs were saved, then
+              -- corrected to 13.5 before Weight. Nothing is rewritten while
+              -- a mandatory measurement is missing, so the stale moderate
+              -- copy is still there when Weight completes the visit.
+              test "Individual Nutrition: when there is no assessment, the copy stored with the signs means \"no assessment\": a stale assessment is replaced" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ NormalChildNutrition ], [ AssesmentAcuteMalnutritionModerate, AssesmentDangerSignsNotPresent ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = []
+                                , nutrition = signsRewritten [ NormalChildNutrition ] [ "none" ]
+                                , followUp = Nothing
+                                }
+                            )
+            , test "Individual Nutrition: when there is no assessment, a copy stored with the signs as \"none\" already means \"no assessment\", and nothing is saved" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
+            , test "Individual Nutrition: when there is no assessment, an empty copy stored with the signs already means \"no assessment\", and nothing is saved" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ NormalChildNutrition ], [] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
+            ]
+        , describe "editing a measurement"
+            [ -- Both copies store the severe assessment. MUAC is corrected
+              -- from 11 to 13.5: no assessment any more.
+              test "Individual Nutrition: editing a measurement so the assessment changes still updates both stored copies: to \"no assessment\"" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ NormalChildNutrition ], severe )
+                                , weight = Just 9
+                                , followUp = Just severe
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = []
+                                , nutrition = signsRewritten [ NormalChildNutrition ] [ "none" ]
+                                , followUp = followUpRewritten [ "none" ]
+                                }
+                            )
+
+            -- Both copies store the moderate assessment. MUAC is corrected
+            -- from 12 to 11.
+            , test "Individual Nutrition: editing a measurement so the assessment changes still updates both stored copies: to another assessment" <|
+                \_ ->
+                    let
+                        moderate =
+                            [ AssesmentAcuteMalnutritionModerate, AssesmentDangerSignsNotPresent ]
+
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 11
+                                , signs = Just ( [ NormalChildNutrition ], moderate )
+                                , weight = Just 9
+                                , followUp = Just moderate
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = severe
+                                , nutrition = signsRewritten [ NormalChildNutrition ] [ "danger-signs-not-present", "malnutrition-severe" ]
+                                , followUp = followUpRewritten [ "danger-signs-not-present", "malnutrition-severe" ]
+                                }
+                            )
+            ]
+        , describe "stored copies that already match"
+            [ -- Weight is corrected; both copies store the severe
+              -- assessment, the copy stored with the signs in the other
+              -- order.
+              test "Individual Nutrition: when the stored copy already matches, nothing is saved again" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 11
+                                , signs = Just ( [ NormalChildNutrition ], List.reverse severe )
+                                , weight = Just 9.2
+                                , followUp = Just severe
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal (Just { popup = severe, nutrition = Nothing, followUp = Nothing })
+
+            -- The follow-up was saved from Next Steps with the right
+            -- assessment; the copy stored with the signs is still "none".
+            -- Height is corrected. Only the stale copy is saved.
+            , test "Individual Nutrition: when the follow-up's copy already matches, only the copy stored with the signs is saved" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 76
+                                , muac = Just 13.5
+                                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                                , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                                , followUp = Nothing
+                                }
+                            )
+
+            -- The follow-up keeps the malnutrition signs with its assessment,
+            -- so a sign added later, under 6 months, must reach it.
+            , test "Individual Nutrition, a child under 6 months: when a malnutrition sign is added, the follow-up's copy is rewritten with the new signs" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 60
+                                , signs = Just ( [ Apathy, PoorAppetite ], [ AssesmentMalnutritionSigns [ Apathy, PoorAppetite ] ] )
+                                , weight = Just 5
+                                , followUp = Just [ AssesmentMalnutritionSigns [ Apathy ] ]
+                            }
+                    in
+                    rewritesWith infant EverySet.empty after
+                        |> Maybe.map (\outcome -> ( outcome.nutrition, outcome.followUp ))
+                        |> Expect.equal (Just ( Nothing, followUpRewritten [ "malnutrition-signs" ] ))
+
+            -- How the records read back from the device. The server keeps
+            -- "malnutrition-signs" without the signs, and reading it back
+            -- fills in the record's own signs: all of them on the record
+            -- stored with the signs (apathy and edema), the assessed ones on
+            -- the follow-up (edema). Above 6 months only edema counts, so
+            -- the popup says edema. Both copies match as the server keeps
+            -- them.
+            , test "Individual Nutrition: when the stored copies already match as the server keeps them, nothing is saved again, though the signs read back with them differ" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ Apathy, Edema ], [ AssesmentMalnutritionSigns [ Apathy, Edema ] ] )
+                                , weight = Just 9.2
+                                , followUp = Just [ AssesmentMalnutritionSigns [ Edema ] ]
+                            }
+                    in
+                    rewrites after
+                        |> Expect.equal (Just { popup = [ AssesmentMalnutritionSigns [ Edema ] ], nutrition = Nothing, followUp = Nothing })
+            ]
+        , describe "a save still on its way"
+            [ -- The weight edit has rewritten both copies to "no assessment".
+              -- The copy stored with the signs is back on the device; the
+              -- follow-up's save is still on its way.
+              test "Individual Nutrition: while the follow-up's save is on its way, it is not saved again" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 87
+                                , muac = Just 14.5
+                                , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+                                , weight = Just 12.2
+                                , followUp = Just severe
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveFollowUp = Loading } child EverySet.empty after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = Nothing })
+
+            -- The same, once the follow-up's save is done: a copy still
+            -- stale on the device then is saved again.
+            , test "Individual Nutrition: once the follow-up's save is done, a follow-up still stale is saved" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 87
+                                , muac = Just 14.5
+                                , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+                                , weight = Just 12.2
+                                , followUp = Just severe
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveFollowUp = Success () } child EverySet.empty after
+                        |> Expect.equal (Just { popup = [], nutrition = Nothing, followUp = followUpRewritten [ "none" ] })
+
+            -- The signs were just saved, and their save is still on its way
+            -- when the check runs: their copy is still rewritten.
+            , test "Individual Nutrition: while the signs' own save is on its way, the copy stored with them is still rewritten" <|
+                \_ ->
+                    let
+                        after =
+                            { emptyNutritionAssessmentVisit
+                                | height = Just 75
+                                , muac = Just 13.5
+                                , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                                , weight = Just 9
+                            }
+                    in
+                    rewritesWithRequests { noSaves | saveNutrition = Loading } child EverySet.empty after
+                        |> Expect.equal
+                            (Just
+                                { popup = [ AssesmentMalnutritionSigns [ Edema ] ]
+                                , nutrition = signsRewritten [ Edema ] [ "malnutrition-signs" ]
+                                , followUp = Nothing
+                                }
+                            )
+            ]
+        , test "Individual Nutrition: while a mandatory measurement is missing, there is nothing to show or save" <|
+            \_ ->
+                let
+                    after =
+                        { emptyNutritionAssessmentVisit
+                            | height = Just 75
+                            , signs = Just ( [ Edema ], [ NoNutritionAssessment ] )
+                            , weight = Just 9
+                        }
+                in
+                rewrites after
+                    |> Expect.equal Nothing
+        ]

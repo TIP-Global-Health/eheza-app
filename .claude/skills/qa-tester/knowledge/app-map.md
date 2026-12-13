@@ -259,6 +259,9 @@ flag simply does not appear.
   `/` and `-` need the Burundi site, or a server edit (`field_national_id_number`, reaching `shards` `national_id_number` on
   the next sync). Once the field holds more than 13 characters, Save warns "National ID … is already assigned to patient
   …" (CANCEL / CONTINUE) when a stored ID starts with it.
+- A stored ID longer than 16 digits lets the Rwanda site reach "the typed ID only starts a stored one": set `field_national_id_number` to 17 digits on the server
+  (`node_save`; a trailing space is kept too, on the server and in `shards`), sync, and type its first 16. The warning shows the stored ID and the holder's name.
+  The check's results come sorted by label; before #2682 the warning named the first of them, since then only a person whose ID is the same (case and outer spaces ignored).
 - The national ID check is a device request, `/sw/nodes/person?national_id_contains=<id>&range=500` (`context.on('request')` sees it), one per digit from the 14th.
   Since #2668 only the create form sends it, again after each sync that brings a person, and Save is grey (`disabled`) until it answers; before, any text field over 13
   characters sent it, on the edit form too. Hold or fail its answer with the device-answer hook (Device, sync and local data); calling the request's `error` listener makes it fail.

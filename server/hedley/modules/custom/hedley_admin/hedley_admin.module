@@ -744,3 +744,84 @@ function hedley_admin_get_enabled_features_string() {
   );
   return implode(' ', $enabled);
 }
+
+/**
+ * Copies a follow-up's assessment onto its nutrition measurement.
+ *
+ * Only when they differ, and not when the measurement holds a value the
+ * follow-up lacks. Empty counts as "none".
+ *
+ * @param object $follow_up
+ *   A follow-up node: follow_up (group), nutrition_follow_up or
+ *   well_child_follow_up.
+ *
+ * @return int|false
+ *   The ID of the nutrition measurement it saved, or FALSE when none was saved.
+ */
+function hedley_admin_copy_follow_up_assessment($follow_up) {
+  $pairs = [
+    'follow_up' => [
+      'session_field' => 'field_session',
+      'target_type' => 'nutrition',
+    ],
+    'nutrition_follow_up' => [
+      'session_field' => 'field_nutrition_encounter',
+      'target_type' => 'nutrition_nutrition',
+    ],
+    'well_child_follow_up' => [
+      'session_field' => 'field_well_child_encounter',
+      'target_type' => 'well_child_nutrition',
+    ],
+  ];
+
+  if (empty($pairs[$follow_up->type])) {
+    return FALSE;
+  }
+
+  $session_field = $pairs[$follow_up->type]['session_field'];
+  $target_type = $pairs[$follow_up->type]['target_type'];
+
+  $wrapper = entity_metadata_wrapper('node', $follow_up);
+  $person_id = $wrapper->field_person->getIdentifier();
+  $session_id = $wrapper->{$session_field}->getIdentifier();
+  $assessment = $wrapper->field_nutrition_assesment->value();
+
+  if (empty($person_id) || empty($session_id) || empty($assessment)) {
+    return FALSE;
+  }
+
+  $query = hedley_general_create_entity_field_query_excluding_deleted();
+  $result = $query
+    ->entityCondition('entity_type', 'node')
+    ->propertyCondition('type', $target_type)
+    ->propertyCondition('status', NODE_PUBLISHED)
+    ->fieldCondition('field_person', 'target_id', $person_id)
+    ->fieldCondition($session_field, 'target_id', $session_id)
+    ->range(0, 1)
+    ->execute();
+
+  if (empty($result['node'])) {
+    return FALSE;
+  }
+
+  $nutrition_id = key($result['node']);
+  $target_wrapper = entity_metadata_wrapper('node', $nutrition_id);
+
+  // The values other than "none", sorted, so the order does not matter.
+  $values = function (array $assessment) {
+    $values = array_values(array_diff($assessment, ['none']));
+    sort($values);
+    return $values;
+  };
+  $from = $values($assessment);
+  $current = $values((array) $target_wrapper->field_nutrition_assesment->value());
+
+  if ($from == $current || array_diff($current, $from)) {
+    return FALSE;
+  }
+
+  $target_wrapper->field_nutrition_assesment->set($assessment);
+  $target_wrapper->save();
+
+  return $nutrition_id;
+}

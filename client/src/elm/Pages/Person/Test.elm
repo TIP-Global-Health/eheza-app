@@ -435,6 +435,12 @@ all =
         , nationalIdNotCheckableTest
         , nationalIdNoMatchTest
         , editPersonUnchangedTest
+        , nationalIdSameIdOnlyTest
+        , nationalIdStartsWithOnlyTest
+        , nationalIdSeveralResultsTest
+        , nationalIdCaseTest
+        , nationalIdSpacesTest
+        , nationalIdRwandaUnchangedTest
         ]
 
 
@@ -471,9 +477,10 @@ rememberedRequestsTest =
 -- These tests drive the registration page's pure parts: the request list the
 -- page hands to the app's fetch loop (`fetchNationalIdCheck`, filtered by
 -- `shouldFetch` the way the loop filters it), whether Save waits
--- (`nationalIdCheckPending`), and the page's own update on Save. The backend
--- search is simulated by storing, for each ID the page asked for, the people
--- from `registeredPeople` whose ID is exactly that one.
+-- (`nationalIdCheckPending`), and the page's own update on Save. The search
+-- is simulated the way the device runs it: for each ID the page asked for, it
+-- stores the people from `registeredPeople` whose ID STARTS WITH that text,
+-- ignoring upper and lower case (`deviceSearch`).
 
 
 registrationDate : NominalDate
@@ -551,9 +558,24 @@ registeredPeople =
 
 searchResultFor : String -> Dict PersonId Person
 searchResultFor nationalId =
-    registeredPeople
-        |> List.filter (\( _, person ) -> person.nationalIdNumber == Just nationalId)
+    deviceSearch registeredPeople nationalId
         |> Dict.fromList
+
+
+{-| The search the device runs for a national ID: every person whose ID starts
+with the searched text, ignoring upper and lower case. Typing
+"BU-0001234567890" finds "BU-0001234567890", "bu-0001234567890" and
+"BU-00012345678901" alike. People are kept in the order given.
+-}
+deviceSearch : List ( PersonId, Person ) -> String -> List ( PersonId, Person )
+deviceSearch people nationalId =
+    List.filter
+        (\( _, person ) ->
+            person.nationalIdNumber
+                |> Maybe.map (String.toLower >> String.startsWith (String.toLower nationalId))
+                |> Maybe.withDefault False
+        )
+        people
 
 
 withSearch : String -> WebData (Dict PersonId Person) -> ModelIndexedDb -> ModelIndexedDb
@@ -1115,4 +1137,392 @@ editPersonUnchangedTest =
             \_ ->
                 tapSave (EditPerson editedPersonId) SiteRwanda (checked rwandaId emptyModelIndexedDb) (editForm rwandaId)
                     |> Expect.equal Patched
+        ]
+
+
+
+-- NATIONAL ID WARNING NAMES ONLY A PERSON WITH THE SAME ID
+--
+-- The device search behind the warning returns every person whose ID starts
+-- with the typed ID, ignoring upper and lower case. On Burundi and Somalia,
+-- which accept any text as the ID, that can return people whose ID is longer
+-- than the typed one. Only a person whose ID is the same as the typed ID
+-- (ignoring case, and ignoring spaces typed around it) is a duplicate.
+--
+-- Each scenario below builds a population of existing people, runs the
+-- simulated device search for the trimmed typed ID, and taps Save. The order in
+-- which the search lists its results is not something the warning may depend
+-- on, so most scenarios run Save twice: with the results in the population's
+-- order and in the reverse order, and expect the same outcome both times.
+--
+-- All IDs are longer than 13 characters, so the page does check them.
+
+
+{-| The ID typed on Burundi's registration form: 16 characters of free text.
+-}
+typedBurundiId : String
+typedBurundiId =
+    burundiId
+
+
+{-| The ID typed on Somalia's registration form.
+-}
+typedSomaliaId : String
+typedSomaliaId =
+    "SO-ABC1234567890"
+
+
+existingWith : String -> String -> ( PersonId, Person )
+existingWith key nationalId =
+    ( toEntityUuid key
+    , { testPerson | name = "Holder of " ++ nationalId, firstName = "Holder", secondName = key, nationalIdNumber = Just nationalId }
+    )
+
+
+{-| Someone whose ID is the typed ID with a character more: "BU-0001234567890"
+is typed, this person has "BU-00012345678901".
+-}
+startsWithTyped : String -> ( PersonId, Person )
+startsWithTyped typed =
+    existingWith "starts-with-typed" (typed ++ "1")
+
+
+{-| A second person whose ID starts with the typed ID, with a suffix of letters.
+-}
+alsoStartsWithTyped : String -> ( PersonId, Person )
+alsoStartsWithTyped typed =
+    existingWith "also-starts-with-typed" (typed ++ "-B")
+
+
+{-| The person who really has the typed ID.
+-}
+sameAsTyped : String -> ( PersonId, Person )
+sameAsTyped typed =
+    existingWith "same-as-typed" typed
+
+
+{-| The search for the trimmed typed ID has come back from the device, with
+the matches listed in the order of `people`.
+-}
+searchedAmong : List ( PersonId, Person ) -> String -> ModelIndexedDb -> ModelIndexedDb
+searchedAmong people nationalId =
+    withSearch nationalId (Success (Dict.fromList (deviceSearch people nationalId)))
+
+
+{-| One pass of the fetch loop against a given population: every search the
+page asks for is run on the device and comes back.
+-}
+runFetchLoopAmong : List ( PersonId, Person ) -> PersonForm -> ModelIndexedDb -> ModelIndexedDb
+runFetchLoopAmong people form db =
+    neededChecks db form
+        |> List.foldl (searchedAmong people) db
+
+
+{-| Types the ID on a fresh registration form, lets the page's search run
+against `people`, and taps Save; twice, with the search results in the
+population's order and in reverse order.
+-}
+saveAmong : Site -> List ( PersonId, Person ) -> String -> List SaveOutcome
+saveAmong site people typed =
+    let
+        form =
+            registrationForm site typed
+    in
+    [ people, List.reverse people ]
+        |> List.map
+            (\ordered ->
+                tapRegistrationSave site (runFetchLoopAmong ordered form emptyModelIndexedDb) form
+            )
+
+
+{-| The same outcome for both orders of the search results.
+-}
+expectBothOrders : SaveOutcome -> List SaveOutcome -> Expectation
+expectBothOrders outcome =
+    Expect.equal [ outcome, outcome ]
+
+
+nationalIdSameIdOnlyTest : Test
+nationalIdSameIdOnlyTest =
+    let
+        criterion =
+            "On a site that accepts any text as the ID, the warning on Save appears only when an existing person's ID is the same as the typed ID"
+    in
+    describe ("Registration national ID check: " ++ criterion)
+        [ test criterion <|
+            -- Burundi. Two people have IDs that start with the typed ID; nobody
+            -- has the typed ID itself. Save registers the new person.
+            \_ ->
+                saveAmong SiteBurundi
+                    [ startsWithTyped typedBurundiId, alsoStartsWithTyped typedBurundiId ]
+                    typedBurundiId
+                    |> expectBothOrders Posted
+        , test (criterion ++ ": Somalia") <|
+            \_ ->
+                saveAmong SiteSomalia
+                    [ startsWithTyped typedSomaliaId, alsoStartsWithTyped typedSomaliaId ]
+                    typedSomaliaId
+                    |> expectBothOrders Posted
+        , test "Burundi: a person with the same ID still triggers the warning, naming that person" <|
+            \_ ->
+                saveAmong SiteBurundi [ sameAsTyped typedBurundiId ] typedBurundiId
+                    |> expectBothOrders (Warned (Tuple.second (sameAsTyped typedBurundiId)))
+        , test "Somalia: a person with the same ID still triggers the warning, naming that person" <|
+            \_ ->
+                saveAmong SiteSomalia [ sameAsTyped typedSomaliaId ] typedSomaliaId
+                    |> expectBothOrders (Warned (Tuple.second (sameAsTyped typedSomaliaId)))
+        , test "Burundi: a person whose ID the typed ID starts with (a shorter ID) does not trigger the warning" <|
+            -- The device search would not return them; checked so a fix that
+            -- compares in the wrong direction is caught too.
+            \_ ->
+                saveAmong SiteBurundi [ existingWith "shorter" (String.dropRight 1 typedBurundiId) ] typedBurundiId
+                    |> expectBothOrders Posted
+        , test "Burundi: the Somalia and Burundi fixture forms are complete" <|
+            \_ ->
+                Expect.all
+                    [ \_ -> expectValid (registrationForm SiteBurundi typedBurundiId)
+                    , \_ -> expectValid (registrationForm SiteSomalia typedSomaliaId)
+                    ]
+                    ()
+        ]
+
+
+nationalIdStartsWithOnlyTest : Test
+nationalIdStartsWithOnlyTest =
+    let
+        criterion =
+            "A person whose ID only starts with the typed ID does not trigger the warning, and the new person is saved without it"
+    in
+    describe ("Registration national ID check: " ++ criterion)
+        [ test criterion <|
+            -- The issue's own example, at a length the page checks: typing
+            -- "BU-0001234567890" while "BU-00012345678901" is registered.
+            \_ ->
+                saveAmong SiteBurundi [ startsWithTyped typedBurundiId ] typedBurundiId
+                    |> expectBothOrders Posted
+        , test (criterion ++ ": Somalia") <|
+            \_ ->
+                saveAmong SiteSomalia [ startsWithTyped typedSomaliaId ] typedSomaliaId
+                    |> expectBothOrders Posted
+        , test "the search for the typed ID does return that person, so Save has a result to read" <|
+            -- Guards the scenario itself: the stored result is not empty.
+            \_ ->
+                let
+                    form =
+                        registrationForm SiteBurundi typedBurundiId
+                in
+                runFetchLoopAmong [ startsWithTyped typedBurundiId ] form emptyModelIndexedDb
+                    |> .personSearchesByNationalId
+                    |> Dict.get typedBurundiId
+                    |> Maybe.andThen RemoteData.toMaybe
+                    |> Maybe.map Dict.size
+                    |> Expect.equal (Just 1)
+        , test "a person whose ID starts with the typed ID in another case does not trigger the warning" <|
+            -- "bu-00012345678901" is found by the case-blind search, and is
+            -- still not the same ID as "BU-0001234567890".
+            \_ ->
+                saveAmong SiteBurundi
+                    [ existingWith "starts-with-lower" (String.toLower typedBurundiId ++ "1") ]
+                    typedBurundiId
+                    |> expectBothOrders Posted
+        , test "a person whose ID only starts with the typed ID, and the search arrives after a sync, still saves without the warning" <|
+            -- The first search came back, a person record arrived by sync and
+            -- emptied it, and the page searched again before Save.
+            \_ ->
+                let
+                    people =
+                        [ startsWithTyped typedBurundiId ]
+
+                    form =
+                        registrationForm SiteBurundi typedBurundiId
+
+                    db =
+                        emptyModelIndexedDb
+                            |> runFetchLoopAmong people form
+                            |> syncArrives
+                            |> runFetchLoopAmong people form
+                in
+                tapRegistrationSave SiteBurundi db form
+                    |> Expect.equal Posted
+        ]
+
+
+nationalIdSeveralResultsTest : Test
+nationalIdSeveralResultsTest =
+    let
+        criterion =
+            "When several people's IDs start with the typed ID and one is the same, the warning names that one"
+
+        burundiPeople =
+            [ startsWithTyped typedBurundiId, sameAsTyped typedBurundiId, alsoStartsWithTyped typedBurundiId ]
+
+        burundiSame =
+            Tuple.second (sameAsTyped typedBurundiId)
+    in
+    describe ("Registration national ID check: " ++ criterion)
+        [ test criterion <|
+            -- The same person sits between two whose IDs only start with the
+            -- typed one; whichever order the search lists them in, the warning
+            -- names the person with the same ID.
+            \_ ->
+                saveAmong SiteBurundi burundiPeople typedBurundiId
+                    |> expectBothOrders (Warned burundiSame)
+        , test (criterion ++ ": the search lists the same person first") <|
+            -- One order only, stored as listed.
+            \_ ->
+                tapRegistrationSave SiteBurundi
+                    (searchedAmong
+                        [ sameAsTyped typedBurundiId, startsWithTyped typedBurundiId, alsoStartsWithTyped typedBurundiId ]
+                        typedBurundiId
+                        emptyModelIndexedDb
+                    )
+                    (registrationForm SiteBurundi typedBurundiId)
+                    |> Expect.equal (Warned burundiSame)
+        , test (criterion ++ ": the search lists the same person last") <|
+            \_ ->
+                tapRegistrationSave SiteBurundi
+                    (searchedAmong
+                        [ startsWithTyped typedBurundiId, alsoStartsWithTyped typedBurundiId, sameAsTyped typedBurundiId ]
+                        typedBurundiId
+                        emptyModelIndexedDb
+                    )
+                    (registrationForm SiteBurundi typedBurundiId)
+                    |> Expect.equal (Warned burundiSame)
+        , test (criterion ++ ": Somalia") <|
+            \_ ->
+                saveAmong SiteSomalia
+                    [ startsWithTyped typedSomaliaId, sameAsTyped typedSomaliaId, alsoStartsWithTyped typedSomaliaId ]
+                    typedSomaliaId
+                    |> expectBothOrders (Warned (Tuple.second (sameAsTyped typedSomaliaId)))
+        , test (criterion ++ ": the stored search result for the typed ID") <|
+            -- Same scenario, with the result stored directly rather than
+            -- through the fetch loop.
+            \_ ->
+                [ burundiPeople, List.reverse burundiPeople ]
+                    |> List.map
+                        (\people ->
+                            tapRegistrationSave SiteBurundi
+                                (searchedAmong people typedBurundiId emptyModelIndexedDb)
+                                (registrationForm SiteBurundi typedBurundiId)
+                        )
+                    |> expectBothOrders (Warned burundiSame)
+        ]
+
+
+nationalIdCaseTest : Test
+nationalIdCaseTest =
+    let
+        criterion =
+            "IDs that differ only in upper or lower case count as the same"
+
+        lowerTyped =
+            String.toLower typedBurundiId
+
+        upperHolder =
+            existingWith "upper-case-holder" typedBurundiId
+
+        lowerHolder =
+            existingWith "lower-case-holder" lowerTyped
+    in
+    describe ("Registration national ID check: " ++ criterion)
+        [ test criterion <|
+            -- Typed in lower case, registered in upper case.
+            \_ ->
+                saveAmong SiteBurundi [ upperHolder ] lowerTyped
+                    |> expectBothOrders (Warned (Tuple.second upperHolder))
+        , test (criterion ++ ": typed in upper case, registered in lower case") <|
+            \_ ->
+                saveAmong SiteBurundi [ lowerHolder ] typedBurundiId
+                    |> expectBothOrders (Warned (Tuple.second lowerHolder))
+        , test (criterion ++ ": among people whose IDs only start with the typed ID, the one differing only in case is named") <|
+            \_ ->
+                saveAmong SiteBurundi
+                    [ startsWithTyped typedBurundiId, upperHolder, alsoStartsWithTyped typedBurundiId ]
+                    lowerTyped
+                    |> expectBothOrders (Warned (Tuple.second upperHolder))
+        , test (criterion ++ ": mixed case on both sides, Somalia") <|
+            \_ ->
+                let
+                    holder =
+                        existingWith "mixed-case-holder" "So-aBc1234567890"
+                in
+                saveAmong SiteSomalia
+                    [ startsWithTyped typedSomaliaId, holder ]
+                    "sO-AbC1234567890"
+                    |> expectBothOrders (Warned (Tuple.second holder))
+        ]
+
+
+nationalIdSpacesTest : Test
+nationalIdSpacesTest =
+    let
+        criterion =
+            "Spaces before or after the ID are ignored, as today"
+
+        typedWithSpaces =
+            "  " ++ typedBurundiId ++ " "
+    in
+    describe ("Registration national ID check: " ++ criterion)
+        [ test criterion <|
+            -- The ID typed with spaces around it still finds the person with
+            -- the same ID, and the warning names them.
+            \_ ->
+                saveAmong SiteBurundi [ sameAsTyped typedBurundiId ] typedWithSpaces
+                    |> expectBothOrders (Warned (Tuple.second (sameAsTyped typedBurundiId)))
+        , test (criterion ++ ": with spaces typed, a person whose ID only starts with the ID does not trigger the warning") <|
+            \_ ->
+                saveAmong SiteBurundi [ startsWithTyped typedBurundiId ] typedWithSpaces
+                    |> expectBothOrders Posted
+        , test (criterion ++ ": with spaces typed and several results, the warning names the person with the same ID") <|
+            \_ ->
+                saveAmong SiteBurundi
+                    [ startsWithTyped typedBurundiId, sameAsTyped typedBurundiId, alsoStartsWithTyped typedBurundiId ]
+                    typedWithSpaces
+                    |> expectBothOrders (Warned (Tuple.second (sameAsTyped typedBurundiId)))
+        , test (criterion ++ ": with spaces typed in lower case, the person with the ID in upper case is named") <|
+            \_ ->
+                saveAmong SiteBurundi
+                    [ startsWithTyped typedBurundiId, sameAsTyped typedBurundiId ]
+                    ("  " ++ String.toLower typedBurundiId ++ " ")
+                    |> expectBothOrders (Warned (Tuple.second (sameAsTyped typedBurundiId)))
+        , test (criterion ++ ": Rwanda") <|
+            \_ ->
+                saveAmong SiteRwanda [ ( existingPersonId, existingPerson ) ] (" " ++ rwandaId ++ "  ")
+                    |> expectBothOrders (Warned existingPerson)
+        ]
+
+
+nationalIdRwandaUnchangedTest : Test
+nationalIdRwandaUnchangedTest =
+    let
+        criterion =
+            "Rwanda's 16-digit IDs behave as before"
+
+        otherRwandan =
+            existingWith "other-rwandan" otherRwandaId
+    in
+    describe ("Registration national ID check: " ++ criterion)
+        [ test criterion <|
+            -- A 16-digit ID that an existing person has: the warning names them.
+            \_ ->
+                saveAmong SiteRwanda [ ( existingPersonId, existingPerson ), otherRwandan ] rwandaId
+                    |> expectBothOrders (Warned existingPerson)
+        , test (criterion ++ ": a 16-digit ID nobody has saves without the warning") <|
+            \_ ->
+                saveAmong SiteRwanda [ ( existingPersonId, existingPerson ) ] otherRwandaId
+                    |> expectBothOrders Posted
+        , test (criterion ++ ": with no people registered, the ID saves without the warning") <|
+            \_ ->
+                saveAmong SiteRwanda [] rwandaId
+                    |> expectBothOrders Posted
+        , test (criterion ++ ": the page asks for the 16-digit ID to be checked") <|
+            \_ ->
+                neededChecks emptyModelIndexedDb (registrationForm SiteRwanda rwandaId)
+                    |> Expect.equal [ rwandaId ]
+        , test (criterion ++ ": Save still waits while the check is running") <|
+            \_ ->
+                tapRegistrationSave SiteRwanda
+                    (withSearch rwandaId Loading emptyModelIndexedDb)
+                    (registrationForm SiteRwanda rwandaId)
+                    |> Expect.equal HeldBack
         ]
