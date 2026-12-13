@@ -693,6 +693,7 @@ B-692	4	READY	LOW		2675	B-294	Nutrition (individual and group): the assessment w
 B-693	4	IMPLEMENTED	LOW	2687	2689	B-690	Registration (Burundi, Somalia): a national ID of 13 characters or fewer is never checked for duplicates
 B-694	4	IMPLEMENTED	LOW	2685	2690	90	Admin Groups list and its CSV: "Mothers/Caregivers assigned" and "Latest session" still count participants and sessions 
 B-695	4	READY	LOW		2690	B-694	Restoring a person revives their group participations and relationships even when the other person in them is still dele
+B-696	4	READY	LOW			91	Dashboard statistics: the family-planning donut counts records of a person marked deleted
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
