@@ -1518,3 +1518,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a check that registering with no ID sent no ID check failed: one check had gone out, for `qa2689cap` (PR #2689, develop control).
 - **Wrong conclusion:** the empty-ID form sends a check.
 - **Rule:** the directory keeps its last search, and asks the device for it again once the answer has been forgotten. Start counting a form's ID checks after the form has opened, not before the directory.
+
+## A reader body run from the wrong page (met again)
+
+- **Symptom:** a Participant Directory ID search read failed at once on the search-by radio; the driver was still on the registration form (PR #2689 re-test).
+- **Wrong conclusion:** none; nothing was written, and the read was run again.
+- **Rule:** the same pit as "A filler with a page guard, run from the wrong page". A read helper that assumes a page starts by opening it (`L.toDirectory()` before `L.searchById`).

@@ -273,6 +273,10 @@ flag simply does not appear.
   CHW's registration fails there ("cell/district/… is a required field"): the local villages are Rwandan. Use the nurse.
   `registerChild` and `createChildAndStartWellChildEncounter` select the Rwandan labels (District, Sector, …), so walk the Burundi
   labels with `h.common.selectByLabel(page, label, 1)`; the first option at each level saves. "Health Center:" still lists Nyange.
+  The nurse's Participant Directory form there: Second Name, First Name, National ID (a text input), HIV Status (an adult too), Level of Education,
+  Marital Status, Province (Burunga, Bururi, Rumonge) → Commune → Zone → Colline → Sub-Colline, Telephone Number. The Rwanda demo people stay on the device.
+  The duplicate warning names the stored ID, not the typed one ("National ID BU-12345 …" after typing `bu-12345`).
+- A Save that is grey (`disabled` class) takes no Playwright click; tap it as a person would: `hover({ force: true })`, then `page.mouse.click` at its box centre.
 - **Person edit form** (person page pencil, `#person/<uuid>/edit`): a select is greyed out (`select-input disabled`, pointer events off) while the
   level below it holds a place, and the health centre always is once set, so a nurse cannot clear it on edit. To change an adult's address: blank
   Village, then Cell, and so on up. A child's Village is locked on edit, so a child's address cannot change there. A saved edit lands on `#person/<uuid>/directory`.
