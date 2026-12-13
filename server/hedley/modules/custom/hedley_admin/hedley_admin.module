@@ -297,12 +297,12 @@ function hedley_admin_views_pre_view(&$view, &$display_id) {
  * Implements hook_views_query_alter().
  *
  * Leaves content marked deleted out of the admin lists and the rows they join.
- * The Groups, Nurses and general Content pages list everything.
+ * The Nurses and general Content pages list everything.
  */
 function hedley_admin_views_query_alter(&$view, &$query) {
   // The lists that hide deleted content, each with the displays that do not.
   $lists = [
-    'admin_views' => ['page_1', 'page_5', 'views_data_export_2'],
+    'admin_views' => ['page_5'],
     'historical_child' => [],
     'ledger' => [],
   ];
