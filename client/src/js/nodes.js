@@ -999,8 +999,11 @@
                     if (nationalIdContains) {
                         modifyQuery = modifyQuery.then(function () {
                             // Persons whose national ID starts with the input. Case is ignored, since some IDs hold letters.
+                            // Exact matches are listed first, so the result limit cannot leave out a duplicate ID.
                             var byNationalId = function () {
-                              return table.where('national_id_number').startsWithIgnoreCase(nationalIdContains).distinct().and(function (person) {
+                              return table.where('national_id_number').equalsIgnoreCase(nationalIdContains)
+                                .or('national_id_number').startsWithIgnoreCase(nationalIdContains)
+                                .distinct().and(function (person) {
                                 // If person is marked as deleted, do not include it in search results.
                                 return (person.deleted !== true);
                               });
