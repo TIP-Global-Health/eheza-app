@@ -475,6 +475,7 @@ function hedley_reports_get_triggering_measurement_types() {
     HEDLEY_ACTIVITY_NUTRITION_BUNDLES,
     HEDLEY_ACTIVITY_REPORTS_GROUP_MEASUREMENT_BUNDLES,
     HEDLEY_ACTIVITY_WELL_CHILD_IMMUNISATION_BUNDLES,
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_IMMUNISATION_BUNDLES,
     [
       HEDLEY_ACTIVITY_CHILD_FBF_CONTENT_TYPE,
       HEDLEY_ACTIVITY_DANGER_SIGNS_CONTENT_TYPE,
@@ -557,6 +558,19 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
   $measurements_ids = hedley_general_get_person_measurements($person->nid, $measurements_bundles);
   $measurements = node_load_multiple($measurements_ids);
   foreach ($measurements as $measurement) {
+    // A dose recorded at a Well Child or a Child Scoreboard visit, by visit.
+    if (isset($vaccine_type_mapping[$measurement->type])) {
+      $administration_dates = hedley_reports_get_vaccination_dates($measurement);
+      if (!empty($administration_dates)) {
+        $encounter_field = in_array($measurement->type, HEDLEY_ACTIVITY_CHILD_SCOREBOARD_IMMUNISATION_BUNDLES)
+          ? 'field_child_scoreboard_encounter'
+          : 'field_well_child_encounter';
+        $encounter_id = $measurement->{$encounter_field}[LANGUAGE_NONE][0]['target_id'];
+        $vaccinations_by_encounter[$encounter_id][$vaccine_type_mapping[$measurement->type]] = $administration_dates;
+      }
+      continue;
+    }
+
     switch ($measurement->type) {
       case HEDLEY_ACTIVITY_NUTRITION_HEIGHT_CONTENT_TYPE:
         $encounter_id = $measurement->field_nutrition_encounter[LANGUAGE_NONE][0]['target_id'];
@@ -805,87 +819,6 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
         }
         break;
 
-      case HEDLEY_ACTIVITY_WELL_CHILD_BCG_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_BCG_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_OPV_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_OPV_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_DTP_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_DTP_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_DTP_STANDALONE_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_DTP_STANDALONE_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_PCV13_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_PCV13_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_ROTARIX_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_ROTARIX_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_IPV_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_IPV_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_MR_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_MR_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
-      case HEDLEY_ACTIVITY_WELL_CHILD_HPV_IMMUNISATION_CONTENT_TYPE:
-        $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-        if (!empty($administration_dates)) {
-          $encounter_id = $measurement->field_well_child_encounter[LANGUAGE_NONE][0]['target_id'];
-          $vaccine_type = $vaccine_type_mapping[HEDLEY_ACTIVITY_WELL_CHILD_HPV_IMMUNISATION_CONTENT_TYPE];
-          $vaccinations_by_encounter[$encounter_id][$vaccine_type] = $administration_dates;
-        }
-        break;
-
       default:
         $encounter_id = $measurement->field_session[LANGUAGE_NONE][0]['target_id'];
         $sessions_ids[] = $encounter_id;
@@ -998,16 +931,13 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
           $zscores = isset($zscores_by_encounter[$encounter->nid]) ? $zscores_by_encounter[$encounter->nid] : [];
           $muac_edema = isset($muac_edema_by_encounter[$encounter->nid]) ? $muac_edema_by_encounter[$encounter->nid] : [];
           $nutrition = hedley_reports_nutrition_metrics_to_string($zscores + $muac_edema);
-          $vaccinations_as_string = '';
-          if (!empty($vaccinations_by_encounter[$encounter->nid])) {
-            $vaccinations = [];
-            foreach ($vaccinations_by_encounter[$encounter->nid] as $vaccination_type => $dates) {
-              $dates_as_string = implode('+', $dates);
-              $vaccinations[] = "$vaccination_type:$dates_as_string";
-            }
-            $vaccinations_as_string = implode(',', $vaccinations);
-          }
-          $encounter_data = "$encounter_date|$nutrition|$vaccinations_as_string";
+          $vaccinations = hedley_reports_vaccinations_to_string($vaccinations_by_encounter[$encounter->nid] ?? []);
+          $encounter_data = "$encounter_date|$nutrition|$vaccinations";
+          break;
+
+        case HEDLEY_STATS_CHILD_SCOREBOARD_ENCOUNTER_TYPE:
+          $vaccinations = hedley_reports_vaccinations_to_string($vaccinations_by_encounter[$encounter->nid] ?? []);
+          $encounter_data = "$encounter_date|$vaccinations";
           break;
 
         // For remaining types recording only encounter date.
@@ -1341,6 +1271,27 @@ function hedley_reports_get_vaccination_dates($measurement) {
 }
 
 /**
+ * Writes the doses given at one visit as stored in the report data.
+ *
+ * Example: ['a' => ['2024-01-05'], 'b' => ['2024-01-05', '2024-02-16']]
+ * becomes "a:2024-01-05,b:2024-01-05+2024-02-16".
+ *
+ * @param array $vaccinations
+ *   Administration dates, by vaccine code.
+ *
+ * @return string
+ *   The doses as a string, empty when there are none.
+ */
+function hedley_reports_vaccinations_to_string(array $vaccinations) {
+  $items = [];
+  foreach ($vaccinations as $vaccine_type => $dates) {
+    $items[] = $vaccine_type . ':' . implode('+', $dates);
+  }
+
+  return implode(',', $items);
+}
+
+/**
  * Returns a mapping of vaccine content type constants to code values.
  *
  * Provides the standard mapping between vaccine-related content type
@@ -1364,6 +1315,15 @@ function hedley_reports_vaccine_type_mapping() {
     HEDLEY_ACTIVITY_WELL_CHILD_IPV_IMMUNISATION_CONTENT_TYPE => 'g',
     HEDLEY_ACTIVITY_WELL_CHILD_MR_IMMUNISATION_CONTENT_TYPE => 'h',
     HEDLEY_ACTIVITY_WELL_CHILD_HPV_IMMUNISATION_CONTENT_TYPE => 'i',
+    // A Child Scoreboard dose has the code of the same Well Child vaccine.
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_BCG_IMMUNISATION_CONTENT_TYPE => 'a',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_OPV_IMMUNISATION_CONTENT_TYPE => 'b',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_DTP_IMMUNISATION_CONTENT_TYPE => 'c',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_DTP_STANDALONE_IMMUNISATION_CONTENT_TYPE => 'd',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_PCV13_IMMUNISATION_CONTENT_TYPE => 'e',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_ROTARIX_IMMUNISATION_CONTENT_TYPE => 'f',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_IPV_IMMUNISATION_CONTENT_TYPE => 'g',
+    HEDLEY_ACTIVITY_CHILD_SCOREBOARD_MR_IMMUNISATION_CONTENT_TYPE => 'h',
   ];
 }
 

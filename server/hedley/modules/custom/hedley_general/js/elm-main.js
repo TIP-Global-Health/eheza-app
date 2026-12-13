@@ -9714,6 +9714,7 @@ var $author$project$Backend$Reports$Decoder$decodeChildScorecardEncounterData = 
 			$elm$core$String$trim(s));
 		if (_v0.b) {
 			var first = _v0.a;
+			var rest = _v0.b;
 			return A2(
 				$elm$core$Maybe$withDefault,
 				$elm$json$Json$Decode$fail('Failed to decode ChildScorecardEncounterData'),
@@ -9721,7 +9722,13 @@ var $author$project$Backend$Reports$Decoder$decodeChildScorecardEncounterData = 
 					$elm$core$Maybe$map,
 					function (startDate) {
 						return $elm$json$Json$Decode$succeed(
-							A2($author$project$Backend$Reports$Model$ChildScorecardEncounterData, startDate, $elm$core$Maybe$Nothing));
+							A2(
+								$author$project$Backend$Reports$Model$ChildScorecardEncounterData,
+								startDate,
+								A2(
+									$elm$core$Maybe$andThen,
+									$author$project$Backend$Reports$Decoder$immunisationDataFromString,
+									$elm$core$List$head(rest))));
 					},
 					$elm$core$Result$toMaybe(
 						$justinmimbs$date$Date$fromIsoString(first))));
@@ -20575,6 +20582,15 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 				return A2(
 					$elm$core$Maybe$andThen,
 					function (wellChildData) {
+						var childScorecardImmunisations = A2(
+							$elm$core$List$map,
+							function ($) {
+								return $.immunisationData;
+							},
+							A2(
+								$elm$core$Maybe$withDefault,
+								_List_Nil,
+								A2($elm$core$Maybe$map, $elm$core$List$concat, patientData.childScorecardData)));
 						var vaccinationProgressDict = A2(
 							$pzp1997$assoc_list$AssocList$map,
 							F2(
@@ -20619,12 +20635,14 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 												});
 										}),
 									$elm_community$maybe_extra$Maybe$Extra$values(
-										A2(
-											$elm$core$List$map,
-											function ($) {
-												return $.immunisationData;
-											},
-											$elm$core$List$concat(wellChildData))))));
+										_Utils_ap(
+											A2(
+												$elm$core$List$map,
+												function ($) {
+													return $.immunisationData;
+												},
+												$elm$core$List$concat(wellChildData)),
+											childScorecardImmunisations)))));
 						var futureVaccinations = A4(
 							$author$project$Pages$Scoreboard$Utils$generateFutureVaccinationsData,
 							site,

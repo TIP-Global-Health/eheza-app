@@ -796,10 +796,16 @@ decodeChildScorecardEncounterData =
         |> andThen
             (\s ->
                 case String.split "|" (String.trim s) of
-                    first :: _ ->
+                    first :: rest ->
                         Date.fromIsoString first
                             |> Result.toMaybe
-                            |> Maybe.map (\startDate -> succeed (ChildScorecardEncounterData startDate Nothing))
+                            |> Maybe.map
+                                (\startDate ->
+                                    List.head rest
+                                        |> Maybe.andThen immunisationDataFromString
+                                        |> ChildScorecardEncounterData startDate
+                                        |> succeed
+                                )
                             |> Maybe.withDefault (fail "Failed to decode ChildScorecardEncounterData")
 
                     [] ->
