@@ -998,24 +998,32 @@
                     var nationalIdContains = params.get('national_id_contains');
                     if (nationalIdContains) {
                         modifyQuery = modifyQuery.then(function () {
-                            // Persons whose national ID starts with the input, ignoring case. Exact matches
-                            // come first, so the result limit cannot leave out a duplicate ID.
-                            var byNationalId = function () {
-                              return table.where('national_id_number').equalsIgnoreCase(nationalIdContains)
-                                .or('national_id_number').startsWithIgnoreCase(nationalIdContains)
-                                .distinct().and(function (person) {
+                            // Persons whose national ID starts with the input, ignoring case.
+                            var live = function (person) {
                                 // If person is marked as deleted, do not include it in search results.
                                 return (person.deleted !== true);
-                              });
+                            };
+                            var byNationalId = function () {
+                                return table.where('national_id_number').startsWithIgnoreCase(nationalIdContains).distinct().and(live);
                             };
 
-                            // Cloning doesn't seem to work, so the count gets its own query.
-                            query = byNationalId();
                             countQuery = byNationalId();
 
-                            sortBy = 'label';
+                            // Exact matches always fit in the result limit, so a duplicate ID is never left out.
+                            return table.where('national_id_number').equalsIgnoreCase(nationalIdContains).distinct().and(live).primaryKeys().then(function (exactKeys) {
+                                var others = byNationalId().and(function (person) {
+                                    return exactKeys.indexOf(person.uuid) === -1;
+                                });
 
-                            return Promise.resolve();
+                                if (range > 0) {
+                                    others = others.limit(Math.max(range - exactKeys.length, 0));
+                                }
+
+                                return others.primaryKeys().then(function (otherKeys) {
+                                    query = table.where('uuid').anyOf(exactKeys.concat(otherKeys));
+                                    sortBy = 'label';
+                                });
+                            });
                         });
                     }
 
