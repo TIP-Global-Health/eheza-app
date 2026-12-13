@@ -92,7 +92,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   9. Persons marked deleted are left out of the Prenatal and PMTCT
    *      figures, are counted again once restored, and the change refreshes
    *      those figures at the next recalculation.
-   *  10. Persons marked deleted are left out of case management, the Nutrition
+   *  10. Family planning records are counted in the month they were
+   *      measured, whenever they reached the server.
+   *  11. Persons marked deleted are left out of case management, the Nutrition
    *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
@@ -304,7 +306,15 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // figures, and marking or restoring them refreshes those figures.
     $this->assertDeletedPersonsLeftOutOfPrenatalAndPmtct();
 
-    // 10. Persons marked deleted are left out of the other dashboard figures.
+    // 10. Family planning records are counted in the month they were
+    // measured.
+    $family_planning = $this->createFamilyPlanningUploadedLate();
+    $this->assertRecordMeasuredInOneMonthAndUploadedInTheNextIsCountedInTheMonthItWasMeasured($family_planning);
+    $this->assertRecordMeasuredAndUploadedInTheSameMonthIsCountedInThatMonth($family_planning);
+    $this->assertMethodsCountedForEachRecordAreUnchanged($family_planning);
+    $this->assertDevicesShowTheCorrectedMonthsOnceTheStatisticsAreRecalculated($family_planning);
+
+    // 11. Persons marked deleted are left out of the other dashboard figures.
     // Last, as it is the longest scenario.
     $this->assertDeletedPersonsLeftOut();
   }
@@ -2003,6 +2013,387 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     $this->createNcda('well_child_ncda', $encounter->nid, $child_id, $date);
 
     return $child_id;
+  }
+
+  /**
+   * Create family planning records measured and uploaded in various months.
+   *
+   * Devices work offline, so a record reaches the server - and gets its node
+   * creation time - some time after it was measured. Each record here has its
+   * own set of methods, which is how its row is found among the rows sent to
+   * devices, as those rows carry no node ID.
+   *
+   * Dates are relative to the current month (M0), so the scenario holds on
+   * any day of the year. M1 is the previous month, M2 the one before, and M3
+   * the one before that. PAST_THREE_MONTHS, the period devices are sent,
+   * covers M2 to today.
+   *
+   *   - late_by_minutes: measured on the last day of M2, uploaded half an
+   *     hour into M1.
+   *   - late_by_weeks: measured on the 15th of M2, uploaded now (more than
+   *     two weeks later, past the whole of M1).
+   *   - late_into_this_month: measured on the last day of M1, uploaded at the
+   *     start of M0 (or now, if the test runs in the first half hour of M0).
+   *   - same_month_early: measured on the 1st of M1, uploaded at the very end
+   *     of M1.
+   *   - same_month_today: measured today, uploaded now. Its method is 'none',
+   *     the stored shape for "uses no method".
+   *   - before_three_months: measured on the last day of M3, uploaded half an
+   *     hour into M2. Outside PAST_THREE_MONTHS by its measured date, inside
+   *     ONE_YEAR.
+   *   - pmtct_group: measured on the last day of M2, uploaded in M1, but at a
+   *     PMTCT group, which the family planning figures leave out.
+   *
+   * @return array
+   *   The records, keyed as above. Each holds 'signs', 'measured' (Y-m-d),
+   *   'uploaded' (timestamp), and whether it belongs in each period.
+   */
+  protected function createFamilyPlanningUploadedLate() {
+    $this->resetHealthCenter();
+    $pmtct_clinic = $this->createClinic($this->healthCenterId, 'pmtct');
+
+    $mother = $this->createMother($this->clinicId);
+    $fbf_session = $this->createSession($this->clinicId, strtotime('-1 month'));
+    $pmtct_session = $this->createSession($pmtct_clinic, strtotime('-1 month'));
+
+    $now = REQUEST_TIME;
+    $m0_first = date('Y-m-01', $now);
+    $m1_first = date('Y-m-01', strtotime('first day of previous month', $now));
+    $m2_first = date('Y-m-01', strtotime('first day of -2 months', $now));
+    $m3_first = date('Y-m-01', strtotime('first day of -3 months', $now));
+    $last_day = function ($first) {
+      return date('Y-m-t', strtotime($first));
+    };
+
+    $records = [
+      'late_by_minutes' => [
+        'signs' => ['pill', 'condoms'],
+        'measured' => $last_day($m2_first),
+        'uploaded' => strtotime("$m1_first 00:30:00"),
+        'session' => $fbf_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => TRUE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => TRUE,
+      ],
+      'late_by_weeks' => [
+        'signs' => ['iud'],
+        'measured' => date('Y-m-15', strtotime($m2_first)),
+        'uploaded' => $now,
+        'session' => $fbf_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => TRUE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => TRUE,
+      ],
+      'late_into_this_month' => [
+        'signs' => ['implant'],
+        'measured' => $last_day($m1_first),
+        'uploaded' => min(strtotime("$m0_first 00:30:00"), $now),
+        'session' => $fbf_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => TRUE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => TRUE,
+      ],
+      'same_month_early' => [
+        'signs' => ['injection'],
+        'measured' => $m1_first,
+        'uploaded' => strtotime($last_day($m1_first) . ' 23:30:00'),
+        'session' => $fbf_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => TRUE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => TRUE,
+      ],
+      'same_month_today' => [
+        'signs' => ['none'],
+        'measured' => date('Y-m-d', $now),
+        'uploaded' => $now,
+        'session' => $fbf_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => TRUE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => TRUE,
+      ],
+      'before_three_months' => [
+        'signs' => ['vasectomy'],
+        'measured' => $last_day($m3_first),
+        'uploaded' => strtotime("$m2_first 00:30:00"),
+        'session' => $fbf_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => FALSE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => TRUE,
+      ],
+      'pmtct_group' => [
+        'signs' => ['spermicide'],
+        'measured' => $last_day($m2_first),
+        'uploaded' => strtotime("$m1_first 00:30:00"),
+        'session' => $pmtct_session,
+        HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS => FALSE,
+        HEDLEY_STATS_PERIOD_ONE_YEAR => FALSE,
+      ],
+    ];
+
+    foreach ($records as $key => $record) {
+      $signs = [];
+      foreach ($record['signs'] as $sign) {
+        $signs[] = ['value' => $sign];
+      }
+
+      // The measured date is stored the way a synced measurement has it: the
+      // day at midnight. The node creation time is the upload time.
+      $node = $this->drupalCreateNode([
+        'type' => 'family_planning',
+        'created' => $record['uploaded'],
+        'field_person' => [LANGUAGE_NONE => [['target_id' => $mother]]],
+        'field_session' => [LANGUAGE_NONE => [['target_id' => $record['session']]]],
+        'field_shards' => [LANGUAGE_NONE => [['target_id' => $this->healthCenterId]]],
+        'field_date_measured' => [LANGUAGE_NONE => [['value' => $record['measured'] . ' 00:00:00']]],
+        'field_family_planning_signs' => [LANGUAGE_NONE => $signs],
+      ]);
+
+      // The fixture itself: the record must really be uploaded in a
+      // different month from when it was measured, or the scenario proves
+      // nothing.
+      $saved = node_load($node->nid, NULL, TRUE);
+      $this->assertEqual($record['uploaded'], $saved->created, "Family planning fixture $key keeps its upload time.");
+      $this->assertEqual($record['measured'] . ' 00:00:00', $saved->field_date_measured[LANGUAGE_NONE][0]['value'], "Family planning fixture $key keeps its measured date.");
+    }
+
+    $this->assertNotEqual(substr($records['late_by_minutes']['measured'], 0, 7), date('Y-m', $records['late_by_minutes']['uploaded']), 'The record late by minutes was uploaded in the month after it was measured.');
+    $this->assertNotEqual(substr($records['late_by_weeks']['measured'], 0, 7), date('Y-m', $records['late_by_weeks']['uploaded']), 'The record late by weeks was uploaded in a later month than it was measured.');
+    $this->assertNotEqual(substr($records['late_into_this_month']['measured'], 0, 7), date('Y-m', $records['late_into_this_month']['uploaded']), 'The record late into this month was uploaded in the month after it was measured.');
+
+    return $records;
+  }
+
+  /**
+   * Family planning rows of a period, calculated from scratch.
+   *
+   * @param string $period
+   *   The period.
+   *
+   * @return array
+   *   The rows sent to devices, as arrays.
+   */
+  protected function familyPlanningRows($period) {
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_FAMILY_PLANNING, $this->healthCenterId, $period);
+    $rows = hedley_stats_get_family_planning_stats_by_period($this->healthCenterId, $period);
+
+    $result = [];
+    foreach ($rows as $row) {
+      $result[] = (array) $row;
+    }
+    return $result;
+  }
+
+  /**
+   * Group family planning rows by their methods.
+   *
+   * @param array $rows
+   *   Rows, as arrays.
+   *
+   * @return array
+   *   The rows, keyed by their sorted, comma-joined methods.
+   */
+  protected function familyPlanningRowsBySigns(array $rows) {
+    $result = [];
+    foreach ($rows as $row) {
+      $signs = (array) $row['signs'];
+      sort($signs);
+      $result[implode(',', $signs)][] = $row;
+    }
+    return $result;
+  }
+
+  /**
+   * Key of a fixture record among the grouped rows.
+   *
+   * @param array $record
+   *   A record from createFamilyPlanningUploadedLate().
+   *
+   * @return string
+   *   Its sorted, comma-joined methods.
+   */
+  protected function familyPlanningKey(array $record) {
+    $signs = $record['signs'];
+    sort($signs);
+    return implode(',', $signs);
+  }
+
+  /**
+   * Assert the fixture records are each counted once, in the measured month.
+   *
+   * @param array $records
+   *   Records from createFamilyPlanningUploadedLate().
+   * @param string[] $keys
+   *   The records to check.
+   * @param array $rows
+   *   The rows sent to devices, as arrays.
+   * @param string $period
+   *   The period the rows are for.
+   * @param string $criterion
+   *   The criterion, opening every assertion message.
+   */
+  protected function assertFamilyPlanningInMeasuredMonth(array $records, array $keys, array $rows, $period, $criterion) {
+    $by_signs = $this->familyPlanningRowsBySigns($rows);
+
+    foreach ($keys as $key) {
+      $record = $records[$key];
+      $found = isset($by_signs[$this->familyPlanningKey($record)]) ? $by_signs[$this->familyPlanningKey($record)] : [];
+      $context = "$key, measured {$record['measured']}, uploaded " . date('Y-m-d H:i', $record['uploaded']) . ", period $period";
+
+      if (!$this->assertEqual(1, count($found), "$criterion: the record appears once ($context).")) {
+        continue;
+      }
+
+      $created = isset($found[0]['created']) ? $found[0]['created'] : NULL;
+      $this->assertEqual(substr($record['measured'], 0, 7), substr((string) $created, 0, 7), "$criterion: the record is filed under " . substr($record['measured'], 0, 7) . ', the month it was measured; it was sent as ' . var_export($created, TRUE) . " ($context).");
+    }
+  }
+
+  /**
+   * Criterion: counted in the month measured, though uploaded in the next.
+   *
+   * A family planning record measured in one month and uploaded in the next
+   * is counted in the month it was measured.
+   *
+   * Checked for the period devices are sent (PAST_THREE_MONTHS) and for the
+   * function's default period (ONE_YEAR), which also holds a record measured
+   * before the three months but uploaded within them.
+   *
+   * @param array $records
+   *   Records from createFamilyPlanningUploadedLate().
+   */
+  protected function assertRecordMeasuredInOneMonthAndUploadedInTheNextIsCountedInTheMonthItWasMeasured(array $records) {
+    $criterion = 'A family planning record measured in one month and uploaded in the next is counted in the month it was measured';
+
+    $late = [
+      'late_by_minutes',
+      'late_by_weeks',
+      'late_into_this_month',
+    ];
+
+    $three_months = $this->familyPlanningRows(HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS);
+    $this->assertFamilyPlanningInMeasuredMonth($records, $late, $three_months, HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS, $criterion);
+
+    $one_year = $this->familyPlanningRows(HEDLEY_STATS_PERIOD_ONE_YEAR);
+    $late[] = 'before_three_months';
+    $this->assertFamilyPlanningInMeasuredMonth($records, $late, $one_year, HEDLEY_STATS_PERIOD_ONE_YEAR, $criterion);
+
+    // Which records are sent at all still follows the measured date and the
+    // group type: one measured before the three months is not among them,
+    // whenever it was uploaded, and a PMTCT group's record never is.
+    $three_months_by_signs = $this->familyPlanningRowsBySigns($three_months);
+    $one_year_by_signs = $this->familyPlanningRowsBySigns($one_year);
+    $this->assertFalse(isset($three_months_by_signs[$this->familyPlanningKey($records['before_three_months'])]), "$criterion: a record measured before the three months is not sent with them, though it was uploaded within them.");
+    $this->assertFalse(isset($three_months_by_signs[$this->familyPlanningKey($records['pmtct_group'])]), "$criterion: a PMTCT group's record is not counted (three months).");
+    $this->assertFalse(isset($one_year_by_signs[$this->familyPlanningKey($records['pmtct_group'])]), "$criterion: a PMTCT group's record is not counted (one year).");
+    $this->assertEqual(5, count($three_months), "$criterion: the three months hold the five FBF records measured in them, each once.");
+    $this->assertEqual(6, count($one_year), "$criterion: the year holds the six FBF records measured in it, each once.");
+  }
+
+  /**
+   * Criterion: measured and uploaded in the same month, counted in it.
+   *
+   * A record measured and uploaded in the same month is counted in that
+   * month, as before.
+   *
+   * @param array $records
+   *   Records from createFamilyPlanningUploadedLate().
+   */
+  protected function assertRecordMeasuredAndUploadedInTheSameMonthIsCountedInThatMonth(array $records) {
+    $criterion = 'A family planning record measured and uploaded in the same month is counted in that month, as before';
+    $keys = ['same_month_early', 'same_month_today'];
+
+    foreach ([HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS, HEDLEY_STATS_PERIOD_ONE_YEAR] as $period) {
+      $this->assertFamilyPlanningInMeasuredMonth($records, $keys, $this->familyPlanningRows($period), $period, $criterion);
+    }
+  }
+
+  /**
+   * Criterion: the methods counted for each record are unchanged.
+   *
+   * Every record's row carries exactly the methods stored on it: both of a
+   * record with two, and 'none' for a record that uses no method.
+   *
+   * @param array $records
+   *   Records from createFamilyPlanningUploadedLate().
+   */
+  protected function assertMethodsCountedForEachRecordAreUnchanged(array $records) {
+    $criterion = 'The methods counted for each family planning record are unchanged';
+
+    foreach ([HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS, HEDLEY_STATS_PERIOD_ONE_YEAR] as $period) {
+      $rows = $this->familyPlanningRows($period);
+
+      $expected = [];
+      foreach ($records as $record) {
+        if ($record[$period]) {
+          $expected[] = $this->familyPlanningKey($record);
+        }
+      }
+      sort($expected);
+
+      $actual = [];
+      foreach ($rows as $row) {
+        $this->assertTrue(isset($row['signs']) && is_array($row['signs']), "$criterion: every row carries its methods as a list ($period).");
+        $signs = isset($row['signs']) ? (array) $row['signs'] : [];
+        sort($signs);
+        $actual[] = implode(',', $signs);
+      }
+      sort($actual);
+
+      $this->assertEqual($expected, $actual, "$criterion: each record's row carries exactly its stored methods ($period); got " . implode(' | ', $actual) . '.');
+    }
+  }
+
+  /**
+   * Criterion: devices show the corrected months once recalculated.
+   *
+   * Devices show the corrected months without an app update, once the
+   * statistics are recalculated.
+   *
+   * A device files each row under the month of its 'created' value, decoded
+   * as a Y-m-d date, and reads no other date. So the corrected month has to
+   * arrive in 'created', in that format, in the statistics the sync handler
+   * sends.
+   *
+   * The health center starts with family planning figures cached the old way
+   * (the late record under its upload date), as an existing dashboard holds
+   * them. The statistics are then recalculated as the recalculate-stats
+   * script does it, and read back from what is sent to devices.
+   *
+   * @param array $records
+   *   Records from createFamilyPlanningUploadedLate().
+   */
+  protected function assertDevicesShowTheCorrectedMonthsOnceTheStatisticsAreRecalculated(array $records) {
+    $criterion = 'Devices show the corrected family planning months without an app update, once the statistics are recalculated';
+
+    $stale = $records['late_by_minutes'];
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_SET, HEDLEY_STATS_SYNC_FAMILY_PLANNING, $this->healthCenterId, HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS, [
+      (object) [
+        'created' => date('Y-m-d', $stale['uploaded']),
+        'signs' => $stale['signs'],
+      ],
+    ]);
+
+    $this->recalculateStatistics();
+
+    $stats = hedley_stats_pull_stats_for_health_center($this->healthCenterId, 'any-hash');
+    $sent = isset($stats['family_planning']);
+    $this->assertTrue($sent, "$criterion: the recalculated statistics are ready to send, with their family planning rows.");
+    // Without the sent statistics, the cache they are built from still shows
+    // whether the months were corrected.
+    $source = $sent ? $stats['family_planning'] : (array) hedley_stats_handle_cache(HEDLEY_STATS_CACHE_GET, HEDLEY_STATS_SYNC_FAMILY_PLANNING, $this->healthCenterId, HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS);
+
+    $rows = [];
+    foreach ($source as $row) {
+      $row = (array) $row;
+      $rows[] = $row;
+      $created = isset($row['created']) ? $row['created'] : NULL;
+      $this->assertTrue(is_string($created) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $created), "$criterion: every row carries its date under 'created' as Y-m-d, the only date the device reads; got " . var_export($created, TRUE) . '.');
+      $this->assertTrue(isset($row['signs']) && is_array($row['signs']), "$criterion: every row carries its methods under 'signs', as the device reads them.");
+    }
+
+    $this->assertEqual(5, count($rows), "$criterion: the recalculation replaces the old rows rather than adding to them.");
+    $keys = [
+      'late_by_minutes',
+      'late_by_weeks',
+      'late_into_this_month',
+      'same_month_early',
+      'same_month_today',
+    ];
+    $this->assertFamilyPlanningInMeasuredMonth($records, $keys, $rows, HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS, $criterion);
   }
 
 }
