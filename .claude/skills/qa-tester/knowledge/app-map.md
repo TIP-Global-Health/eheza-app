@@ -266,6 +266,9 @@ flag simply does not appear.
   Since #2668 only the create form sends it, again after each sync that brings a person, and Save is grey (`disabled`) until it answers; before, any text field over 13
   characters sent it, on the edit form too. Hold or fail its answer with the device-answer hook (Device, sync and local data); calling the request's `error` listener makes it fail.
   Rwanda's Save with 14 digits answers "national_id_number should contain 16 characters". The form from an Antenatal search is `#person/antenatal/new`.
+- Since #2689 the device's national ID search puts people with exactly the typed ID (case ignored) into its 500 results before filling the rest with longer IDs. The search box takes letters
+  on any site, so a Rwanda run can check this with people added on the device: `dbSync.shards.bulkPut` of copies of a person row, each with a new `uuid`, `label`, `name_search` and
+  `national_id_number` (nothing uploads them; a fresh profile drops them). Develop returns the first 500 in index order, so upper-case IDs push out a lower-case exact one. With digits only the exact ID is always first.
 - Burundi registration: Second Name comes first; the address is Province → Commune → Zone → Colline → Sub-Colline. A
   CHW's registration fails there ("cell/district/… is a required field"): the local villages are Rwandan. Use the nurse.
   `registerChild` and `createChildAndStartWellChildEncounter` select the Rwandan labels (District, Sector, …), so walk the Burundi

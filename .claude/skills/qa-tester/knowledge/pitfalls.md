@@ -1512,3 +1512,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** none; caught while planning (PR #2682). The defect needs an ID that only starts another, which Rwanda's 16-digit box cannot type.
 - **Wrong conclusion:** the whole run is blocked without the Burundi site.
 - **Rule:** when the changed code reads stored data, build the odd value on the stored side (app-map, Registration). Report what only the other site's form can type as not run, by name.
+
+## The Participant Directory's last search fires again when the directory opens
+
+- **Symptom:** a check that registering with no ID sent no ID check failed: one check had gone out, for `qa2689cap` (PR #2689, develop control).
+- **Wrong conclusion:** the empty-ID form sends a check.
+- **Rule:** the directory keeps its last search, and asks the device for it again once the answer has been forgotten. Start counting a form's ID checks after the form has opened, not before the directory.
