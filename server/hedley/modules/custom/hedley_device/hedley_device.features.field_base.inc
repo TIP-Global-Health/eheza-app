@@ -92,7 +92,7 @@ function hedley_device_field_default_field_bases() {
     'module' => 'list',
     'settings' => array(
       'allowed_values' => array(
-        'files-upload' => 'Files upload',
+        'file-upload' => 'Files upload',
         'content-upload' => 'Content upload',
       ),
       'allowed_values_function' => '',
