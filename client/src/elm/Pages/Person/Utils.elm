@@ -9,13 +9,14 @@ import Form
 import List.Extra
 import Maybe.Extra
 import RemoteData exposing (RemoteData(..))
+import SyncManager.Model exposing (Site)
 
 
 {-| The national ID typed on the form, once long enough to check against
 existing people, e.g. a 16-digit Rwandan ID.
 -}
-nationalIdToCheck : PersonForm -> Maybe String
-nationalIdToCheck form =
+nationalIdToCheck : Site -> PersonForm -> Maybe String
+nationalIdToCheck _ form =
     (Form.getFieldAsString nationalIdNumber form).value
         |> Maybe.map String.trim
         |> Maybe.Extra.filter (\nationalId -> String.length nationalId > 13)
@@ -24,9 +25,9 @@ nationalIdToCheck form =
 {-| True while the registration form's national ID has not yet been checked
 against existing people, so Save waits for the duplicate warning.
 -}
-nationalIdCheckPending : PersonForm -> ModelIndexedDb -> Bool
-nationalIdCheckPending form db =
-    nationalIdToCheck form
+nationalIdCheckPending : Site -> PersonForm -> ModelIndexedDb -> Bool
+nationalIdCheckPending site form db =
+    nationalIdToCheck site form
         |> Maybe.map
             (\nationalId ->
                 case Dict.get nationalId db.personSearchesByNationalId of

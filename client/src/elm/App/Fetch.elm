@@ -162,7 +162,7 @@ fetch model =
                 let
                     nationalIdCheck =
                         getLoggedInModel model
-                            |> Maybe.map (.createPersonPage >> .form >> Pages.Person.Fetch.fetchNationalIdCheck)
+                            |> Maybe.map (.createPersonPage >> .form >> Pages.Person.Fetch.fetchNationalIdCheck model.syncManager.syncInfoGeneral.site)
                             |> Maybe.withDefault []
                 in
                 Pages.Person.Fetch.fetchForCreateOrEdit relatedId initiator model.indexedDb

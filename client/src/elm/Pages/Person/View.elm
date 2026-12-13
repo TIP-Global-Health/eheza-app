@@ -1429,7 +1429,7 @@ viewCreateEditForm language currentDate coordinates site features geoInfo revers
         saveWaitsForNationalIdCheck =
             case operation of
                 CreatePerson _ ->
-                    nationalIdCheckPending personForm db
+                    nationalIdCheckPending site personForm db
 
                 EditPerson _ ->
                     False

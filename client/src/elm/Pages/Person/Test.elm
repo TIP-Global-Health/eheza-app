@@ -600,9 +600,9 @@ syncArrives =
 {-| The IDs the page asks to search, keeping only the requests the app's fetch
 loop would actually send.
 -}
-neededChecks : ModelIndexedDb -> PersonForm -> List String
-neededChecks db form =
-    fetchNationalIdCheck form
+neededChecks : Site -> ModelIndexedDb -> PersonForm -> List String
+neededChecks site db form =
+    fetchNationalIdCheck site form
         |> List.filter (shouldFetch (Time.millisToPosix 0) db)
         |> nationalIdSearches
 
@@ -623,9 +623,9 @@ nationalIdSearches =
 {-| One pass of the fetch loop: every search the page asks for is sent and
 comes back.
 -}
-runFetchLoop : PersonForm -> ModelIndexedDb -> ModelIndexedDb
-runFetchLoop form db =
-    neededChecks db form
+runFetchLoop : Site -> PersonForm -> ModelIndexedDb -> ModelIndexedDb
+runFetchLoop site form db =
+    neededChecks site db form
         |> List.foldl checked db
 
 
@@ -801,7 +801,7 @@ nationalIdDuplicateWarningTest =
                     form =
                         registrationForm SiteRwanda rwandaId
                 in
-                tapRegistrationSave SiteRwanda (runFetchLoop form emptyModelIndexedDb) form
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda form emptyModelIndexedDb) form
                     |> Expect.equal (Warned existingPerson)
         , test "the fixture registration forms are complete" <|
             \_ ->
@@ -814,7 +814,7 @@ nationalIdDuplicateWarningTest =
                     ()
         , test "the page asks for the typed ID to be checked when nothing is stored for it" <|
             \_ ->
-                neededChecks emptyModelIndexedDb (registrationForm SiteRwanda rwandaId)
+                neededChecks SiteRwanda emptyModelIndexedDb (registrationForm SiteRwanda rwandaId)
                     |> Expect.equal [ rwandaId ]
         , test "a site that is not Rwanda: a free-text ID of an existing person shows the warning" <|
             \_ ->
@@ -826,16 +826,16 @@ nationalIdDuplicateWarningTest =
                     form =
                         registrationForm SiteBurundi burundiId
                 in
-                tapRegistrationSave SiteBurundi (runFetchLoop form emptyModelIndexedDb) form
+                tapRegistrationSave SiteBurundi (runFetchLoop SiteBurundi form emptyModelIndexedDb) form
                     |> Expect.equal (Warned existingBurundiPerson)
         , test "an ID typed with spaces around it is checked as the ID without them" <|
             -- Burundi saves the ID trimmed, and the search matches the trimmed ID.
             \_ ->
-                neededChecks emptyModelIndexedDb (registrationForm SiteBurundi ("  " ++ burundiId ++ " "))
+                neededChecks SiteBurundi emptyModelIndexedDb (registrationForm SiteBurundi ("  " ++ burundiId ++ " "))
                     |> Expect.equal [ burundiId ]
         , test "a check stored for the trimmed ID counts for the ID typed with spaces" <|
             \_ ->
-                nationalIdCheckPending
+                nationalIdCheckPending SiteBurundi
                     (registrationForm SiteBurundi ("  " ++ burundiId ++ " "))
                     (checked burundiId emptyModelIndexedDb)
                     |> Expect.equal False
@@ -858,15 +858,15 @@ nationalIdSyncBeforeSaveTest =
         [ test "The warning still shows when other person records arrive by sync between typing the ID and tapping Save" <|
             -- The fetch loop runs after the sync, then the user taps Save.
             \_ ->
-                tapRegistrationSave SiteRwanda (runFetchLoop form syncedAfterCheck) form
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda form syncedAfterCheck) form
                     |> Expect.equal (Warned existingPerson)
         , test "after the sync, the page asks for the typed ID to be checked again" <|
             \_ ->
-                neededChecks syncedAfterCheck form
+                neededChecks SiteRwanda syncedAfterCheck form
                     |> Expect.equal [ rwandaId ]
         , test "after the sync and before the repeated check returns, Save waits" <|
             \_ ->
-                nationalIdCheckPending form syncedAfterCheck
+                nationalIdCheckPending SiteRwanda form syncedAfterCheck
                     |> Expect.equal True
         , test "tapping Save after the sync and before the repeated check returns does not save the person" <|
             \_ ->
@@ -882,11 +882,11 @@ nationalIdSyncBeforeSaveTest =
                             |> withSearch rwandaId Loading
                             |> syncArrives
                 in
-                tapRegistrationSave SiteRwanda (runFetchLoop form syncedWhileLoading) form
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda form syncedWhileLoading) form
                     |> Expect.equal (Warned existingPerson)
         , test "a site that is not Rwanda: after a sync, the page asks for the free-text ID to be checked again" <|
             \_ ->
-                neededChecks
+                neededChecks SiteBurundi
                     (emptyModelIndexedDb |> checked burundiId |> syncArrives)
                     (registrationForm SiteBurundi burundiId)
                     |> Expect.equal [ burundiId ]
@@ -894,7 +894,7 @@ nationalIdSyncBeforeSaveTest =
             -- Guards the other direction: once the repeated check came back,
             -- Save does not wait any longer.
             \_ ->
-                nationalIdCheckPending form (runFetchLoop form syncedAfterCheck)
+                nationalIdCheckPending SiteRwanda form (runFetchLoop SiteRwanda form syncedAfterCheck)
                     |> Expect.equal False
         ]
 
@@ -908,16 +908,16 @@ nationalIdCheckRunningTest =
     describe "Registration national ID check: While the check for the typed ID is still running, the Save button is disabled. It becomes active when the check finishes."
         [ test "While the check for the typed ID is still running, the Save button is disabled" <|
             \_ ->
-                nationalIdCheckPending form (withSearch rwandaId Loading emptyModelIndexedDb)
+                nationalIdCheckPending SiteRwanda form (withSearch rwandaId Loading emptyModelIndexedDb)
                     |> Expect.equal True
         , test "Save is disabled before the check for the typed ID has been sent" <|
             -- Nothing stored for the ID: the "no answer" shape.
             \_ ->
-                nationalIdCheckPending form emptyModelIndexedDb
+                nationalIdCheckPending SiteRwanda form emptyModelIndexedDb
                     |> Expect.equal True
         , test "Save is disabled when the check is stored as not asked" <|
             \_ ->
-                nationalIdCheckPending form (withSearch rwandaId NotAsked emptyModelIndexedDb)
+                nationalIdCheckPending SiteRwanda form (withSearch rwandaId NotAsked emptyModelIndexedDb)
                     |> Expect.equal True
         , test "tapping Save while the check is running does not save the person" <|
             \_ ->
@@ -925,19 +925,19 @@ nationalIdCheckRunningTest =
                     |> Expect.equal HeldBack
         , test "while the check is running, the page does not send it a second time" <|
             \_ ->
-                neededChecks (withSearch rwandaId Loading emptyModelIndexedDb) form
+                neededChecks SiteRwanda (withSearch rwandaId Loading emptyModelIndexedDb) form
                     |> Expect.equal []
         , test "It becomes active when the check finishes with no match" <|
             \_ ->
-                nationalIdCheckPending form (withSearch rwandaId (Success Dict.empty) emptyModelIndexedDb)
+                nationalIdCheckPending SiteRwanda form (withSearch rwandaId (Success Dict.empty) emptyModelIndexedDb)
                     |> Expect.equal False
         , test "It becomes active when the check finishes with a match" <|
             \_ ->
-                nationalIdCheckPending form (checked rwandaId emptyModelIndexedDb)
+                nationalIdCheckPending SiteRwanda form (checked rwandaId emptyModelIndexedDb)
                     |> Expect.equal False
         , test "a site that is not Rwanda: Save is disabled while the free-text ID's check is running" <|
             \_ ->
-                nationalIdCheckPending (registrationForm SiteBurundi burundiId) (withSearch burundiId Loading emptyModelIndexedDb)
+                nationalIdCheckPending SiteBurundi (registrationForm SiteBurundi burundiId) (withSearch burundiId Loading emptyModelIndexedDb)
                     |> Expect.equal True
         ]
 
@@ -956,11 +956,11 @@ nationalIdChangedTest =
     describe "Registration national ID check: Changing the ID to a different one disables Save again until the new ID has been checked."
         [ test "Changing the ID to a different one disables Save again" <|
             \_ ->
-                nationalIdCheckPending changedForm firstChecked
+                nationalIdCheckPending SiteRwanda changedForm firstChecked
                     |> Expect.equal True
         , test "after changing the ID, the page asks for the new ID to be checked, not the old one" <|
             \_ ->
-                neededChecks firstChecked changedForm
+                neededChecks SiteRwanda firstChecked changedForm
                     |> Expect.equal [ otherRwandaId ]
         , test "tapping Save after changing the ID and before the new ID is checked does not save the person" <|
             \_ ->
@@ -968,11 +968,11 @@ nationalIdChangedTest =
                     |> Expect.equal HeldBack
         , test "until the new ID has been checked: once it has, Save is active again" <|
             \_ ->
-                nationalIdCheckPending changedForm (checked otherRwandaId firstChecked)
+                nationalIdCheckPending SiteRwanda changedForm (checked otherRwandaId firstChecked)
                     |> Expect.equal False
         , test "a changed ID with no match saves, without the warning about the old ID's person" <|
             \_ ->
-                tapRegistrationSave SiteRwanda (runFetchLoop changedForm firstChecked) changedForm
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda changedForm firstChecked) changedForm
                     |> Expect.equal Posted
         , test "changing the ID to one of an existing person shows the warning for the new ID" <|
             \_ ->
@@ -984,11 +984,11 @@ nationalIdChangedTest =
                     db =
                         withSearch otherRwandaId (Success Dict.empty) emptyModelIndexedDb
                 in
-                tapRegistrationSave SiteRwanda (runFetchLoop form db) form
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda form db) form
                     |> Expect.equal (Warned existingPerson)
         , test "changing the ID back to one already checked does not disable Save" <|
             \_ ->
-                nationalIdCheckPending
+                nationalIdCheckPending SiteRwanda
                     (changedForm |> retype SiteRwanda rwandaId)
                     (checked otherRwandaId firstChecked)
                     |> Expect.equal False
@@ -1007,7 +1007,7 @@ nationalIdCheckFailedTest =
     describe "Registration national ID check: If the check fails, Save stays possible, so registration is never blocked."
         [ test "If the check fails, Save stays possible" <|
             \_ ->
-                nationalIdCheckPending form failedCheck
+                nationalIdCheckPending SiteRwanda form failedCheck
                     |> Expect.equal False
         , test "If the check fails, tapping Save saves the person" <|
             \_ ->
@@ -1016,11 +1016,12 @@ nationalIdCheckFailedTest =
         , test "a failed check is not sent again on every pass of the fetch loop" <|
             -- Otherwise Save would flip between disabled and active.
             \_ ->
-                neededChecks failedCheck form
+                neededChecks SiteRwanda failedCheck form
                     |> Expect.equal []
         , test "a site that is not Rwanda: if the check fails, Save stays possible" <|
             \_ ->
-                nationalIdCheckPending (registrationForm SiteBurundi burundiId)
+                nationalIdCheckPending SiteBurundi
+                    (registrationForm SiteBurundi burundiId)
                     (withSearch burundiId (Failure Http.Timeout) emptyModelIndexedDb)
                     |> Expect.equal False
         ]
@@ -1037,29 +1038,29 @@ nationalIdNotCheckableTest =
     describe "Registration national ID check: An ID too short to check, or no ID at all, never disables Save."
         [ test "An ID too short to check never disables Save" <|
             \_ ->
-                nationalIdCheckPending (registrationForm SiteRwanda "12345") emptyModelIndexedDb
+                nationalIdCheckPending SiteRwanda (registrationForm SiteRwanda "12345") emptyModelIndexedDb
                     |> Expect.equal False
         , test "no ID at all never disables Save" <|
             \_ ->
-                nationalIdCheckPending (registrationFormWithoutId SiteRwanda) emptyModelIndexedDb
+                nationalIdCheckPending SiteRwanda (registrationFormWithoutId SiteRwanda) emptyModelIndexedDb
                     |> Expect.equal False
         , test "an ID that was typed and then cleared never disables Save" <|
             \_ ->
-                nationalIdCheckPending
+                nationalIdCheckPending SiteRwanda
                     (registrationForm SiteRwanda rwandaId |> retype SiteRwanda "")
                     emptyModelIndexedDb
                     |> Expect.equal False
         , test "an ID of spaces only never disables Save" <|
             \_ ->
-                nationalIdCheckPending (registrationForm SiteRwanda "      ") emptyModelIndexedDb
+                nationalIdCheckPending SiteRwanda (registrationForm SiteRwanda "      ") emptyModelIndexedDb
                     |> Expect.equal False
         , test "an ID of 13 characters never disables Save" <|
             \_ ->
-                nationalIdCheckPending (registrationForm SiteRwanda thirteenCharacters) emptyModelIndexedDb
+                nationalIdCheckPending SiteRwanda (registrationForm SiteRwanda thirteenCharacters) emptyModelIndexedDb
                     |> Expect.equal False
         , test "an ID shortened below the length checked never disables Save" <|
             \_ ->
-                nationalIdCheckPending
+                nationalIdCheckPending SiteRwanda
                     (registrationForm SiteRwanda rwandaId |> retype SiteRwanda "11998")
                     emptyModelIndexedDb
                     |> Expect.equal False
@@ -1070,7 +1071,7 @@ nationalIdNotCheckableTest =
                 , registrationFormWithoutId SiteRwanda
                 , registrationForm SiteRwanda ""
                 ]
-                    |> List.concatMap (neededChecks emptyModelIndexedDb)
+                    |> List.concatMap (neededChecks SiteRwanda emptyModelIndexedDb)
                     |> Expect.equal []
         , test "a site that is not Rwanda: a short free-text ID saves at once" <|
             \_ ->
@@ -1096,7 +1097,7 @@ nationalIdNoMatchTest =
     describe "Registration national ID check: An ID with no existing match saves with no warning."
         [ test "An ID with no existing match saves with no warning" <|
             \_ ->
-                tapRegistrationSave SiteRwanda (runFetchLoop form emptyModelIndexedDb) form
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda form emptyModelIndexedDb) form
                     |> Expect.equal Posted
         , test "an ID with no match, after a sync and the repeated check, saves with no warning" <|
             \_ ->
@@ -1106,7 +1107,7 @@ nationalIdNoMatchTest =
                             |> checked otherRwandaId
                             |> syncArrives
                 in
-                tapRegistrationSave SiteRwanda (runFetchLoop form db) form
+                tapRegistrationSave SiteRwanda (runFetchLoop SiteRwanda form db) form
                     |> Expect.equal Posted
         , test "a site that is not Rwanda: a free-text ID with no match saves with no warning" <|
             \_ ->
@@ -1114,7 +1115,7 @@ nationalIdNoMatchTest =
                     burundiForm =
                         registrationForm SiteBurundi "BU-9999999999999"
                 in
-                tapRegistrationSave SiteBurundi (runFetchLoop burundiForm emptyModelIndexedDb) burundiForm
+                tapRegistrationSave SiteBurundi (runFetchLoop SiteBurundi burundiForm emptyModelIndexedDb) burundiForm
                     |> Expect.equal Posted
         ]
 
@@ -1212,9 +1213,9 @@ searchedAmong people nationalId =
 {-| One pass of the fetch loop against a given population: every search the
 page asks for is run on the device and comes back.
 -}
-runFetchLoopAmong : List ( PersonId, Person ) -> PersonForm -> ModelIndexedDb -> ModelIndexedDb
-runFetchLoopAmong people form db =
-    neededChecks db form
+runFetchLoopAmong : Site -> List ( PersonId, Person ) -> PersonForm -> ModelIndexedDb -> ModelIndexedDb
+runFetchLoopAmong site people form db =
+    neededChecks site db form
         |> List.foldl (searchedAmong people) db
 
 
@@ -1231,7 +1232,7 @@ saveAmong site people typed =
     [ people, List.reverse people ]
         |> List.map
             (\ordered ->
-                tapRegistrationSave site (runFetchLoopAmong ordered form emptyModelIndexedDb) form
+                tapRegistrationSave site (runFetchLoopAmong site ordered form emptyModelIndexedDb) form
             )
 
 
@@ -1311,7 +1312,7 @@ nationalIdStartsWithOnlyTest =
                     form =
                         registrationForm SiteBurundi typedBurundiId
                 in
-                runFetchLoopAmong [ startsWithTyped typedBurundiId ] form emptyModelIndexedDb
+                runFetchLoopAmong SiteBurundi [ startsWithTyped typedBurundiId ] form emptyModelIndexedDb
                     |> .personSearchesByNationalId
                     |> Dict.get typedBurundiId
                     |> Maybe.andThen RemoteData.toMaybe
@@ -1338,9 +1339,9 @@ nationalIdStartsWithOnlyTest =
 
                     db =
                         emptyModelIndexedDb
-                            |> runFetchLoopAmong people form
+                            |> runFetchLoopAmong SiteBurundi people form
                             |> syncArrives
-                            |> runFetchLoopAmong people form
+                            |> runFetchLoopAmong SiteBurundi people form
                 in
                 tapRegistrationSave SiteBurundi db form
                     |> Expect.equal Posted
@@ -1517,7 +1518,7 @@ nationalIdRwandaUnchangedTest =
                     |> expectBothOrders Posted
         , test (criterion ++ ": the page asks for the 16-digit ID to be checked") <|
             \_ ->
-                neededChecks emptyModelIndexedDb (registrationForm SiteRwanda rwandaId)
+                neededChecks SiteRwanda emptyModelIndexedDb (registrationForm SiteRwanda rwandaId)
                     |> Expect.equal [ rwandaId ]
         , test (criterion ++ ": Save still waits while the check is running") <|
             \_ ->
