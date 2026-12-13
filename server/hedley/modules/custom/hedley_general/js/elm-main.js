@@ -9701,6 +9701,35 @@ var $author$project$Backend$Reports$Decoder$decodeAcuteIllnessEncounterData = A2
 		}
 	},
 	$elm$json$Json$Decode$string);
+var $author$project$Backend$Reports$Model$ChildScorecardEncounterData = F2(
+	function (startDate, immunisationData) {
+		return {startDate: startDate, immunisationData: immunisationData};
+	});
+var $author$project$Backend$Reports$Decoder$decodeChildScorecardEncounterData = A2(
+	$elm$json$Json$Decode$andThen,
+	function (s) {
+		var _v0 = A2(
+			$elm$core$String$split,
+			'|',
+			$elm$core$String$trim(s));
+		if (_v0.b) {
+			var first = _v0.a;
+			return A2(
+				$elm$core$Maybe$withDefault,
+				$elm$json$Json$Decode$fail('Failed to decode ChildScorecardEncounterData'),
+				A2(
+					$elm$core$Maybe$map,
+					function (startDate) {
+						return $elm$json$Json$Decode$succeed(
+							A2($author$project$Backend$Reports$Model$ChildScorecardEncounterData, startDate, $elm$core$Maybe$Nothing));
+					},
+					$elm$core$Result$toMaybe(
+						$justinmimbs$date$Date$fromIsoString(first))));
+		} else {
+			return $elm$json$Json$Decode$fail('Failed to decode ChildScorecardEncounterData');
+		}
+	},
+	$elm$json$Json$Decode$string);
 var $author$project$Backend$Reports$Decoder$parseFamilyNutritionPayload = function (s) {
 	var _v0 = A2($elm$core$String$split, '|', s);
 	_v0$2:
@@ -9915,7 +9944,7 @@ var $author$project$Backend$Reports$Decoder$decodePatientData = A4(
 												['individual', 'child-scoreboard']),
 											$elm$json$Json$Decode$nullable(
 												$elm$json$Json$Decode$list(
-													$elm$json$Json$Decode$list($author$project$Gizra$NominalDate$decodeYYYYMMDD))),
+													$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeChildScorecardEncounterData))),
 											$elm$core$Maybe$Nothing,
 											A4(
 												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt,
@@ -20870,7 +20899,12 @@ var $author$project$Pages$Reports$Utils$filterRecordsByDateRange = F4(
 									},
 									record.acuteIllnessData),
 								tuberculosisData: A2(filterIndividualBy, $elm$core$Basics$identity, record.tuberculosisData),
-								childScorecardData: A2(filterIndividualBy, $elm$core$Basics$identity, record.childScorecardData),
+								childScorecardData: A2(
+									filterIndividualBy,
+									function ($) {
+										return $.startDate;
+									},
+									record.childScorecardData),
 								familyNutritionData: A2(
 									filterIndividualBy,
 									function ($) {

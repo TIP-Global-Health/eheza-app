@@ -264,7 +264,9 @@ type alias HomeVisitEncounterData =
 
 
 type alias ChildScorecardEncounterData =
-    NominalDate
+    { startDate : NominalDate
+    , immunisationData : Maybe (Dict VaccineType (EverySet NominalDate))
+    }
 
 
 type alias NCDEncounterData =
