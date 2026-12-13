@@ -526,6 +526,7 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
   ];
 
   $sessions_ids = $zscores_by_encounter = $vaccinations_by_encounter = $muac_edema_by_encounter = $first_pregnancy_encounters = [];
+  $doses_by_vaccine = [];
   $prenatal_indicators_by_encounter = [
     'mms' => [],
     'us' => [],
@@ -558,15 +559,19 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
   $measurements_ids = hedley_general_get_person_measurements($person->nid, $measurements_bundles);
   $measurements = node_load_multiple($measurements_ids);
   foreach ($measurements as $measurement) {
-    // A dose recorded at a Well Child or a Child Scoreboard visit, by visit.
+    // Doses recorded at Well Child and Child Scoreboard visits. As in the app,
+    // a dose recorded twice keeps its later date.
     if (isset($vaccine_type_mapping[$measurement->type])) {
-      $administration_dates = hedley_reports_get_vaccination_dates($measurement);
-      if (!empty($administration_dates)) {
-        $encounter_field = in_array($measurement->type, HEDLEY_ACTIVITY_CHILD_SCOREBOARD_IMMUNISATION_BUNDLES)
-          ? 'field_child_scoreboard_encounter'
-          : 'field_well_child_encounter';
-        $encounter_id = $measurement->{$encounter_field}[LANGUAGE_NONE][0]['target_id'];
-        $vaccinations_by_encounter[$encounter_id][$vaccine_type_mapping[$measurement->type]] = $administration_dates;
+      $encounter_field = in_array($measurement->type, HEDLEY_ACTIVITY_CHILD_SCOREBOARD_IMMUNISATION_BUNDLES)
+        ? 'field_child_scoreboard_encounter'
+        : 'field_well_child_encounter';
+      $encounter_id = $measurement->{$encounter_field}[LANGUAGE_NONE][0]['target_id'];
+      $vaccine_type = $vaccine_type_mapping[$measurement->type];
+      foreach (hedley_reports_get_vaccination_doses($measurement) as $dose => $date) {
+        $recorded = $doses_by_vaccine[$vaccine_type][$dose] ?? NULL;
+        if (empty($recorded) || $date > $recorded['date']) {
+          $doses_by_vaccine[$vaccine_type][$dose] = ['date' => $date, 'encounter' => $encounter_id];
+        }
       }
       continue;
     }
@@ -822,6 +827,13 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
       default:
         $encounter_id = $measurement->field_session[LANGUAGE_NONE][0]['target_id'];
         $sessions_ids[] = $encounter_id;
+    }
+  }
+
+  // Each dose is listed under the visit that recorded it.
+  foreach ($doses_by_vaccine as $vaccine_type => $doses) {
+    foreach ($doses as $dose) {
+      $vaccinations_by_encounter[$dose['encounter']][$vaccine_type][] = $dose['date'];
     }
   }
 
@@ -1248,26 +1260,35 @@ function hedley_reports_calculate_aggregated_data_for_person($person) {
 }
 
 /**
- * Gets vaccination administration dates recorded at the measurement.
+ * Pairs an immunisation measurement's doses with its dates, as the app does.
+ *
+ * Example: dose-1, dose-2 on 2024-01-05, 2024-02-16 give
+ * ['dose-1' => '2024-01-05', 'dose-2' => '2024-02-16'].
  *
  * @param object $measurement
  *   Measurement object.
  *
  * @return array
- *   List of administration dates.
+ *   Administration dates, by dose.
  */
-function hedley_reports_get_vaccination_dates($measurement) {
-  $dates = [];
-  $administration_dates = $measurement->field_administration_dates[LANGUAGE_NONE];
-  if (empty($administration_dates)) {
-    return $dates;
+function hedley_reports_get_vaccination_doses($measurement) {
+  $doses = [];
+  foreach ($measurement->field_administered_doses[LANGUAGE_NONE] ?? [] as $item) {
+    if ($item['value'] != 'none') {
+      $doses[] = $item['value'];
+    }
   }
 
-  foreach ($administration_dates as $item) {
+  $dates = [];
+  foreach ($measurement->field_administration_dates[LANGUAGE_NONE] ?? [] as $item) {
     $dates[] = explode(' ', $item['value'])[0];
   }
 
-  return $dates;
+  sort($doses);
+  sort($dates);
+  $count = min(count($doses), count($dates));
+
+  return array_combine(array_slice($doses, 0, $count), array_slice($dates, 0, $count));
 }
 
 /**
