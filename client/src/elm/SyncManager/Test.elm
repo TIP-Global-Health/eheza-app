@@ -2,6 +2,7 @@ module SyncManager.Test exposing (all)
 
 import Activity.Model exposing (Activity(..), ChildActivity(..))
 import AssocList as Dict
+import Backend.Dashboard.Model exposing (DashboardStatsRaw)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Device.Model exposing (Device)
 import EverySet
@@ -36,7 +37,7 @@ import SyncManager.Model
         , emptyUploadRec
         )
 import SyncManager.Update
-import SyncManager.Utils exposing (determineDownloadPhotosStatus, determineSyncStatus, getSyncSpeedForSubscriptions, pageAllowsBackgroundRefresh)
+import SyncManager.Utils exposing (determineDownloadPhotosStatus, determineSyncStatus, getSyncSpeedForSubscriptions, pageAllowsBackgroundRefresh, syncInfoAuthorityForPort, syncInfoAuthorityFromPort)
 import Test exposing (Test, describe, test)
 import TestFixtures exposing (testPerson, testSyncManagerModel)
 import Time
@@ -1936,5 +1937,428 @@ all =
                             |> List.map (\status -> getSyncSpeedForSubscriptions (atStage status [ "hc-A" ]))
                             |> Expect.equal [ 3000, 50, 50, 50, 50, 10000, 50 ]
                 ]
+            ]
+        , statisticsSaveTests
+        ]
+
+
+
+-- DASHBOARD STATISTICS SAVED ON THE DEVICE
+--
+-- Each sync asks the server for a health centre's statistics, sending the hash
+-- of the statistics the device holds (the `statsCacheHash` of that health
+-- centre's entry in `syncInfoAuthorities`). The server sends statistics only
+-- when that hash differs from its own. The device then saves them in its
+-- storage, and JS reports, per health centre (`shard`), whether the save
+-- worked. `syncInfoAuthorities` is also what survives a reload, so the hash it
+-- holds for a health centre must describe statistics that really are on the
+-- device: otherwise the server never resends statistics the device lost.
+
+
+{-| Statistics as the server sends them, carrying the server's hash of them.
+-}
+statsWithHash : String -> DashboardStatsRaw
+statsWithHash hash =
+    { caseManagement = { thisYear = Dict.empty, lastYear = Dict.empty }
+    , childrenBeneficiaries = Dict.empty
+    , completedPrograms = []
+    , familyPlanning = []
+    , missedSessions = []
+    , totalEncounters = { global = Dict.empty, villages = Dict.empty }
+    , acuteIllnessData = []
+    , prenatalData = []
+    , ncdData = []
+    , pmtctData = []
+    , spvData = []
+    , childScoreboardData = []
+    , nutritionIndividualData = []
+    , nutritionGroupData = []
+    , groupEducationData = Dict.empty
+    , villagesWithResidents = Dict.empty
+    , patientsDetails = Dict.empty
+    , timestamp = "10-12-2026, 09:00"
+    , statsGeneratedDate = Nothing
+    , cacheHash = hash
+    }
+
+
+{-| The server's reply to a statistics request: new statistics hashed `hash`,
+or, for `Nothing`, no statistics because the device already holds the latest.
+-}
+statsReply : Maybe String -> DownloadSyncResponse BackendAuthorityEntity
+statsReply maybeHash =
+    let
+        reply =
+            maybeHash
+                |> Maybe.map (\hash -> [ BackendAuthorityDashboardStats { uuid = "stats-uuid", revision = 1, entity = statsWithHash hash } ])
+                |> Maybe.withDefault []
+                |> authorityResponse
+    in
+    { reply | revisionCount = 0 }
+
+
+{-| A device holding these health centres, each with the hash of the
+statistics it last recorded, with the sync on the first one and idle.
+-}
+withHealthCentres : List ( String, String ) -> Model
+withHealthCentres healthCentres =
+    { testSyncManagerModel
+        | syncStatus = SyncIdle
+        , syncInfoAuthorities =
+            healthCentres
+                |> List.map
+                    (\( uuid, hash ) ->
+                        let
+                            authority =
+                                emptySyncInfoAuthority uuid
+                        in
+                        { authority | statsCacheHash = hash }
+                    )
+                |> Zipper.fromList
+    }
+
+
+{-| The statistics request for the health centre the sync is on, answered
+with `reply`.
+-}
+statsAnswered : DownloadSyncResponse BackendAuthorityEntity -> Model -> Model
+statsAnswered reply model =
+    case model.syncInfoAuthorities of
+        Just zipper ->
+            { model | syncStatus = SyncDownloadAuthorityDashboardStats RemoteData.Loading }
+                |> runUpdate (BackendAuthorityDashboardStatsFetchHandle zipper (RemoteData.Success reply))
+
+        Nothing ->
+            model
+
+
+{-| The server sends the health centre the sync is on new statistics, hashed
+`serverHash`.
+-}
+statsDownloaded : String -> Model -> Model
+statsDownloaded serverHash =
+    statsAnswered (statsReply (Just serverHash))
+
+
+{-| The server has nothing new for the health centre the sync is on.
+-}
+statsUnchanged : Model -> Model
+statsUnchanged =
+    statsAnswered (statsReply Nothing)
+
+
+{-| JS reporting how saving a health centre's statistics went.
+-}
+statsSaveResult : String -> Maybe String -> String -> Msg
+statsSaveResult status reason shard =
+    Json.Encode.object
+        [ ( "status", Json.Encode.string status )
+        , ( "table", Json.Encode.string "AuthorityStats" )
+        , ( "timestamp", Json.Encode.string "" )
+        , ( "reason", reason |> Maybe.map Json.Encode.string |> Maybe.withDefault Json.Encode.null )
+        , ( "shard", Json.Encode.string shard )
+        ]
+        |> SavedAtIndexDbHandle
+
+
+statsSaved : String -> Model -> Model
+statsSaved shard =
+    runUpdate (statsSaveResult "Success" Nothing shard)
+
+
+{-| The save failed because the device is full, the common case.
+-}
+statsSaveFailed : String -> Model -> Model
+statsSaveFailed shard =
+    runUpdate (statsSaveResult "Failure" (Just "QuotaExceededError") shard)
+
+
+{-| The hash the device sends with its next statistics request for this
+health centre.
+-}
+hashSentNext : String -> Model -> Maybe String
+hashSentNext healthCentre model =
+    model.syncInfoAuthorities
+        |> Maybe.map Zipper.toList
+        |> Maybe.withDefault []
+        |> List.filter (\authority -> authority.uuid == healthCentre)
+        |> List.head
+        |> Maybe.map .statsCacheHash
+
+
+{-| Each health centre's statistics hash, as the device reads it back after a
+reload: what was handed to JS for keeping, read back in.
+-}
+hashesAfterReload : Model -> List ( String, String )
+hashesAfterReload model =
+    model.syncInfoAuthorities
+        |> Maybe.map Zipper.toList
+        |> Maybe.withDefault []
+        |> List.map (syncInfoAuthorityForPort >> syncInfoAuthorityFromPort >> (\authority -> ( authority.uuid, authority.statsCacheHash )))
+
+
+currentHealthCentre : Model -> Maybe String
+currentHealthCentre =
+    .syncInfoAuthorities >> Maybe.map (Zipper.current >> .uuid)
+
+
+{-| The server resends statistics hashed `serverHash` on the next sync when the
+device sends a different hash. Any different hash will do; the health centre
+must still be on the device's list.
+-}
+expectDownloadedAgain : String -> String -> Model -> Expect.Expectation
+expectDownloadedAgain serverHash healthCentre model =
+    case hashSentNext healthCentre model of
+        Just hash ->
+            Expect.notEqual serverHash hash
+
+        Nothing ->
+            Expect.fail (healthCentre ++ " is no longer among the device's health centres")
+
+
+statisticsSaveTests : Test
+statisticsSaveTests =
+    describe "Dashboard statistics saved on the device"
+        [ describe "When the device fails to save downloaded statistics, the next sync downloads them again"
+            [ test "when the device fails to save downloaded statistics, the next sync downloads them again" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> expectDownloadedAgain "new" "hc-A"
+
+            -- The first statistics a health centre ever gets: the device sends
+            -- an empty hash until it has some.
+            , test "a failed save of a health centre's first statistics leaves them to be downloaded again" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> expectDownloadedAgain "new" "hc-A"
+
+            -- An earlier version of the statistics is on the device; the newer
+            -- one fails to save. The device still holds the earlier version,
+            -- so the newer one must come again.
+            , test "a failed save of newer statistics leaves them to be downloaded again, after an earlier version was saved" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "" ) ]
+                        |> statsDownloaded "h1"
+                        |> statsSaved "hc-A"
+                        |> statsDownloaded "h2"
+                        |> statsSaveFailed "hc-A"
+                        |> expectDownloadedAgain "h2" "hc-A"
+
+            -- The statistics reply moves the sync on to the next health
+            -- centre at once; JS reports the save afterwards, naming the
+            -- health centre whose statistics it was saving.
+            , test "a failed save reported after the sync moved on to the next health centre still leaves its statistics to be downloaded again" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "b-saved" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> expectDownloadedAgain "new" "hc-A"
+            , test "a failed save of one health centre's statistics does not change another health centre's hash" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "b-saved" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> hashSentNext "hc-B"
+                        |> Expect.equal (Just "b-saved")
+            , test "a failed save of the second health centre's statistics leaves the first one's saved statistics recorded" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "old" ) ]
+                        |> statsDownloaded "a-new"
+                        |> statsSaved "hc-A"
+                        |> statsDownloaded "b-new"
+                        |> statsSaveFailed "hc-B"
+                        |> Expect.all
+                            [ hashSentNext "hc-A" >> Expect.equal (Just "a-new")
+                            , expectDownloadedAgain "b-new" "hc-B"
+                            ]
+
+            -- JS may report a failure without an error name.
+            , test "a failed save that names no error leaves the statistics to be downloaded again" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> runUpdate (statsSaveResult "Failure" Nothing "hc-A")
+                        |> expectDownloadedAgain "new" "hc-A"
+            , test "a failed save for a reason other than a full device leaves the statistics to be downloaded again" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> runUpdate (statsSaveResult "Failure" (Just "UnknownError") "hc-A")
+                        |> expectDownloadedAgain "new" "hc-A"
+
+            -- Taken from the issue's description of the defect rather than
+            -- from an Expected-behaviour line: the hash is recorded "before
+            -- the save to the device's storage has finished". If the page
+            -- reloads before JS reports the save, what was kept for after the
+            -- reload must not claim statistics the device may not hold.
+            , test "statistics whose save has not been reported yet are not kept as saved for after a reload" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> hashesAfterReload
+                        |> List.filter (\( _, hash ) -> hash == "new")
+                        |> Expect.equal []
+            ]
+        , describe "After a successful save, statistics are not downloaded again until the server's statistics change, as today"
+            [ test "after a successful save, statistics are not downloaded again until the server's statistics change, as today" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaved "hc-A"
+                        |> hashSentNext "hc-A"
+                        |> Expect.equal (Just "new")
+            , test "a health centre's first statistics, once saved, are not downloaded again" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaved "hc-A"
+                        |> hashSentNext "hc-A"
+                        |> Expect.equal (Just "new")
+
+            -- The server's statistics have not changed, so it sends none and
+            -- nothing is saved.
+            , test "a sync that brings no new statistics keeps the saved ones recorded" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaved "hc-A"
+                        |> statsUnchanged
+                        |> hashSentNext "hc-A"
+                        |> Expect.equal (Just "new")
+            , test "a successful save reported after the sync moved on records only that health centre's statistics" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "b-saved" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaved "hc-A"
+                        |> hashesAfterReload
+                        |> Expect.equal [ ( "hc-A", "new" ), ( "hc-B", "b-saved" ) ]
+            , test "each health centre's saved statistics are recorded against that health centre" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "old" ) ]
+                        |> statsDownloaded "a-new"
+                        |> statsSaved "hc-A"
+                        |> statsDownloaded "b-new"
+                        |> statsSaved "hc-B"
+                        |> hashesAfterReload
+                        |> Expect.equal [ ( "hc-A", "a-new" ), ( "hc-B", "b-new" ) ]
+            , test "a failed statistics download keeps the saved statistics recorded" <|
+                \() ->
+                    let
+                        model =
+                            withHealthCentres [ ( "hc-A", "saved" ) ]
+                    in
+                    case model.syncInfoAuthorities of
+                        Just zipper ->
+                            { model | syncStatus = SyncDownloadAuthorityDashboardStats RemoteData.Loading }
+                                |> runUpdate (BackendAuthorityDashboardStatsFetchHandle zipper (RemoteData.Failure Http.Timeout))
+                                |> hashSentNext "hc-A"
+                                |> Expect.equal (Just "saved")
+
+                        Nothing ->
+                            Expect.fail "the device has no health centres"
+
+            -- A health centre removed from the device while its statistics
+            -- were being saved.
+            , test "a save reported for a health centre the device no longer has changes no health centre's statistics" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "a-saved" ) ]
+                        |> statsSaved "hc-Z"
+                        |> hashesAfterReload
+                        |> Expect.equal [ ( "hc-A", "a-saved" ) ]
+            ]
+        , describe "Once a later save succeeds, the dashboard shows the latest statistics after a reload"
+            [ test "once a later save succeeds, the dashboard shows the latest statistics after a reload" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> statsDownloaded "new"
+                        |> statsSaved "hc-A"
+                        |> hashesAfterReload
+                        |> Expect.equal [ ( "hc-A", "new" ) ]
+
+            -- The server recalculated the statistics between the failed
+            -- download and the later one.
+            , test "statistics that changed on the server after a failed save are recorded once the later save succeeds" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "h1"
+                        |> statsSaveFailed "hc-A"
+                        |> statsDownloaded "h2"
+                        |> statsSaved "hc-A"
+                        |> hashesAfterReload
+                        |> Expect.equal [ ( "hc-A", "h2" ) ]
+            , test "statistics that failed to save twice are recorded once a third save succeeds" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> statsDownloaded "new"
+                        |> statsSaved "hc-A"
+                        |> hashesAfterReload
+                        |> Expect.equal [ ( "hc-A", "new" ) ]
+            ]
+        , describe "A failed statistics save does not stop the rest of the sync"
+            [ test "a failed statistics save does not stop the rest of the sync" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> (\model -> ( model.syncStatus, currentHealthCentre model ))
+                        |> Expect.equal ( SyncDownloadAuthorityDashboardStats RemoteData.NotAsked, Just "hc-B" )
+            , test "after a failed statistics save, the next health centre's statistics are still downloaded and recorded" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "old" ) ]
+                        |> statsDownloaded "a-new"
+                        |> statsSaveFailed "hc-A"
+                        |> statsDownloaded "b-new"
+                        |> statsSaved "hc-B"
+                        |> (\model -> ( model.syncStatus, hashSentNext "hc-B" model ))
+                        |> Expect.equal ( SyncIdle, Just "b-new" )
+            , test "a failed statistics save reported while the next health centre's statistics are downloading leaves that download running" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ), ( "hc-B", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> (\model -> { model | syncStatus = SyncDownloadAuthorityDashboardStats RemoteData.Loading })
+                        |> statsSaveFailed "hc-A"
+                        |> (\model -> ( model.syncStatus, currentHealthCentre model ))
+                        |> Expect.equal ( SyncDownloadAuthorityDashboardStats RemoteData.Loading, Just "hc-B" )
+            , test "a failed statistics save on the last health centre leaves the finished sync idle" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> .syncStatus
+                        |> Expect.equal SyncIdle
+
+            -- The save is reported late, when the next cycle is already
+            -- downloading records.
+            , test "a failed statistics save reported during the next cycle's health centre download leaves that download running" <|
+                \() ->
+                    downloadingAuthority (authorities "hc-A" []) 5000
+                        |> statsSaveFailed "hc-A"
+                        |> .syncStatus
+                        |> Expect.equal (SyncDownloadAuthority RemoteData.Loading)
+            , test "a failed statistics save reported during the next cycle's general download leaves that download running" <|
+                \() ->
+                    downloadingGeneral 0
+                        |> statsSaveFailed "hc-A"
+                        |> .syncStatus
+                        |> Expect.equal (SyncDownloadGeneral RemoteData.Loading)
+
+            -- A full device is shown to the user as a storage warning.
+            , test "a statistics save that fails because the device is full is reported as storage full" <|
+                \() ->
+                    withHealthCentres [ ( "hc-A", "old" ) ]
+                        |> statsDownloaded "new"
+                        |> statsSaveFailed "hc-A"
+                        |> .lastSaveError
+                        |> Expect.equal (Just IndexDbSaveErrorStorageFull)
             ]
         ]
