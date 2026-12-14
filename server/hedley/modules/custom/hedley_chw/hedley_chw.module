@@ -211,8 +211,9 @@ function hedley_chw_village_duplicate_error($node) {
     }
   }
 
-  // Matches as residents are matched to a village: the five names, with the
-  // database ignoring case.
+  // A new draft is refused too: every new village, published or not, gets a
+  // CHW group of its residents. Names are compared as residents are matched,
+  // the database ignoring case.
   $query = new EntityFieldQuery();
   $query
     ->entityCondition('entity_type', 'node')
