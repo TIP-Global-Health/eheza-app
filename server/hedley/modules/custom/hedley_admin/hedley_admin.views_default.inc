@@ -398,22 +398,13 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['fields']['nid']['relationship'] = 'field_adult_target_id';
   $handler->display->display_options['fields']['nid']['group_type'] = 'count';
   $handler->display->display_options['fields']['nid']['label'] = 'Mothers/Caregivers assigned';
-  /* Field: MAX(Content: Scheduled Date) */
+  /* Field: MAX(Content: Scheduled date (column)) */
   $handler->display->display_options['fields']['field_scheduled_date']['id'] = 'field_scheduled_date';
   $handler->display->display_options['fields']['field_scheduled_date']['table'] = 'field_data_field_scheduled_date';
-  $handler->display->display_options['fields']['field_scheduled_date']['field'] = 'field_scheduled_date';
+  $handler->display->display_options['fields']['field_scheduled_date']['field'] = 'scheduled_date_column';
   $handler->display->display_options['fields']['field_scheduled_date']['relationship'] = 'reverse_field_clinic_node';
   $handler->display->display_options['fields']['field_scheduled_date']['group_type'] = 'max';
   $handler->display->display_options['fields']['field_scheduled_date']['label'] = 'Latest session';
-  $handler->display->display_options['fields']['field_scheduled_date']['settings'] = array(
-    'format_type' => 'custom',
-    'custom_date_format' => 'Y M d',
-    'fromto' => 'value',
-    'multiple_number' => '',
-    'multiple_from' => '',
-    'multiple_to' => '',
-    'show_remaining_days' => 0,
-  );
   /* Field: User: Name */
   $handler->display->display_options['fields']['name']['id'] = 'name';
   $handler->display->display_options['fields']['name']['table'] = 'users';
