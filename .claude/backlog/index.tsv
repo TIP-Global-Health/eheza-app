@@ -694,6 +694,8 @@ B-693	4	IMPLEMENTED	LOW	2687	2689	B-690	Registration (Burundi, Somalia): a natio
 B-694	4	IMPLEMENTED	LOW	2685	2690	90	Admin Groups list and its CSV: "Mothers/Caregivers assigned" and "Latest session" still count participants and sessions 
 B-695	4	READY	LOW		2690	B-694	Restoring a person revives their group participations and relationships even when the other person in them is still dele
 B-696	4	READY	LOW			91	Dashboard statistics: the family-planning donut counts records of a person marked deleted
+B-697	3	READY	LOW			94	Prenatal Treatment Review: saving one tab also stores a half-answered other tab, and its unanswered questions come back 
+B-698	4	READY	LOW			94	Group session Next Steps page: the disabled Save keeps its click handler, so an untouched Send to HC form can be saved f
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
