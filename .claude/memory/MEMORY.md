@@ -22,7 +22,7 @@
 - [gh pr edit workaround](gh-pr-edit-projectcards-workaround.md) — `gh pr edit` fails on eheza-app (Projects-classic GraphQL); use `gh api ... pulls/N -X PATCH`
 - [Release issue reconciliation](release-issue-reconciliation.md) — post-release sweep closing delivered-but-open issues (Fixes #N never auto-closes on develop); recipe inside
 - [Spec mismatch is fixed regardless of size](spec-mismatch-is-fixed-regardless-of-size.md) — ⛔ code contradicting a written requirement is fixed however rare (user 2026-11-16, B-599); size sets priority, never whether
-- [Read the issue for requirements](read-the-issue-for-requirements.md) — ⛔ doubt about INTENDED behaviour → commit→PR→issue and read the spec; also before calling a fix "revert that commit"
+- [Read the issue for requirements](read-the-issue-for-requirements.md) — ⛔ doubt about INTENDED behaviour → commit→PR→issue and read the spec, ⛔ AND open every Figma link in its body/comments; also before calling a fix "revert that commit"
 - [Obsolete: consent + trace contacts](obsolete-participant-consent-and-trace-contacts.md) — `participant_consent` and `acute_illness_trace_contact` are DEAD (0 nodes, all sites); don't design around them
 - [Server report counts diagnoses once](server-report-counts-diagnoses-once.md) — ⛔ Statistical Queries counts DIFFERENT diagnoses per pregnancy: phase variants share a code, `-continued` gets none
 - [exclude_deleted helper is single-alias](exclude-deleted-helper-single-alias.md) — ⛔ `hedley_general_apply_exclude_deleted()` hardcodes alias `fd`; a 2nd call leaves that node UNFILTERED — join `field_data_field_deleted` by hand per alias
