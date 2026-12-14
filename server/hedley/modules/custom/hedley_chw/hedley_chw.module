@@ -193,45 +193,46 @@ function hedley_chw_village_duplicate_error($node) {
     $address[$field_name] = $value;
   }
 
-  // An edit that keeps the address (case ignored) and does not publish the
-  // village is never refused, so existing twins stay editable.
+  // Villages at this address, compared as residents are matched to a
+  // village: the five names, by the database's rules (case is ignored).
+  $find = function ($nid, $operator, $published_only) use ($address) {
+    $query = new EntityFieldQuery();
+    $query
+      ->entityCondition('entity_type', 'node')
+      ->entityCondition('bundle', 'village')
+      ->range(0, 1);
+    if ($published_only) {
+      $query->propertyCondition('status', NODE_PUBLISHED);
+    }
+    if ($nid) {
+      $query->entityCondition('entity_id', $nid, $operator);
+    }
+    foreach ($address as $field_name => $value) {
+      $query->fieldCondition($field_name, 'value', $value);
+    }
+    $result = $query->execute();
+
+    return empty($result['node']) ? NULL : key($result['node']);
+  };
+
+  // An edit that keeps the stored address and does not publish the village is
+  // never refused, so existing twins stay editable.
   if (!empty($node->nid)) {
     $original = !empty($node->original) ? $node->original : entity_load_unchanged('node', $node->nid);
-    if ($original) {
-      $publishing = $original->status == NODE_NOT_PUBLISHED && !empty($node->status);
-      $same_address = TRUE;
-      foreach ($address as $field_name => $value) {
-        $original_value = (string) hedley_chw_village_geo_value($original, $field_name);
-        $same_address = $same_address && drupal_strtolower($original_value) === drupal_strtolower($value);
-      }
-
-      if (!$publishing && $same_address) {
-        return NULL;
-      }
+    $publishing = $original && $original->status == NODE_NOT_PUBLISHED && !empty($node->status);
+    if (!$publishing && $find($node->nid, '=', FALSE)) {
+      return NULL;
     }
   }
 
   // A new draft is refused too: every new village, published or not, gets a
-  // CHW group of its residents. Names are compared as residents are matched,
-  // the database ignoring case.
-  $query = new EntityFieldQuery();
-  $query
-    ->entityCondition('entity_type', 'node')
-    ->entityCondition('bundle', 'village')
-    ->propertyCondition('status', NODE_PUBLISHED)
-    ->range(0, 1);
-  if (!empty($node->nid)) {
-    $query->entityCondition('entity_id', $node->nid, '<>');
-  }
-  foreach ($address as $field_name => $value) {
-    $query->fieldCondition($field_name, 'value', $value);
-  }
-  $result = $query->execute();
-  if (empty($result['node'])) {
+  // CHW group of its residents.
+  $existing_id = $find(empty($node->nid) ? NULL : $node->nid, '<>', TRUE);
+  if (!$existing_id) {
     return NULL;
   }
 
-  $existing = node_load(key($result['node']));
+  $existing = node_load($existing_id);
 
   return [
     'field' => 'field_village',
