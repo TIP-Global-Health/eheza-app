@@ -1,4 +1,4 @@
-module Pages.NextSteps.View exposing (view)
+module Pages.NextSteps.View exposing (view, viewSaveButton)
 
 import Activity.Utils exposing (generateNutritionAssessment)
 import AssocList as Dict
@@ -260,11 +260,7 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                                         )
                                                     |> Maybe.withDefault []
                                 in
-                                div [ class "actions next-steps" ]
-                                    [ button
-                                        (classList [ ( "ui fluid primary button", True ), ( "disabled", tasksCompleted /= totalTasks ) ] :: saveAction)
-                                        [ text <| translate language Translate.Save ]
-                                    ]
+                                viewSaveButton language (tasksCompleted /= totalTasks) saveAction
                             )
                             activeTask
                             |> Maybe.withDefault emptyNode
@@ -282,3 +278,23 @@ viewNextStepsContent language currentDate zscores childId session db model =
                     ]
                 ]
             )
+
+
+{-| The Next Steps Save button. A greyed button still fires from the keyboard,
+so while disabled it gets no save action.
+-}
+viewSaveButton : Language -> Bool -> List (Attribute msg) -> Html msg
+viewSaveButton language disabled saveAction =
+    let
+        action =
+            if disabled then
+                []
+
+            else
+                saveAction
+    in
+    div [ class "actions next-steps" ]
+        [ button
+            (classList [ ( "ui fluid primary button", True ), ( "disabled", disabled ) ] :: action)
+            [ text <| translate language Translate.Save ]
+        ]
