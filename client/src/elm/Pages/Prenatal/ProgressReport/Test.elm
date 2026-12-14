@@ -6,9 +6,11 @@ import Backend.Measurement.Model
     exposing
         ( AdministrationNote(..)
         , DangerSign(..)
+        , HeightInCm(..)
         , MedicationDistributionSign(..)
         , MedicationNonAdministrationSign(..)
         , MedicationSign(..)
+        , MuacInCm(..)
         , OutsideCareMedication(..)
         , OutsideCareSign(..)
         , OutsideCareValue
@@ -16,6 +18,7 @@ import Backend.Measurement.Model
         , PostpartumMotherDangerSign(..)
         , PrenatalMeasurements
         , ReinforceTreatmentSign(..)
+        , WeightInKg(..)
         , emptyPrenatalMeasurements
         )
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
@@ -26,9 +29,10 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html
 import Measurement.Utils exposing (reinforceAdherenceQuestion)
+import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification(..))
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
-import Pages.Prenatal.ProgressReport.Utils exposing (outsideCareMedicationsForReport, resolveMedicationHistoryDate)
+import Pages.Prenatal.ProgressReport.Utils exposing (outsideCareMedicationsForReport, resolveMedicationHistoryDate, weightGainChartClassification)
 import Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
@@ -38,6 +42,7 @@ import TestFixtures
 import Time exposing (Month(..))
 import Translate exposing (translate)
 import Translate.Model exposing (Language(..))
+import ZScore.Model
 
 
 
@@ -92,6 +97,7 @@ all =
         , chwDangerSignsActionTest
         , medicationHistoryTest
         , outsideCareGivenNoMedicineTest
+        , weightGainChartTest
         ]
 
 
@@ -777,3 +783,234 @@ diagnosisForTest diagnosis =
 
         _ ->
             "another diagnosis"
+
+
+
+-- The weight gain chart of the antenatal progress report draws the expected
+-- gain line of the woman's nutrition group. With Healthy Start the groups are
+-- severely undernourished (PrePregnancyUnderWeight) and not severely
+-- undernourished (PrePregnancyNormal). The woman is 150 cm tall unless a test
+-- says otherwise, so her BMI is her weight divided by 2.25: 36 kg is BMI 16,
+-- 39.3 kg is 17.47, 39.375 kg is exactly 17.5, 45 kg is 20, 63 kg is 28 and
+-- 72 kg is 32. Her booking is her first ANC visit: a nurse visit 20 weeks
+-- before the report, where she reports her pre-pregnancy weight on the LMP form
+-- and has her Nutrition Assessment. She is weighed again at a visit 10 weeks
+-- before the report and at today's visit, the one the report is opened from.
+-- In the "booked today" scenarios today's visit is her booking.
+
+
+{-| The Nutrition Assessment: height in cm, weight in kg, MUAC in cm.
+-}
+measured : Float -> Float -> Float -> Record
+measured height weight muac date measurements =
+    { measurements
+        | nutrition =
+            TestFixtures.wrapMeasurement date
+                { height = HeightInCm height
+                , weight = WeightInKg weight
+                , muac = MuacInCm muac
+                }
+    }
+
+
+{-| The Nutrition Assessment of a 150 cm tall woman: weight in kg, MUAC in cm.
+-}
+weighed : ( Float, Float ) -> Record
+weighed ( weight, muac ) =
+    measured 150 weight muac
+
+
+{-| The LMP form, with the pre-pregnancy weight the woman reported; `Nothing`
+is the stored shape for "she does not know it".
+-}
+reportedPrePregnancyWeight : Maybe Float -> Record
+reportedPrePregnancyWeight weight date measurements =
+    { measurements
+        | lastMenstrualPeriod =
+            TestFixtures.wrapMeasurement date
+                { date = Date.add Date.Weeks -30 reportDate
+                , prePregnancyWeight = Maybe.map WeightInKg weight
+                , confident = True
+                , notConfidentReason = Nothing
+                , lateFirstVisitReason = Nothing
+                , confirmation = True
+                }
+    }
+
+
+{-| Booked 20 weeks ago with the reported pre-pregnancy weight and the booking
+weight and MUAC, then weighed 10 weeks ago and today with the later ones.
+-}
+bookedEarlier : Maybe Float -> ( Float, Float ) -> ( Float, Float ) -> AssembledData
+bookedEarlier prePregnancyWeight booking later =
+    todaysVisit
+        [ earlierVisit 20 [ reportedPrePregnancyWeight prePregnancyWeight, weighed booking ]
+        , earlierVisit 10 [ weighed later ]
+        ]
+        [ weighed later ]
+
+
+{-| Booked at today's visit, the one the report is opened from.
+-}
+bookedToday : Maybe Float -> ( Float, Float ) -> AssembledData
+bookedToday prePregnancyWeight booking =
+    todaysVisit [] [ reportedPrePregnancyWeight prePregnancyWeight, weighed booking ]
+
+
+healthyStartLine : AssembledData -> Maybe PrePregnancyClassification
+healthyStartLine =
+    weightGainChartClassification ZScore.Model.emptyModel True
+
+
+lineWithoutHealthyStart : AssembledData -> Maybe PrePregnancyClassification
+lineWithoutHealthyStart =
+    weightGainChartClassification ZScore.Model.emptyModel False
+
+
+weightGainChartTest : Test
+weightGainChartTest =
+    describe "Progress report weight gain chart"
+        [ describe "With Healthy Start on, the progress report's weight gain chart uses the woman's nutrition status at booking: the BMI from the weight and height measured at her first ANC visit, and her MUAC there."
+            [ test "booking BMI under 17.5, the reported weight and the later weighings over it: severely undernourished" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 36, 23 ) ( 45, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "booking BMI 17.5 or more, the reported weight and the later weighings under it: not severely undernourished" <|
+                \_ ->
+                    bookedEarlier (Just 36) ( 45, 23 ) ( 36, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , -- The booking weight is the only weight she has; the reported
+              -- one is not known.
+              test "pre-pregnancy weight not known, booking BMI under 17.5, later weighings over it: severely undernourished" <|
+                \_ ->
+                    bookedEarlier Nothing ( 36, 23 ) ( 45, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "booking MUAC 21 cm or more, a later MUAC under 21 cm: not severely undernourished" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 45, 23 ) ( 45, 20 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , -- Measured 150 cm and 40 kg at booking (BMI 17.78), and 155 cm
+              -- at the later visits (40 kg would be BMI 16.65 there). The
+              -- criterion names the height measured at her first ANC visit.
+              test "the height measured at booking sets the BMI, not a later height" <|
+                \_ ->
+                    todaysVisit
+                        [ earlierVisit 20 [ reportedPrePregnancyWeight (Just 40), measured 150 40 23 ]
+                        , earlierVisit 10 [ measured 155 41 23 ]
+                        ]
+                        [ measured 155 42 23 ]
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , -- No Nutrition Assessment yet: there is no booking status to
+              -- set the line.
+              test "nothing measured yet, only the pre-pregnancy weight reported: no line" <|
+                \_ ->
+                    todaysVisit [] [ reportedPrePregnancyWeight (Just 45) ]
+                        |> healthyStartLine
+                        |> Expect.equal Nothing
+            ]
+        , describe "A woman whose reported pre-pregnancy weight gives a BMI of 17.5 or more, but whose booking weight gives a BMI under 17.5, is shown the severely undernourished expected-gain line."
+            [ test "reported BMI 20, booking BMI 16, booking MUAC 23 cm" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 36, 23 ) ( 36, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "reported BMI exactly 17.5, booking BMI 17.47, booking MUAC 23 cm" <|
+                \_ ->
+                    bookedEarlier (Just 39.375) ( 39.3, 23 ) ( 39.3, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "booked today: reported BMI 20, booking BMI 16, booking MUAC 23 cm" <|
+                \_ ->
+                    bookedToday (Just 45) ( 36, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            ]
+        , describe "A woman whose reported pre-pregnancy weight gives a BMI under 17.5, but whose booking BMI is 17.5 or more and booking MUAC 21 cm or more, is shown the not severely undernourished line."
+            [ test "reported BMI 16, booking BMI 20, booking MUAC 23 cm" <|
+                \_ ->
+                    bookedEarlier (Just 36) ( 45, 23 ) ( 45, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , test "reported BMI 16, booking BMI exactly 17.5, booking MUAC exactly 21 cm" <|
+                \_ ->
+                    bookedEarlier (Just 36) ( 39.375, 21 ) ( 39.375, 21 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , test "booked today: reported BMI 16, booking BMI 20, booking MUAC 23 cm" <|
+                \_ ->
+                    bookedToday (Just 36) ( 45, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyNormal)
+            ]
+        , describe "A booking MUAC under 21 cm gives the severely undernourished line, whatever her weights."
+            [ test "reported BMI 20, booking BMI 20, booking MUAC 20 cm" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 45, 20 ) ( 45, 20 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "reported BMI 16, booking BMI 20, booking MUAC 20.9 cm" <|
+                \_ ->
+                    bookedEarlier (Just 36) ( 45, 20.9 ) ( 45, 20.9 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "pre-pregnancy weight not known, booking BMI 28, booking MUAC 20 cm" <|
+                \_ ->
+                    bookedEarlier Nothing ( 63, 20 ) ( 63, 20 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "booking MUAC 20 cm, later MUAC 23 cm, every BMI 20" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 45, 20 ) ( 45, 23 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "booked today: reported BMI 20, booking BMI 20, booking MUAC 20 cm" <|
+                \_ ->
+                    bookedToday (Just 45) ( 45, 20 )
+                        |> healthyStartLine
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            ]
+        , describe "Without Healthy Start, the chart does not change: its status and line still come from the reported pre-pregnancy weight."
+            [ test "reported BMI 20, booking BMI 16: normal" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 36, 23 ) ( 36, 23 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , test "reported BMI 16, booking BMI 20: underweight" <|
+                \_ ->
+                    bookedEarlier (Just 36) ( 45, 23 ) ( 45, 23 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            , test "reported BMI 28, booking BMI 20: overweight" <|
+                \_ ->
+                    bookedEarlier (Just 63) ( 45, 23 ) ( 45, 23 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyOverweight)
+            , test "reported BMI 32, booking BMI 20: obesity" <|
+                \_ ->
+                    bookedEarlier (Just 72) ( 45, 23 ) ( 45, 23 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyObesity)
+            , test "booking MUAC 19 cm has no say: reported BMI 20, normal" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 45, 19 ) ( 45, 19 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , test "booked today: reported BMI 20, booking BMI 16: normal" <|
+                \_ ->
+                    bookedToday (Just 45) ( 36, 23 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyNormal)
+            , -- With no reported weight the first Nutrition Assessment weight
+              -- stands in for it, as it does today.
+              test "pre-pregnancy weight not known: the first weighing stands in, BMI 16: underweight" <|
+                \_ ->
+                    bookedEarlier Nothing ( 36, 23 ) ( 45, 23 )
+                        |> lineWithoutHealthyStart
+                        |> Expect.equal (Just PrePregnancyUnderWeight)
+            ]
+        ]
