@@ -557,6 +557,7 @@ flag simply does not appear.
 - Progress report weight gain chart (`.weight-gain-info`): table rows `th`/`td` (EGA, then "Weight gain" per nurse visit), then an `svg` with `.red-area` / `.green-area` (`.yellow-area` without
   Healthy Start) polygons, `polyline.data` and class-less `circle` points. x = 110.9 + weeks × 626.8/42, y = 506.7 − kg × 386.8/26; a gain below 0 kg is not drawn.
   Points and the booking date are the visits' start dates, so moving only the encounter's `field_scheduled_date` moves them. The plot's frame rect has no fill: any part no zone covers shows black.
+  Since #2698 a Healthy Start chart draws `.blank-area` (white, grid showing) from week 0 to booking, then red and green. Women `Qa2698PrA`–`D` / `DevA`–`D` (12, 12, 16, 13 w bookings) stay on the server for re-reads.
 - A nurse visit's save day can differ from its visit day without drush: shift the page clock (The QA driver), open the
   visit on one day and reopen it later. Subsequent Antenatal reopens an open nurse visit from any earlier day.
 - Progress report panes: chronic hypertension and diabetes are under `.medical-diagnosis`; gestational hypertension

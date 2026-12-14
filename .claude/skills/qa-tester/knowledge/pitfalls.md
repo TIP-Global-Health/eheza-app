@@ -1548,3 +1548,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a recorded control waited 30 s for the main menu while the driver was still on the progress report, leaving a dead video (PR #2698).
 - **Wrong conclusion:** the earlier command ended on the main menu.
 - **Rule:** the same pit as "A filler with a page guard, run from the wrong page". Start every recorded run with an unrecorded "back to the main menu" command, and check its `ok` first.
+
+## Parking the pointer on a chart
+
+- **Symptom:** an unrecorded chart screenshot had the e2e cursor's red marker over today's point at (20 w, 3.5 kg), hiding its position (PR #2698 re-test).
+- **Wrong conclusion:** the red circle is a point drawn red by the chart.
+- **Rule:** before a chart frame or shot, move the mouse outside the plot (`page.mouse.move(790, 230)`); the cursor marker stays where the last move left it.
