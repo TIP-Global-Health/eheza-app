@@ -1554,3 +1554,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** an unrecorded chart screenshot had the e2e cursor's red marker over today's point at (20 w, 3.5 kg), hiding its position (PR #2698 re-test).
 - **Wrong conclusion:** the red circle is a point drawn red by the chart.
 - **Rule:** before a chart frame or shot, move the mouse outside the plot (`page.mouse.move(790, 230)`); the cursor marker stays where the last move left it.
+
+## One video frame of a button changing state
+
+- **Symptom:** a frame of the PR's video showed a dark blue Save under the pointer on an untouched Contributing Factors tab (0/1), straight after Enter saved the referral (PR #2696 re-test).
+- **Wrong conclusion:** the greyed Save shows as active. Polling the page every 100 ms showed it grey from the second reading; the frame caught Semantic's 0.1 s colour transition.
+- **Rule:** before calling a look wrong from one frame, poll the element's class and computed colour after the same step, or sample the pixel across frames (`ffmpeg … crop=2:2:x:y,scale=1:1 -f rawvideo`).

@@ -206,7 +206,7 @@ flag simply does not appear.
   result is held per first person in memory only, so a reload clears it. A successful save goes to the first person's page even when the
   nurse has meanwhile opened another pair.
 - Save buttons: `button.ui.fluid.primary.button` with class `disabled` or `active`; the
-  `disabled` attribute is never set, so read the class. Buttons from `viewEncounterActionButton`
+  `disabled` attribute is never set, so read the class. Greyed is `rgb(204, 204, 204)`, `active` `rgb(18, 121, 198)`; a plain one is light `rgb(6, 185, 255)`. Buttons from `viewEncounterActionButton`
   (prenatal Next Steps › Next ANC Visit) carry neither class when pressable — only `disabled` means off.
 - Task tabs (`.link-section`): the active tab never carries `completed`, even when it is
   done (`not isActive && isCompleted`); read the task counter for the open tab instead.
@@ -803,7 +803,7 @@ flag simply does not appear.
   each task saves with `div.actions.next-steps button`, and the last returns to the activity page. On a child's own page the same tasks are
   tabs on that page (Contributing Factors, Health Education, Send to Health Center, Follow Up), each saving with `#save-form`.
   The Activities-page Next Steps (`#session/<id>/next-steps/<child>/<activity>`) opens on Contributing Factors: tabs `.link-section`, counter `.tasks-count`,
-  Save `div.actions.next-steps button` (class `disabled` while unanswered); each save moves to the next unfinished task. Fixture (~25 s): child page MUAC 11 + Edema,
+  Save `div.actions.next-steps button` (class `disabled` while unanswered; since #2696 the shared Save, `active` and dark blue when on); each save moves to the next unfinished task. Fixture (~25 s): child page MUAC 11 + Edema,
   then the Activities page's Weight 9 → "Severe acute malnutrition / With Danger Signs" popup → CONTINUE. Device and server types: `group_send_to_hc`, `group_health_education`, `contributing_factors`, `follow_up`.
   The assessment is kept on the `follow_up` node; the `nutrition` node's own `field_nutrition_assesment` stays empty when the Nutrition
   save completes the set for a child whose history was already loaded.
