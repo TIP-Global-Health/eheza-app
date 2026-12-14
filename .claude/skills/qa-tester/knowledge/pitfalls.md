@@ -1524,3 +1524,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a Participant Directory ID search read failed at once on the search-by radio; the driver was still on the registration form (PR #2689 re-test).
 - **Wrong conclusion:** none; nothing was written, and the read was run again.
 - **Rule:** the same pit as "A filler with a page guard, run from the wrong page". A read helper that assumes a page starts by opening it (`L.toDirectory()` before `L.searchById`).
+
+## Guessing node type names on the device (met again)
+
+- **Symptom:** a device read of a group child's Next Steps rows came back empty after the referral had been saved (PR #2696, develop control).
+- **Wrong conclusion:** the save stored nothing on the device.
+- **Rule:** the same pit as "Guessing node type names in a backend query". Group Next Steps types are `group_send_to_hc` and `group_health_education`, beside `contributing_factors` and `follow_up`. Take the type from the logged save request.

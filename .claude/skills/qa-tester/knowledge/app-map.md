@@ -219,6 +219,7 @@ flag simply does not appear.
   done, then `active`. Acute Illness and Antenatal then ask in an in-app "END ENCOUNTER?" modal
   (CANCEL / CONTINUE); Well Child and Home Visit end without one. None of these are native
   dialogs. Ending an antenatal visit lands on the main menu.
+- Keyboard activation: `locator.focus()` then `page.keyboard.press('Enter')` (or `' '`) fires a click (`detail` 0) on any button, the `disabled` class does not stop it; only a missing handler does.
 - A disabled button inside `div.actions` cannot be hovered (`.actions` takes the pointer), so
   `qa.click` on it times out: hover with `{ force: true }` to show it on video, and read its class.
 - Date of birth: open `div.date-input.field`, set YEAR (it rebuilds the MONTH list), then
@@ -796,6 +797,9 @@ flag simply does not appear.
 - A group Nutrition save that assesses opens Next Steps behind a `.diagnosis-popup` (CONTINUE). From the Activities page that page has no back link:
   each task saves with `div.actions.next-steps button`, and the last returns to the activity page. On a child's own page the same tasks are
   tabs on that page (Contributing Factors, Health Education, Send to Health Center, Follow Up), each saving with `#save-form`.
+  The Activities-page Next Steps (`#session/<id>/next-steps/<child>/<activity>`) opens on Contributing Factors: tabs `.link-section`, counter `.tasks-count`,
+  Save `div.actions.next-steps button` (class `disabled` while unanswered); each save moves to the next unfinished task. Fixture (~25 s): child page MUAC 11 + Edema,
+  then the Activities page's Weight 9 → "Severe acute malnutrition / With Danger Signs" popup → CONTINUE. Device and server types: `group_send_to_hc`, `group_health_education`, `contributing_factors`, `follow_up`.
   The assessment is kept on the `follow_up` node; the `nutrition` node's own `field_nutrition_assesment` stays empty when the Nutrition
   save completes the set for a child whose history was already loaded.
 - Nutrition assessment copies: `nutrition_nutrition` / `nutrition_follow_up` (individual), `nutrition` / `follow_up` (group), `well_child_nutrition` / `well_child_follow_up`;
