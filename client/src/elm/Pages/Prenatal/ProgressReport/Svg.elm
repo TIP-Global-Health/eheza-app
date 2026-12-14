@@ -334,6 +334,14 @@ viewWeightGainForEGAHealthyStart language ( perDayFirstTrimester, perDayOtherTri
         greenPoints =
             expectedLine ++ [ ( dimensionsPx.right, dimensionsPx.top ), ( startX, dimensionsPx.top ) ]
 
+        -- Before booking there is no expected gain, so the plot stays blank.
+        beforeBookingPoints =
+            [ ( dimensionsPx.left, dimensionsPx.bottom )
+            , ( startX, dimensionsPx.bottom )
+            , ( startX, dimensionsPx.top )
+            , ( dimensionsPx.left, dimensionsPx.top )
+            ]
+
         measurements =
             List.filterMap
                 (\( egaDays, weightGain ) ->
@@ -375,7 +383,8 @@ viewWeightGainForEGAHealthyStart language ( perDayFirstTrimester, perDayOtherTri
                 [ text <| translate language Translate.WeightGain ]
             ]
         , g [] <|
-            [ drawPolygon redPoints "red-area"
+            [ drawPolygon beforeBookingPoints "blank-area"
+            , drawPolygon redPoints "red-area"
             , drawPolygon greenPoints "green-area"
             , drawPolyline measurements "data"
             ]
