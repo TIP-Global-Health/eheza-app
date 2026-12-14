@@ -1560,3 +1560,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a frame of the PR's video showed a dark blue Save under the pointer on an untouched Contributing Factors tab (0/1), straight after Enter saved the referral (PR #2696 re-test).
 - **Wrong conclusion:** the greyed Save shows as active. Polling the page every 100 ms showed it grey from the second reading; the frame caught Semantic's 0.1 s colour transition.
 - **Rule:** before calling a look wrong from one frame, poll the element's class and computed colour after the same step, or sample the pixel across frames (`ffmpeg … crop=2:2:x:y,scale=1:1 -f rawvideo`).
+
+## A duplicate-village control at a lived-in address
+
+- **Symptom:** none; caught while planning (PR #2699). The first idea was a develop twin of Akanduga, whose new CHW group would have enrolled Akanduga's 45 residents.
+- **Wrong conclusion:** a develop control that creates a duplicate is harmless, since QA data stays anyway.
+- **Rule:** every new village gets a CHW group of its residents. Build village fixtures at listed addresses nobody lives at (app-map, Admin content lists).
+
+## Grepping `qa.sh frame` output for a quoted path
+
+- **Symptom:** a loop extracting five frames stopped with exit 1 and printed nothing (PR #2699).
+- **Wrong conclusion:** the frames were not written.
+- **Rule:** `qa.sh frame` prints the bare PNG path, not JSON. Read its output as it is.

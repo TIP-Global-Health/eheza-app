@@ -1066,6 +1066,11 @@ flag simply does not appear.
   Participant Directory has none: "Register a new participant", then the person page's `.add-participant-icon`; on the Relationship page Save stays off until a group is picked
   in the "Add to Group" select, so `addChildToMother` times out there. The same icon with a search links an existing child to a second parent.
 - Nurse groups by programme: FBF has Nyange I, PMTCT has Nyagne II; opening a group creates today's session node.
+- Add Village (`/node/add/village`, edit `/node/<nid>/edit`): five text inputs `#edit-field-<province|district|sector|cell|village>-und-0-value`, Health Center autocomplete (type `Nyange Health Center (4)`),
+  Published `#edit-status` behind the "Publishing options" vertical tab. No title field: the title is "<village> at <cell>" as typed. Errors: `.messages.error`, the field `input.error`.
+  Every new village, draft or not, gets "<title> CHW group" (Groups list) holding its residents. Unpublishing needs super user mode. Since #2699 a published village's address (case ignored, any centre) is refused.
+- Village fixtures: Umujyi wa Kigali › Gasabo › Jali › Nyabuliba (Nyaburira, Rubona, Byimana, Kirehe, Nyarurembo, Mataba), Agateko › Byimana, Buhiza › Gatare, Nkusi, Nyakabungo are on the
+  location list and have no residents. PR #2699's develop twins (Nyaburira ×3 + draft, Kirehe ×2) stay there.
 
 ## HealthyStart dashboards (admin)
 
