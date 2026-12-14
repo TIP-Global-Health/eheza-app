@@ -65,7 +65,7 @@ update currentDate site reverseGeoInfo selectedHealthCenter maybeVillageId isChw
                                     Form.getOutput formWithDefaults
                                         |> Maybe.map
                                             (\person ->
-                                                if nationalIdCheckPending formWithDefaults db then
+                                                if nationalIdCheckPending site formWithDefaults db then
                                                     ( [], [] )
 
                                                 else
