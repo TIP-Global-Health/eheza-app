@@ -180,7 +180,62 @@ function hedley_chw_village_address_error($node) {
  *   is none to report.
  */
 function hedley_chw_village_duplicate_error($node) {
-  return NULL;
+  if (hedley_chw_village_unpublishing($node)) {
+    return NULL;
+  }
+
+  $address = [];
+  foreach (hedley_chw_village_geo_fields() as $field_name) {
+    $value = hedley_chw_village_geo_value($node, $field_name);
+    if ($value === NULL) {
+      return NULL;
+    }
+    $address[$field_name] = $value;
+  }
+
+  // An edit that keeps the address (case ignored) and does not publish the
+  // village is never refused, so existing twins stay editable.
+  if (!empty($node->nid)) {
+    $original = !empty($node->original) ? $node->original : entity_load_unchanged('node', $node->nid);
+    if ($original) {
+      $publishing = $original->status == NODE_NOT_PUBLISHED && !empty($node->status);
+      $same_address = TRUE;
+      foreach ($address as $field_name => $value) {
+        $original_value = (string) hedley_chw_village_geo_value($original, $field_name);
+        $same_address = $same_address && drupal_strtolower($original_value) === drupal_strtolower($value);
+      }
+
+      if (!$publishing && $same_address) {
+        return NULL;
+      }
+    }
+  }
+
+  // Matches as residents are matched to a village: the five names, with the
+  // database ignoring case.
+  $query = new EntityFieldQuery();
+  $query
+    ->entityCondition('entity_type', 'node')
+    ->entityCondition('bundle', 'village')
+    ->propertyCondition('status', NODE_PUBLISHED)
+    ->range(0, 1);
+  if (!empty($node->nid)) {
+    $query->entityCondition('entity_id', $node->nid, '<>');
+  }
+  foreach ($address as $field_name => $value) {
+    $query->fieldCondition($field_name, 'value', $value);
+  }
+  $result = $query->execute();
+  if (empty($result['node'])) {
+    return NULL;
+  }
+
+  $existing = node_load(key($result['node']));
+
+  return [
+    'field' => 'field_village',
+    'message' => "Village \"{$existing->title}\" already has this address.",
+  ];
 }
 
 /**
