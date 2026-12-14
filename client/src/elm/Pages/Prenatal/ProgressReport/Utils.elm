@@ -1,12 +1,16 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, wrapWithLI)
 
 import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue)
+import Backend.Measurement.Utils exposing (getHeightValue, weightValueFunc)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
 import Date
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (..)
 import List.Extra
+import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
+import Pages.Prenatal.Activity.Utils exposing (resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight)
+import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
 import Pages.Prenatal.Utils
@@ -18,6 +22,7 @@ import Pages.Prenatal.Utils
         )
 import Pages.Utils exposing (filterPreviousEncountersDataToDate)
 import Translate exposing (Language, translate)
+import ZScore.Model
 
 
 thumbnailDimensions : { width : Int, height : Int }
@@ -176,3 +181,20 @@ resolveMedicationHistoryDate isChw assembled =
 
             _ ->
                 Nothing
+
+
+{-| The woman's nutrition group for the antenatal progress report's weight gain
+chart, which sets the expected-gain line it draws.
+-}
+weightGainChartClassification : ZScore.Model.Model -> Bool -> AssembledData -> Maybe PrePregnancyClassification
+weightGainChartClassification zscores isHealthyStart assembled =
+    let
+        prePregnancyWeight =
+            resolvePrePregnancyWeight assembled
+                |> Maybe.map weightValueFunc
+
+        height =
+            resolveMeasuredHeight assembled |> Maybe.map getHeightValue
+    in
+    calculateBmi height prePregnancyWeight
+        |> resolvePrePregnancyClassification zscores isHealthyStart assembled

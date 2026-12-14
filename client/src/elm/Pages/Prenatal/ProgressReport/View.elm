@@ -80,9 +80,7 @@ import Measurement.Utils
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Utils
     exposing
-        ( resolveMeasuredHeight
-        , resolvePrePregnancyClassification
-        , resolvePrePregnancyWeight
+        ( resolvePrePregnancyWeight
         , respiratoryRateElevated
         , viewVaccinationOverview
         , weightGainStandardsByPrePregnancyClassificationHealthyStart
@@ -99,7 +97,7 @@ import Pages.Prenatal.ProgressReport.Svg
         , viewWeightGainForEGA
         , viewWeightGainForEGAHealthyStart
         )
-import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, wrapWithLI)
+import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, wrapWithLI)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
 import Pages.Prenatal.Utils
@@ -1700,14 +1698,10 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
                     resolvePrePregnancyWeight assembled
                         |> Maybe.map weightValueFunc
 
-                height =
-                    resolveMeasuredHeight assembled |> Maybe.map getHeightValue
-
                 isHealthyStart =
                     healthyStartEnabled features
             in
-            calculateBmi height prePregnancyWeight
-                |> resolvePrePregnancyClassification zscores isHealthyStart assembled
+            weightGainChartClassification zscores isHealthyStart assembled
                 |> Maybe.map2
                     (\baselineWeight prePregnancyClassification ->
                         let
