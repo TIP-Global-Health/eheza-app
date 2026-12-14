@@ -1,11 +1,11 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 
-import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue)
-import Backend.Measurement.Utils exposing (getHeightValue, weightValueFunc)
+import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue, PrenatalMeasurements)
+import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, weightValueFunc)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
 import Date
 import EverySet exposing (EverySet)
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, diffDays)
 import Html exposing (..)
 import List.Extra
 import Maybe.Extra
@@ -13,7 +13,7 @@ import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
 import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
 import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
-import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
+import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
 import Pages.Prenatal.Utils
     exposing
         ( applyHypertensionlikeDiagnosesHierarchy
@@ -205,3 +205,39 @@ weightGainChartClassification zscores isHealthyStart assembled =
     Maybe.map weightValueFunc weight
         |> calculateBmi (Maybe.map getHeightValue height)
         |> resolvePrePregnancyClassification zscores isHealthyStart assembled
+
+
+{-| The weight gain chart's points, from the nurse visits given oldest first,
+and where its expected-gain line starts. Nothing when there is no weight to
+measure gains from.
+-}
+weightGainChartData : Bool -> AssembledData -> List ( NominalDate, PrenatalMeasurements ) -> Maybe WeightGainChartData
+weightGainChartData isHealthyStart assembled allNurseEncountersData =
+    resolvePrePregnancyWeight assembled
+        |> Maybe.map
+            (\weight ->
+                let
+                    baselineWeight =
+                        weightValueFunc weight
+
+                    points =
+                        Maybe.map
+                            (\lmpDate ->
+                                List.filterMap
+                                    (\( date, measurements ) ->
+                                        getMeasurementValueFunc measurements.nutrition
+                                            |> Maybe.map
+                                                (\value ->
+                                                    ( diffDays lmpDate date, weightValueFunc value.weight - baselineWeight )
+                                                )
+                                    )
+                                    allNurseEncountersData
+                            )
+                            assembled.globalLmpDate
+                            |> Maybe.withDefault []
+                in
+                { baselineWeight = baselineWeight
+                , lineStartDays = 0
+                , points = points
+                }
+            )

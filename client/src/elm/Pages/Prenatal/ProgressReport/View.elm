@@ -97,7 +97,7 @@ import Pages.Prenatal.ProgressReport.Svg
         , viewWeightGainForEGA
         , viewWeightGainForEGAHealthyStart
         )
-import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, wrapWithLI)
+import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
 import Pages.Prenatal.Utils
@@ -1694,57 +1694,32 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
 
         weightGainForEGAChart =
             let
-                prePregnancyWeight =
-                    resolvePrePregnancyWeight assembled
-                        |> Maybe.map weightValueFunc
-
                 isHealthyStart =
                     healthyStartEnabled features
             in
-            weightGainChartClassification zscores isHealthyStart assembled
-                |> Maybe.map2
-                    (\baselineWeight prePregnancyClassification ->
-                        let
-                            egaWeightGainValues =
-                                Maybe.map
-                                    (\lmpDate ->
-                                        List.filterMap
-                                            (\( date, measurements ) ->
-                                                measurements.nutrition
-                                                    |> Maybe.map
-                                                        (Tuple.second
-                                                            >> .value
-                                                            >> .weight
-                                                            >> weightValueFunc
-                                                            >> (\weight ->
-                                                                    ( diffDays lmpDate date, weight - baselineWeight )
-                                                               )
-                                                        )
-                                            )
-                                            allNurseEncountersData
-                                    )
-                                    assembled.globalLmpDate
-                                    |> Maybe.withDefault []
+            Maybe.map2
+                (\prePregnancyClassification data ->
+                    let
+                        chart =
+                            if isHealthyStart then
+                                viewWeightGainForEGAHealthyStart language
+                                    (weightGainStandardsByPrePregnancyClassificationHealthyStart prePregnancyClassification)
+                                    data.points
 
-                            chart =
-                                if isHealthyStart then
-                                    viewWeightGainForEGAHealthyStart language
-                                        (weightGainStandardsByPrePregnancyClassificationHealthyStart prePregnancyClassification)
-                                        egaWeightGainValues
-
-                                else
-                                    viewWeightGainForEGA language
-                                        (weightGainStandardsPerPrePregnancyClassification prePregnancyClassification)
-                                        egaWeightGainValues
-                        in
-                        div [ class "weight-gain-info" ]
-                            [ viewChartHeading Translate.WeightGain
-                            , weightGainTable language assembled.globalLmpDate baselineWeight allNurseEncountersData
-                            , chart
-                            , illustrativePurposes language
-                            ]
-                    )
-                    prePregnancyWeight
+                            else
+                                viewWeightGainForEGA language
+                                    (weightGainStandardsPerPrePregnancyClassification prePregnancyClassification)
+                                    data.points
+                    in
+                    div [ class "weight-gain-info" ]
+                        [ viewChartHeading Translate.WeightGain
+                        , weightGainTable language assembled.globalLmpDate data.baselineWeight allNurseEncountersData
+                        , chart
+                        , illustrativePurposes language
+                        ]
+                )
+                (weightGainChartClassification zscores isHealthyStart assembled)
+                (weightGainChartData isHealthyStart assembled allNurseEncountersData)
                 |> Maybe.withDefault emptyNode
     in
     div [ class "patient-progress" ]
