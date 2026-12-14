@@ -8,8 +8,9 @@ import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (..)
 import List.Extra
+import Maybe.Extra
 import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
-import Pages.Prenatal.Activity.Utils exposing (resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight)
+import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
 import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
@@ -183,18 +184,24 @@ resolveMedicationHistoryDate isChw assembled =
                 Nothing
 
 
-{-| The woman's nutrition group for the antenatal progress report's weight gain
-chart, which sets the expected-gain line it draws.
+{-| The nutrition group setting the expected-gain line on the progress report's
+weight gain chart. Under Healthy Start it comes from the weight and height
+measured at booking.
 -}
 weightGainChartClassification : ZScore.Model.Model -> Bool -> AssembledData -> Maybe PrePregnancyClassification
 weightGainChartClassification zscores isHealthyStart assembled =
     let
-        prePregnancyWeight =
-            resolvePrePregnancyWeight assembled
-                |> Maybe.map weightValueFunc
+        ( weight, height ) =
+            if isHealthyStart then
+                ( resolveBookingWeight assembled
+                , Maybe.Extra.or (resolvePreviouslyMeasuredHeight assembled) (resolveMeasuredHeight assembled)
+                )
 
-        height =
-            resolveMeasuredHeight assembled |> Maybe.map getHeightValue
+            else
+                ( resolvePrePregnancyWeight assembled
+                , resolveMeasuredHeight assembled
+                )
     in
-    calculateBmi height prePregnancyWeight
+    Maybe.map weightValueFunc weight
+        |> calculateBmi (Maybe.map getHeightValue height)
         |> resolvePrePregnancyClassification zscores isHealthyStart assembled
