@@ -552,7 +552,11 @@ flag simply does not appear.
   `prenatal_indicators` (`adequate-gwg` / `inadequate-gwg`, server `field_prenatal_indicators`). Expected gain is
   23.5 g/day before 13 weeks, 60 g/day after (73 if underweight), from the previous nurse visit's start to this visit's start.
 - With Healthy Start off the same form shows the four-level verdict and "Pre-pregnancy baseline BMI". The flag reaches the
-  tablet after `syncAndWait` and a reload; the Ultrasound card then goes.
+  tablet after `syncAndWait` and a reload; the Ultrasound card then goes. A watch run's `ddev drush vset hedley_admin_feature_healthy_start_enabled 0|1` was accepted (PR #2698).
+- No form takes a reported pre-pregnancy weight any more. Set it on the server as `field_weight` on the visit's `last_menstrual_period` node (wrapper save, sync); the device's LMP row then holds `weight`.
+- Progress report weight gain chart (`.weight-gain-info`): table rows `th`/`td` (EGA, then "Weight gain" per nurse visit), then an `svg` with `.red-area` / `.green-area` (`.yellow-area` without
+  Healthy Start) polygons, `polyline.data` and class-less `circle` points. x = 110.9 + weeks × 626.8/42, y = 506.7 − kg × 386.8/26; a gain below 0 kg is not drawn.
+  Points and the booking date are the visits' start dates, so moving only the encounter's `field_scheduled_date` moves them. The plot's frame rect has no fill: any part no zone covers shows black.
 - A nurse visit's save day can differ from its visit day without drush: shift the page clock (The QA driver), open the
   visit on one day and reopen it later. Subsequent Antenatal reopens an open nurse visit from any earlier day.
 - Progress report panes: chronic hypertension and diabetes are under `.medical-diagnosis`; gestational hypertension

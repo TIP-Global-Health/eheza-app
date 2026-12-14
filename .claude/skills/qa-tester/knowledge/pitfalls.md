@@ -1530,3 +1530,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a device read of a group child's Next Steps rows came back empty after the referral had been saved (PR #2696, develop control).
 - **Wrong conclusion:** the save stored nothing on the device.
 - **Rule:** the same pit as "Guessing node type names in a backend query". Group Next Steps types are `group_send_to_hc` and `group_health_education`, beside `contributing_factors` and `follow_up`. Take the type from the logged save request.
+
+## Chart checks that pass on a chart drawn wrong
+
+- **Symptom:** every check on the Healthy Start weight gain chart passed (zone edges, points, table), and the screenshot showed the plot black from week 0 to the booking week (PR #2698).
+- **Wrong conclusion:** the geometry matching the issue makes the chart verified.
+- **Rule:** checks prove only the numbers they read. Look at every chart screenshot from both builds side by side. A change to which area a zone covers can leave part of the plot uncovered.
+
+## Recording a preparation with a helper that also registers
+
+- **Symptom:** prep1's video opened on the registration form; `createAdultFemaleAndStartEncounter` registers and starts the visit in one call (PR #2698).
+- **Wrong conclusion:** a prenatal fixture needs that helper, so registration has to be on video.
+- **Rule:** register off video with `h.common.registerAdult(page, 'Antenatal Care', 'prenatal', …)`, which stops on the participant page. Then record from `h.prenatal.startPrenatalEncounter`.
+
+## A recorded script started from the page the last read left
+
+- **Symptom:** a recorded control waited 30 s for the main menu while the driver was still on the progress report, leaving a dead video (PR #2698).
+- **Wrong conclusion:** the earlier command ended on the main menu.
+- **Rule:** the same pit as "A filler with a page guard, run from the wrong page". Start every recorded run with an unrecorded "back to the main menu" command, and check its `ok` first.
