@@ -30,9 +30,10 @@ import Gizra.NominalDate exposing (NominalDate)
 import Html
 import Measurement.Utils exposing (reinforceAdherenceQuestion)
 import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification(..))
+import Pages.Prenatal.Activity.Utils exposing (weightGainStandardsByPrePregnancyClassificationHealthyStart)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
-import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
-import Pages.Prenatal.ProgressReport.Utils exposing (outsideCareMedicationsForReport, resolveMedicationHistoryDate, weightGainChartClassification)
+import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
+import Pages.Prenatal.ProgressReport.Utils exposing (generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, weightGainChartClassification, weightGainChartData)
 import Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
@@ -98,6 +99,7 @@ all =
         , medicationHistoryTest
         , outsideCareGivenNoMedicineTest
         , weightGainChartTest
+        , weightGainChartDataTest
         ]
 
 
@@ -375,11 +377,15 @@ todaysVisit earlierVisits records =
 with the given records made on that day.
 -}
 earlierVisit : Int -> List Record -> PreviousEncounterData
-earlierVisit weeksAgo records =
-    let
-        date =
-            weeksBefore weeksAgo
-    in
+earlierVisit weeksAgo =
+    visitOn (weeksBefore weeksAgo)
+
+
+{-| An earlier nurse visit started on `date`, with the given records made on
+that day.
+-}
+visitOn : NominalDate -> List Record -> PreviousEncounterData
+visitOn date records =
     { startDate = date
     , diagnoses = EverySet.empty
     , pastDiagnoses = EverySet.empty
@@ -1012,5 +1018,200 @@ weightGainChartTest =
                     bookedEarlier Nothing ( 36, 23 ) ( 45, 23 )
                         |> lineWithoutHealthyStart
                         |> Expect.equal (Just PrePregnancyUnderWeight)
+            ]
+        ]
+
+
+
+-- What the weight gain chart plots, and the gains the table under it shows.
+-- The scenarios reuse the ones above: LMP 30 weeks before the report, so the
+-- booking visit 20 weeks before the report is day 70 of the pregnancy, the
+-- visit 10 weeks before is day 140 and today's visit is day 210. The chart is
+-- given the nurse visits the way the progress report builds them, oldest
+-- first, today's visit last. Each point is (days since LMP, gain in kg); the
+-- table's gain at a visit is that visit's weight minus `baselineWeight`.
+-- `lineStartDays` is the day since LMP where the expected-gain line is 0 kg.
+-- The rates the line rises by and the red/green colouring of the points are
+-- drawn outside these functions.
+
+
+chartVisits : AssembledData -> List ( NominalDate, PrenatalMeasurements )
+chartVisits assembled =
+    generateAllNurseEncountersData False assembled
+        |> List.map (\data -> ( data.startDate, data.measurements ))
+
+
+healthyStartChart : AssembledData -> Maybe WeightGainChartData
+healthyStartChart assembled =
+    weightGainChartData True assembled (chartVisits assembled)
+
+
+chartWithoutHealthyStart : AssembledData -> Maybe WeightGainChartData
+chartWithoutHealthyStart assembled =
+    weightGainChartData False assembled (chartVisits assembled)
+
+
+{-| Reported 36 kg, booked 20 weeks ago at 45 kg, then weighed 48 kg 10 weeks
+ago and 50.5 kg today.
+-}
+reportedUnderBookingWeight : AssembledData
+reportedUnderBookingWeight =
+    todaysVisit
+        [ earlierVisit 20 [ reportedPrePregnancyWeight (Just 36), weighed ( 45, 23 ) ]
+        , earlierVisit 10 [ weighed ( 48, 23 ) ]
+        ]
+        [ weighed ( 50.5, 23 ) ]
+
+
+weightGainChartDataTest : Test
+weightGainChartDataTest =
+    describe "Progress report weight gain chart: points, table gains and line start"
+        [ describe "With Healthy Start on, each visit's gain, on the chart and in the table, is her weight at that visit minus her booking weight. The booking visit shows 0 kg."
+            [ test "reported 36 kg, booking 45 kg, then 48 kg and 50.5 kg: the chart's gains are 0, 3 and 5.5 kg" <|
+                \_ ->
+                    healthyStartChart reportedUnderBookingWeight
+                        |> Maybe.map .points
+                        |> Expect.equal (Just [ ( 70, 0 ), ( 140, 3 ), ( 210, 5.5 ) ])
+            , test "reported 36 kg, booking 45 kg: the table's gains are measured from 45 kg" <|
+                \_ ->
+                    healthyStartChart reportedUnderBookingWeight
+                        |> Maybe.map .baselineWeight
+                        |> Expect.equal (Just 45)
+            , -- The reported weight is over the booking weight, which put the
+              -- booking point below 0 kg, off the chart.
+              test "reported 45 kg, booking 36 kg, then 40.5 kg: the booking visit is at 0 kg, not below it" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 36, 23 ) ( 40.5, 23 )
+                        |> healthyStartChart
+                        |> Maybe.map (\data -> ( data.baselineWeight, data.points ))
+                        |> Expect.equal (Just ( 36, [ ( 70, 0 ), ( 140, 4.5 ), ( 210, 4.5 ) ] ))
+            , test "booked today, reported 36 kg, booking 45 kg: today's visit is the only point, at 0 kg" <|
+                \_ ->
+                    bookedToday (Just 36) ( 45, 23 )
+                        |> healthyStartChart
+                        |> Maybe.map (\data -> ( data.baselineWeight, data.points ))
+                        |> Expect.equal (Just ( 45, [ ( 210, 0 ) ] ))
+            , -- The visit 10 weeks ago had no Nutrition Assessment: no weight,
+              -- so no gain to plot for it.
+              test "a visit with no Nutrition Assessment has no point; the others are measured from the booking weight" <|
+                \_ ->
+                    todaysVisit
+                        [ earlierVisit 20 [ reportedPrePregnancyWeight (Just 36), weighed ( 45, 23 ) ]
+                        , earlierVisit 10 []
+                        ]
+                        [ weighed ( 48, 23 ) ]
+                        |> healthyStartChart
+                        |> Maybe.map .points
+                        |> Expect.equal (Just [ ( 70, 0 ), ( 210, 3 ) ])
+            ]
+        , describe "With Healthy Start on, the expected-gain line starts at 0 kg in the week of her booking visit."
+            [ test "booked at 10 weeks: the line starts on day 70" <|
+                \_ ->
+                    healthyStartChart reportedUnderBookingWeight
+                        |> Maybe.map .lineStartDays
+                        |> Expect.equal (Just 70)
+            , test "pre-pregnancy weight not known, booked at 10 weeks: the line starts on day 70" <|
+                \_ ->
+                    bookedEarlier Nothing ( 45, 23 ) ( 48, 23 )
+                        |> healthyStartChart
+                        |> Maybe.map .lineStartDays
+                        |> Expect.equal (Just 70)
+            , test "booked today, at 30 weeks: the line starts on day 210" <|
+                \_ ->
+                    bookedToday (Just 36) ( 45, 23 )
+                        |> healthyStartChart
+                        |> Maybe.map .lineStartDays
+                        |> Expect.equal (Just 210)
+            , -- Booked on day 73, in week 10 (days 70 to 76). Either the
+              -- booking day or the first day of its week is within the
+              -- criterion; a later day, or LMP, is not.
+              test "booked at 10 weeks and 3 days: the line starts in that week, on day 70 to 73" <|
+                \_ ->
+                    todaysVisit
+                        [ visitOn (Date.add Date.Days 3 (weeksBefore 20)) [ reportedPrePregnancyWeight (Just 36), weighed ( 45, 23 ) ]
+                        , earlierVisit 10 [ weighed ( 48, 23 ) ]
+                        ]
+                        [ weighed ( 50.5, 23 ) ]
+                        |> healthyStartChart
+                        |> Maybe.map .lineStartDays
+                        |> Maybe.withDefault -1
+                        |> Expect.all [ Expect.atLeast 70, Expect.atMost 73 ]
+            , -- The rates are drawn outside the chart data; this pins the
+              -- values the drawing is given, in kg a day.
+              test "from there it rises 23.5 g a day for any part before 13 weeks, then 73 g a day (severely undernourished at booking) or 60 g a day" <|
+                \_ ->
+                    [ PrePregnancyUnderWeight, PrePregnancyNormal ]
+                        |> List.map weightGainStandardsByPrePregnancyClassificationHealthyStart
+                        |> Expect.equal [ ( 0.0235, 0.073 ), ( 0.0235, 0.06 ) ]
+            ]
+        , describe "With Healthy Start on, the reported pre-pregnancy weight plays no part: the chart shows when none was reported, and its points do not change with it."
+            [ test "no pre-pregnancy weight reported: the chart shows, measured from the booking weight" <|
+                \_ ->
+                    bookedEarlier Nothing ( 45, 23 ) ( 48, 23 )
+                        |> healthyStartChart
+                        |> Maybe.map (\data -> ( data.baselineWeight, data.points ))
+                        |> Expect.equal (Just ( 45, [ ( 70, 0 ), ( 140, 3 ), ( 210, 3 ) ] ))
+            , test "the chart is the same whether she reported 36 kg, 45 kg, 60 kg or nothing" <|
+                \_ ->
+                    [ Just 36, Just 45, Just 60, Nothing ]
+                        |> List.map (\reported -> bookedEarlier reported ( 45, 23 ) ( 48, 23 ) |> healthyStartChart |> Maybe.map (\data -> ( data.baselineWeight, data.points )))
+                        |> Expect.equal (List.repeat 4 (Just ( 45, [ ( 70, 0 ), ( 140, 3 ), ( 210, 3 ) ] )))
+            , test "booked today: the chart is the same whether she reported 36 kg or nothing" <|
+                \_ ->
+                    [ Just 36, Nothing ]
+                        |> List.map (\reported -> bookedToday reported ( 45, 23 ) |> healthyStartChart |> Maybe.map (\data -> ( data.baselineWeight, data.points )))
+                        |> Expect.equal (List.repeat 2 (Just ( 45, [ ( 210, 0 ) ] )))
+            ]
+        , describe "Without Healthy Start, the chart and the table do not change: the gains still come from the reported pre-pregnancy weight, with the line starting at LMP."
+            [ test "reported 45 kg, booking 36 kg: gains from 45 kg, the booking point at -9 kg, the line from day 0" <|
+                \_ ->
+                    bookedEarlier (Just 45) ( 36, 23 ) ( 45, 23 )
+                        |> chartWithoutHealthyStart
+                        |> Expect.equal
+                            (Just
+                                { baselineWeight = 45
+                                , lineStartDays = 0
+                                , points = [ ( 70, -9 ), ( 140, 0 ), ( 210, 0 ) ]
+                                }
+                            )
+            , test "reported 36 kg, booking 45 kg: gains from 36 kg, the line from day 0" <|
+                \_ ->
+                    chartWithoutHealthyStart reportedUnderBookingWeight
+                        |> Expect.equal
+                            (Just
+                                { baselineWeight = 36
+                                , lineStartDays = 0
+                                , points = [ ( 70, 9 ), ( 140, 12 ), ( 210, 14.5 ) ]
+                                }
+                            )
+            , test "booked today, reported 45 kg, booking 36 kg: gains from 45 kg, the line from day 0" <|
+                \_ ->
+                    bookedToday (Just 45) ( 36, 23 )
+                        |> chartWithoutHealthyStart
+                        |> Expect.equal
+                            (Just
+                                { baselineWeight = 45
+                                , lineStartDays = 0
+                                , points = [ ( 210, -9 ) ]
+                                }
+                            )
+            , -- With no reported weight the first Nutrition Assessment weight
+              -- stands in for it, as it does today.
+              test "pre-pregnancy weight not known: gains from the first weighing, the line from day 0" <|
+                \_ ->
+                    bookedEarlier Nothing ( 36, 23 ) ( 45, 23 )
+                        |> chartWithoutHealthyStart
+                        |> Expect.equal
+                            (Just
+                                { baselineWeight = 36
+                                , lineStartDays = 0
+                                , points = [ ( 70, 0 ), ( 140, 9 ), ( 210, 9 ) ]
+                                }
+                            )
+            , test "pre-pregnancy weight not known and nothing weighed: no chart" <|
+                \_ ->
+                    todaysVisit [] [ reportedPrePregnancyWeight Nothing ]
+                        |> chartWithoutHealthyStart
+                        |> Expect.equal Nothing
             ]
         ]
