@@ -112,6 +112,9 @@ jobs:
           name: Run standalone upload text tests
           command: php server/hedley/modules/custom/hedley_restful/tests/run_upload_text_tests.php
       - run:
+          name: Run standalone sync incident type tests
+          command: php server/hedley/modules/custom/hedley_device/tests/run_incident_type_tests.php
+      - run:
           name: Run standalone Prenatal completion tests
           command: php server/hedley/modules/custom/hedley_reports/tests/run_prenatal_completion_tests.php
       - run:

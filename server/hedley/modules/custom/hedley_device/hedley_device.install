@@ -30,3 +30,18 @@ function hedley_device_create_sync_role() {
   $permissions = ['view revisions'];
   user_role_grant_permissions($sync_role->rid, $permissions);
 }
+
+/**
+ * Stores "Files upload" sync incidents under the key the device sends.
+ *
+ * Runs before the features revert, which silently skips dropping the old
+ * key while any incident holds it.
+ */
+function hedley_device_update_7002() {
+  foreach (['field_data_field_incident_type', 'field_revision_field_incident_type'] as $table) {
+    db_update($table)
+      ->fields(['field_incident_type_value' => 'file-upload'])
+      ->condition('field_incident_type_value', 'files-upload')
+      ->execute();
+  }
+}
