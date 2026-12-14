@@ -40,6 +40,11 @@ function hedley_chw_node_presave($node) {
   if ($error) {
     throw new Exception($error['message']);
   }
+
+  $error = hedley_chw_village_duplicate_error($node);
+  if ($error) {
+    throw new Exception($error['message']);
+  }
 }
 
 /**
@@ -54,6 +59,12 @@ function hedley_chw_node_validate($node, $form, &$form_state) {
   }
 
   $error = hedley_chw_village_address_error($node);
+  if ($error) {
+    form_set_error($error['field'], check_plain($error['message']));
+    return;
+  }
+
+  $error = hedley_chw_village_duplicate_error($node);
   if ($error) {
     form_set_error($error['field'], check_plain($error['message']));
   }
@@ -155,6 +166,20 @@ function hedley_chw_village_address_error($node) {
     ];
   }
 
+  return NULL;
+}
+
+/**
+ * Another published village at the same address as this one.
+ *
+ * @param object $node
+ *   The village node.
+ *
+ * @return array|null
+ *   The 'field' to show it on and a plain-text 'message', or NULL when there
+ *   is none to report.
+ */
+function hedley_chw_village_duplicate_error($node) {
   return NULL;
 }
 
