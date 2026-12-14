@@ -697,6 +697,7 @@ B-696	4	READY	LOW			91	Dashboard statistics: the family-planning donut counts re
 B-697	3	READY	LOW			94	Prenatal Treatment Review: saving one tab also stores a half-answered other tab, and its unanswered questions come back 
 B-698	4	READY	LOW			94	Group session Next Steps page: the disabled Save keeps its click handler, so an untouched Send to HC form can be saved f
 B-699	4	READY				95	Statistical Queries › Postnatal Care: "a dose recorded at both programmes counts once" has no test
+B-700	4	READY	LOW			96	Admin reports (Completion, Statistical Queries): the start date can be moved past the limit date, and the report then sh
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
