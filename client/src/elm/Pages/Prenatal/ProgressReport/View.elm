@@ -80,8 +80,7 @@ import Measurement.Utils
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Utils
     exposing
-        ( resolvePrePregnancyWeight
-        , respiratoryRateElevated
+        ( respiratoryRateElevated
         , viewVaccinationOverview
         , weightGainStandardsByPrePregnancyClassificationHealthyStart
         , weightGainStandardsPerPrePregnancyClassification
