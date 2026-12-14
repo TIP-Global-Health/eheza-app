@@ -2,10 +2,14 @@ module Pages.Utils.Test exposing (all)
 
 import Backend.Measurement.Utils exposing (muacValueForSite)
 import Expect
-import Pages.Utils exposing (dropLeadingMinus, muacUnitTransIdForSite, percentageOfTotal, setMuacValueForSite)
+import Pages.Utils exposing (dropLeadingMinus, muacUnitTransIdForSite, percentageOfTotal, saveButton, setMuacValueForSite)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (class, tag)
 import Translate
+import Translate.Model exposing (Language(..))
 
 
 muacValueForSiteTest : Test
@@ -130,10 +134,39 @@ dropLeadingMinusTest =
         ]
 
 
+type SaveMsg
+    = Save
+
+
+saveButtonTest : Test
+saveButtonTest =
+    describe "saveButton"
+        [ test "a greyed Save sends nothing when activated" <|
+            \_ ->
+                saveButton English False Save
+                    |> Query.fromHtml
+                    |> Event.simulate Event.click
+                    |> Event.toResult
+                    |> Expect.err
+        , test "a greyed Save is shown disabled" <|
+            \_ ->
+                saveButton English False Save
+                    |> Query.fromHtml
+                    |> Query.has [ tag "button", class "disabled" ]
+        , test "an active Save saves" <|
+            \_ ->
+                saveButton English True Save
+                    |> Query.fromHtml
+                    |> Event.simulate Event.click
+                    |> Event.expect Save
+        ]
+
+
 all : Test
 all =
     describe "Pages.Utils"
         [ percentageOfTotalTest
+        , saveButtonTest
         , dropLeadingMinusTest
         , muacValueForSiteTest
         , muacUnitTransIdForSiteTest

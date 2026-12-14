@@ -1,4 +1,4 @@
-module Pages.NextSteps.View exposing (view, viewSaveButton)
+module Pages.NextSteps.View exposing (view)
 
 import Activity.Utils exposing (generateNutritionAssessment)
 import AssocList as Dict
@@ -28,7 +28,7 @@ import Measurement.View
 import Pages.NextSteps.Model exposing (Model, Msg(..))
 import Pages.NextSteps.Utils exposing (nextStepsTasksCompletedFromTotal)
 import Pages.Nutrition.Activity.View exposing (warningPopup)
-import Pages.Utils exposing (resolveNextTask, tasksBarId, viewPersonDetails, viewTasksCount)
+import Pages.Utils exposing (resolveNextTask, saveButton, tasksBarId, viewPersonDetails, viewTasksCount)
 import RemoteData
 import Translate exposing (Language, translate)
 import Utils.Html exposing (viewModal)
@@ -202,7 +202,7 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                     nextTask =
                                         resolveNextTask task tasksCompletedFromTotalDict tasks
 
-                                    saveAction =
+                                    saveMsg =
                                         case task of
                                             NextStepsSendToHC ->
                                                 toSendToHCValueWithDefault sendToHCValue model.sendToHCForm
@@ -212,9 +212,8 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                                                 sendToHCId =
                                                                     Maybe.map Tuple.first sendToHC
                                                             in
-                                                            SaveSendToHC sendToHCId value nextTask |> onClick |> List.singleton
+                                                            SaveSendToHC sendToHCId value nextTask
                                                         )
-                                                    |> Maybe.withDefault []
 
                                             NextStepsHealthEducation ->
                                                 toHealthEducationValueWithDefault healthEducationValue model.healthEducationForm
@@ -224,9 +223,8 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                                                 healthEducationId =
                                                                     Maybe.map Tuple.first healthEducation
                                                             in
-                                                            SaveHealthEducation healthEducationId value nextTask |> onClick |> List.singleton
+                                                            SaveHealthEducation healthEducationId value nextTask
                                                         )
-                                                    |> Maybe.withDefault []
 
                                             NextStepContributingFactors ->
                                                 toContributingFactorsValueWithDefault contributingFactorsValue model.contributingFactorsForm
@@ -236,9 +234,8 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                                                 contributingFactorsId =
                                                                     Maybe.map Tuple.first contributingFactors
                                                             in
-                                                            SaveContributingFactors contributingFactorsId value nextTask |> onClick |> List.singleton
+                                                            SaveContributingFactors contributingFactorsId value nextTask
                                                         )
-                                                    |> Maybe.withDefault []
 
                                             NextStepFollowUp ->
                                                 let
@@ -256,11 +253,11 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                                                 followUpId =
                                                                     Maybe.map Tuple.first followUp
                                                             in
-                                                            SaveFollowUp followUpId value nextTask |> onClick |> List.singleton
+                                                            SaveFollowUp followUpId value nextTask
                                                         )
-                                                    |> Maybe.withDefault []
                                 in
-                                viewSaveButton language (tasksCompleted /= totalTasks) saveAction
+                                div [ class "actions next-steps" ]
+                                    [ saveButton language (tasksCompleted == totalTasks) (Maybe.withDefault NoOp saveMsg) ]
                             )
                             activeTask
                             |> Maybe.withDefault emptyNode
@@ -278,23 +275,3 @@ viewNextStepsContent language currentDate zscores childId session db model =
                     ]
                 ]
             )
-
-
-{-| The Next Steps Save button. A greyed button still fires from the keyboard,
-so while disabled it gets no save action.
--}
-viewSaveButton : Language -> Bool -> List (Attribute msg) -> Html msg
-viewSaveButton language disabled saveAction =
-    let
-        action =
-            if disabled then
-                []
-
-            else
-                saveAction
-    in
-    div [ class "actions next-steps" ]
-        [ button
-            (classList [ ( "ui fluid primary button", True ), ( "disabled", disabled ) ] :: action)
-            [ text <| translate language Translate.Save ]
-        ]
