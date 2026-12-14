@@ -677,14 +677,15 @@ test.describe('Nurse: Prenatal Healthy Start', () => {
     await completeExamination(page, { weight: '62' });
 
     // The weight-gain chart has a point per nurse visit with a weight. The
-    // Healthy Start chart has two red bands and no yellow; the standard one
-    // has four red and two yellow.
+    // Healthy Start chart has one red and one green zone, from booking, and no
+    // yellow; the standard one has four red and two yellow.
     const report = await openReport(page, 'prenatal');
     const weightGain = report.locator('.weight-gain-info');
     await expect(weightGain).toBeVisible();
     await expect(weightGain.locator('table')).toBeVisible();
     const chart = weightGain.locator('svg');
-    await expect(chart.locator('.red-area')).toHaveCount(2);
+    await expect(chart.locator('.red-area')).toHaveCount(1);
+    await expect(chart.locator('.green-area')).toHaveCount(1);
     await expect(chart.locator('.yellow-area')).toHaveCount(0);
     await expect(chart.locator('circle')).toHaveCount(2);
     await closeReport(page, 'prenatal');
