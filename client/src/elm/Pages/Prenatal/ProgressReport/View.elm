@@ -1704,6 +1704,7 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
                             if isHealthyStart then
                                 viewWeightGainForEGAHealthyStart language
                                     (weightGainStandardsByPrePregnancyClassificationHealthyStart prePregnancyClassification)
+                                    data.lineStartDays
                                     data.points
 
                             else

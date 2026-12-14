@@ -10,7 +10,7 @@ import Html exposing (..)
 import List.Extra
 import Maybe.Extra
 import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
-import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
+import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveBookingWeightWithDate, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
 import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
@@ -207,37 +207,45 @@ weightGainChartClassification zscores isHealthyStart assembled =
         |> resolvePrePregnancyClassification zscores isHealthyStart assembled
 
 
-{-| The weight gain chart's points, from the nurse visits given oldest first,
-and where its expected-gain line starts. Nothing when there is no weight to
-measure gains from.
+{-| The weight gain chart's points, from nurse visits oldest first, and where its
+line starts. Under Healthy Start both come from the booking weight.
 -}
 weightGainChartData : Bool -> AssembledData -> List ( NominalDate, PrenatalMeasurements ) -> Maybe WeightGainChartData
 weightGainChartData isHealthyStart assembled allNurseEncountersData =
-    resolvePrePregnancyWeight assembled
-        |> Maybe.map
-            (\weight ->
-                let
-                    baselineWeight =
-                        weightValueFunc weight
+    let
+        daysSinceLmp date =
+            Maybe.map (\lmpDate -> diffDays lmpDate date) assembled.globalLmpDate
 
-                    points =
-                        Maybe.map
-                            (\lmpDate ->
-                                List.filterMap
-                                    (\( date, measurements ) ->
-                                        getMeasurementValueFunc measurements.nutrition
-                                            |> Maybe.map
-                                                (\value ->
-                                                    ( diffDays lmpDate date, weightValueFunc value.weight - baselineWeight )
-                                                )
-                                    )
-                                    allNurseEncountersData
-                            )
-                            assembled.globalLmpDate
-                            |> Maybe.withDefault []
-                in
-                { baselineWeight = baselineWeight
-                , lineStartDays = 0
-                , points = points
-                }
-            )
+        -- The weight gains are measured from, and the day the line starts.
+        baseline =
+            if isHealthyStart then
+                resolveBookingWeightWithDate assembled
+                    |> Maybe.map
+                        (\( date, weight ) ->
+                            ( weight, daysSinceLmp date |> Maybe.withDefault 0 )
+                        )
+
+            else
+                resolvePrePregnancyWeight assembled
+                    |> Maybe.map (\weight -> ( weight, 0 ))
+    in
+    Maybe.map
+        (\( weight, lineStartDays ) ->
+            let
+                baselineWeight =
+                    weightValueFunc weight
+            in
+            { baselineWeight = baselineWeight
+            , lineStartDays = lineStartDays
+            , points =
+                List.filterMap
+                    (\( date, measurements ) ->
+                        Maybe.map2
+                            (\days value -> ( days, weightValueFunc value.weight - baselineWeight ))
+                            (daysSinceLmp date)
+                            (getMeasurementValueFunc measurements.nutrition)
+                    )
+                    allNurseEncountersData
+            }
+        )
+        baseline
