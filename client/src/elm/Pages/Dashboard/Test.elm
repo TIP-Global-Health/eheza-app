@@ -541,7 +541,7 @@ followUpsTotalsTest =
 
         totals selectedDate followUps =
             getFollowUpsTotals selectedDate
-                (resolveDayAfterSelectedDate selectedDate)
+                selectedDate
                 db
                 villageId
                 followUps

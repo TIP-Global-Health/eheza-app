@@ -1177,8 +1177,11 @@ filterVillageFollowUpsBefore limitDate db villageId allFollowUps =
 
 
 getFollowUpsTotals : NominalDate -> NominalDate -> ModelIndexedDb -> VillageId -> FollowUpMeasurements -> ( Int, Int, Int )
-getFollowUpsTotals currentDate limitDate db villageId allFollowUps =
+getFollowUpsTotals currentDate selectedDate db villageId allFollowUps =
     let
+        limitDate =
+            resolveDayAfterSelectedDate selectedDate
+
         followUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
@@ -1216,8 +1219,11 @@ getAcuteIllnessFollowUpsBreakdownByDiagnosis :
     -> VillageId
     -> FollowUpMeasurements
     -> ( Int, Int, Int )
-getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate limitDate db villageId allFollowUps =
+getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate selectedDate db villageId allFollowUps =
     let
+        limitDate =
+            resolveDayAfterSelectedDate selectedDate
+
         followUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
