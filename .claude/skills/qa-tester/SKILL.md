@@ -178,8 +178,8 @@ against the report's text before scoping from it.
    only that tree, and other sessions share it. Starting a run is the go-ahead to take it;
    stop only if the `git status` below shows changes you did not make. Do not
    check the PR branch out: a branch older than this skill swaps the skill's own files.
-   Overlay only the files the PR changes, and unstage them, because the `Stop` hook commits
-   whatever is staged:
+   Overlay only the files the PR changes, and unstage them, so that no other session's
+   commit picks them up:
 
    ```bash
    b=origin/<branch>; git fetch -q origin "${b#origin/}"

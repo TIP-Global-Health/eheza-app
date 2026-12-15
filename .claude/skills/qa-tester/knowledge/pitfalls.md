@@ -144,12 +144,12 @@ to driving through the Chrome extension are in `chrome-extension.md`.
   conditions that show each row's screen (`expect…Task` in the module's `Utils.elm`)
   against the state the earlier rows leave, and order the rows, or split fixtures, to suit.
 
-## Staged files ride along with the hook's bookkeeping commit
+## Staged files ride along with the next commit
 
 - **Symptom:** `git checkout <ref> -- <files>` put a PR's files in the main tree — and in
   the index.
 - **Wrong conclusion:** working-tree changes stay local until someone commits them.
-- **Rule:** the `Stop` hook runs `git commit`, which takes everything staged. After any
+- **Rule:** a plain `git commit` by any session takes everything staged. After any
   checkout of paths, `git reset -q -- <files>` before the turn ends.
 
 ## Backdating a visit leaves its measurements dated today
