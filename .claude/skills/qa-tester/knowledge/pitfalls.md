@@ -1572,3 +1572,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a loop extracting five frames stopped with exit 1 and printed nothing (PR #2699).
 - **Wrong conclusion:** the frames were not written.
 - **Rule:** `qa.sh frame` prints the bare PNG path, not JSON. Read its output as it is.
+
+## A redirect after `cd` into the main tree (met again)
+
+- **Symptom:** a heredoc `cat > scenario.js` in a call that had moved to the main tree wrote the file there; the runner then reported it missing (PR #2705).
+- **Wrong conclusion:** the write had failed.
+- **Rule:** the same pit. In every heredoc, give the target as `$D/<file>` with the scratchpad path, and run `git status --short` after any call that writes files.

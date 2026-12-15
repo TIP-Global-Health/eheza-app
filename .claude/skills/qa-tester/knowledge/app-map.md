@@ -756,7 +756,7 @@ flag simply does not appear.
 - From the main menu, an in-app jump to `#well-child-encounter/<uuid>` (location.hash) showed a spinner for a
   minute. Reach the visit through its participant page.
 - Child Scorecard offers Vaccination History only after NCDA is saved
-  (`h.childScoreboard.completeNCDA`), and only while the history shows the child behind.
+  (`h.childScoreboard.completeNCDA`), and only while the history shows the child behind. End Encounter stays disabled until it is done; the NCDA is stored either way.
 - Saving Vaccination History's last tab opens the progress report. An earlier dose is entered with Yes, `h.common.setDate(page, date, '.ui.form.vaccination .form-input.date')`,
   then `.update.actions` Save; the tab then asks about the next dose. The participant page's Child Scorecard Encounter reopens today's open visit (wait ~5 s first).
 - **NCDA Antenatal Care step with recorded visits** needs a child linked to a pregnancy (`field_newborn`) that has prenatal
@@ -1032,6 +1032,10 @@ flag simply does not appear.
 - Scope menus: `.page-content select.select-input` in order, then the button in `.actions` (Load Data; the Scoreboard's is Generate Report). The Scoreboard menu is
   `/admin/reports/aggregated-ncda` (Province, District, … ; a district is enough). Its data is empty until
   `ddev drush scr profiles/hedley/modules/custom/hedley_ncda/scripts/generate-data-for-all.php` runs (~20 s, 338 children on 2026-12-03).
+  The province option reads "Umujyi wa kigali". The year arrows are `.year-selector svg` (first = previous year), the year `.year-selector .label`.
+  One child: `hedley_ncda_calculate_aggregated_data_for_person(node_load($nid, NULL, TRUE))`. Its `edd_date` is the pregnancy's (`field_newborn`)
+  `field_expected_date_concluded`, else the birth date; a CHW postpartum-only pregnancy has no EDD. "Iron during pregnancy" is
+  `ncda.pane1.row2`, true only for "taken it as per guidance" Yes.
 - Sign in with `h.reports.drupalLogin(page)`. Pick the report with the first `select.select-input`
   (`prenatal-contacts` is ANC Contact), then `h.reports.setDateRange`. Read rows with
   `h.reports.readPrenatalContactsTable` and `findSimpleRow`.
@@ -1070,7 +1074,8 @@ flag simply does not appear.
   Published `#edit-status` behind the "Publishing options" vertical tab. No title field: the title is "<village> at <cell>" as typed. Errors: `.messages.error`, the field `input.error`.
   Every new village, draft or not, gets "<title> CHW group" (Groups list) holding its residents. Unpublishing needs super user mode. Since #2699 a published village's address (case ignored, any centre) is refused.
 - Village fixtures: Umujyi wa Kigali › Gasabo › Jali › Nyabuliba (Nyaburira, Rubona, Byimana, Kirehe, Nyarurembo, Mataba), Agateko › Byimana, Buhiza › Gatare, Nkusi, Nyakabungo are on the
-  location list and have no residents. PR #2699's develop twins (Nyaburira ×3 + draft, Kirehe ×2) stay there.
+  location list. PR #2699's develop twins (Nyaburira ×3 + draft, Kirehe ×2) stay there. Since PR #2705, Nyabuliba's Nyaburira, Kirehe, Byimana and Nyarurembo
+  each hold one QA child (`E2ETest Qa2705…`); Rubona, Mataba and the others have no residents.
 
 ## HealthyStart dashboards (admin)
 
