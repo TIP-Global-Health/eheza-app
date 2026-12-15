@@ -532,7 +532,7 @@ B-531	1	IMPLEMENTED	MED	2454	2455	48	Nutrition malnutrition assessment reads the
 B-532	3	IMPLEMENTED	MED-LOW	2454	2455	48	Immunisation history across a child's DUPLICATE participants (two of the same programme type, B-195): Well Child reads t
 B-533	4	READY	LOW			48	Statistical Queries ANC tables and the Dashboard pregnancy counts count PARTICIPANTS, not pregnancies: a woman with two 
 B-534	2	IMPLEMENTED	MED-LOW	2466	2467	48	Healthy Start gestational weight gain: the expected-gain window runs from the previous weight's SAVE date, not its visit
-B-535	4	READY	LOW			48	`dateMeasured` is the save date, read as the clinical date, ×5: (a) NCDA "malnutrition treatment" pairs referral with as
+B-535	4	READY	LOW			48	`dateMeasured` is the save date, read as the clinical date, ×6: (a) NCDA "malnutrition treatment" pairs referral with as
 B-536	1	IMPLEMENTED	MED	2454	2455	48	Individual encounters, read side: every reader of a person's participant takes ONE participant of the type (`List.head` 
 B-537	3	IMPLEMENTED	MED-LOW	2458	2459	48	Individual encounters, repair: ≈ 2,500 accumulated duplicate participants for the one-per-person types (nutrition 1,197 
 B-538	3	READY	MED-LOW			48	HIV and Tuberculosis: a person can hold two OPEN participants (B-195 race), and nothing merges them
