@@ -1223,6 +1223,20 @@ generateBeneficiariesTableFiguresTest =
                         Boys
                         [ beneficiary 1 (Date.fromCalendarDate 2025 Time.Sep 10) (Date.fromCalendarDate 2026 Time.Feb 5) ]
                         |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            , test "a child born on the 31st turns 6 months on the last day of a shorter last month" <|
+                \_ ->
+                    -- Last month is February, which ends on the 28th.
+                    tableFigures (Date.fromCalendarDate 2026 Time.Mar 15)
+                        LastMonth
+                        Boys
+                        [ beneficiary 1 (Date.fromCalendarDate 2025 Time.Aug 31) (Date.fromCalendarDate 2026 Time.Feb 5) ]
+                        |> Expect.equal (allRows [ 0, 1, 0, 0 ])
+            , test "the same holds at 9 months, while 12 months are reached on the birthday" <|
+                \_ ->
+                    [ Date.fromCalendarDate 2025 Time.May 31, Date.fromCalendarDate 2025 Time.Mar 1, Date.fromCalendarDate 2025 Time.Feb 28 ]
+                        |> List.indexedMap (\index birthDate -> beneficiary index birthDate (Date.fromCalendarDate 2026 Time.Feb 5))
+                        |> tableFigures (Date.fromCalendarDate 2026 Time.Mar 15) LastMonth Boys
+                        |> Expect.equal (allRows [ 0, 0, 2, 1 ])
             , test "girls are placed the same way, and boys are left out of their figures" <|
                 \_ ->
                     let

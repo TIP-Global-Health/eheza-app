@@ -54,6 +54,7 @@ import Backend.Measurement.Model
         )
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NCDEncounter.Types exposing (NCDDiagnosis(..))
+import Backend.Person.Utils exposing (ageInMonthsReached)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..))
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Backend.PrenatalEncounter.Utils exposing (isNurseEncounter)
@@ -61,7 +62,7 @@ import Backend.Village.Utils exposing (resolveVillageResidents)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), WellChildEncounterType(..), ecdMilestoneWarnings, hasWarningFrom)
 import Date exposing (Unit(..), isBetween)
 import EverySet
-import Gizra.NominalDate exposing (NominalDate, isDiffTruthy, toLastDayOfMonth)
+import Gizra.NominalDate exposing (NominalDate, toLastDayOfMonth)
 import List.Extra
 import Maybe.Extra exposing (isJust)
 import Measurement.Model exposing (VaccinationProgressDict)
@@ -1646,19 +1647,16 @@ generateBeneficiariesTableFigures currentDate model stats currentPeriodStats mal
 
         countByAgeGroup children =
             let
-                childrenOfGender =
+                ages =
                     applyGenderFilter model children
+                        |> List.map (\child -> ageInMonthsReached child.birthDate periodEndDate)
             in
-            [ \{ months } -> months <= 5
-            , \{ months } -> months >= 6 && months <= 8
-            , \{ months } -> months >= 9 && months <= 11
-            , \{ months } -> months >= 12
+            [ \months -> months <= 5
+            , \months -> months >= 6 && months <= 8
+            , \months -> months >= 9 && months <= 11
+            , \months -> months >= 12
             ]
-                |> List.map
-                    (\isInGroup ->
-                        List.filter (\child -> isDiffTruthy child.birthDate periodEndDate isInGroup) childrenOfGender
-                            |> List.length
-                    )
+                |> List.map (\isInGroup -> List.Extra.count isInGroup ages)
     in
     { total = countByAgeGroup totalBeneficiaries
     , new = countByAgeGroup currentPeriodStats.childrenBeneficiaries
