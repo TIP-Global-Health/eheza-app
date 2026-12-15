@@ -1669,17 +1669,17 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *   - 'second day': only on the second day of the 12 months.
    *
    * All 13 months of every figure are compared, so a value that shows up at
-   * another month fails too. Dates are taken at noon, so that no timezone
-   * moves them to another day.
+   * another month fails too. Measurements are dated at midnight, as devices
+   * send them.
    */
   protected function assertCaseManagementMonthOfGroupAndIndividualMeasurements() {
     $this->resetHealthCenter();
 
     $month = date('n') - 11;
     $year = date('Y');
-    $earlier_day = mktime(12, 0, 0, $month, 0, $year);
-    $first_day = mktime(12, 0, 0, $month, 1, $year);
-    $second_day = mktime(12, 0, 0, $month, 2, $year);
+    $earlier_day = mktime(0, 0, 0, $month, 0, $year);
+    $first_day = mktime(0, 0, 0, $month, 1, $year);
+    $second_day = mktime(0, 0, 0, $month, 2, $year);
     $first_month = (int) date('n', $first_day);
 
     $earlier = [
