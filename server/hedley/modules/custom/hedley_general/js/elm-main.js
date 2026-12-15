@@ -23211,8 +23211,7 @@ var $author$project$Pages$Scoreboard$Utils$monthsSinceMonthOf = F2(
 	});
 var $author$project$Pages$Scoreboard$Utils$isPregnancyMonth = F2(
 	function (eddDate, targetDateForMonth) {
-		var ageInMonths = A2($author$project$Pages$Scoreboard$Utils$monthsSinceMonthOf, eddDate, targetDateForMonth);
-		var monthsBeforeDelivery = -ageInMonths;
+		var monthsBeforeDelivery = A2($author$project$Pages$Scoreboard$Utils$monthsSinceMonthOf, targetDateForMonth, eddDate);
 		return (monthsBeforeDelivery > 0) && (monthsBeforeDelivery < 10);
 	});
 var $author$project$Pages$Scoreboard$Model$IronDuringPregnancy = {$: 'IronDuringPregnancy'};
