@@ -979,6 +979,19 @@ flag simply does not appear.
   `.month-selector .label`; previous month is `span.icon-back:not(.rotate-180)`, next is `.rotate-180`.
 - Sub-pages: Antenatal Care / Child Nutrition / Acute Illness / Group Education buttons; Acute
   Illness has Overview / COVID-19 / Malaria / Gastro in `.page-filters`.
+- Nurse Child Nutrition: main menu `.icon-task-dashboards` → `.page-filters button` "Child Nutrition" (charts page) → "Filters" → modal select Program Type (All, FBF, PMTCT,
+  Sorwathe, ACHI, Community) → CLOSE. The statistics page (`.dashboards-links .ui.segment.stats`, below the charts) shows only with FBF: period buttons "This month" /
+  "Last month" (`button.primary.ui.button`, `inactive` when off), cards, then `.fbf-beneficiaries table` (Total / New / Missed session / Malnourished × 0-5, 6-8, 9-11, 12-25) with
+  Boys / Girls `.dashboard-filter`. Community adds a village select.
+- FBF beneficiaries come from `pmtct_participant` nodes of FBF groups: `memberSince` is the node's `created` timestamp, graduation its `field_expected` value2. Setting
+  `node.created` (`db_update`) moves a child's joining day; clear `sync_children_beneficiaries_stats_4*`, `sync_session_attendance_stats_4*` and `sync_case_management_stats_4*`
+  (`cache_clear_all(<prefix>, 'cache', TRUE)`) before `hedley_stats_calculate_stats_for_health_center(4)`. A missed session is a FBF member with no measurement at any session
+  of the month (`expected_date` = the month's 1st); malnourished last month is the case management month's z-score ≤ −2 or MUAC ≤ 12.5.
+- The device's `statistics` row (`dbSync.statistics`) holds `children_beneficiaries.<program>` (`birth_date`, `created`, `graduation_date`), `missed_sessions`,
+  `case_management.this_year.<program>` (z-scores by month number) and `stats_generated_date`: enough to work out a table's expected counts in the page.
+- Monthly charts (Total Beneficiaries, Incidence): percentages of that month's beneficiaries; the axis is 1.2 × the largest bar. Local FBF data starts in November 2026, so
+  every earlier month logs `<rect> … "NaNpx"` console errors (40 per visit, any build). To weigh a child at a past month's session, the membership's `field_expected` start
+  must be before that day, or Attendance does not list the mother.
 
 ## Stock Management
 
