@@ -3378,10 +3378,11 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
  *   The number of the calendar month (1 - 12), or 13 for the month before them.
  */
 function hedley_stats_resolve_case_management_month($date, $extend, $now) {
-  $one_day = 24 * 60 * 60;
   $date_as_timestamp = strtotime($date);
 
-  if ($extend && $date_as_timestamp < strtotime("last day of -1 year", $now) + $one_day) {
+  // The 12 months start at midnight of their first day. On any day of December
+  // 2026, that is 1 January 2026, 00:00.
+  if ($extend && $date_as_timestamp < strtotime('midnight first day of -11 months', $now)) {
     return 13;
   }
 
