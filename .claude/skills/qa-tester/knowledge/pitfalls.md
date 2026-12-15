@@ -1596,3 +1596,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the first plan dropped the monthly-chart row: with FBF data only in November, the November bar is always the full height (PR #2706).
 - **Wrong conclusion:** a denominator change cannot be seen on the charts locally.
 - **Rule:** the axis is 1.2 × the largest value, so a change shows in the axis labels and in every other bar's height. Compare the tabs where another month has a bar (MUAC: December) and read rect heights against `340 × value / (1.2 × max)`.
+
+## A `drush scr` argument with a space in it
+
+- **Symptom:** a recorded step setting `14675=2026-11-30 00:00:00` failed with "Missing bundle property"; the first half had already saved a date (PR #2708), and the video was thrown away.
+- **Wrong conclusion:** the script got one argument per pair.
+- **Rule:** `execSync` passes the line to a shell, so a space splits the value. Write values without spaces (`2026-11-30T00:00:00`, replaced in the PHP), and read the server rows after any failed edit.
+
+## A fix row whose PR side shows "no change"
+
+- **Symptom:** the PR's video of tests 1–4 showed the November cards the same before and after the server edit, which is the expected result (PR #2708).
+- **Wrong conclusion:** the video proves the edit reached the tablet. An edit that never arrived looks the same.
+- **Rule:** when the PR's value must not move, put the tablet's stored record on screen after the sync (a fixed `div` with the `shards` values), and keep the develop run, where the value does move.
+
+## Counting a Dashboard figure in a village with history
+
+- **Symptom:** none here; caught while planning (PR #2708). Akanduga's figures hold dozens of earlier runs' follow-ups, so a count of 12 cannot say which child it holds.
+- **Wrong conclusion:** a before/after difference on a busy village attributes each fixture.
+- **Rule:** give the CHW an empty village of the same centre (app-map, Dashboards) so each figure counts only the run's people, and keep the busy village for hold rows.

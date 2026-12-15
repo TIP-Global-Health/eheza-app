@@ -948,6 +948,9 @@ flag simply does not appear.
   - The CHW Dashboard's Case Management "Acute Illness" card counts the same entries as the Acute Illness pane (`generateAcuteIllnessFollowUpEntries`). The Akanduga pane lists entries in name order.
 - Tapping YES on an entry sets that follow-up's `field_date_concluded`, which takes the entry off
     the pane. Clearing it on the server and syncing lists the entry again.
+- The server dates a resolution when the closing node arrives (`time()`, site time: `2026-12-15 14:53:09`), so a visit made on a shifted tablet date still resolves on the real day.
+  Starting a Home Visit, a later acute illness visit or a later CHW antenatal visit resolves it, with no activity saved. For another day, set the raw value with `$node->revision = TRUE` and `node_save`;
+  the device row's `date_concluded` follows after one sync. Main-menu Case Management icon: `.icon-task-case-management`; a CHW's filters start with All.
   - **Acute Illness (CHW, adult) → Acute Illness pane.** Fever + Chills; temperature 38.5;
     Malaria RDT positive, not pregnant → Uncomplicated Malaria; Next Steps: Coartem Yes and
     Follow Up "1 Day".
@@ -965,6 +968,10 @@ flag simply does not appear.
   statistics, open visits included. A change shows only after upload, the recalculation and a sync.
 - The Case Management cards (Acute Illness, Home Visit, Antenatal Care) and Malaria/Covid/GI
   "Currently in Care" come from follow-ups on the tablet. They change as soon as a visit saves.
+- Acute Illness page filters: Overview / COVID-19 / Malaria / Gastro. Malaria and Gastro show "Resolved Cases: Currently in Care" as `<resolved> : <in care>`; COVID-19 "Currently Under Care".
+  The chosen month stays across these pages and after `syncAndWait` returns to the Dashboard.
+- **An empty village for counting**: Buhara (163, Nyange) has no nutrition, acute illness or antenatal follow-ups. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
+  every Case Management figure starts at 0, so each counts only the run's people. Akanduga on 2026-12-15: December 14 / 12 / 17, November 14 / 10 / 17, Malaria in care 11.
 - Every other card, including the Antenatal Care page's With Danger Signs, comes from those
   server statistics. A new visit shows only after upload, the drush recalculation and a sync.
 - Each statistics section has its own cache (prenatal, NCD, …). After overlaying a change to a builder such as `hedley_stats_get_prenatal_data`,
