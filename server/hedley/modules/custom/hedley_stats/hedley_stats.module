@@ -3231,6 +3231,7 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
     return $cache_data;
   }
 
+  $now = time();
   $extend = ($period == HEDLEY_STATS_PERIOD_ONE_YEAR);
   $total_month = $extend ? 13 : 12;
 
@@ -3291,21 +3292,8 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
 
       $item['nutrition'] = $nutrition_per_person;
       foreach ($person as $type => $measurement) {
-        $one_day = 24 * 60 * 60;
         foreach ($measurement as $date => $values) {
-          // Get the date of the measurement in order to distribute them by
-          // months.
-          $date_as_timestamp = strtotime($date);
-          $month = date('n', $date_as_timestamp);
-
-          // When extend data flag is raised, meaning that we want
-          // to add one more month for current year, and if
-          // measurement was taken over a year ago,
-          // we set it at month 13. It's used to calculate the changes
-          // that took place at first month of current year period.
-          if ($extend && $date_as_timestamp < strtotime("last day of -1 year") + $one_day) {
-            $month = '13';
-          };
+          $month = hedley_stats_resolve_case_management_month($date, $extend, $now);
 
           foreach ($values as $field_name => $value) {
             // Some z-scores will not be present, when not all measurements
@@ -3372,6 +3360,32 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
   hedley_stats_handle_cache(HEDLEY_STATS_CACHE_SET, HEDLEY_STATS_SYNC_CASE_MANAGEMENT, $health_center_id, $period, $result);
 
   return $result;
+}
+
+/**
+ * Resolves the month a nutrition measurement is placed at.
+ *
+ * @param string $date
+ *   The date of the measurement.
+ * @param bool $extend
+ *   If TRUE, the data holds one more month before the 12 months of the year.
+ *   Its measurements are placed at month 13, and only used to tell which cases
+ *   are new at the first month.
+ * @param int $now
+ *   The time at which the statistics are calculated, as timestamp.
+ *
+ * @return int
+ *   The number of the calendar month (1 - 12), or 13 for the month before them.
+ */
+function hedley_stats_resolve_case_management_month($date, $extend, $now) {
+  $one_day = 24 * 60 * 60;
+  $date_as_timestamp = strtotime($date);
+
+  if ($extend && $date_as_timestamp < strtotime("last day of -1 year", $now) + $one_day) {
+    return 13;
+  }
+
+  return (int) date('n', $date_as_timestamp);
 }
 
 /**
