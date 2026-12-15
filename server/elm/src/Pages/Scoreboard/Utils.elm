@@ -5,18 +5,23 @@ import AssocList as Dict exposing (Dict)
 import Backend.Scoreboard.Model exposing (PatientData, VaccinationProgressDict, VaccineDose(..), VaccineType(..))
 import Backend.Scoreboard.Utils exposing (vaccineDoseToComparable)
 import Date exposing (Unit(..))
-import Gizra.NominalDate exposing (NominalDate, diffMonths, toLastDayOfMonth)
+import Gizra.NominalDate exposing (NominalDate, toLastDayOfMonth)
 import Pages.Scoreboard.Model exposing (ViewMode(..))
 import Round
 import Utils.NominalDate exposing (equalByYearAndMonth)
 
 
-{-| Whole calendar months from the month of the first date to the second.
-For example, 25 October 2024 to 21 October 2026 is 24.
+{-| Whole calendar months from the first date's month to the second date's
+month, negative when the second is earlier. For example, May 2024 to April 2024
+is -1.
 -}
 monthsSinceMonthOf : NominalDate -> NominalDate -> Int
 monthsSinceMonthOf from to =
-    diffMonths (Date.floor Date.Month from) to
+    let
+        monthIndex date =
+            Date.year date * 12 + Date.monthNumber date
+    in
+    monthIndex to - monthIndex from
 
 
 {-| For each type of vaccine, we generate next dose and administration date.

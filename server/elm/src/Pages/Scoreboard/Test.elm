@@ -308,6 +308,11 @@ monthsSinceMonthOfTest =
                 [ Date.fromCalendarDate 2026 Oct 21, Date.fromCalendarDate 2026 Sep 30, Date.fromCalendarDate 2024 Oct 1 ]
                     |> List.map (monthsSinceMonthOf (Date.fromCalendarDate 2024 Oct 25))
                     |> Expect.equal [ 24, 23, 0 ]
+        , test "counts back into earlier months, whatever the day of the month" <|
+            \_ ->
+                [ Date.fromCalendarDate 2024 Oct 31, Date.fromCalendarDate 2024 Sep 30, Date.fromCalendarDate 2024 Sep 1, Date.fromCalendarDate 2023 Oct 31 ]
+                    |> List.map (monthsSinceMonthOf (Date.fromCalendarDate 2024 Oct 25))
+                    |> Expect.equal [ 0, -1, -1, -12 ]
         ]
 
 
@@ -320,6 +325,29 @@ pregnancyMonthTest =
             \_ -> Expect.equal False (isPregnancyMonth (Date.fromCalendarDate 2024 May 15) (Date.fromCalendarDate 2024 Jun 30))
         , test "a month a year before the EDD does not" <|
             \_ -> Expect.equal False (isPregnancyMonth (Date.fromCalendarDate 2024 May 15) (Date.fromCalendarDate 2023 May 31))
+        , test "the nine months before the EDD's month count, and no others" <|
+            \_ ->
+                -- Month columns from April 2023 to June 2024, each at its last day.
+                List.range 0 14
+                    |> List.map
+                        (\offset ->
+                            Date.add Months (offset + 1) (Date.fromCalendarDate 2023 Apr 1)
+                                |> Date.add Days -1
+                        )
+                    |> List.filter (isPregnancyMonth (Date.fromCalendarDate 2024 May 15))
+                    |> Expect.equal
+                        [ Date.fromCalendarDate 2023 Aug 31
+                        , Date.fromCalendarDate 2023 Sep 30
+                        , Date.fromCalendarDate 2023 Oct 31
+                        , Date.fromCalendarDate 2023 Nov 30
+                        , Date.fromCalendarDate 2023 Dec 31
+                        , Date.fromCalendarDate 2024 Jan 31
+                        , Date.fromCalendarDate 2024 Feb 29
+                        , Date.fromCalendarDate 2024 Mar 31
+                        , Date.fromCalendarDate 2024 Apr 30
+                        ]
+        , test "the current month counts when the EDD falls next month" <|
+            \_ -> Expect.equal True (isPregnancyMonth (Date.fromCalendarDate 2024 Jun 3) (Date.fromCalendarDate 2024 May 20))
         ]
 
 
