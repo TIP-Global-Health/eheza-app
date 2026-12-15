@@ -9,13 +9,14 @@ import Backend.IndividualEncounterParticipant.Model as IndividualEncounterPartic
 import Backend.IndividualEncounterParticipant.Utils exposing (concludeParticipant, resolveOpenParticipant)
 import Backend.Measurement.Model exposing (FollowUpMeasurements, FollowUpOption(..), FollowUpValue, Gender(..), LaboratoryTest(..), PrenatalAssesment(..))
 import Backend.Model exposing (emptyModelIndexedDb)
+import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
 import Backend.TuberculosisEncounter.Model exposing (TuberculosisEncounter)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
 import Date
 import EverySet
 import Expect
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, EncounterStartedToday(..), ImmunizationFollowUpItem)
-import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateHIVFollowUps, generateHIVParticipants, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday)
+import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateAcuteIllnessFollowUps, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday)
 import Pages.GlobalCaseManagement.View exposing (generateAcuteIllnessFollowUpEntries, generateImmunizationFollowUpEntries)
 import RemoteData
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
@@ -35,6 +36,7 @@ all =
         , generateAcuteIllnessFollowUpEntriesTests
         , generateImmunizationFollowUpEntriesTests
         , generateTuberculosisFollowUpsTests
+        , panesOfResolvedFollowUpsTests
         , resolveEncounterStartedTodayTests
         , resolveOpenParticipantTests
         , tuberculosisSuspectEntryTests
@@ -802,6 +804,130 @@ generateTuberculosisFollowUpsTests =
                     |> Dict.values
                     |> List.map (\item -> ( item.dateMeasured, item.encounterId ))
                     |> Expect.equal [ ( Date.fromCalendarDate 2026 Time.Jun 10, Just encounterId ) ]
+        ]
+
+
+{-| The Case Management page builds its panes from the follow ups that are
+open today. One resolved today, or before, has left every pane.
+-}
+panesOfResolvedFollowUpsTests : Test
+panesOfResolvedFollowUpsTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Jun 15
+
+        yesterday =
+            Date.fromCalendarDate 2026 Time.Jun 14
+
+        writtenOn =
+            Date.fromCalendarDate 2026 Time.Jun 1
+
+        participantId =
+            toEntityUuid "participant"
+
+        followUp value =
+            Dict.singleton (toEntityUuid "follow-up")
+                { dateMeasured = writtenOn
+                , nurse = Nothing
+                , healthCenter = Nothing
+                , participantId = toEntityUuid "person"
+                , deleted = False
+                , encounterId = Just <| toEntityUuid "encounter"
+                , value = value
+                }
+
+        loadedEncounter encounter =
+            Dict.singleton (toEntityUuid "encounter") (RemoteData.Success encounter)
+
+        db =
+            { emptyModelIndexedDb
+                | acuteIllnessEncounters = loadedEncounter (emptyAcuteIllnessEncounter participantId writtenOn 1 AcuteIllnessEncounterCHW Nothing)
+                , hivEncounters = loadedEncounter (HIVEncounter participantId writtenOn Nothing False Nothing)
+                , prenatalEncounters = loadedEncounter (emptyPrenatalEncounter participantId writtenOn ChwFirstEncounter Nothing)
+                , tuberculosisEncounters = loadedEncounter (TuberculosisEncounter participantId writtenOn Nothing False Nothing)
+            }
+
+        options =
+            EverySet.singleton OneWeek
+
+        -- How many follow ups each pane holds today, when one was written for
+        -- each, and all were resolved on given date.
+        panes resolutionDate =
+            let
+                nutritionFollowUp =
+                    followUp { options = options, resolutionDate = resolutionDate, assesment = EverySet.empty }
+
+                nutritionPane followUps =
+                    generateNutritionFollowUps today followUps |> Dict.size
+            in
+            [ ( "Nutrition, from group sessions"
+              , nutritionPane { noFollowUps | nutritionGroup = nutritionFollowUp }
+              )
+            , ( "Nutrition, from Nutrition encounters"
+              , nutritionPane { noFollowUps | nutritionIndividual = nutritionFollowUp }
+              )
+            , ( "Nutrition, from Well Child encounters"
+              , nutritionPane { noFollowUps | wellChild = nutritionFollowUp }
+              )
+            , ( "Acute Illness"
+              , generateAcuteIllnessFollowUps today
+                    db
+                    { noFollowUps
+                        | acuteIllness =
+                            followUp { options = options, resolutionDate = resolutionDate, diagnosis = Nothing }
+                    }
+                    |> Dict.size
+              )
+            , ( "Antenatal"
+              , generatePrenatalFollowUps today
+                    db
+                    { noFollowUps
+                        | prenatal =
+                            followUp { options = options, resolutionDate = resolutionDate, assesment = AssesmentNormalPregnancy }
+                    }
+                    |> Dict.size
+              )
+            , ( "Immunization"
+              , generateImmunizationFollowUps today
+                    { noFollowUps
+                        | nextVisit =
+                            followUp
+                                { immunisationDate = Nothing
+                                , asapImmunisationDate = Just (Date.fromCalendarDate 2026 Time.Jun 8)
+                                , pediatricVisitDate = Nothing
+                                , resolutionDate = resolutionDate
+                                }
+                    }
+                    |> Dict.size
+              )
+            , ( "Tuberculosis"
+              , generateTuberculosisFollowUps today
+                    db
+                    { noFollowUps | tuberculosis = followUp (FollowUpValue options resolutionDate) }
+                    Dict.empty
+                    |> Tuple.first
+                    |> Dict.size
+              )
+            , ( "HIV"
+              , generateHIVFollowUps today db { noFollowUps | hiv = followUp (FollowUpValue options resolutionDate) }
+                    |> Dict.size
+              )
+            ]
+
+        expectOnEveryPane count resolutionDate =
+            panes resolutionDate
+                |> Expect.equal (List.map (\( pane, _ ) -> ( pane, count )) (panes Nothing))
+    in
+    describe "The Case Management page does not change"
+        [ test "a follow-up resolved today is on no pane" <|
+            \_ ->
+                expectOnEveryPane 0 (Just today)
+        , test "a follow-up resolved yesterday is on no pane" <|
+            \_ ->
+                expectOnEveryPane 0 (Just yesterday)
+        , test "a follow-up still open is on its pane" <|
+            \_ ->
+                expectOnEveryPane 1 Nothing
         ]
 
 

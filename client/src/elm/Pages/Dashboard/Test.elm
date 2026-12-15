@@ -6,9 +6,11 @@ import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), 
 import Backend.Dashboard.Decoder exposing (decodeDashboardStatsRaw, decodePrenatalDataItem)
 import Backend.Dashboard.Encoder exposing (encodeDashboardStatsRaw)
 import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, DashboardStatsRaw, NutritionStatus(..), NutritionValue, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, SPVDataItem, SPVEncounterDataItem)
-import Backend.IndividualEncounterParticipant.Model exposing (DeliveryLocation(..), IndividualEncounterParticipantOutcome(..), PregnancyOutcome(..))
-import Backend.Measurement.Model exposing (DangerSign(..), FollowUpOption(..), Gender(..), PrenatalAssesment(..), ReferToFacilitySign(..), SendToHCSign(..))
-import Backend.Model exposing (emptyModelIndexedDb)
+import Backend.Entities exposing (AcuteIllnessEncounterId, IndividualEncounterParticipantId, PersonId, PrenatalEncounterId, VillageId)
+import Backend.HomeVisitEncounter.Model exposing (emptyHomeVisitEncounter)
+import Backend.IndividualEncounterParticipant.Model exposing (DeliveryLocation(..), IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), PregnancyOutcome(..), emptyIndividualEncounterParticipant)
+import Backend.Measurement.Model exposing (AcuteIllnessFollowUpValue, DangerSign(..), FollowUpMeasurements, FollowUpOption(..), Gender(..), Measurement, NutritionFollowUpValue, PrenatalAssesment(..), PrenatalFollowUpValue, ReferToFacilitySign(..), SendToHCSign(..))
+import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), WellChildEncounterType(..))
 import Date
@@ -18,9 +20,9 @@ import Gizra.NominalDate exposing (NominalDate)
 import Json.Decode
 import Json.Encode
 import Pages.Dashboard.Model exposing (ECDStatus(..))
-import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
+import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
 import RemoteData
-import Restful.Endpoint exposing (toEntityUuid)
+import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
 import TestFixtures exposing (testPerson)
 import Time
@@ -435,115 +437,210 @@ dataItemMergeDuplicatesTest =
         ]
 
 
+
+-- FOLLOW UPS FIXTURES
+
+
+{-| A day of 2026, the year the follow ups scenarios take place in.
+-}
+date2026 : Time.Month -> Int -> NominalDate
+date2026 =
+    Date.fromCalendarDate 2026
+
+
+lastDayOfAugust : NominalDate
+lastDayOfAugust =
+    date2026 Time.Aug 31
+
+
+followUpsVillageId : VillageId
+followUpsVillageId =
+    toEntityUuid "village"
+
+
+followUpsPersonId : PersonId
+followUpsPersonId =
+    toEntityUuid "person"
+
+
+illnessId : IndividualEncounterParticipantId
+illnessId =
+    toEntityUuid "illness"
+
+
+pregnancyId : IndividualEncounterParticipantId
+pregnancyId =
+    toEntityUuid "pregnancy"
+
+
+{-| The visit of August 20, at which the August follow ups are written.
+-}
+augustVisit : EntityUuid a
+augustVisit =
+    toEntityUuid "august-visit"
+
+
+{-| The visit that comes after August, on the date given to `followUpsDb`.
+-}
+septemberVisit : EntityUuid a
+septemberVisit =
+    toEntityUuid "september-visit"
+
+
+{-| One resident, with an illness and a pregnancy. Each has a CHW visit on
+August 20, and another one on the given date.
+-}
+followUpsDb : NominalDate -> ModelIndexedDb
+followUpsDb dateOfSecondVisit =
+    let
+        acuteIllnessEncounters =
+            Dict.fromList
+                [ ( augustVisit, emptyAcuteIllnessEncounter illnessId (date2026 Time.Aug 20) 1 AcuteIllnessEncounterCHW Nothing )
+                , ( septemberVisit, emptyAcuteIllnessEncounter illnessId dateOfSecondVisit 2 AcuteIllnessEncounterCHW Nothing )
+                ]
+
+        prenatalEncounters =
+            Dict.fromList
+                [ ( augustVisit, emptyPrenatalEncounter pregnancyId (date2026 Time.Aug 20) ChwFirstEncounter Nothing )
+                , ( septemberVisit, emptyPrenatalEncounter pregnancyId dateOfSecondVisit ChwSecondEncounter Nothing )
+                ]
+    in
+    { emptyModelIndexedDb
+        | people = Dict.singleton followUpsPersonId (RemoteData.Success testPerson)
+        , peopleInVillage =
+            Dict.singleton followUpsVillageId
+                (RemoteData.Success (Dict.singleton followUpsPersonId testPerson))
+        , acuteIllnessEncounters = Dict.map (\_ encounter -> RemoteData.Success encounter) acuteIllnessEncounters
+        , acuteIllnessEncountersByParticipant = Dict.singleton illnessId (RemoteData.Success acuteIllnessEncounters)
+        , prenatalEncounters = Dict.map (\_ encounter -> RemoteData.Success encounter) prenatalEncounters
+        , prenatalEncountersByParticipant = Dict.singleton pregnancyId (RemoteData.Success prenatalEncounters)
+    }
+
+
+followUpMeasurement : String -> NominalDate -> Maybe encounterId -> value -> ( EntityUuid a, Measurement encounterId value )
+followUpMeasurement id dateMeasured encounterId value =
+    ( toEntityUuid id
+    , { dateMeasured = dateMeasured
+      , nurse = Nothing
+      , healthCenter = Nothing
+      , participantId = followUpsPersonId
+      , deleted = False
+      , encounterId = encounterId
+      , value = value
+      }
+    )
+
+
+{-| An open nutrition follow up. It can stand for one written at a group
+session, at a Nutrition encounter or at a Well Child encounter.
+-}
+nutritionFollowUp : String -> NominalDate -> FollowUpOption -> ( EntityUuid a, Measurement encounterId NutritionFollowUpValue )
+nutritionFollowUp id dateMeasured option =
+    followUpMeasurement id
+        dateMeasured
+        Nothing
+        { options = EverySet.singleton option
+        , resolutionDate = Nothing
+        , assesment = EverySet.empty
+        }
+
+
+acuteIllnessFollowUp : String -> NominalDate -> AcuteIllnessEncounterId -> ( EntityUuid a, Measurement AcuteIllnessEncounterId AcuteIllnessFollowUpValue )
+acuteIllnessFollowUp id dateMeasured encounterId =
+    followUpMeasurement id
+        dateMeasured
+        (Just encounterId)
+        { options = EverySet.singleton OneWeek
+        , resolutionDate = Nothing
+        , diagnosis = Just DiagnosisMalariaUncomplicated
+        }
+
+
+prenatalFollowUp : String -> NominalDate -> PrenatalEncounterId -> ( EntityUuid a, Measurement PrenatalEncounterId PrenatalFollowUpValue )
+prenatalFollowUp id dateMeasured encounterId =
+    followUpMeasurement id
+        dateMeasured
+        (Just encounterId)
+        { options = EverySet.singleton OneWeek
+        , resolutionDate = Nothing
+        , assesment = AssesmentNormalPregnancy
+        }
+
+
+{-| The given follow up, resolved on the given date, or left open.
+-}
+withResolution :
+    Maybe NominalDate
+    -> ( id, Measurement encounterId { value | resolutionDate : Maybe NominalDate } )
+    -> ( id, Measurement encounterId { value | resolutionDate : Maybe NominalDate } )
+withResolution resolutionDate ( id, followUp ) =
+    let
+        value =
+            followUp.value
+    in
+    ( id, { followUp | value = { value | resolutionDate = resolutionDate } } )
+
+
+noFollowUps : FollowUpMeasurements
+noFollowUps =
+    { nutritionGroup = Dict.empty
+    , nutritionIndividual = Dict.empty
+    , acuteIllness = Dict.empty
+    , prenatal = Dict.empty
+    , wellChild = Dict.empty
+    , tuberculosis = Dict.empty
+    , hiv = Dict.empty
+    , traceContacts = Dict.empty
+    , prenatalLabs = Dict.empty
+    , ncdLabs = Dict.empty
+    , nextVisit = Dict.empty
+    }
+
+
+{-| A follow up for each of the Home Visit, Acute Illness and Antenatal Care
+cards, all written on the same date, and all with the same resolution. One
+written after August belongs to the later visit.
+-}
+followUpOnEachCard : NominalDate -> Maybe NominalDate -> FollowUpMeasurements
+followUpOnEachCard dateMeasured resolutionDate =
+    let
+        visit =
+            if Date.compare dateMeasured lastDayOfAugust == GT then
+                septemberVisit
+
+            else
+                augustVisit
+    in
+    { noFollowUps
+        | acuteIllness =
+            Dict.fromList
+                [ acuteIllnessFollowUp "acute-illness" dateMeasured visit
+                    |> withResolution resolutionDate
+                ]
+        , nutritionIndividual =
+            Dict.fromList
+                [ nutritionFollowUp "nutrition" dateMeasured OneWeek
+                    |> withResolution resolutionDate
+                ]
+        , prenatal =
+            Dict.fromList
+                [ prenatalFollowUp "prenatal" dateMeasured visit
+                    |> withResolution resolutionDate
+                ]
+    }
+
+
 {-| The Case Management cards count the follow ups that were open on the
 selected date: a past month's last day, or today for the current month.
 -}
 followUpsTotalsTest : Test
 followUpsTotalsTest =
     let
-        date =
-            Date.fromCalendarDate 2026
-
-        villageId =
-            toEntityUuid "village"
-
-        personId =
-            toEntityUuid "person"
-
-        illnessId =
-            toEntityUuid "illness"
-
-        pregnancyId =
-            toEntityUuid "pregnancy"
-
-        augustVisit =
-            toEntityUuid "august-visit"
-
-        septemberVisit =
-            toEntityUuid "september-visit"
-
-        acuteIllnessEncounters =
-            Dict.fromList
-                [ ( augustVisit, emptyAcuteIllnessEncounter illnessId (date Time.Aug 20) 1 AcuteIllnessEncounterCHW Nothing )
-                , ( septemberVisit, emptyAcuteIllnessEncounter illnessId (date Time.Sep 10) 2 AcuteIllnessEncounterCHW Nothing )
-                ]
-
-        prenatalEncounters =
-            Dict.fromList
-                [ ( augustVisit, emptyPrenatalEncounter pregnancyId (date Time.Aug 20) ChwFirstEncounter Nothing )
-                , ( septemberVisit, emptyPrenatalEncounter pregnancyId (date Time.Sep 10) ChwSecondEncounter Nothing )
-                ]
-
-        db =
-            { emptyModelIndexedDb
-                | people = Dict.singleton personId (RemoteData.Success testPerson)
-                , peopleInVillage =
-                    Dict.singleton villageId
-                        (RemoteData.Success (Dict.singleton personId testPerson))
-                , acuteIllnessEncounters = Dict.map (\_ encounter -> RemoteData.Success encounter) acuteIllnessEncounters
-                , acuteIllnessEncountersByParticipant = Dict.singleton illnessId (RemoteData.Success acuteIllnessEncounters)
-                , prenatalEncounters = Dict.map (\_ encounter -> RemoteData.Success encounter) prenatalEncounters
-                , prenatalEncountersByParticipant = Dict.singleton pregnancyId (RemoteData.Success prenatalEncounters)
-            }
-
-        measurement id dateMeasured encounterId value =
-            ( toEntityUuid id
-            , { dateMeasured = dateMeasured
-              , nurse = Nothing
-              , healthCenter = Nothing
-              , participantId = personId
-              , deleted = False
-              , encounterId = encounterId
-              , value = value
-              }
-            )
-
-        nutritionFollowUp id dateMeasured option =
-            measurement id
-                dateMeasured
-                Nothing
-                { options = EverySet.singleton option
-                , resolutionDate = Nothing
-                , assesment = EverySet.empty
-                }
-
-        acuteIllnessFollowUp id dateMeasured encounterId =
-            measurement id
-                dateMeasured
-                (Just encounterId)
-                { options = EverySet.singleton OneWeek
-                , resolutionDate = Nothing
-                , diagnosis = Just DiagnosisMalariaUncomplicated
-                }
-
-        prenatalFollowUp id dateMeasured encounterId =
-            measurement id
-                dateMeasured
-                (Just encounterId)
-                { options = EverySet.singleton OneWeek
-                , resolutionDate = Nothing
-                , assesment = AssesmentNormalPregnancy
-                }
-
-        noFollowUps =
-            { nutritionGroup = Dict.empty
-            , nutritionIndividual = Dict.empty
-            , acuteIllness = Dict.empty
-            , prenatal = Dict.empty
-            , wellChild = Dict.empty
-            , tuberculosis = Dict.empty
-            , hiv = Dict.empty
-            , traceContacts = Dict.empty
-            , prenatalLabs = Dict.empty
-            , ncdLabs = Dict.empty
-            , nextVisit = Dict.empty
-            }
-
         totals selectedDate followUps =
             getFollowUpsTotals selectedDate
                 selectedDate
-                db
-                villageId
+                (followUpsDb (date2026 Time.Sep 10))
+                followUpsVillageId
                 followUps
 
         homeVisits selectedDate nutritionFollowUps =
@@ -552,29 +649,26 @@ followUpsTotalsTest =
                     totals selectedDate { noFollowUps | nutritionIndividual = Dict.fromList nutritionFollowUps }
             in
             nutrition
-
-        lastDayOfAugust =
-            date Time.Aug 31
     in
     describe "getFollowUpsTotals"
         [ test "Home Visit counts a follow up written during the selected past month" <|
             \_ ->
-                homeVisits lastDayOfAugust [ nutritionFollowUp "august" (date Time.Aug 20) OneMonth ]
+                homeVisits lastDayOfAugust [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneMonth ]
                     |> Expect.equal 1
         , test "Home Visit does not count a follow up written after the selected past month" <|
             \_ ->
-                homeVisits lastDayOfAugust [ nutritionFollowUp "september" (date Time.Sep 10) OneDay ]
+                homeVisits lastDayOfAugust [ nutritionFollowUp "september" (date2026 Time.Sep 10) OneDay ]
                     |> Expect.equal 0
         , test "Home Visit counts the child when a later follow up falls due before the past month's own" <|
             \_ ->
                 homeVisits lastDayOfAugust
-                    [ nutritionFollowUp "august" (date Time.Aug 20) OneMonth
-                    , nutritionFollowUp "september" (date Time.Sep 10) OneDay
+                    [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneMonth
+                    , nutritionFollowUp "september" (date2026 Time.Sep 10) OneDay
                     ]
                     |> Expect.equal 1
         , test "Home Visit counts a follow up written today on the first day of the month" <|
             \_ ->
-                homeVisits (date Time.Oct 1) [ nutritionFollowUp "today" (date Time.Oct 1) OneDay ]
+                homeVisits (date2026 Time.Oct 1) [ nutritionFollowUp "today" (date2026 Time.Oct 1) OneDay ]
                     |> Expect.equal 1
         , test "Acute Illness counts an illness followed up in the past month, although a later visit followed it up again" <|
             \_ ->
@@ -582,8 +676,8 @@ followUpsTotalsTest =
                     { noFollowUps
                         | acuteIllness =
                             Dict.fromList
-                                [ acuteIllnessFollowUp "august" (date Time.Aug 20) augustVisit
-                                , acuteIllnessFollowUp "september" (date Time.Sep 10) septemberVisit
+                                [ acuteIllnessFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                                , acuteIllnessFollowUp "september" (date2026 Time.Sep 10) septemberVisit
                                 ]
                     }
                     |> Expect.equal ( 0, 1, 0 )
@@ -593,11 +687,486 @@ followUpsTotalsTest =
                     { noFollowUps
                         | prenatal =
                             Dict.fromList
-                                [ prenatalFollowUp "august" (date Time.Aug 20) augustVisit
-                                , prenatalFollowUp "september" (date Time.Sep 10) septemberVisit
+                                [ prenatalFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                                , prenatalFollowUp "september" (date2026 Time.Sep 10) septemberVisit
                                 ]
                     }
                     |> Expect.equal ( 0, 0, 1 )
+        ]
+
+
+{-| August is selected, in the middle of October. The cards show what was
+still open when August ended, so a follow up resolved on September 1 counts,
+just like one resolved on September 2, or never.
+-}
+followUpsResolvedAroundMonthEndTest : Test
+followUpsResolvedAroundMonthEndTest =
+    let
+        today =
+            date2026 Time.Oct 15
+
+        laterVisit =
+            date2026 Time.Sep 10
+
+        augustTotals db =
+            getFollowUpsTotals today lastDayOfAugust db followUpsVillageId
+
+        homeVisitsAt selectedDate followUps =
+            let
+                ( nutrition, _, _ ) =
+                    getFollowUpsTotals today selectedDate (followUpsDb laterVisit) followUpsVillageId followUps
+            in
+            nutrition
+
+        nutritionFollowUps list =
+            { noFollowUps | nutritionIndividual = Dict.fromList list }
+
+        firstOfSeptember =
+            date2026 Time.Sep 1
+
+        -- The resident had a Home Visit on given date.
+        dbWithHomeVisitOn startDate =
+            let
+                db =
+                    followUpsDb laterVisit
+
+                homeVisitsParticipantId =
+                    toEntityUuid "home-visits"
+            in
+            { db
+                | individualParticipantsByPerson =
+                    Dict.singleton followUpsPersonId
+                        (RemoteData.Success <|
+                            Dict.singleton homeVisitsParticipantId
+                                (emptyIndividualEncounterParticipant startDate followUpsPersonId HomeVisitEncounter (toEntityUuid "health-center"))
+                        )
+                , homeVisitEncountersByParticipant =
+                    Dict.singleton homeVisitsParticipantId
+                        (RemoteData.Success <|
+                            Dict.singleton (toEntityUuid "home-visit")
+                                (emptyHomeVisitEncounter homeVisitsParticipantId startDate Nothing)
+                        )
+            }
+
+        -- The illness and the pregnancy were both concluded on given date.
+        dbWithBothConcludedOn dateConcluded =
+            let
+                db =
+                    followUpsDb laterVisit
+
+                concluded encounterType =
+                    let
+                        participant =
+                            emptyIndividualEncounterParticipant (date2026 Time.Aug 20) followUpsPersonId encounterType (toEntityUuid "health-center")
+                    in
+                    RemoteData.Success
+                        { participant
+                            | endDate = Just dateConcluded
+                            , dateConcluded = Just dateConcluded
+                        }
+            in
+            { db
+                | individualParticipants =
+                    Dict.fromList
+                        [ ( illnessId, concluded AcuteIllnessEncounter )
+                        , ( pregnancyId, concluded AntenatalEncounter )
+                        ]
+            }
+    in
+    describe "getFollowUpsTotals, with August selected"
+        [ describe "A follow-up written in August and resolved on 1 September counts"
+            [ test "A nutrition follow-up written in August and resolved on 1 September counts in Home Visit" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneWeek
+                            |> withResolution (Just firstOfSeptember)
+                        ]
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 1, 0, 0 )
+            , test "A nutrition follow-up from a group session, resolved on 1 September, counts in Home Visit" <|
+                \_ ->
+                    { noFollowUps
+                        | nutritionGroup =
+                            Dict.fromList
+                                [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneWeek
+                                    |> withResolution (Just firstOfSeptember)
+                                ]
+                    }
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 1, 0, 0 )
+            , test "A nutrition follow-up from a Well Child encounter, resolved on 1 September, counts in Home Visit" <|
+                \_ ->
+                    { noFollowUps
+                        | wellChild =
+                            Dict.fromList
+                                [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneWeek
+                                    |> withResolution (Just firstOfSeptember)
+                                ]
+                    }
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 1, 0, 0 )
+            , test "The same holds for the Acute Illness card" <|
+                \_ ->
+                    { noFollowUps
+                        | acuteIllness =
+                            Dict.fromList
+                                [ acuteIllnessFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                                    |> withResolution (Just firstOfSeptember)
+                                ]
+                    }
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 1, 0 )
+            , test "The same holds for the Antenatal Care card" <|
+                \_ ->
+                    { noFollowUps
+                        | prenatal =
+                            Dict.fromList
+                                [ prenatalFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                                    |> withResolution (Just firstOfSeptember)
+                                ]
+                    }
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 0, 1 )
+            , test "It counts when the Dashboard is opened on 1 September, the day it was resolved" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just firstOfSeptember)
+                        |> getFollowUpsTotals firstOfSeptember lastDayOfAugust (followUpsDb laterVisit) followUpsVillageId
+                        |> Expect.equal ( 1, 1, 1 )
+            , test "It counts when it was written on 31 August, the last day of the month" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "august" lastDayOfAugust OneDay
+                            |> withResolution (Just firstOfSeptember)
+                        ]
+                        |> homeVisitsAt lastDayOfAugust
+                        |> Expect.equal 1
+            , test "It counts when it was written in an earlier month, as it was still open when August ended" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "july" (date2026 Time.Jul 20) OneMonth
+                            |> withResolution (Just firstOfSeptember)
+                        ]
+                        |> homeVisitsAt lastDayOfAugust
+                        |> Expect.equal 1
+            , test "It counts when the visit of 1 September that resolved it wrote a new follow-up" <|
+                \_ ->
+                    { noFollowUps
+                        | acuteIllness =
+                            Dict.fromList
+                                [ acuteIllnessFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                                    |> withResolution (Just firstOfSeptember)
+                                , acuteIllnessFollowUp "september" firstOfSeptember septemberVisit
+                                ]
+                        , nutritionIndividual =
+                            Dict.fromList
+                                [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneWeek
+                                    |> withResolution (Just firstOfSeptember)
+                                , nutritionFollowUp "september" firstOfSeptember OneDay
+                                ]
+                        , prenatal =
+                            Dict.fromList
+                                [ prenatalFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                                    |> withResolution (Just firstOfSeptember)
+                                , prenatalFollowUp "september" firstOfSeptember septemberVisit
+                                ]
+                    }
+                        |> augustTotals (followUpsDb firstOfSeptember)
+                        |> Expect.equal ( 1, 1, 1 )
+            , test "It counts when a Home Visit on 1 September resolved it" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneWeek
+                            |> withResolution (Just firstOfSeptember)
+                        ]
+                        |> augustTotals (dbWithHomeVisitOn firstOfSeptember)
+                        |> Expect.equal ( 1, 0, 0 )
+            , test "It counts when the illness or the pregnancy was concluded on 1 September" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just firstOfSeptember)
+                        |> augustTotals (dbWithBothConcludedOn firstOfSeptember)
+                        |> Expect.equal ( 1, 1, 1 )
+            , test "It counts once for the child, beside another follow-up resolved in August" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "resolved-in-august" (date2026 Time.Aug 10) OneDay
+                            |> withResolution (Just (date2026 Time.Aug 20))
+                        , nutritionFollowUp "resolved-in-september" (date2026 Time.Aug 20) OneWeek
+                            |> withResolution (Just firstOfSeptember)
+                        ]
+                        |> homeVisitsAt lastDayOfAugust
+                        |> Expect.equal 1
+            , test "A follow-up set to not needed does not count, although resolved on 1 September" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "august" (date2026 Time.Aug 20) FollowUpNotNeeded
+                            |> withResolution (Just firstOfSeptember)
+                        ]
+                        |> homeVisitsAt lastDayOfAugust
+                        |> Expect.equal 0
+            ]
+        , describe "The same holds at the end of other months"
+            [ test "with December of the previous year selected, resolved on 1 January" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "december" (Date.fromCalendarDate 2025 Time.Dec 20) OneWeek
+                            |> withResolution (Just (date2026 Time.Jan 1))
+                        ]
+                        |> homeVisitsAt (Date.fromCalendarDate 2025 Time.Dec 31)
+                        |> Expect.equal 1
+            , test "with February selected, resolved on 1 March" <|
+                \_ ->
+                    nutritionFollowUps
+                        [ nutritionFollowUp "february" (date2026 Time.Feb 20) OneWeek
+                            |> withResolution (Just (date2026 Time.Mar 1))
+                        ]
+                        |> homeVisitsAt (date2026 Time.Feb 28)
+                        |> Expect.equal 1
+            ]
+        , describe "A follow-up resolved on 31 August or earlier does not count"
+            [ test "A follow-up resolved on 31 August does not count" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just lastDayOfAugust)
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 0, 0 )
+            , test "A follow-up resolved on 30 August does not count" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just (date2026 Time.Aug 30))
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 0, 0 )
+            , test "A follow-up resolved on the day it was written does not count" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just (date2026 Time.Aug 20))
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 0, 0 )
+            , test "A nutrition follow-up from a group session or a Well Child encounter, resolved on 31 August, does not count" <|
+                \_ ->
+                    { noFollowUps
+                        | nutritionGroup =
+                            Dict.fromList
+                                [ nutritionFollowUp "group" (date2026 Time.Aug 20) OneWeek
+                                    |> withResolution (Just lastDayOfAugust)
+                                ]
+                        , wellChild =
+                            Dict.fromList
+                                [ nutritionFollowUp "well-child" (date2026 Time.Aug 20) OneWeek
+                                    |> withResolution (Just lastDayOfAugust)
+                                ]
+                    }
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 0, 0 )
+            ]
+        , describe "A follow-up resolved on 2 September or later, or still open, counts"
+            [ test "A follow-up resolved on 2 September counts" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just (date2026 Time.Sep 2))
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 1, 1, 1 )
+            , test "A follow-up resolved later than 2 September counts" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) (Just (date2026 Time.Oct 14))
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 1, 1, 1 )
+            , test "A follow-up still open counts" <|
+                \_ ->
+                    followUpOnEachCard (date2026 Time.Aug 20) Nothing
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 1, 1, 1 )
+            ]
+        , describe "A follow-up written on or after 1 September does not count"
+            [ test "A follow-up written on 1 September does not count while still open" <|
+                \_ ->
+                    followUpOnEachCard firstOfSeptember Nothing
+                        |> augustTotals (followUpsDb firstOfSeptember)
+                        |> Expect.equal ( 0, 0, 0 )
+            , test "A follow-up written and resolved on 1 September does not count" <|
+                \_ ->
+                    followUpOnEachCard firstOfSeptember (Just firstOfSeptember)
+                        |> augustTotals (followUpsDb firstOfSeptember)
+                        |> Expect.equal ( 0, 0, 0 )
+            , test "A follow-up written on 1 September and resolved later does not count" <|
+                \_ ->
+                    followUpOnEachCard firstOfSeptember (Just (date2026 Time.Sep 10))
+                        |> augustTotals (followUpsDb firstOfSeptember)
+                        |> Expect.equal ( 0, 0, 0 )
+            , test "A follow-up written later in September does not count" <|
+                \_ ->
+                    followUpOnEachCard laterVisit Nothing
+                        |> augustTotals (followUpsDb laterVisit)
+                        |> Expect.equal ( 0, 0, 0 )
+            ]
+        , test "no follow-ups count as 0 on every card" <|
+            \_ ->
+                augustTotals (followUpsDb laterVisit) noFollowUps
+                    |> Expect.equal ( 0, 0, 0 )
+        ]
+
+
+{-| The Covid, Malaria and GI "in care" figures of the Acute Illness dashboard
+pages, with August selected in the middle of October. They follow the same
+dates as the Case Management cards.
+-}
+acuteIllnessInCareTest : Test
+acuteIllnessInCareTest =
+    let
+        secondVisit =
+            date2026 Time.Sep 10
+
+        firstOfSeptember =
+            date2026 Time.Sep 1
+
+        withDiagnosis diagnosis ( id, followUp ) =
+            let
+                value =
+                    followUp.value
+            in
+            ( id, { followUp | value = { value | diagnosis = diagnosis } } )
+
+        inCareWithDb db followUps =
+            getAcuteIllnessFollowUpsBreakdownByDiagnosis (date2026 Time.Oct 15)
+                lastDayOfAugust
+                db
+                followUpsVillageId
+                { noFollowUps | acuteIllness = Dict.fromList followUps }
+
+        -- What the pages show for an illness of given diagnosis, followed up
+        -- at the visit of August 20.
+        inCare diagnosis resolutionDate =
+            inCareWithDb (followUpsDb secondVisit)
+                [ acuteIllnessFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                    |> withDiagnosis (Just diagnosis)
+                    |> withResolution resolutionDate
+                ]
+
+        -- Every diagnosis the three figures are made of.
+        diagnoses =
+            [ ( "Covid", DiagnosisCovid19Suspect, ( 1, 0, 0 ) )
+            , ( "complicated Malaria", DiagnosisMalariaComplicated, ( 0, 1, 0 ) )
+            , ( "uncomplicated Malaria", DiagnosisMalariaUncomplicated, ( 0, 1, 0 ) )
+            , ( "uncomplicated Malaria of a pregnant woman", DiagnosisMalariaUncomplicatedAndPregnant, ( 0, 1, 0 ) )
+            , ( "complicated GI", DiagnosisGastrointestinalInfectionComplicated, ( 0, 0, 1 ) )
+            , ( "uncomplicated GI", DiagnosisGastrointestinalInfectionUncomplicated, ( 0, 0, 1 ) )
+            ]
+
+        forEachDiagnosis label resolutionDate expected =
+            List.map
+                (\( name, diagnosis, figures ) ->
+                    test (name ++ ": " ++ label) <|
+                        \_ ->
+                            inCare diagnosis resolutionDate
+                                |> Expect.equal (expected figures)
+                )
+                diagnoses
+    in
+    describe "getAcuteIllnessFollowUpsBreakdownByDiagnosis, with August selected"
+        [ describe "A follow-up written in August and resolved on 1 September counts in the Covid, Malaria and GI \"in care\" figures" <|
+            forEachDiagnosis "a follow-up resolved on 1 September counts" (Just firstOfSeptember) identity
+        , describe "A follow-up resolved on 31 August does not count in the \"in care\" figures" <|
+            forEachDiagnosis "a follow-up resolved on 31 August does not count" (Just lastDayOfAugust) (always ( 0, 0, 0 ))
+        , describe "A follow-up resolved on 2 September counts in the \"in care\" figures" <|
+            forEachDiagnosis "a follow-up resolved on 2 September counts" (Just (date2026 Time.Sep 2)) identity
+        , describe "A follow-up still open counts in the \"in care\" figures" <|
+            forEachDiagnosis "a follow-up still open counts" Nothing identity
+        , test "a follow-up without a diagnosis, resolved on 1 September, counts by the diagnosis made at the visit" <|
+            \_ ->
+                let
+                    db =
+                        followUpsDb secondVisit
+
+                    diagnosedAtAugustVisit =
+                        Dict.map
+                            (\_ ->
+                                RemoteData.map
+                                    (Dict.map
+                                        (\id encounter ->
+                                            if id == augustVisit then
+                                                { encounter | diagnosis = DiagnosisCovid19Suspect }
+
+                                            else
+                                                encounter
+                                        )
+                                    )
+                            )
+                            db.acuteIllnessEncountersByParticipant
+                in
+                inCareWithDb { db | acuteIllnessEncountersByParticipant = diagnosedAtAugustVisit }
+                    [ acuteIllnessFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                        |> withDiagnosis Nothing
+                        |> withResolution (Just firstOfSeptember)
+                    ]
+                    |> Expect.equal ( 1, 0, 0 )
+        , test "an illness of another diagnosis, resolved on 1 September, is in none of the figures" <|
+            \_ ->
+                inCare DiagnosisFeverOfUnknownOrigin (Just firstOfSeptember)
+                    |> Expect.equal ( 0, 0, 0 )
+        , test "a follow-up resolved on 1 September counts when the visit that resolved it wrote a new one" <|
+            \_ ->
+                inCareWithDb (followUpsDb firstOfSeptember)
+                    [ acuteIllnessFollowUp "august" (date2026 Time.Aug 20) augustVisit
+                        |> withResolution (Just firstOfSeptember)
+                    , acuteIllnessFollowUp "september" firstOfSeptember septemberVisit
+                    ]
+                    |> Expect.equal ( 0, 1, 0 )
+        , test "a follow-up written on 1 September does not count, open or resolved later" <|
+            \_ ->
+                [ Nothing, Just firstOfSeptember, Just (date2026 Time.Sep 10) ]
+                    |> List.map
+                        (\resolutionDate ->
+                            inCareWithDb (followUpsDb firstOfSeptember)
+                                [ acuteIllnessFollowUp "september" firstOfSeptember septemberVisit
+                                    |> withResolution resolutionDate
+                                ]
+                        )
+                    |> Expect.equal (List.repeat 3 ( 0, 0, 0 ))
+        ]
+
+
+{-| With the current month selected, the selected date is today. A follow up
+resolved today is done with, so neither the cards nor the "in care" figures
+count it.
+-}
+followUpsOfCurrentMonthTest : Test
+followUpsOfCurrentMonthTest =
+    let
+        shownOn today resolutionDate =
+            let
+                figures func =
+                    func today today (followUpsDb (date2026 Time.Sep 10)) followUpsVillageId (followUpOnEachCard (date2026 Time.Aug 20) resolutionDate)
+            in
+            { cards = figures getFollowUpsTotals
+            , inCare = figures getAcuteIllnessFollowUpsBreakdownByDiagnosis
+            }
+
+        nothingShown =
+            { cards = ( 0, 0, 0 ), inCare = ( 0, 0, 0 ) }
+
+        allShown =
+            { cards = ( 1, 1, 1 ), inCare = ( 0, 1, 0 ) }
+    in
+    describe "With the current month selected"
+        [ test "a follow-up resolved today does not count" <|
+            \_ ->
+                shownOn (date2026 Time.Aug 25) (Just (date2026 Time.Aug 25))
+                    |> Expect.equal nothingShown
+        , test "a follow-up resolved today does not count on the last day of the month" <|
+            \_ ->
+                shownOn lastDayOfAugust (Just lastDayOfAugust)
+                    |> Expect.equal nothingShown
+        , test "a follow-up of last month resolved today does not count on the first day of the month" <|
+            \_ ->
+                shownOn (date2026 Time.Sep 1) (Just (date2026 Time.Sep 1))
+                    |> Expect.equal nothingShown
+        , test "a follow-up written and resolved today does not count" <|
+            \_ ->
+                shownOn (date2026 Time.Aug 20) (Just (date2026 Time.Aug 20))
+                    |> Expect.equal nothingShown
+        , test "a follow-up resolved yesterday does not count" <|
+            \_ ->
+                shownOn (date2026 Time.Aug 25) (Just (date2026 Time.Aug 24))
+                    |> Expect.equal nothingShown
+        , test "a follow-up still open counts" <|
+            \_ ->
+                shownOn (date2026 Time.Aug 25) Nothing
+                    |> Expect.equal allShown
         ]
 
 
@@ -1071,6 +1640,9 @@ all =
         , countCurrentlyPregnantWithDangerSignsForSelectedMonthTest
         , dataItemMergeDuplicatesTest
         , followUpsTotalsTest
+        , followUpsResolvedAroundMonthEndTest
+        , acuteIllnessInCareTest
+        , followUpsOfCurrentMonthTest
         , countHospitalReferralsForSelectedMonthTest
         , hospitalReferralsInSavedDataTest
         , previousThreeMonthsNewestFirstTest
