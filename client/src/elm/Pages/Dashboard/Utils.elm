@@ -1186,21 +1186,21 @@ getFollowUpsTotals currentDate selectedDate db villageId allFollowUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
         nutritionFollowUps =
-            generateNutritionFollowUps limitDate followUps
+            generateNutritionFollowUps selectedDate followUps
                 |> fillPersonName identity db
 
         nutritionEntries =
             generateNutritionFollowUpEntries limitDate nutritionFollowUps db
 
         acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps limitDate db followUps
+            generateAcuteIllnessFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         acuteIllnessEntries =
             generateAcuteIllnessFollowUpEntries currentDate limitDate acuteIllnessFollowUps db
 
         prenatalFollowUps =
-            generatePrenatalFollowUps limitDate db followUps
+            generatePrenatalFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         prenatalEntries =
@@ -1228,7 +1228,7 @@ getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate selectedDate db village
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
         acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps limitDate db followUps
+            generateAcuteIllnessFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         acuteIllnessEntries =
