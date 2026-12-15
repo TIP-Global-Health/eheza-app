@@ -615,7 +615,7 @@ B-614	3	IMPLEMENTED	LOW	2596	2601	B-573	NCD lab-results phase: when both phases 
 B-615	3	READY	LOW		2555	B-573	NCD initial phase: a pregnant woman with hypertension AND diabetes or renal complications is referred to ANC services on
 B-616	4	IMPLEMENTED	LOW	2657	2659	B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
 B-617	4	CLOSED	LOW			B-584	Completion report immunisations: two doses of one vaccine entered with the same date lose the last dose, so the next dos
-B-618	4	READY	LOW			B-584	Completion report (NCD): a recurrent test due 6 or 12 months after one done on the 29th–31st may not be expected on the 
+B-618	4	READY	LOW			B-584	Completion report: a whole-month count that spans a clock change can come out one month off for dates on the 1st, 30th o
 B-619	4	READY	LOW			B-584	Completion report (Prenatal): a tetanus dose the app offers at once because the last dose was before this pregnancy is n
 B-620	4	IMPLEMENTED	LOW	2597	2598	B-610	Photo measurements: a late-synced or edited OLDER photo measurement replaces the person's newer profile photo
 B-621	4	IMPLEMENTED	LOW	2617	2621	B-610	Group-session photo pages: a sync stage held there keeps sending its request every tick (a finished general download, a 
