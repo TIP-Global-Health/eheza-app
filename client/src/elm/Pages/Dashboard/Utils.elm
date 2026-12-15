@@ -11,6 +11,7 @@ import Backend.Dashboard.Model
         , CaseNutrition
         , CaseNutritionTotal
         , ChildScoreboardEncounterDataItem
+        , ChildrenBeneficiariesStats
         , DashboardStats
         , DashboardStatsRaw
         , EducationSessionData
@@ -1364,27 +1365,10 @@ generateTotalBeneficiariesMonthlyDuringPastYear currentDate stats =
         |> List.indexedMap
             (\index month ->
                 let
-                    maxJoinDate =
-                        Date.add Months (-1 * index) statsDate
-                            |> toLastDayOfMonth
-
-                    minGraduationDate =
-                        Date.add Months (-1 * index) statsDate
-                            |> Date.floor Date.Month
-
                     totalBeneficiaries =
                         stats.childrenBeneficiaries
-                            |> List.filterMap
-                                (\child ->
-                                    if
-                                        (Date.compare child.memberSince maxJoinDate == LT)
-                                            && (Date.compare minGraduationDate child.graduationDate == LT)
-                                    then
-                                        Just child.identifier
-
-                                    else
-                                        Nothing
-                                )
+                            |> List.filter (isBeneficiaryDuringMonth (Date.add Months (-1 * index) statsDate))
+                            |> List.map .identifier
                             -- We want to get unique participants.
                             |> EverySet.fromList
                             |> EverySet.size
@@ -1617,6 +1601,15 @@ filterStatsByPeriod fiterFunc currentDate period stats =
     }
 
 
+{-| Whether the child was a beneficiary during the month of the given date:
+joined by its last day, and did not graduate by its first day.
+-}
+isBeneficiaryDuringMonth : NominalDate -> ChildrenBeneficiariesStats -> Bool
+isBeneficiaryDuringMonth date child =
+    (Date.compare child.memberSince (toLastDayOfMonth date) /= GT)
+        && (Date.compare child.graduationDate (Date.floor Date.Month date) == GT)
+
+
 {-| The figures of the FBF Beneficiaries table. Each row lists the age groups
 from the youngest: 0-5, 6-8, 9-11 and 12-25 months.
 -}
@@ -1634,35 +1627,22 @@ generateBeneficiariesTableFigures :
         }
 generateBeneficiariesTableFigures currentDate model stats currentPeriodStats malnourished =
     let
+        -- The last day of the period, on which ages are taken: today, or the
+        -- last day of last month.
+        periodEndDate =
+            if model.period == LastMonth then
+                Date.add Months -1 currentDate
+                    |> toLastDayOfMonth
+
+            else
+                currentDate
+
         totalBeneficiaries =
-            case model.period of
-                ThisMonth ->
-                    let
-                        minGraduationDate =
-                            Date.floor Date.Month currentDate
-                    in
-                    stats.childrenBeneficiaries
-                        |> List.filter (\child -> Date.compare minGraduationDate child.graduationDate == LT)
+            if List.member model.period [ ThisMonth, LastMonth ] then
+                List.filter (isBeneficiaryDuringMonth periodEndDate) stats.childrenBeneficiaries
 
-                LastMonth ->
-                    let
-                        maxJoinDate =
-                            Date.add Months -1 currentDate
-                                |> toLastDayOfMonth
-
-                        minGraduationDate =
-                            Date.add Months -1 currentDate
-                                |> Date.floor Date.Month
-                    in
-                    stats.childrenBeneficiaries
-                        |> List.filter
-                            (\child ->
-                                (Date.compare child.memberSince maxJoinDate == LT)
-                                    && (Date.compare minGraduationDate child.graduationDate == LT)
-                            )
-
-                _ ->
-                    []
+            else
+                []
 
         countByAgeGroup children =
             let
@@ -1676,7 +1656,7 @@ generateBeneficiariesTableFigures currentDate model stats currentPeriodStats mal
             ]
                 |> List.map
                     (\isInGroup ->
-                        List.filter (\child -> isDiffTruthy child.birthDate currentDate isInGroup) childrenOfGender
+                        List.filter (\child -> isDiffTruthy child.birthDate periodEndDate isInGroup) childrenOfGender
                             |> List.length
                     )
     in
