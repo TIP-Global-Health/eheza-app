@@ -10,7 +10,7 @@ import Backend.Entities exposing (AcuteIllnessEncounterId, IndividualEncounterPa
 import Backend.HomeVisitEncounter.Model exposing (emptyHomeVisitEncounter)
 import Backend.IndividualEncounterParticipant.Model exposing (DeliveryLocation(..), IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), PregnancyOutcome(..), emptyIndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (AcuteIllnessFollowUpValue, DangerSign(..), FollowUpMeasurements, FollowUpOption(..), Gender(..), Measurement, NutritionFollowUpValue, PrenatalAssesment(..), PrenatalFollowUpValue, ReferToFacilitySign(..), SendToHCSign(..))
-import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
+import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), WellChildEncounterType(..))
 import Date
@@ -19,7 +19,8 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Json.Decode
 import Json.Encode
-import Pages.Dashboard.Model exposing (ECDStatus(..))
+import Pages.Dashboard.Fetch exposing (fetch)
+import Pages.Dashboard.Model exposing (ECDStatus(..), emptyModel)
 import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
@@ -1170,6 +1171,52 @@ followUpsOfCurrentMonthTest =
         ]
 
 
+{-| A Home Visit done in August answers the follow up, even when the server got
+it in September, and so marked the follow up as resolved then. The visit has to
+be loaded for that to show.
+-}
+fetchForSelectedMonthTest : Test
+fetchForSelectedMonthTest =
+    let
+        healthCenterId =
+            toEntityUuid "health-center"
+
+        followUps =
+            { noFollowUps
+                | nutritionIndividual =
+                    Dict.fromList
+                        [ nutritionFollowUp "august" (date2026 Time.Aug 20) OneWeek
+                            |> withResolution (Just (date2026 Time.Sep 1))
+                        ]
+            }
+
+        followUpsFor monthGap =
+            let
+                db =
+                    followUpsDb (date2026 Time.Sep 10)
+
+                model =
+                    emptyModel (Just followUpsVillageId)
+            in
+            fetch (date2026 Time.Oct 15)
+                healthCenterId
+                { db | followUpMeasurements = Dict.singleton healthCenterId (RemoteData.Success followUps) }
+                { model | monthGap = monthGap }
+    in
+    describe "Dashboard fetch"
+        [ test "loads the visits of a child whose follow up was open at the end of the selected month" <|
+            \_ ->
+                followUpsFor 2
+                    |> List.member (FetchIndividualEncounterParticipantsForPeople [ followUpsPersonId ])
+                    |> Expect.equal True
+        , test "does not load them when the follow up was resolved by the end of the selected month" <|
+            \_ ->
+                followUpsFor 1
+                    |> List.member (FetchIndividualEncounterParticipantsForPeople [ followUpsPersonId ])
+                    |> Expect.equal False
+        ]
+
+
 resolveDayAfterSelectedDateTest : Test
 resolveDayAfterSelectedDateTest =
     describe "resolveDayAfterSelectedDate"
@@ -1639,6 +1686,7 @@ all =
         , resolveECDStatusTest
         , countCurrentlyPregnantWithDangerSignsForSelectedMonthTest
         , dataItemMergeDuplicatesTest
+        , fetchForSelectedMonthTest
         , followUpsTotalsTest
         , followUpsResolvedAroundMonthEndTest
         , acuteIllnessInCareTest
