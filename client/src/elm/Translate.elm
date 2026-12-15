@@ -19329,8 +19329,8 @@ translationSet trans =
                     }
 
                 OutsideCareMedicationCoartem ->
-                    { english = "4 tablets by mouth 2x a day for 7 days"
-                    , kinyarwanda = Just "Kunywa ibinini 4 inshuro 2 ku munsi mu minsi 7"
+                    { english = "4 tablets by mouth 2x a day for 3 days"
+                    , kinyarwanda = Just "Kunywa ibinini 4 inshuro 2 ku munsi mu minsi 3"
                     , kirundi = Nothing
                     , somali = Nothing
                     }
