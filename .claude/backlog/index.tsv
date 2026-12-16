@@ -700,6 +700,7 @@ B-699	4	READY				95	Statistical Queries › Postnatal Care: "a dose recorded at 
 B-700	4	READY	LOW			96	Admin reports (Completion, Statistical Queries): the start date can be moved past the limit date, and the report then sh
 B-701	4	READY	LOW		2708	0	Follow-ups: the resolution date is the day the visit reached the server, not the day of the visit, so a past month on th
 B-702	4	READY	LOW			B-425	Prenatal Completion report: Speciality Care is never expected at a nurse's postpartum visit for a diagnosis made in preg
+B-703	3	READY	MED			0	Rwanda cron: the cleanup of the field cache reads the whole 9 GB table, so the hourly cron never finishes and web reques
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers

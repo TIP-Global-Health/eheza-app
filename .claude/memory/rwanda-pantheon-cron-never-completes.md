@@ -8,6 +8,8 @@ metadata:
   modified: 2026-12-08T13:22:09.572Z
 ---
 
+**Cause confirmed 2026-12-16 → backlog item B-703:** the `cache_field` delete in `hedley_general_cron`, caught running on live. The notes below are from before that.
+
 Observed 2026-12-08 on `ihangane.live`, across 48 h of logs:
 
 - **Pantheon's hourly job.** It runs `drush pantheon_cron 3600`, which runs cron only when `cron_last` is more than 1 h old. It never logged "Cron run completed" from 127.0.0.1.
