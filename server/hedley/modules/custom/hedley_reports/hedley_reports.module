@@ -9014,12 +9014,14 @@ function hedley_reports_prenatal_add_referral_activity_for_nurse(array $encounte
     $section_expected = FALSE;
     $previous_nurse_encounters_data = $encounter_data['previous_nurse_encounters_data'];
     foreach ($previous_nurse_encounters_data as $previous_encounter_data) {
-      // If not known as HIV positive, check by diagnosis.
+      $diabetes_diagnoses = hedley_reports_prenatal_diabetes_diagnoses();
       $triggering_diagnoses = array_merge(
         hedley_reports_prenatal_hypertensionlike_diagnoses(),
-        hedley_reports_prenatal_diabetes_diagnoses()
+        $diabetes_diagnoses
       );
-      if (hedley_reports_prenatal_diagnosed_any_of($previous_encounter_data, $triggering_diagnoses)) {
+      // Diabetes also counts when reported from lab history.
+      if (hedley_reports_prenatal_diagnosed_any_of($previous_encounter_data, $triggering_diagnoses)
+        || array_intersect($previous_encounter_data['past_diagnoses'], $diabetes_diagnoses)) {
         $section_expected = TRUE;
         break;
       }
