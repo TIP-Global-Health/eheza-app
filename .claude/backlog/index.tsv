@@ -357,7 +357,7 @@ B-356	3	READY	MED-LOW			31	Lab results pane (Prenatal + NCD progress report): a 
 B-357	4	READY	LOW			31	Lab results pane: a "known positive" answer is always dated TODAY and so always ranked newest, and in the history view i
 B-358	3	IMPLEMENTED	MED			31	Child Scoreboard progress report: the Immunization History pane is EMPTY for a child with no Well Child record — the pan
 B-359	3	IMPLEMENTED	MED-LOW	2250	2251	31	Acute Illness progress report: every "simple cold and cough" visit says "Administered lemon juice or honey", whatever wa
-B-360	4	READY	LOW			31	Acute Illness progress report, physical exam pane: earlier readings are judged against the patient's age TODAY — a respi
+B-360	4	IMPLEMENTED	LOW	2711	2714	31	Acute Illness progress report, physical exam pane: earlier readings are judged against the patient's age TODAY — a respi
 B-361	3	READY	MED-LOW			31	Antenatal progress report opened from the Patient Record: whether the viewed encounter counts as a nurse or a CHW visit 
 B-362	4	READY	LOW			31	Child progress report (Well Child / Nutrition / Child Scoreboard / group): sending via WhatsApp while "Review prior diag
 B-363	4	READY	LOW			31	Antenatal / child progress report minors ×4: continued-malaria diagnoses never listed (latent); the end-encounter dialog
@@ -422,7 +422,7 @@ B-421	1	IMPLEMENTED	MED	2274	2275	35	NCD pregnancy test: changing a test to "not
 B-422	1	IMPLEMENTED	LOW	2282	2283	35	HIV program Diagnostics: correcting a saved Positive result to "test not run" still stores Positive, and the participant
 B-423	4	IMPLEMENTED	LOW	2300	2302	35	Stock management Receive Stock: an erased batch number still counts as filled
 B-424	3	IMPLEMENTED	MED-LOW	2441	2442	36	Prenatal recurrent labs: entering the last outstanding result saves the labs-results record twice, and the second save i
-B-425	4	READY	LOW			36	Prenatal Completion report: the referral row expects an ARV / NCD-programme referral when the patient says she IS enroll
+B-425	4	IMPLEMENTED	LOW	2712	2715	36	Prenatal Completion report: the referral row expects an ARV / NCD-programme referral when the patient says she IS enroll
 B-426	4	READY	LOW			36	Prenatal Completion report: a vitals recheck is expected at postpartum (and any later nurse) encounters with borderline 
 B-427	3	READY	MED-LOW			36	Child Scoreboard NCDA scorecard: the three "6–24 months" nutrition-behaviour rows and the Breastfed row show a red X for
 B-428	3	READY	MED-LOW			36	Aggregated NCDA scoreboard (percentage mode): the Breastfed, complementary-feeding, diverse-diet, meals-a-day and both A
@@ -615,7 +615,7 @@ B-614	3	IMPLEMENTED	LOW	2596	2601	B-573	NCD lab-results phase: when both phases 
 B-615	3	READY	LOW		2555	B-573	NCD initial phase: a pregnant woman with hypertension AND diabetes or renal complications is referred to ANC services on
 B-616	4	IMPLEMENTED	LOW	2657	2659	B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
 B-617	4	CLOSED	LOW			B-584	Completion report immunisations: two doses of one vaccine entered with the same date lose the last dose, so the next dos
-B-618	4	READY	LOW			B-584	Completion report: a whole-month count that spans a clock change can come out one month off for dates on the 1st, 30th o
+B-618	4	IMPLEMENTED	LOW	2710	2713	B-584	Completion report: a whole-month count that spans a clock change can come out one month off for dates on the 1st, 30th o
 B-619	4	READY	LOW			B-584	Completion report (Prenatal): a tetanus dose the app offers at once because the last dose was before this pregnancy is n
 B-620	4	IMPLEMENTED	LOW	2597	2598	B-610	Photo measurements: a late-synced or edited OLDER photo measurement replaces the person's newer profile photo
 B-621	4	IMPLEMENTED	LOW	2617	2621	B-610	Group-session photo pages: a sync stage held there keeps sending its request every tick (a finished general download, a 
@@ -699,6 +699,7 @@ B-698	4	IMPLEMENTED	LOW	2693	2696	94	Group session Next Steps page: the disabled
 B-699	4	READY				95	Statistical Queries › Postnatal Care: "a dose recorded at both programmes counts once" has no test
 B-700	4	READY	LOW			96	Admin reports (Completion, Statistical Queries): the start date can be moved past the limit date, and the report then sh
 B-701	4	READY	LOW		2708	0	Follow-ups: the resolution date is the day the visit reached the server, not the day of the visit, so a past month on th
+B-702	4	READY	LOW			B-425	Prenatal Completion report: Speciality Care is never expected at a nurse's postpartum visit for a diagnosis made in preg
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
