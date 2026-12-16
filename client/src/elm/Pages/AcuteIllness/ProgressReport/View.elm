@@ -1,4 +1,4 @@
-module Pages.AcuteIllness.ProgressReport.View exposing (view)
+module Pages.AcuteIllness.ProgressReport.View exposing (view, viewPhysicalExamPane)
 
 import AssocList as Dict
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..), AcuteIllnessProgressReportInitiator(..))
@@ -131,7 +131,7 @@ viewContent language currentDate site features id isChw initiator model assemble
             [ viewPersonInfoPane language currentDate site assembled.person
             , viewAssessmentPane language firstInitialWithSubsequent secondInitialWithSubsequent assembled
             , viewSymptomsPane language firstInitialWithSubsequent secondInitialWithSubsequent
-            , viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondInitialWithSubsequent assembled
+            , viewPhysicalExamPane language currentDate assembled.person firstInitialWithSubsequent secondInitialWithSubsequent
             , viewNutritionSignsPane language firstInitialWithSubsequent secondInitialWithSubsequent
             , viewTreatmentPane language firstInitialWithSubsequent secondInitialWithSubsequent assembled
             , viewActionsTakenPane language firstInitialWithSubsequent secondInitialWithSubsequent assembled
@@ -432,17 +432,17 @@ viewTimeLineBottom =
 viewPhysicalExamPane :
     Language
     -> NominalDate
+    -> Person
     -> List AcuteIllnessEncounterData
     -> List AcuteIllnessEncounterData
-    -> AssembledData
     -> Html Msg
-viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondInitialWithSubsequent assembled =
+viewPhysicalExamPane language currentDate person firstInitialWithSubsequent secondInitialWithSubsequent =
     let
         maybeAgeMonths =
-            ageInMonths currentDate assembled.person
+            ageInMonths currentDate person
 
         showMuac =
-            isChildUnderAgeOf5 currentDate assembled.person
+            isChildUnderAgeOf5 currentDate person
 
         muacHeader =
             if showMuac then
@@ -532,7 +532,7 @@ viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondIniti
                                             muacWarning =
                                                 Maybe.map
                                                     (\muac_ ->
-                                                        case muacIndicationForPerson currentDate assembled.person (MuacInCm muac_) of
+                                                        case muacIndicationForPerson currentDate person (MuacInCm muac_) of
                                                             ColorAlertRed ->
                                                                 "red"
 
