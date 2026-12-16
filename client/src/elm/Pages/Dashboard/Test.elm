@@ -5,7 +5,7 @@ import Backend.AcuteIllnessEncounter.Model exposing (emptyAcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
 import Backend.Dashboard.Decoder exposing (decodeDashboardStatsRaw, decodePrenatalDataItem)
 import Backend.Dashboard.Encoder exposing (encodeDashboardStatsRaw)
-import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, DashboardStatsRaw, NutritionStatus(..), NutritionValue, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, SPVDataItem, SPVEncounterDataItem)
+import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, ChildrenBeneficiariesStats, DashboardStats, DashboardStatsRaw, NutritionStatus(..), NutritionValue, ParticipantStats, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, SPVDataItem, SPVEncounterDataItem)
 import Backend.IndividualEncounterParticipant.Model exposing (DeliveryLocation(..), IndividualEncounterParticipantOutcome(..), PregnancyOutcome(..))
 import Backend.Measurement.Model exposing (DangerSign(..), FollowUpOption(..), Gender(..), PrenatalAssesment(..), ReferToFacilitySign(..), SendToHCSign(..))
 import Backend.Model exposing (emptyModelIndexedDb)
@@ -17,8 +17,8 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Json.Decode
 import Json.Encode
-import Pages.Dashboard.Model exposing (ECDStatus(..))
-import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
+import Pages.Dashboard.Model exposing (ECDStatus(..), FilterGender(..), FilterPeriod(..), MalnorishedNutritionData, emptyModel)
+import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, filterStatsWithinPeriod, generateBeneficiariesTableFigures, generateTotalBeneficiariesMonthlyDuringPastYear, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
 import RemoteData
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
@@ -1061,6 +1061,378 @@ hospitalReferralsInSavedDataTest =
         ]
 
 
+{-| Statistics holding only the given children, and no missed sessions.
+-}
+statsWithBeneficiaries : List ChildrenBeneficiariesStats -> DashboardStats
+statsWithBeneficiaries childrenBeneficiaries =
+    { caseManagement = { thisYear = [], lastYear = [] }
+    , childrenBeneficiaries = childrenBeneficiaries
+    , completedPrograms = []
+    , familyPlanning = []
+    , missedSessions = []
+    , totalEncounters = { global = Dict.empty, villages = Dict.empty }
+    , timestamp = ""
+    , statsGeneratedDate = Nothing
+    }
+
+
+{-| A boy who is in the program from `memberSince`, and graduates long after
+any month these tests look at.
+-}
+beneficiary : PersonIdentifier -> NominalDate -> NominalDate -> ChildrenBeneficiariesStats
+beneficiary identifier birthDate memberSince =
+    { identifier = identifier
+    , gender = Male
+    , birthDate = birthDate
+    , memberSince = memberSince
+    , motherIdentifier = Nothing
+    , graduationDate = Date.fromCalendarDate 2028 Time.Dec 31
+    }
+
+
+missedSessionOn : NominalDate -> ChildrenBeneficiariesStats -> ParticipantStats
+missedSessionOn expectedDate child =
+    { identifier = child.identifier
+    , gender = child.gender
+    , birthDate = child.birthDate
+    , motherIdentifier = child.motherIdentifier
+    , expectedDate = expectedDate
+    }
+
+
+malnourishedChild : ChildrenBeneficiariesStats -> MalnorishedNutritionData
+malnourishedChild child =
+    { identifier = child.identifier
+    , birthDate = child.birthDate
+    , gender = child.gender
+    , nutritionStatus = Moderate
+    }
+
+
+type alias BeneficiariesTableFigures =
+    { total : List Int
+    , new : List Int
+    , missed : List Int
+    , malnourished : List Int
+    }
+
+
+{-| The table as the page shows it on `today`. Every child is also
+malnourished, and missed a session on the day they joined, so that a child who
+joined within the selected period is in all four rows.
+-}
+tableFigures : NominalDate -> FilterPeriod -> FilterGender -> List ChildrenBeneficiariesStats -> BeneficiariesTableFigures
+tableFigures today period gender children =
+    let
+        initialModel =
+            emptyModel Nothing
+
+        model =
+            { initialModel | period = period, beneficiariesGender = gender }
+
+        statsWithChildren =
+            statsWithBeneficiaries children
+
+        stats =
+            { statsWithChildren
+                | missedSessions = List.map (\child -> missedSessionOn child.memberSince child) children
+            }
+    in
+    generateBeneficiariesTableFigures today
+        model
+        stats
+        (filterStatsWithinPeriod today period stats)
+        (List.map malnourishedChild children)
+
+
+{-| The table with the same counts in all four rows.
+-}
+allRows : List Int -> BeneficiariesTableFigures
+allRows counts =
+    { total = counts
+    , new = counts
+    , missed = counts
+    , malnourished = counts
+    }
+
+
+generateBeneficiariesTableFiguresTest : Test
+generateBeneficiariesTableFiguresTest =
+    let
+        -- Last month is July, which ends on the 31st.
+        today =
+            Date.fromCalendarDate 2026 Time.Aug 15
+
+        joinedInJuly birthDate =
+            beneficiary 1 birthDate (day 10)
+
+        boysLastMonth children =
+            tableFigures today LastMonth Boys children
+
+        -- 5 months old on July 31st, and 6 months old since August 10th.
+        turnedSixMonthsInAugust =
+            joinedInJuly (Date.fromCalendarDate 2026 Time.Feb 10)
+
+        boysThisMonth birthDate =
+            tableFigures today ThisMonth Boys [ beneficiary 1 birthDate (Date.fromCalendarDate 2026 Time.Aug 5) ]
+    in
+    describe "generateBeneficiariesTableFigures"
+        [ describe "With Last month selected, each child is placed by their age on the last day of last month"
+            [ test "a child in each column, all of whom have since grown into the next one" <|
+                \_ ->
+                    -- On July 31st they are 5, 8 and 11 months old. By August
+                    -- 15th they have turned 6, 9 and 12 months. The fourth is
+                    -- 20 months old, and in the last column either way.
+                    [ Date.fromCalendarDate 2026 Time.Feb 10
+                    , Date.fromCalendarDate 2025 Time.Nov 10
+                    , Date.fromCalendarDate 2025 Time.Aug 10
+                    , Date.fromCalendarDate 2024 Time.Nov 10
+                    ]
+                        |> List.indexedMap (\index birthDate -> beneficiary index birthDate (day 10))
+                        |> boysLastMonth
+                        |> Expect.equal (allRows [ 1, 1, 1, 1 ])
+            , test "a child who turned 9 months on the last day of last month is under 9-11" <|
+                \_ ->
+                    boysLastMonth [ joinedInJuly (Date.fromCalendarDate 2025 Time.Oct 31) ]
+                        |> Expect.equal (allRows [ 0, 0, 1, 0 ])
+            , test "a child who turned 9 months the day after is under 6-8" <|
+                \_ ->
+                    boysLastMonth [ joinedInJuly (Date.fromCalendarDate 2025 Time.Nov 1) ]
+                        |> Expect.equal (allRows [ 0, 1, 0, 0 ])
+            , test "a child who turned 12 months on the last day of last month is under 12-25" <|
+                \_ ->
+                    boysLastMonth [ joinedInJuly (Date.fromCalendarDate 2025 Time.Jul 31) ]
+                        |> Expect.equal (allRows [ 0, 0, 0, 1 ])
+            , test "a child who turned 12 months the day after is under 9-11" <|
+                \_ ->
+                    boysLastMonth [ joinedInJuly (Date.fromCalendarDate 2025 Time.Aug 1) ]
+                        |> Expect.equal (allRows [ 0, 0, 1, 0 ])
+            , test "in January, last month is December of the year before" <|
+                \_ ->
+                    -- 5 months old on December 31st, 6 months old on January 10th.
+                    tableFigures (Date.fromCalendarDate 2026 Time.Jan 20)
+                        LastMonth
+                        Boys
+                        [ beneficiary 1 (Date.fromCalendarDate 2025 Time.Jul 10) (Date.fromCalendarDate 2025 Time.Dec 5) ]
+                        |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            , test "on March 31st, last month ends on February 28th" <|
+                \_ ->
+                    -- 5 months old on February 28th, 6 months old on March 10th.
+                    tableFigures (Date.fromCalendarDate 2026 Time.Mar 31)
+                        LastMonth
+                        Boys
+                        [ beneficiary 1 (Date.fromCalendarDate 2025 Time.Sep 10) (Date.fromCalendarDate 2026 Time.Feb 5) ]
+                        |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            , test "a child born on the 31st turns 6 months on the last day of a shorter last month" <|
+                \_ ->
+                    -- Last month is February, which ends on the 28th.
+                    tableFigures (Date.fromCalendarDate 2026 Time.Mar 15)
+                        LastMonth
+                        Boys
+                        [ beneficiary 1 (Date.fromCalendarDate 2025 Time.Aug 31) (Date.fromCalendarDate 2026 Time.Feb 5) ]
+                        |> Expect.equal (allRows [ 0, 1, 0, 0 ])
+            , test "the same holds at 9 months, while 12 months are reached on the birthday" <|
+                \_ ->
+                    [ Date.fromCalendarDate 2025 Time.May 31, Date.fromCalendarDate 2025 Time.Mar 1, Date.fromCalendarDate 2025 Time.Feb 28 ]
+                        |> List.indexedMap (\index birthDate -> beneficiary index birthDate (Date.fromCalendarDate 2026 Time.Feb 5))
+                        |> tableFigures (Date.fromCalendarDate 2026 Time.Mar 15) LastMonth Boys
+                        |> Expect.equal (allRows [ 0, 0, 2, 1 ])
+            , test "girls are placed the same way, and boys are left out of their figures" <|
+                \_ ->
+                    let
+                        girl =
+                            { turnedSixMonthsInAugust | identifier = 2, gender = Female }
+                    in
+                    tableFigures today LastMonth Girls [ turnedSixMonthsInAugust, girl ]
+                        |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            , test "no children give zeros in every column" <|
+                \_ ->
+                    boysLastMonth []
+                        |> Expect.equal (allRows [ 0, 0, 0, 0 ])
+            ]
+        , describe "A child who was 5 months old that day and has since turned 6 months is under 0-5"
+            [ test "a child who was 5 months old that day and has since turned 6 months is under 0-5" <|
+                \_ ->
+                    boysLastMonth [ turnedSixMonthsInAugust ]
+                        |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            , test "a child who turned 6 months the day after the last day of last month is under 0-5" <|
+                \_ ->
+                    boysLastMonth [ joinedInJuly (Date.fromCalendarDate 2026 Time.Feb 1) ]
+                        |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            ]
+        , test "A child who turned 6 months on that day is under 6-8" <|
+            \_ ->
+                boysLastMonth [ joinedInJuly (Date.fromCalendarDate 2026 Time.Jan 31) ]
+                    |> Expect.equal (allRows [ 0, 1, 0, 0 ])
+        , describe "This applies to all four rows: total, new, missed session and malnourished"
+            [ test "total" <|
+                \_ ->
+                    -- Joined long before last month, so is not new.
+                    boysLastMonth [ { turnedSixMonthsInAugust | memberSince = Date.fromCalendarDate 2026 Time.Mar 1 } ]
+                        |> (\figures -> ( figures.total, figures.new ))
+                        |> Expect.equal ( [ 1, 0, 0, 0 ], [ 0, 0, 0, 0 ] )
+            , test "new" <|
+                \_ ->
+                    boysLastMonth [ turnedSixMonthsInAugust ]
+                        |> .new
+                        |> Expect.equal [ 1, 0, 0, 0 ]
+            , test "missed session" <|
+                \_ ->
+                    boysLastMonth [ turnedSixMonthsInAugust ]
+                        |> .missed
+                        |> Expect.equal [ 1, 0, 0, 0 ]
+            , test "malnourished" <|
+                \_ ->
+                    boysLastMonth [ turnedSixMonthsInAugust ]
+                        |> .malnourished
+                        |> Expect.equal [ 1, 0, 0, 0 ]
+            ]
+        , test "The figures stay in the same columns on any day of the current month" <|
+            \_ ->
+                -- The first turned 6 months on July 31st. The others turn 6
+                -- months on August 1st, 10th and 28th. Lists the days of August
+                -- on which the table differs from what July 31st makes of them.
+                let
+                    children =
+                        [ Date.fromCalendarDate 2026 Time.Jan 31
+                        , Date.fromCalendarDate 2026 Time.Feb 1
+                        , Date.fromCalendarDate 2026 Time.Feb 10
+                        , Date.fromCalendarDate 2026 Time.Feb 28
+                        ]
+                            |> List.indexedMap (\index birthDate -> beneficiary index birthDate (day 10))
+                in
+                List.range 1 31
+                    |> List.filter
+                        (\dayOfAugust ->
+                            tableFigures (Date.fromCalendarDate 2026 Time.Aug dayOfAugust) LastMonth Boys children
+                                /= allRows [ 3, 1, 0, 0 ]
+                        )
+                    |> Expect.equal []
+        , describe "This month uses the age today"
+            [ test "a child who turned 6 months earlier this month is under 6-8" <|
+                \_ ->
+                    boysThisMonth (Date.fromCalendarDate 2026 Time.Feb 10)
+                        |> Expect.equal (allRows [ 0, 1, 0, 0 ])
+            , test "a child who turns 6 months today is under 6-8" <|
+                \_ ->
+                    boysThisMonth (Date.fromCalendarDate 2026 Time.Feb 15)
+                        |> Expect.equal (allRows [ 0, 1, 0, 0 ])
+            , test "a child who turns 6 months tomorrow is under 0-5" <|
+                \_ ->
+                    -- Still this month, so the age on the last day of this
+                    -- month would put them under 6-8.
+                    boysThisMonth (Date.fromCalendarDate 2026 Time.Feb 16)
+                        |> Expect.equal (allRows [ 1, 0, 0, 0 ])
+            ]
+        , describe "A child who joined on the last day of last month counts in last month's total"
+            [ test "a child who joined on the last day of last month counts in last month's total, as well as being new" <|
+                \_ ->
+                    -- 4 months old in July and in August, so only the joining
+                    -- date matters here.
+                    boysLastMonth [ beneficiary 1 (Date.fromCalendarDate 2026 Time.Mar 20) (day 31) ]
+                        |> (\figures -> ( figures.total, figures.new ))
+                        |> Expect.equal ( [ 1, 0, 0, 0 ], [ 1, 0, 0, 0 ] )
+            , test "a child who joined on February 28th counts in February's total, read on March 31st" <|
+                \_ ->
+                    tableFigures (Date.fromCalendarDate 2026 Time.Mar 31)
+                        LastMonth
+                        Boys
+                        [ beneficiary 1 (Date.fromCalendarDate 2025 Time.Dec 5) (Date.fromCalendarDate 2026 Time.Feb 28) ]
+                        |> .total
+                        |> Expect.equal [ 1, 0, 0, 0 ]
+            , test "a child who joined on the first day of this month is not in last month's total" <|
+                \_ ->
+                    boysLastMonth [ beneficiary 1 (Date.fromCalendarDate 2026 Time.Mar 20) (Date.fromCalendarDate 2026 Time.Aug 1) ]
+                        |> .total
+                        |> Expect.equal [ 0, 0, 0, 0 ]
+            ]
+        ]
+
+
+generateTotalBeneficiariesMonthlyDuringPastYearTest : Test
+generateTotalBeneficiariesMonthlyDuringPastYearTest =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Aug 15
+
+        joinedOn memberSince =
+            beneficiary 1 (Date.fromCalendarDate 2025 Time.Aug 1) memberSince
+
+        totalsOf months totals =
+            List.map (\month -> Dict.get month totals) months
+    in
+    describe "generateTotalBeneficiariesMonthlyDuringPastYear"
+        [ describe "In the monthly charts, a child who joined on the last day of a month counts in that month's total"
+            [ test "a child who joined on June 30th counts from June on, and not in May" <|
+                \_ ->
+                    [ joinedOn (Date.fromCalendarDate 2026 Time.Jun 30) ]
+                        |> statsWithBeneficiaries
+                        |> generateTotalBeneficiariesMonthlyDuringPastYear today
+                        |> totalsOf [ 5, 6, 7, 8 ]
+                        |> Expect.equal [ Just 0, Just 1, Just 1, Just 1 ]
+            , test "it holds for every past month of the charts" <|
+                \_ ->
+                    -- The charts run from September 2025 to August 2026. For
+                    -- each finished month, a child who joined on its last day. Lists
+                    -- the months whose total leaves that child out.
+                    [ ( 9, Date.fromCalendarDate 2025 Time.Sep 30 )
+                    , ( 10, Date.fromCalendarDate 2025 Time.Oct 31 )
+                    , ( 11, Date.fromCalendarDate 2025 Time.Nov 30 )
+                    , ( 12, Date.fromCalendarDate 2025 Time.Dec 31 )
+                    , ( 1, Date.fromCalendarDate 2026 Time.Jan 31 )
+                    , ( 2, Date.fromCalendarDate 2026 Time.Feb 28 )
+                    , ( 3, Date.fromCalendarDate 2026 Time.Mar 31 )
+                    , ( 4, Date.fromCalendarDate 2026 Time.Apr 30 )
+                    , ( 5, Date.fromCalendarDate 2026 Time.May 31 )
+                    , ( 6, Date.fromCalendarDate 2026 Time.Jun 30 )
+                    , ( 7, Date.fromCalendarDate 2026 Time.Jul 31 )
+                    ]
+                        |> List.filter
+                            (\( month, lastDayOfMonth ) ->
+                                ([ joinedOn lastDayOfMonth ]
+                                    |> statsWithBeneficiaries
+                                    |> generateTotalBeneficiariesMonthlyDuringPastYear today
+                                    |> Dict.get month
+                                )
+                                    /= Just 1
+                            )
+                        |> List.map Tuple.first
+                        |> Expect.equal []
+            , test "a child who joined today, the last day of the current month, counts in its total" <|
+                \_ ->
+                    [ joinedOn (Date.fromCalendarDate 2026 Time.Aug 31) ]
+                        |> statsWithBeneficiaries
+                        |> generateTotalBeneficiariesMonthlyDuringPastYear (Date.fromCalendarDate 2026 Time.Aug 31)
+                        |> totalsOf [ 7, 8 ]
+                        |> Expect.equal [ Just 0, Just 1 ]
+            , test "statistics generated on the last day of a month, and read the month after, count a child who joined that day" <|
+                \_ ->
+                    let
+                        stats =
+                            statsWithBeneficiaries [ joinedOn (day 31) ]
+                    in
+                    { stats | statsGeneratedDate = Just (day 31) }
+                        |> generateTotalBeneficiariesMonthlyDuringPastYear (Date.fromCalendarDate 2026 Time.Aug 3)
+                        |> totalsOf [ 6, 7 ]
+                        |> Expect.equal [ Just 0, Just 1 ]
+            , test "a child listed twice, who joined on the last day of a month, counts once" <|
+                \_ ->
+                    [ joinedOn (day 31), joinedOn (day 31) ]
+                        |> statsWithBeneficiaries
+                        |> generateTotalBeneficiariesMonthlyDuringPastYear today
+                        |> Dict.get 7
+                        |> Expect.equal (Just 1)
+            , test "a child who joined on the first day of a month is not in the total of the month before" <|
+                \_ ->
+                    [ joinedOn (day 1) ]
+                        |> statsWithBeneficiaries
+                        |> generateTotalBeneficiariesMonthlyDuringPastYear today
+                        |> totalsOf [ 6, 7 ]
+                        |> Expect.equal [ Just 0, Just 1 ]
+            ]
+        ]
+
+
 all : Test
 all =
     describe "Pages.Dashboard.Utils"
@@ -1071,6 +1443,8 @@ all =
         , countCurrentlyPregnantWithDangerSignsForSelectedMonthTest
         , dataItemMergeDuplicatesTest
         , followUpsTotalsTest
+        , generateBeneficiariesTableFiguresTest
+        , generateTotalBeneficiariesMonthlyDuringPastYearTest
         , countHospitalReferralsForSelectedMonthTest
         , hospitalReferralsInSavedDataTest
         , previousThreeMonthsNewestFirstTest
