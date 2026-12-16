@@ -10737,7 +10737,10 @@ function hedley_reports_recurrent_test_required($last_date, DateTime $encounter_
 }
 
 /**
- * Whole months from one date to a later one.
+ * Whole months from one date to a later one, counted by calendar date.
+ *
+ * DateTime::diff() is not used: it compares in UTC, where local midnight falls
+ * on the day before. It gives 5 months for 2025-01-01 to 2025-07-01.
  *
  * @param DateTime $from
  *   The earlier date.
@@ -10748,9 +10751,10 @@ function hedley_reports_recurrent_test_required($last_date, DateTime $encounter_
  *   The number of months.
  */
 function hedley_reports_whole_months(DateTime $from, DateTime $to) {
-  $interval = $to->diff($from);
+  [$from_year, $from_month, $from_day] = array_map('intval', explode('-', $from->format('Y-n-j')));
+  [$to_year, $to_month, $to_day] = array_map('intval', explode('-', $to->format('Y-n-j')));
 
-  return ($interval->y * 12) + $interval->m;
+  return ($to_year - $from_year) * 12 + $to_month - $from_month - ($to_day < $from_day ? 1 : 0);
 }
 
 /**
@@ -10783,10 +10787,7 @@ function hedley_reports_whole_years(DateTime $from, DateTime $to) {
  *   The age in months.
  */
 function hedley_reports_age_in_months_reached(DateTime $birth_date_obj, DateTime $date_obj) {
-  [$birth_year, $birth_month, $birth_day] = array_map('intval', explode('-', $birth_date_obj->format('Y-n-j')));
-  [$year, $month, $day] = array_map('intval', explode('-', $date_obj->format('Y-n-j')));
-
-  $whole_months = ($year - $birth_year) * 12 + $month - $birth_month - ($day < $birth_day ? 1 : 0);
+  $whole_months = hedley_reports_whole_months($birth_date_obj, $date_obj);
 
   $next_anniversary = hedley_reports_add_interval($birth_date_obj, '+' . ($whole_months + 1) . ' months')->format('Y-m-d');
 
