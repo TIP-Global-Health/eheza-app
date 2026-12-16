@@ -144,12 +144,12 @@ to driving through the Chrome extension are in `chrome-extension.md`.
   conditions that show each row's screen (`expect…Task` in the module's `Utils.elm`)
   against the state the earlier rows leave, and order the rows, or split fixtures, to suit.
 
-## Staged files ride along with the hook's bookkeeping commit
+## Staged files ride along with the next commit
 
 - **Symptom:** `git checkout <ref> -- <files>` put a PR's files in the main tree — and in
   the index.
 - **Wrong conclusion:** working-tree changes stay local until someone commits them.
-- **Rule:** the `Stop` hook runs `git commit`, which takes everything staged. After any
+- **Rule:** a plain `git commit` by any session takes everything staged. After any
   checkout of paths, `git reset -q -- <files>` before the turn ends.
 
 ## Backdating a visit leaves its measurements dated today
@@ -1572,3 +1572,45 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a loop extracting five frames stopped with exit 1 and printed nothing (PR #2699).
 - **Wrong conclusion:** the frames were not written.
 - **Rule:** `qa.sh frame` prints the bare PNG path, not JSON. Read its output as it is.
+
+## A redirect after `cd` into the main tree (met again)
+
+- **Symptom:** a heredoc `cat > scenario.js` in a call that had moved to the main tree wrote the file there; the runner then reported it missing (PR #2705).
+- **Wrong conclusion:** the write had failed.
+- **Rule:** the same pit. In every heredoc, give the target as `$D/<file>` with the scratchpad path, and run `git status --short` after any call that writes files.
+
+## Guessing a main-menu card's icon from its label (met again)
+
+- **Symptom:** a click on `.icon-task-dashboard` timed out on the main menu (PR #2706).
+- **Wrong conclusion:** none; the menu listed DASHBOARDS, so the card was there.
+- **Rule:** the same pit as "Guessing an activity card's icon from its label". Main-menu icons are in `Pages/PinCode/View.elm` `viewCard`: the Dashboards card is `.icon-task-dashboards`.
+
+## A recording whose evidence depends on a shifted tablet date
+
+- **Symptom:** test 5's first video showed the same table twice after reloads; nothing on screen said the page clock read 1 and 31 December (PR #2706, re-recorded).
+- **Wrong conclusion:** the checks on the logged page date make the video the evidence.
+- **Rule:** when a row's point is the date the tablet runs on, put that date on screen: a fixed `div` appended to `document.documentElement` after the page opens ("Tablet date: 2026-12-31").
+
+## Expecting a fixture's count change to show on a chart drawn to its tallest bar
+
+- **Symptom:** the first plan dropped the monthly-chart row: with FBF data only in November, the November bar is always the full height (PR #2706).
+- **Wrong conclusion:** a denominator change cannot be seen on the charts locally.
+- **Rule:** the axis is 1.2 × the largest value, so a change shows in the axis labels and in every other bar's height. Compare the tabs where another month has a bar (MUAC: December) and read rect heights against `340 × value / (1.2 × max)`.
+
+## A `drush scr` argument with a space in it
+
+- **Symptom:** a recorded step setting `14675=2026-11-30 00:00:00` failed with "Missing bundle property"; the first half had already saved a date (PR #2708), and the video was thrown away.
+- **Wrong conclusion:** the script got one argument per pair.
+- **Rule:** `execSync` passes the line to a shell, so a space splits the value. Write values without spaces (`2026-11-30T00:00:00`, replaced in the PHP), and read the server rows after any failed edit.
+
+## A fix row whose PR side shows "no change"
+
+- **Symptom:** the PR's video of tests 1–4 showed the November cards the same before and after the server edit, which is the expected result (PR #2708).
+- **Wrong conclusion:** the video proves the edit reached the tablet. An edit that never arrived looks the same.
+- **Rule:** when the PR's value must not move, put the tablet's stored record on screen after the sync (a fixed `div` with the `shards` values), and keep the develop run, where the value does move.
+
+## Counting a Dashboard figure in a village with history
+
+- **Symptom:** none here; caught while planning (PR #2708). Akanduga's figures hold dozens of earlier runs' follow-ups, so a count of 12 cannot say which child it holds.
+- **Wrong conclusion:** a before/after difference on a busy village attributes each fixture.
+- **Rule:** give the CHW an empty village of the same centre (app-map, Dashboards) so each figure counts only the run's people, and keep the busy village for hold rows.

@@ -40,10 +40,10 @@ import Backend.PrenatalEncounter.Utils exposing (isNurseEncounter)
 import Backend.Utils exposing (groupEducationEnabled)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), hasWarningFrom)
 import Color exposing (Color)
-import Date exposing (Month, Unit(..), numberToMonth)
+import Date exposing (Month, numberToMonth)
 import EverySet exposing (EverySet)
 import Gizra.Html exposing (emptyNode, showIf, showMaybe)
-import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY, isDiffTruthy, toLastDayOfMonth)
+import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (onClick, onInput)
@@ -52,7 +52,7 @@ import Maybe.Extra exposing (isJust, isNothing)
 import Measurement.Utils exposing (generateFutureVaccinationsData)
 import Pages.Dashboard.GraphUtils exposing (barChartHeight, barChartWidth, column, familyPlanningSignToColor, familyPlanningSignsColors, feverCauseToColor, feverCausesColors, gridXScale, gridYScale, padding, pieChartHeight, pieChartWidth, radius, xAxis, xGridLine, xScale, yAxis, yGridLine)
 import Pages.Dashboard.Model exposing (BeneficiariesTableLabels(..), CardValueSeverity(..), DashboardFilter(..), DashboardSubFilter(..), ECDStatus(..), FamilyPlanningSignsCounter, FeverCause(..), FilterGender(..), FilterPeriod(..), FilterProgramType(..), FilterType(..), MalnorishedNutritionData, ModalState(..), Model, MonthlyChartType(..), Msg(..), StatsCard, caseManagementFilters, caseManagementSubFilters, filterGenders, filterPeriodsForStatsPage, maxMonthGap, monthlyChartFilters)
-import Pages.Dashboard.Utils exposing (applyGenderFilter, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeToString, filterStatsByGender, filterStatsWithinPeriod, generatePatientsWithHIV, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
+import Pages.Dashboard.Utils exposing (countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeToString, filterStatsWithinPeriod, generateBeneficiariesTableFigures, generatePatientsWithHIV, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
 import Pages.Page
     exposing
         ( AcuteIllnessSubPage(..)
@@ -1808,108 +1808,13 @@ viewBeneficiariesGenderFilter language model =
 viewBeneficiariesTable : Language -> NominalDate -> DashboardStats -> DashboardStats -> List MalnorishedNutritionData -> Model -> Html Msg
 viewBeneficiariesTable language currentDate stats currentPeriodStats malnourished model =
     let
-        currentPeriodTotalBeneficiaries =
-            case model.period of
-                ThisMonth ->
-                    let
-                        minGraduationDate =
-                            Date.floor Date.Month currentDate
-                    in
-                    stats.childrenBeneficiaries
-                        |> List.filter (\child -> Date.compare minGraduationDate child.graduationDate == LT)
+        figures =
+            generateBeneficiariesTableFigures currentDate model stats currentPeriodStats malnourished
 
-                LastMonth ->
-                    let
-                        maxJoinDate =
-                            Date.add Months -1 currentDate
-                                |> toLastDayOfMonth
-
-                        minGraduationDate =
-                            Date.add Months -1 currentDate
-                                |> Date.floor Date.Month
-                    in
-                    stats.childrenBeneficiaries
-                        |> List.filter
-                            (\child ->
-                                (Date.compare child.memberSince maxJoinDate == LT)
-                                    && (Date.compare minGraduationDate child.graduationDate == LT)
-                            )
-
-                _ ->
-                    []
-
-        currentPeriodTotalBeneficiariesByGender =
-            applyGenderFilter model currentPeriodTotalBeneficiaries
-
-        currentPeriodTotalBeneficiaries0_5 =
-            applyAgeFilter currentDate filter0_5Func currentPeriodTotalBeneficiariesByGender
-
-        currentPeriodTotalBeneficiaries6_8 =
-            applyAgeFilter currentDate filter6_8Func currentPeriodTotalBeneficiariesByGender
-
-        currentPeriodTotalBeneficiaries9_11 =
-            applyAgeFilter currentDate filter9_11Func currentPeriodTotalBeneficiariesByGender
-
-        currentPeriodTotalBeneficiaries12_25 =
-            applyAgeFilter currentDate filter12_25Func currentPeriodTotalBeneficiariesByGender
-
-        currentPeriodStatsFilteredByGender =
-            filterStatsByGender model currentPeriodStats
-
-        filterByAge filterFunc statsToFilter =
-            filterStatsByAge
-                currentDate
-                filterFunc
-                statsToFilter
-
-        currentPeriodStats0_5 =
-            filterByAge filter0_5Func currentPeriodStatsFilteredByGender
-
-        currentPeriodStats6_8 =
-            filterByAge filter6_8Func currentPeriodStatsFilteredByGender
-
-        currentPeriodStats9_11 =
-            filterByAge filter9_11Func currentPeriodStatsFilteredByGender
-
-        currentPeriodStats12_25 =
-            filterByAge filter12_25Func currentPeriodStatsFilteredByGender
-
-        filter0_5Func =
-            \{ months } -> months <= 5
-
-        filter6_8Func =
-            \{ months } -> months >= 6 && months <= 8
-
-        filter9_11Func =
-            \{ months } -> months >= 9 && months <= 11
-
-        filter12_25Func =
-            \{ months } -> months >= 12
-
-        getBeneficiariesCount stats_ =
-            lengthAsString stats_.childrenBeneficiaries
-
-        getMissedSessionBeneficiariesCount stats_ =
-            lengthAsString stats_.missedSessions
-
-        malnourishedFilteredByGender =
-            applyGenderFilter model malnourished
-
-        malnourished0_5 =
-            applyAgeFilter currentDate filter0_5Func malnourishedFilteredByGender |> lengthAsString
-
-        malnourished6_8 =
-            applyAgeFilter currentDate filter6_8Func malnourishedFilteredByGender |> lengthAsString
-
-        malnourished9_11 =
-            applyAgeFilter currentDate filter9_11Func malnourishedFilteredByGender |> lengthAsString
-
-        malnourished12_25 =
-            applyAgeFilter currentDate filter12_25Func malnourishedFilteredByGender |> lengthAsString
-
-        lengthAsString list =
-            List.length list
-                |> String.fromInt
+        viewRow label counts =
+            tr [] <|
+                td [ class "label" ] [ translateText language <| Translate.Dashboard <| Translate.BeneficiariesTableColumnLabel label ]
+                    :: List.map (\count -> td [] [ text <| String.fromInt count ]) counts
     in
     div [ class "ui blue segment fbf-beneficiaries" ]
         [ div [ class "header" ]
@@ -1929,34 +1834,10 @@ viewBeneficiariesTable language currentDate stats currentPeriodStats malnourishe
                         ]
                     ]
                 , tbody []
-                    [ tr []
-                        [ td [ class "label" ] [ translateText language <| Translate.Dashboard <| Translate.BeneficiariesTableColumnLabel Total ]
-                        , td [] [ text <| lengthAsString currentPeriodTotalBeneficiaries0_5 ]
-                        , td [] [ text <| lengthAsString currentPeriodTotalBeneficiaries6_8 ]
-                        , td [] [ text <| lengthAsString currentPeriodTotalBeneficiaries9_11 ]
-                        , td [] [ text <| lengthAsString currentPeriodTotalBeneficiaries12_25 ]
-                        ]
-                    , tr []
-                        [ td [ class "label" ] [ translateText language <| Translate.Dashboard <| Translate.BeneficiariesTableColumnLabel New ]
-                        , td [] [ text <| getBeneficiariesCount currentPeriodStats0_5 ]
-                        , td [] [ text <| getBeneficiariesCount currentPeriodStats6_8 ]
-                        , td [] [ text <| getBeneficiariesCount currentPeriodStats9_11 ]
-                        , td [] [ text <| getBeneficiariesCount currentPeriodStats12_25 ]
-                        ]
-                    , tr []
-                        [ td [ class "label" ] [ translateText language <| Translate.Dashboard <| Translate.BeneficiariesTableColumnLabel Missed ]
-                        , td [] [ text <| getMissedSessionBeneficiariesCount currentPeriodStats0_5 ]
-                        , td [] [ text <| getMissedSessionBeneficiariesCount currentPeriodStats6_8 ]
-                        , td [] [ text <| getMissedSessionBeneficiariesCount currentPeriodStats9_11 ]
-                        , td [] [ text <| getMissedSessionBeneficiariesCount currentPeriodStats12_25 ]
-                        ]
-                    , tr []
-                        [ td [ class "label" ] [ translateText language <| Translate.Dashboard <| Translate.BeneficiariesTableColumnLabel Malnourished ]
-                        , td [] [ text malnourished0_5 ]
-                        , td [] [ text malnourished6_8 ]
-                        , td [] [ text malnourished9_11 ]
-                        , td [] [ text malnourished12_25 ]
-                        ]
+                    [ viewRow Total figures.total
+                    , viewRow New figures.new
+                    , viewRow Missed figures.missed
+                    , viewRow Malnourished figures.malnourished
                     ]
                 ]
             ]
@@ -2503,30 +2384,6 @@ viewModalTableRow patientsDetails rowData =
         , td [ class "mother-name" ] [ text motherName ]
         , td [ class "phone-number" ] [ text <| Maybe.withDefault "-" phoneNumber ]
         ]
-
-
-filterStatsByAge : NominalDate -> ({ months : Int, days : Int } -> Bool) -> DashboardStats -> DashboardStats
-filterStatsByAge currentDate func stats =
-    let
-        childrenBeneficiaries =
-            applyAgeFilter currentDate func stats.childrenBeneficiaries
-
-        completedPrograms =
-            applyAgeFilter currentDate func stats.completedPrograms
-
-        missedSessions =
-            applyAgeFilter currentDate func stats.missedSessions
-    in
-    { stats
-        | childrenBeneficiaries = childrenBeneficiaries
-        , completedPrograms = completedPrograms
-        , missedSessions = missedSessions
-    }
-
-
-applyAgeFilter : NominalDate -> ({ months : Int, days : Int } -> Bool) -> List { a | birthDate : NominalDate } -> List { a | birthDate : NominalDate }
-applyAgeFilter currentDate func list =
-    List.filter (\item -> isDiffTruthy item.birthDate currentDate func) list
 
 
 getFamilyPlanningSignsCounter : DashboardStats -> FamilyPlanningSignsCounter

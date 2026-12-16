@@ -756,7 +756,7 @@ flag simply does not appear.
 - From the main menu, an in-app jump to `#well-child-encounter/<uuid>` (location.hash) showed a spinner for a
   minute. Reach the visit through its participant page.
 - Child Scorecard offers Vaccination History only after NCDA is saved
-  (`h.childScoreboard.completeNCDA`), and only while the history shows the child behind.
+  (`h.childScoreboard.completeNCDA`), and only while the history shows the child behind. End Encounter stays disabled until it is done; the NCDA is stored either way.
 - Saving Vaccination History's last tab opens the progress report. An earlier dose is entered with Yes, `h.common.setDate(page, date, '.ui.form.vaccination .form-input.date')`,
   then `.update.actions` Save; the tab then asks about the next dose. The participant page's Child Scorecard Encounter reopens today's open visit (wait ~5 s first).
 - **NCDA Antenatal Care step with recorded visits** needs a child linked to a pregnancy (`field_newborn`) that has prenatal
@@ -948,6 +948,9 @@ flag simply does not appear.
   - The CHW Dashboard's Case Management "Acute Illness" card counts the same entries as the Acute Illness pane (`generateAcuteIllnessFollowUpEntries`). The Akanduga pane lists entries in name order.
 - Tapping YES on an entry sets that follow-up's `field_date_concluded`, which takes the entry off
     the pane. Clearing it on the server and syncing lists the entry again.
+- The server dates a resolution when the closing node arrives (`time()`, site time: `2026-12-15 14:53:09`), so a visit made on a shifted tablet date still resolves on the real day.
+  Starting a Home Visit, a later acute illness visit or a later CHW antenatal visit resolves it, with no activity saved. For another day, set the raw value with `$node->revision = TRUE` and `node_save`;
+  the device row's `date_concluded` follows after one sync. Main-menu Case Management icon: `.icon-task-case-management`; a CHW's filters start with All.
   - **Acute Illness (CHW, adult) → Acute Illness pane.** Fever + Chills; temperature 38.5;
     Malaria RDT positive, not pregnant → Uncomplicated Malaria; Next Steps: Coartem Yes and
     Follow Up "1 Day".
@@ -965,6 +968,10 @@ flag simply does not appear.
   statistics, open visits included. A change shows only after upload, the recalculation and a sync.
 - The Case Management cards (Acute Illness, Home Visit, Antenatal Care) and Malaria/Covid/GI
   "Currently in Care" come from follow-ups on the tablet. They change as soon as a visit saves.
+- Acute Illness page filters: Overview / COVID-19 / Malaria / Gastro. Malaria and Gastro show "Resolved Cases: Currently in Care" as `<resolved> : <in care>`; COVID-19 "Currently Under Care".
+  The chosen month stays across these pages and after `syncAndWait` returns to the Dashboard.
+- **An empty village for counting**: Buhara (163, Nyange) has no nutrition, acute illness or antenatal follow-ups. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
+  every Case Management figure starts at 0, so each counts only the run's people. Akanduga on 2026-12-15: December 14 / 12 / 17, November 14 / 10 / 17, Malaria in care 11.
 - Every other card, including the Antenatal Care page's With Danger Signs, comes from those
   server statistics. A new visit shows only after upload, the drush recalculation and a sync.
 - Each statistics section has its own cache (prenatal, NCD, …). After overlaying a change to a builder such as `hedley_stats_get_prenatal_data`,
@@ -979,6 +986,19 @@ flag simply does not appear.
   `.month-selector .label`; previous month is `span.icon-back:not(.rotate-180)`, next is `.rotate-180`.
 - Sub-pages: Antenatal Care / Child Nutrition / Acute Illness / Group Education buttons; Acute
   Illness has Overview / COVID-19 / Malaria / Gastro in `.page-filters`.
+- Nurse Child Nutrition: main menu `.icon-task-dashboards` → `.page-filters button` "Child Nutrition" (charts page) → "Filters" → modal select Program Type (All, FBF, PMTCT,
+  Sorwathe, ACHI, Community) → CLOSE. The statistics page (`.dashboards-links .ui.segment.stats`, below the charts) shows only with FBF: period buttons "This month" /
+  "Last month" (`button.primary.ui.button`, `inactive` when off), cards, then `.fbf-beneficiaries table` (Total / New / Missed session / Malnourished × 0-5, 6-8, 9-11, 12-25) with
+  Boys / Girls `.dashboard-filter`. Community adds a village select.
+- FBF beneficiaries come from `pmtct_participant` nodes of FBF groups: `memberSince` is the node's `created` timestamp, graduation its `field_expected` value2. Setting
+  `node.created` (`db_update`) moves a child's joining day; clear `sync_children_beneficiaries_stats_4*`, `sync_session_attendance_stats_4*` and `sync_case_management_stats_4*`
+  (`cache_clear_all(<prefix>, 'cache', TRUE)`) before `hedley_stats_calculate_stats_for_health_center(4)`. A missed session is a FBF member with no measurement at any session
+  of the month (`expected_date` = the month's 1st); malnourished last month is the case management month's z-score ≤ −2 or MUAC ≤ 12.5.
+- The device's `statistics` row (`dbSync.statistics`) holds `children_beneficiaries.<program>` (`birth_date`, `created`, `graduation_date`), `missed_sessions`,
+  `case_management.this_year.<program>` (z-scores by month number) and `stats_generated_date`: enough to work out a table's expected counts in the page.
+- Monthly charts (Total Beneficiaries, Incidence): percentages of that month's beneficiaries; the axis is 1.2 × the largest bar. Local FBF data starts in November 2026, so
+  every earlier month logs `<rect> … "NaNpx"` console errors (40 per visit, any build). To weigh a child at a past month's session, the membership's `field_expected` start
+  must be before that day, or Attendance does not list the mother.
 
 ## Stock Management
 
@@ -1032,6 +1052,10 @@ flag simply does not appear.
 - Scope menus: `.page-content select.select-input` in order, then the button in `.actions` (Load Data; the Scoreboard's is Generate Report). The Scoreboard menu is
   `/admin/reports/aggregated-ncda` (Province, District, … ; a district is enough). Its data is empty until
   `ddev drush scr profiles/hedley/modules/custom/hedley_ncda/scripts/generate-data-for-all.php` runs (~20 s, 338 children on 2026-12-03).
+  The province option reads "Umujyi wa kigali". The year arrows are `.year-selector svg` (first = previous year), the year `.year-selector .label`.
+  One child: `hedley_ncda_calculate_aggregated_data_for_person(node_load($nid, NULL, TRUE))`. Its `edd_date` is the pregnancy's (`field_newborn`)
+  `field_expected_date_concluded`, else the birth date; a CHW postpartum-only pregnancy has no EDD. "Iron during pregnancy" is
+  `ncda.pane1.row2`, true only for "taken it as per guidance" Yes.
 - Sign in with `h.reports.drupalLogin(page)`. Pick the report with the first `select.select-input`
   (`prenatal-contacts` is ANC Contact), then `h.reports.setDateRange`. Read rows with
   `h.reports.readPrenatalContactsTable` and `findSimpleRow`.
@@ -1070,7 +1094,8 @@ flag simply does not appear.
   Published `#edit-status` behind the "Publishing options" vertical tab. No title field: the title is "<village> at <cell>" as typed. Errors: `.messages.error`, the field `input.error`.
   Every new village, draft or not, gets "<title> CHW group" (Groups list) holding its residents. Unpublishing needs super user mode. Since #2699 a published village's address (case ignored, any centre) is refused.
 - Village fixtures: Umujyi wa Kigali › Gasabo › Jali › Nyabuliba (Nyaburira, Rubona, Byimana, Kirehe, Nyarurembo, Mataba), Agateko › Byimana, Buhiza › Gatare, Nkusi, Nyakabungo are on the
-  location list and have no residents. PR #2699's develop twins (Nyaburira ×3 + draft, Kirehe ×2) stay there.
+  location list. PR #2699's develop twins (Nyaburira ×3 + draft, Kirehe ×2) stay there. Since PR #2705, Nyabuliba's Nyaburira, Kirehe, Byimana and Nyarurembo
+  each hold one QA child (`E2ETest Qa2705…`); Rubona, Mataba and the others have no residents.
 
 ## HealthyStart dashboards (admin)
 

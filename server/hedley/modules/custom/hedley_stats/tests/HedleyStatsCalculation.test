@@ -97,7 +97,12 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *  11. Persons marked deleted are left out of the total encounters, are
    *      counted again once restored, and the change refreshes the totals at
    *      the next recalculation.
-   *  12. Persons marked deleted are left out of case management, the Nutrition
+   *  12. Case management places each measurement in its own calendar month,
+   *      and only those of the month before the 12 as the earlier month,
+   *      whenever the statistics are calculated.
+   *  13. The same holds for group and individual nutrition measurements, in
+   *      the case management figures calculated today.
+   *  14. Persons marked deleted are left out of case management, the Nutrition
    *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
@@ -321,7 +326,13 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // marking or restoring them refreshes the totals.
     $this->assertDeletedPersonsLeftOutOfTotalEncounters();
 
-    // 12. Persons marked deleted are left out of the other dashboard figures.
+    // 12. Case management places each measurement in its own calendar month.
+    $this->assertCaseManagementMonthOfMeasurements();
+
+    // 13. The same holds for group and individual nutrition measurements.
+    $this->assertCaseManagementMonthOfGroupAndIndividualMeasurements();
+
+    // 14. Persons marked deleted are left out of the other dashboard figures.
     // Last, as it is the longest scenario.
     $this->assertDeletedPersonsLeftOut();
   }
@@ -1412,6 +1423,351 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
         $after['patients_details'][$person_id],
         format_string('A person who is not deleted (node @nid) keeps exactly the same details, phone number included.', ['@nid' => $person_id])
       );
+    }
+  }
+
+  /**
+   * Case management places each measurement in its own calendar month.
+   *
+   * The figures cover 12 months ending with the month of the calculation, plus
+   * the one before them, numbered 13, which is only used to tell which cases
+   * are new. In December 2026 the 12 months start on 1 January 2026, and the
+   * earlier month is December 2025.
+   *
+   * The time of calculation is passed in, so this does not depend on the day
+   * the test runs. The sites are in the Asia/Jerusalem timezone, which moves
+   * its clock in late March and late October, so the scenario runs in it.
+   * Measurement dates have the form the database returns them in.
+   */
+  protected function assertCaseManagementMonthOfMeasurements() {
+    $timezone = date_default_timezone_get();
+    date_default_timezone_set('Asia/Jerusalem');
+
+    try {
+      $december = ['2026-12-01', '2026-12-15', '2026-12-31'];
+
+      $this->assertCaseManagementMonths('A measurement from 1 January 2026 counts in January', $december, ['2026-01-01' => 1]);
+
+      // Every hour of the day, and both sides of midnight.
+      $times = ['00:00:00', '00:00:01', '00:59:59', '23:59:59'];
+      for ($hour = 1; $hour < 24; $hour++) {
+        $times[] = sprintf('%02d:00:00', $hour);
+      }
+      $this->assertCaseManagementMonths('This holds whatever time of day the statistics are calculated', ['2026-12-15'], [
+        '2025-12-31' => 13,
+        '2026-01-01' => 1,
+        '2026-01-02' => 1,
+      ], TRUE, $times);
+
+      $this->assertCaseManagementMonths('A measurement from 31 December 2025 is used only as the earlier month', $december, [
+        '2025-12-01' => 13,
+        '2025-12-15' => 13,
+        '2025-12-31' => 13,
+      ]);
+
+      // December 2026 has the number of the earlier month's calendar month,
+      // and must not be taken for it.
+      $this->assertCaseManagementMonths('Measurements from 2 January 2026 onwards stay in their own months', $december, [
+        '2026-01-02' => 1,
+        '2026-01-31' => 1,
+        '2026-02-01' => 2,
+        '2026-06-15' => 6,
+        '2026-11-30' => 11,
+        '2026-12-01' => 12,
+      ]);
+
+      // A month later, January 2026 is the earlier month.
+      $this->assertCaseManagementMonths('Calculated in January 2027, the 12 months start on 1 February 2026', [
+        '2027-01-01',
+        '2027-01-31',
+      ], [
+        '2026-01-01' => 13,
+        '2026-01-31' => 13,
+        '2026-02-01' => 2,
+        '2026-02-02' => 2,
+        '2027-01-01' => 1,
+      ]);
+
+      // The clock moves forward on 28 March 2025 and on 27 March 2026.
+      $this->assertCaseManagementMonths('Calculated in February 2026, the 12 months start on 1 March 2025, before the clock moves forward', [
+        '2026-02-01',
+        '2026-02-28',
+      ], [
+        '2025-02-01' => 13,
+        '2025-02-28' => 13,
+        '2025-03-01' => 3,
+        '2025-03-02' => 3,
+        '2025-03-28' => 3,
+        '2025-03-31' => 3,
+        '2025-04-01' => 4,
+        '2026-02-01' => 2,
+      ]);
+      $this->assertCaseManagementMonths('Calculated in March 2026, the 12 months start on 1 April 2025, after the clock moves forward', [
+        '2026-03-01',
+        '2026-03-26',
+        '2026-03-27',
+        '2026-03-28',
+        '2026-03-31',
+      ], [
+        '2025-03-01' => 13,
+        '2025-03-28' => 13,
+        '2025-03-31' => 13,
+        '2025-04-01' => 4,
+        '2025-04-02' => 4,
+        '2026-03-01' => 3,
+      ]);
+
+      // The clock moves back on 26 October 2025 and on 25 October 2026.
+      $this->assertCaseManagementMonths('Calculated in September 2026, the 12 months start on 1 October 2025, before the clock moves back', [
+        '2026-09-01',
+        '2026-09-30',
+      ], [
+        '2025-09-01' => 13,
+        '2025-09-30' => 13,
+        '2025-10-01' => 10,
+        '2025-10-02' => 10,
+        '2025-10-26' => 10,
+        '2025-10-31' => 10,
+        '2025-11-01' => 11,
+        '2026-09-01' => 9,
+      ]);
+      $this->assertCaseManagementMonths('Calculated in October 2026, the 12 months start on 1 November 2025, after the clock moves back', [
+        '2026-10-01',
+        '2026-10-24',
+        '2026-10-25',
+        '2026-10-26',
+        '2026-10-31',
+      ], [
+        '2025-10-01' => 13,
+        '2025-10-26' => 13,
+        '2025-10-31' => 13,
+        '2025-11-01' => 11,
+        '2025-11-02' => 11,
+        '2026-10-01' => 10,
+      ]);
+
+      // In 2027 the clock moves back on 31 October, so the last day of the
+      // earlier month has 25 hours.
+      $this->assertCaseManagementMonths('Calculated in October 2028, the 12 months start on 1 November 2027, the day after the clock moves back', [
+        '2028-10-01',
+        '2028-10-29',
+        '2028-10-31',
+      ], [
+        '2027-10-30' => 13,
+        '2027-10-31' => 13,
+        '2027-11-01' => 11,
+        '2027-11-02' => 11,
+        '2028-10-01' => 10,
+      ]);
+
+      // 29 February, as the day of the calculation and as the last day of the
+      // earlier month.
+      $this->assertCaseManagementMonths('Calculated in February 2028, up to the 29th, the 12 months start on 1 March 2027', [
+        '2028-02-01',
+        '2028-02-28',
+        '2028-02-29',
+      ], [
+        '2027-02-01' => 13,
+        '2027-02-28' => 13,
+        '2027-03-01' => 3,
+        '2027-03-02' => 3,
+        '2028-02-01' => 2,
+      ]);
+      $this->assertCaseManagementMonths('Calculated in February 2029, the 12 months start on 1 March 2028, after 29 February', [
+        '2029-02-01',
+        '2029-02-28',
+      ], [
+        '2028-02-28' => 13,
+        '2028-02-29' => 13,
+        '2028-03-01' => 3,
+        '2028-03-02' => 3,
+        '2029-02-01' => 2,
+      ]);
+
+      // A 31st, when the month after it has 30 days.
+      $this->assertCaseManagementMonths('Calculated in May 2026, up to the 31st, the 12 months start on 1 June 2025', [
+        '2026-05-01',
+        '2026-05-31',
+      ], [
+        '2025-05-01' => 13,
+        '2025-05-31' => 13,
+        '2025-06-01' => 6,
+        '2025-06-02' => 6,
+        '2026-05-01' => 5,
+      ]);
+
+      // The figures of the last year hold 12 months, with no earlier one.
+      $this->assertCaseManagementMonths('Figures without an earlier month place every measurement in its own month', $december, [
+        '2025-01-01' => 1,
+        '2025-01-02' => 1,
+        '2025-11-30' => 11,
+        '2025-12-01' => 12,
+        '2025-12-31' => 12,
+      ], FALSE);
+    }
+    finally {
+      date_default_timezone_set($timezone);
+    }
+  }
+
+  /**
+   * Assert the months measurements are placed at, for days of calculation.
+   *
+   * @param string $criterion
+   *   What is checked, for the assertion message.
+   * @param string[] $days
+   *   The days on which the statistics are calculated, as Y-m-d.
+   * @param int[] $expected
+   *   The expected month numbers, keyed by date of measurement, as Y-m-d.
+   * @param bool $extend
+   *   Optional; Whether the data holds the month before the 12 months.
+   * @param string[] $times
+   *   Optional; The times of day at which the statistics are calculated.
+   */
+  protected function assertCaseManagementMonths($criterion, array $days, array $expected, $extend = TRUE, array $times = [
+    '00:00:00',
+    '00:00:01',
+    '08:00:00',
+    '12:30:00',
+    '23:59:59',
+  ]) {
+    foreach ($expected as $date => $month) {
+      // One assertion per measurement, listing the times that went wrong.
+      $wrong = [];
+      foreach ($days as $day) {
+        foreach ($times as $time) {
+          $actual = hedley_stats_resolve_case_management_month("$date 00:00:00", $extend, strtotime("$day $time"));
+          if ($actual !== $month) {
+            $wrong["$day $time"] = $actual;
+          }
+        }
+      }
+      $this->assertEqual([], $wrong, format_string('@criterion: a measurement from @date is placed at month @month. Wrong when calculated at: @wrong.', [
+        '@criterion' => $criterion,
+        '@date' => $date,
+        '@month' => $month,
+        '@wrong' => $wrong ? json_encode($wrong) : 'none',
+      ]));
+    }
+  }
+
+  /**
+   * Group and individual measurements are placed in their own months.
+   *
+   * The case management figures are calculated with the real clock, so the
+   * dates are taken from today: the first and second day of the 12 months that
+   * end with the current month, and the day before them. In December 2026
+   * these are 1 and 2 January 2026, and 31 December 2025.
+   *
+   * Each child is measured on the same dates in a group session and in an
+   * individual encounter:
+   *
+   *   - 'first day': only on the first day of the 12 months.
+   *   - 'both': on the last day of the earlier month, then on the first day of
+   *     the 12 months, with other values. Each month keeps its own.
+   *   - 'earlier month': only on the last day of the earlier month.
+   *   - 'second day': only on the second day of the 12 months.
+   *
+   * All 13 months of every figure are compared, so a value that shows up at
+   * another month fails too. Measurements are dated at midnight, as devices
+   * send them.
+   */
+  protected function assertCaseManagementMonthOfGroupAndIndividualMeasurements() {
+    $this->resetHealthCenter();
+
+    $month = date('n') - 11;
+    $year = date('Y');
+    $earlier_day = mktime(0, 0, 0, $month, 0, $year);
+    $first_day = mktime(0, 0, 0, $month, 1, $year);
+    $second_day = mktime(0, 0, 0, $month, 2, $year);
+    $first_month = (int) date('n', $first_day);
+
+    $earlier = [
+      'date' => $earlier_day,
+      'month' => 13,
+      'muac' => 11,
+      'sign' => 'edema',
+      'weight' => 7,
+    ];
+    $first = [
+      'date' => $first_day,
+      'month' => $first_month,
+      'muac' => 13,
+      'sign' => 'none',
+      'weight' => 9,
+    ];
+    $children = [
+      'first day' => [$first],
+      'both' => [$earlier, $first],
+      'earlier month' => [$earlier],
+      'second day' => [['date' => $second_day] + $first],
+    ];
+
+    $sessions = [];
+    foreach ([$earlier_day, $first_day, $second_day] as $date) {
+      $sessions[$date] = $this->createSession($this->clinicId, $date);
+    }
+
+    $mother = $this->createMother($this->clinicId);
+    $child_ids = [];
+    foreach (array_keys($children) as $label) {
+      // About a year old when measured.
+      $child_ids[$label] = $this->createChild($mother, $this->healthCenterId, strtotime('-1 year', $first_day));
+    }
+    $this->shardToHealthCenter(array_merge([$mother], array_values($child_ids)));
+
+    $expected = [];
+    foreach ($children as $label => $measurements) {
+      $child_id = $child_ids[$label];
+      foreach ($measurements as $measurement) {
+        $date = $measurement['date'];
+        $session = $sessions[$date];
+        $created = [
+          'fbf' => [
+            'muac' => $this->createMuac('muac', $session, $child_id, $measurement['muac'], $date),
+            'height' => $this->createHeight('height', $session, $child_id, 70, $date),
+            'weight' => $this->createWeight('weight', $session, $child_id, $measurement['weight'], $date),
+            'nutrition' => $this->createNutrition('nutrition', $session, $child_id, $measurement['sign'], $date),
+          ],
+          'individual' => $this->createIndividualNutritionEncounter($child_id, $date, $measurement['muac'], $measurement['sign'], $measurement['weight']),
+        ];
+
+        foreach ($created as $program_type => $nids) {
+          $height = node_load($nids['height'], NULL, TRUE);
+          $weight = node_load($nids['weight'], NULL, TRUE);
+          $this->assertEqual(date('Y-m-d 00:00:00', $date), $weight->field_date_measured[LANGUAGE_NONE][0]['value'], "Scenario: the $program_type measurement of the '$label' child is stored under the day it was taken.");
+
+          $figures = [
+            'stunting' => $height->field_zscore_age[LANGUAGE_NONE][0]['value'],
+            'underweight' => $weight->field_zscore_age[LANGUAGE_NONE][0]['value'],
+            'wasting' => $weight->field_zscore_length[LANGUAGE_NONE][0]['value'],
+            'muac' => $measurement['muac'],
+            'nutrition_signs' => $measurement['sign'] == 'none' ? 3 : -3,
+          ];
+          foreach ($figures as $figure => $value) {
+            $this->assertFalse(empty($value), "Scenario: the $program_type measurement of the '$label' child has a $figure value.");
+            $expected[$program_type][$label][$figure][$measurement['month']] = round($value, 2);
+          }
+        }
+      }
+    }
+
+    hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, HEDLEY_STATS_SYNC_CASE_MANAGEMENT, $this->healthCenterId, HEDLEY_STATS_PERIOD_ONE_YEAR);
+    $patients_details = [];
+    $case_management = hedley_stats_get_case_management_for_period($this->healthCenterId, $patients_details);
+
+    foreach ($expected as $program_type => $expected_children) {
+      foreach ($expected_children as $label => $figures) {
+        $rows = $this->personRows($case_management[$program_type], $child_ids[$label]);
+        $this->assertEqual(1, count($rows), "Scenario: the '$label' child is listed once in the $program_type Case Management table.");
+        foreach ($figures as $figure => $values) {
+          $this->assertEqual(
+            array_replace(array_fill(1, 13, NULL), $values),
+            $rows ? $rows[0]['nutrition'][$figure] : [],
+            "The same applies to group and individual nutrition measurements: the $figure values of the '$label' child are in their own months, in the $program_type table."
+          );
+        }
+      }
     }
   }
 

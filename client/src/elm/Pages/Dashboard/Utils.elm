@@ -1,4 +1,4 @@
-module Pages.Dashboard.Utils exposing (applyGenderFilter, caseManagementMergeDuplicates, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeFromString, filterProgramTypeToString, filterStatsByGender, filterStatsWithinPeriod, generateAssembledData, generatePatientsWithHIV, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
+module Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeFromString, filterProgramTypeToString, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generatePatientsWithHIV, generateTotalBeneficiariesMonthlyDuringPastYear, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
@@ -11,6 +11,7 @@ import Backend.Dashboard.Model
         , CaseNutrition
         , CaseNutritionTotal
         , ChildScoreboardEncounterDataItem
+        , ChildrenBeneficiariesStats
         , DashboardStats
         , DashboardStatsRaw
         , EducationSessionData
@@ -53,6 +54,7 @@ import Backend.Measurement.Model
         )
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NCDEncounter.Types exposing (NCDDiagnosis(..))
+import Backend.Person.Utils exposing (ageInMonthsReached)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..))
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Backend.PrenatalEncounter.Utils exposing (isNurseEncounter)
@@ -65,7 +67,7 @@ import List.Extra
 import Maybe.Extra exposing (isJust)
 import Measurement.Model exposing (VaccinationProgressDict)
 import Measurement.Utils exposing (allVaccineTypes)
-import Pages.Dashboard.Model exposing (ECDStatus(..), FilterPeriod(..), FilterProgramType(..), Model)
+import Pages.Dashboard.Model exposing (ECDStatus(..), FilterPeriod(..), FilterProgramType(..), MalnorishedNutritionData, Model)
 import Pages.GlobalCaseManagement.Utils
     exposing
         ( fillPersonName
@@ -1370,27 +1372,10 @@ generateTotalBeneficiariesMonthlyDuringPastYear currentDate stats =
         |> List.indexedMap
             (\index month ->
                 let
-                    maxJoinDate =
-                        Date.add Months (-1 * index) statsDate
-                            |> toLastDayOfMonth
-
-                    minGraduationDate =
-                        Date.add Months (-1 * index) statsDate
-                            |> Date.floor Date.Month
-
                     totalBeneficiaries =
                         stats.childrenBeneficiaries
-                            |> List.filterMap
-                                (\child ->
-                                    if
-                                        (Date.compare child.memberSince maxJoinDate == LT)
-                                            && (Date.compare minGraduationDate child.graduationDate == LT)
-                                    then
-                                        Just child.identifier
-
-                                    else
-                                        Nothing
-                                )
+                            |> List.filter (isBeneficiaryDuringMonth (Date.add Months (-1 * index) statsDate))
+                            |> List.map .identifier
                             -- We want to get unique participants.
                             |> EverySet.fromList
                             |> EverySet.size
@@ -1623,14 +1608,66 @@ filterStatsByPeriod fiterFunc currentDate period stats =
     }
 
 
-{-| Filter stats to match the selected gender.
+{-| Whether the child was a beneficiary during the month of the given date:
+joined by its last day, and did not graduate by its first day.
 -}
-filterStatsByGender : Model -> DashboardStats -> DashboardStats
-filterStatsByGender model stats =
-    { stats
-        | childrenBeneficiaries = applyGenderFilter model stats.childrenBeneficiaries
-        , completedPrograms = applyGenderFilter model stats.completedPrograms
-        , missedSessions = applyGenderFilter model stats.missedSessions
+isBeneficiaryDuringMonth : NominalDate -> ChildrenBeneficiariesStats -> Bool
+isBeneficiaryDuringMonth date child =
+    (Date.compare child.memberSince (toLastDayOfMonth date) /= GT)
+        && (Date.compare child.graduationDate (Date.floor Date.Month date) == GT)
+
+
+{-| The figures of the FBF Beneficiaries table. Each row lists the age groups
+from the youngest: 0-5, 6-8, 9-11 and 12-25 months.
+-}
+generateBeneficiariesTableFigures :
+    NominalDate
+    -> Model
+    -> DashboardStats
+    -> DashboardStats
+    -> List MalnorishedNutritionData
+    ->
+        { total : List Int
+        , new : List Int
+        , missed : List Int
+        , malnourished : List Int
+        }
+generateBeneficiariesTableFigures currentDate model stats currentPeriodStats malnourished =
+    let
+        -- The last day of the period, on which ages are taken: today, or the
+        -- last day of last month.
+        periodEndDate =
+            if model.period == LastMonth then
+                Date.add Months -1 currentDate
+                    |> toLastDayOfMonth
+
+            else
+                currentDate
+
+        totalBeneficiaries =
+            if List.member model.period [ ThisMonth, LastMonth ] then
+                List.filter (isBeneficiaryDuringMonth periodEndDate) stats.childrenBeneficiaries
+
+            else
+                []
+
+        countByAgeGroup children =
+            let
+                ages =
+                    applyGenderFilter model children
+                        |> List.map (\child -> ageInMonthsReached child.birthDate periodEndDate)
+            in
+            [ \months -> months <= 5
+            , \months -> months >= 6 && months <= 8
+            , \months -> months >= 9 && months <= 11
+            , \months -> months >= 12
+            ]
+                |> List.map (\isInGroup -> List.Extra.count isInGroup ages)
+    in
+    { total = countByAgeGroup totalBeneficiaries
+    , new = countByAgeGroup currentPeriodStats.childrenBeneficiaries
+    , missed = countByAgeGroup currentPeriodStats.missedSessions
+    , malnourished = countByAgeGroup malnourished
     }
 
 
