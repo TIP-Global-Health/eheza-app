@@ -1179,27 +1179,30 @@ filterVillageFollowUpsBefore limitDate db villageId allFollowUps =
 
 
 getFollowUpsTotals : NominalDate -> NominalDate -> ModelIndexedDb -> VillageId -> FollowUpMeasurements -> ( Int, Int, Int )
-getFollowUpsTotals currentDate limitDate db villageId allFollowUps =
+getFollowUpsTotals currentDate selectedDate db villageId allFollowUps =
     let
+        limitDate =
+            resolveDayAfterSelectedDate selectedDate
+
         followUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
         nutritionFollowUps =
-            generateNutritionFollowUps limitDate followUps
+            generateNutritionFollowUps selectedDate followUps
                 |> fillPersonName identity db
 
         nutritionEntries =
             generateNutritionFollowUpEntries limitDate nutritionFollowUps db
 
         acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps limitDate db followUps
+            generateAcuteIllnessFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         acuteIllnessEntries =
             generateAcuteIllnessFollowUpEntries currentDate limitDate acuteIllnessFollowUps db
 
         prenatalFollowUps =
-            generatePrenatalFollowUps limitDate db followUps
+            generatePrenatalFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         prenatalEntries =
@@ -1218,13 +1221,16 @@ getAcuteIllnessFollowUpsBreakdownByDiagnosis :
     -> VillageId
     -> FollowUpMeasurements
     -> ( Int, Int, Int )
-getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate limitDate db villageId allFollowUps =
+getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate selectedDate db villageId allFollowUps =
     let
+        limitDate =
+            resolveDayAfterSelectedDate selectedDate
+
         followUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
         acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps limitDate db followUps
+            generateAcuteIllnessFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         acuteIllnessEntries =
