@@ -261,7 +261,7 @@ B-260	4	READY	LOW			25	Strict decoders on optional stats values: two dashboard e
 B-261	4	IMPLEMENTED	LOW	2423	2424	25	Dashboard case-management table: columns are sorted by bare month number, so they come out of order when the stats month
 B-262	4	READY	LOW			25	Person-counting cards that count participants or measurements instead of people (three siblings, one family)
 B-263	4	READY	LOW			25	Dashboard's copy of the vaccination-progress builder drops DTP-standalone after a fourth dose date, so the Burundi immun
-B-264	3	READY	MED-LOW			25	Dashboard monthly charts divide a case-management numerator by a beneficiaries denominator from a different population
+B-264	3	IMPLEMENTED	MED-LOW	2709	2716	25	Dashboard monthly charts divide a case-management numerator by a beneficiaries denominator from a different population
 B-265	4	READY	LOW			25	Reports recalculation ignores session and clinic edits, so a corrected session date or a re-categorised group leaves eve
 B-266	3	READY	MED			25	WhatsApp uploads carry no UUID, so the sync POST's duplicate guard cannot fire and a retried batch sends the patient the
 B-267	4	READY	LOW			25	Three latent traps in the RESTful writable contract, all unreachable today
