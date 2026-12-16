@@ -401,6 +401,10 @@ flag simply does not appear.
   (a nurse while a CHW visit is still open; a CHW once their own visit has ended). An illness is listed only once an encounter carries a diagnosis other than Fever of Unknown Origin or TB Suspect.
 - Adult nurse encounter, Cough + Nasal Congestion, RR 18, 37.0 °C, no acute findings: the Physical Exam save gives "Simple Cold and Cough" (`cough-and-cold`). Ending a CHW encounter lands on the main menu.
 - Simple Cold and Cough, CHW adult (Cough + Nasal Congestion, RR 18, 37.0 °C): diagnosed at the Physical Exam save, no Next Steps, End straight away. A nurse's child of 5 or 6 months with the same answers: the Physical Exam save opens Next Steps behind the popup (lemon juice Medication Distribution, Follow Up), so `completePriorTreatment` cannot run until that is done.
+  The nurse's child of 11 months (RR 42) and of 59 months (RR 35) does the same; a 6-year-old (RR 25) gets no Next Steps, like the adult: Prior Treatment, then End.
+- Two visits of one illness across a birthday (~30 s a visit): `registerChild(… { ageMonths: 12 | 60 | 72 })` keeps today's day, so the birthday is today. First visit with `qaDateOffset` −1 day
+  (every-call Date hook, The QA driver), ended; offset 0, wait 12 s, Existing Acute Illness → Subsequent. A nurse's subsequent Physical Exam has Vitals, Core Exam, MUAC (6–59 months), Nutrition (under 5);
+  a child's Vitals also asks heart rate (Save off at 2/3 without it). A subsequent visit at 37.5 °C adds Laboratory to To Do.
 - A nurse opening a CHW's illness: Existing Acute Illness → button "Subsequent Acute Illness Encounter / CHW Referral / <diagnosis>" starts a `nurse-encounter` (a first visit: Symptoms, Physical Exam, Prior Treatment, Laboratory), not a subsequent one.
 - Diagnosis labels: `DiagnosisMalariaUncomplicatedAndPregnant` shows the same words as plain uncomplicated ("Uncomplicated Malaria" / "Malaria without Complications"); the stored value (`malaria-uncomplicated-pregnant`) is the only place that tells them apart.
 - Acute Illness encounter page: header `.ui.basic.segment.head h1` ("Acute Illness Encounter" for a first visit, "Subsequent Acute Illness Encounter: <diagnosis>" for a follow-up), `.diagnosis-wrapper .diagnosis`, cards `.card .icon-task-<activity>`.
@@ -834,6 +838,9 @@ flag simply does not appear.
   one `.entry` per illness with a diagnosis — "<diagnosis> / ONGOING|RESOLVED / DD/MM/YYYY" — or
   "No matches found". An illness without a diagnosis is not listed. An entry's forward icon opens the progress report of the illness's
   latest encounter, never an earlier one.
+- A child's record opens the Standard Pediatric Report; its Active Diagnosis lists the illness as `.entry.diagnosis` ("Simple Cold and CoughOngoing15/12/2026"), whose `.icon-forward` opens the same report.
+- Acute Illness report Physical Exam pane: `.pane.physical-exam` table, `th` classes `date`, `body-temperature`, `respiratory-rate`, `muac`; marks are `span.alert red|orange`; a "Not taken" cell has no class.
+  Since #2714 each row is judged by the age at its visit, and the MUAC column shows while any visit was under 5 (an older visit's cell empty). Develop judged every row by today's age.
 
 ## Case Management
 

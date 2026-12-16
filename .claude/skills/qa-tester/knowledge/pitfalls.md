@@ -1614,3 +1614,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** none here; caught while planning (PR #2708). Akanduga's figures hold dozens of earlier runs' follow-ups, so a count of 12 cannot say which child it holds.
 - **Wrong conclusion:** a before/after difference on a busy village attributes each fixture.
 - **Rule:** give the CHW an empty village of the same centre (app-map, Dashboards) so each figure counts only the run's people, and keep the busy village for hold rows.
+
+## `navigateToParticipantPage` from an open encounter page (met again)
+
+- **Symptom:** a prelude run from the acute illness encounter page failed at once waiting for `.icon-task-clinical` (PR #2714).
+- **Wrong conclusion:** none; nothing was written, and the prelude was run again from the main menu.
+- **Rule:** the same pit as "Taking `.wrap-cards` as the main menu": the helper skips its own `goto('/')` when `.wrap-cards` shows, and the encounter page draws it. Go to `#` and wait for `.icon-task-clinical` first.
+
+## Expecting an older child's first visit to go the way an infant's does
+
+- **Symptom:** a recorded 6-year-old's cold-and-cough visit waited 10 s for Next Steps that never came; the dead tail was trimmed and the end recorded as a second part (PR #2714).
+- **Wrong conclusion:** the visit was stuck. Under 5, Simple Cold and Cough brings Next Steps; at 6 it brings none, as for an adult.
+- **Rule:** the same pit as "Assuming a child's first visit goes the way an adult's does", the other way round. Dry-run each age's visit once, unrecorded, before recording it.
