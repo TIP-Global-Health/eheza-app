@@ -35,20 +35,12 @@ all =
 -- FIXTURES
 
 
-{-| The day the report is opened. Every visit below is before it, and each
-test's child has since passed the birthday that the test is about.
--}
-today : NominalDate
-today =
-    Date.fromCalendarDate 2026 Dec 16
-
-
 {-| The only place that calls the pane. Visits are given oldest first, as the
 report gives them.
 -}
 renderSequences : Person -> List AcuteIllnessEncounterData -> List AcuteIllnessEncounterData -> Query.Single Msg
 renderSequences person firstSequence secondSequence =
-    viewPhysicalExamPane English today person firstSequence secondSequence
+    viewPhysicalExamPane English person firstSequence secondSequence
         |> List.singleton
         |> Html.div []
         |> Query.fromHtml
