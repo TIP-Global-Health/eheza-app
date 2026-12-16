@@ -1003,9 +1003,17 @@ flag simply does not appear.
   of the month (`expected_date` = the month's 1st); malnourished last month is the case management month's z-score ≤ −2 or MUAC ≤ 12.5.
 - The device's `statistics` row (`dbSync.statistics`) holds `children_beneficiaries.<program>` (`birth_date`, `created`, `graduation_date`), `missed_sessions`,
   `case_management.this_year.<program>` (z-scores by month number) and `stats_generated_date`: enough to work out a table's expected counts in the page.
-- Monthly charts (Total Beneficiaries, Incidence): percentages of that month's beneficiaries; the axis is 1.2 × the largest bar. Local FBF data starts in November 2026, so
-  every earlier month logs `<rect> … "NaNpx"` console errors (40 per visit, any build). To weigh a child at a past month's session, the membership's `field_expected` start
+- Monthly charts (Total Beneficiaries, Incidence; `.dashboards-monthly-chart` 0 and 1, tabs Stunting / Underweight / Wasting / MUAC): a month's malnourished children out of
+  its enrolled plus measured children (since #2716). Bar height = 340 × value / (1.2 × max(3, largest bar)); rects in `g.data > g` run Jan..Dec, moderate then severe;
+  y labels are `text[x="-9"]`. Until #2716, develop logs `"NaNpx"` errors for every empty month, `"Infinitypx"` when nobody was enrolled but someone was measured, and
+  draws a filter with no children (Sorwathe) as half-height bars with no y labels. To weigh a child at a past month's session, the membership's `field_expected` start
   must be before that day, or Attendance does not list the mother.
+- Chart months: the window is the 12 months up to the statistics' month; `case_management.this_year` keys months 1–12, plus 13 for the month before the window. Group
+  measurements are dated by `field_date_measured`, so moving that date moves the child's month. Nutrition signs are stored as −3 (signs) / 3 (none); a null value is Neutral.
+- ACHI memberships have no `field_expected` end, so the beneficiaries query never counts them as enrolled: give them an end date to make an ACHI child enrolled.
+- Filters modal: Program select values `all`, `fbf`, `pmtct`, `sorwathe`, `achi`, `community`; the village select takes village uuids (Akanduga at Mbirima `203d9a2d…`,
+  Nyaburira at Nyabuliba `3dc3ed4b…`, which has no children). CHW Jojo's Child Nutrition page opens on his village with no filter needed, and equals the nurse's
+  Community filter for that village.
 
 ## Stock Management
 

@@ -1626,3 +1626,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a recorded 6-year-old's cold-and-cough visit waited 10 s for Next Steps that never came; the dead tail was trimmed and the end recorded as a second part (PR #2714).
 - **Wrong conclusion:** the visit was stuck. Under 5, Simple Cold and Cough brings Next Steps; at 6 it brings none, as for an adult.
 - **Rule:** the same pit as "Assuming a child's first visit goes the way an adult's does", the other way round. Dry-run each age's visit once, unrecorded, before recording it.
+
+## A chart oracle that expects NaN where develop draws half-height bars
+
+- **Symptom:** the develop control for Sorwathe failed every bar: the oracle expected NaN heights, and develop drew every bar at 170 px with no y labels (PR #2716).
+- **Wrong conclusion:** none; the oracle was narrowed before anything was reported.
+- **Rule:** when every value is NaN or infinite, the chart's scale is too, and the browser's drawing is not what the arithmetic predicts. Check develop bar by bar only on tabs with a finite scale; log the rest.
+
+## An overlay that prints values derived from an infinite scale
+
+- **Symptom:** a recorded develop overlay said "Dec Infinity/Infinity" for bars drawn at 10% and 20% (PR #2716).
+- **Wrong conclusion:** none; the video was deleted and recorded again.
+- **Rule:** derive shown percentages from what the screen holds (the top y label and its position), never from the oracle's maximum. Look at the first recorded frame before recording the next test.
