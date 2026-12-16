@@ -259,6 +259,7 @@ function earlier_nurse_visit($weeks_ago, array $measurements) {
     'encounter_type' => 'nurse',
     'start_date_obj' => $start_date_obj,
     'diagnoses' => [],
+    'past_diagnoses' => [],
     'measurements_by_type' => nurse_measurements($measurements),
   ];
 }
@@ -1123,6 +1124,17 @@ function lmp_not_confident($reason) {
 }
 
 /**
+ * Returns the visit data with the given diagnoses reported from lab history.
+ *
+ * They come from a result entered at the visit for a test made before it, and
+ * are kept apart from the diagnoses made at the visit.
+ */
+function with_reported_diagnoses(array $encounter_data, array $diagnoses) {
+  $encounter_data['past_diagnoses'] = $diagnoses;
+  return $encounter_data;
+}
+
+/**
  * Builds the data of a nurse's postpartum visit on 2026-06-01.
  *
  * @param array $earlier_visits
@@ -1161,6 +1173,9 @@ function referral_expected(array $encounter_data) {
 // where the answer is "not enrolled". The stored answer holds the programs the
 // woman IS enrolled in, so 'none' is the answer that needs the referral.
 //
+// Diabetes counts also when it was only reported from lab history at an earlier
+// visit. HIV, hypertension and preeclampsia reported that way do not count.
+//
 // Every scenario is a visit on 2026-06-01 with nothing else that calls for a
 // referral, unless it says otherwise.
 $enrolled_in_arv = ['prenatal_speciality_care' => speciality_care(['arv'])];
@@ -1178,7 +1193,13 @@ $arv_diagnoses = [
   'partner-hiv',
   'partner-hiv-recurrent',
 ];
-$ncd_diagnoses = [
+$diabetes_diagnoses = [
+  'diabetes-initial',
+  'diabetes',
+  'gestational-diabetes-initial',
+  'gestational-diabetes',
+];
+$hypertension_and_preeclampsia_diagnoses = [
   'chronic-hypertension-immediate',
   'chronic-hypertension-recheck',
   'gestational-hypertension-immediate',
@@ -1191,11 +1212,8 @@ $ncd_diagnoses = [
   'severe-preeclampsia-initial-ega-37+',
   'severe-preeclampsia-recurrent',
   'severe-preeclampsia-recurrent-ega-37+',
-  'diabetes-initial',
-  'diabetes',
-  'gestational-diabetes-initial',
-  'gestational-diabetes',
 ];
+$ncd_diagnoses = array_merge($hypertension_and_preeclampsia_diagnoses, $diabetes_diagnoses);
 
 // One program asked about: the earlier visits that make Speciality Care ask,
 // with the answer of a woman who is enrolled in that program.
@@ -1212,7 +1230,20 @@ foreach ($ncd_diagnoses as $diagnosis) {
     $enrolled_in_ncd,
   ];
 }
+foreach ($diabetes_diagnoses as $diagnosis) {
+  $one_program_asked["NCD asked about, $diagnosis reported from lab history at the last visit"] = [
+    [with_reported_diagnoses(earlier_nurse_visit(8, []), [$diagnosis])],
+    $enrolled_in_ncd,
+  ];
+}
 $one_program_asked += [
+  'NCD asked about, diabetes reported from lab history two visits ago, nothing at the last visit' => [
+    [
+      with_reported_diagnoses(earlier_nurse_visit(16, []), ['diabetes']),
+      earlier_nurse_visit(8, []),
+    ],
+    $enrolled_in_ncd,
+  ],
   'ARV asked about, known as HIV positive at the last visit' => [
     [earlier_nurse_visit(8, ['prenatal_hiv_test' => earlier_hiv_test('known-as-positive')])],
     $enrolled_in_arv,
@@ -1263,6 +1294,10 @@ $both_programs_asked = [
   'known as HIV positive at the first visit, hypertension at the last one' => [
     earlier_nurse_visit(16, ['prenatal_hiv_test' => earlier_hiv_test('known-as-positive')]),
     with_diagnoses(earlier_nurse_visit(8, []), ['chronic-hypertension-recheck']),
+  ],
+  'HIV at the first visit, diabetes reported from lab history at the last one' => [
+    with_diagnoses(earlier_nurse_visit(16, []), ['hiv']),
+    with_reported_diagnoses(earlier_nurse_visit(8, []), ['diabetes']),
   ],
 ];
 
@@ -1351,7 +1386,7 @@ foreach ($both_programs_asked as $case => $earlier_visits) {
   assert_same(
     referral_activities(postpartum_visit($earlier_visits, $enrolled_in_arv)),
     ['prenatal_send_to_hc'],
-    "guard: $criterion: enrolled in ARV only: $case",
+    "$criterion: enrolled in ARV only: $case",
     $passed,
     $failed
   );
@@ -1359,7 +1394,7 @@ foreach ($both_programs_asked as $case => $earlier_visits) {
   assert_same(
     referral_activities(postpartum_visit($earlier_visits, $enrolled_in_ncd)),
     ['prenatal_send_to_hc'],
-    "guard: $criterion: enrolled in NCD only: $case",
+    "$criterion: enrolled in NCD only: $case",
     $passed,
     $failed
   );
@@ -1426,6 +1461,54 @@ foreach ($both_programs_asked as $case => $earlier_visits) {
     referral_expected(nurse_follow_up_visit(30, $earlier_visits)),
     FALSE,
     "guard: $criterion: a visit before delivery: $case",
+    $passed,
+    $failed
+  );
+}
+
+// HIV, hypertension and preeclampsia reported from lab history only.
+$criterion = 'HIV, hypertension and preeclampsia only reported from lab history do not call for a referral';
+
+foreach (array_merge($arv_diagnoses, $hypertension_and_preeclampsia_diagnoses) as $diagnosis) {
+  $reported_visit = with_reported_diagnoses(earlier_nurse_visit(8, []), [$diagnosis]);
+
+  assert_same(
+    referral_expected(postpartum_visit([$reported_visit])),
+    FALSE,
+    "guard: $criterion: no Speciality Care record: $diagnosis",
+    $passed,
+    $failed
+  );
+
+  assert_same(
+    referral_expected(postpartum_visit([$reported_visit], $enrolled_in_none)),
+    FALSE,
+    "guard: $criterion: Speciality Care says enrolled in neither program: $diagnosis",
+    $passed,
+    $failed
+  );
+}
+
+// Speciality Care is asked for the other program only, and the woman is
+// enrolled in that one. The reported diagnosis does not add its own program.
+foreach ($arv_diagnoses as $diagnosis) {
+  assert_same(
+    referral_expected(postpartum_visit([
+      with_reported_diagnoses(earlier_nurse_visit(8, []), [$diagnosis, 'diabetes']),
+    ], $enrolled_in_ncd)),
+    FALSE,
+    "guard: $criterion: $diagnosis and diabetes reported, enrolled in NCD",
+    $passed,
+    $failed
+  );
+}
+foreach ($hypertension_and_preeclampsia_diagnoses as $diagnosis) {
+  assert_same(
+    referral_expected(postpartum_visit([
+      with_reported_diagnoses(with_diagnoses(earlier_nurse_visit(8, []), ['hiv']), [$diagnosis]),
+    ], $enrolled_in_arv)),
+    FALSE,
+    "$criterion: HIV diagnosed and $diagnosis reported, enrolled in ARV",
     $passed,
     $failed
   );
