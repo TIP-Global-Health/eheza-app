@@ -4,7 +4,7 @@
 
 - [Diagnosis defects are tier 1](diagnosis-defects-are-tier-1.md) — ⛔ (user 2026-09-03) a defect in how a diagnosis or its care pathway is DETERMINED is tier 1; rows/listings that merely mention one are not
 - [Rollbar post-deploy triage 2026-07](rollbar-postdeploy-triage-2026-07.md) — Jul-7 deploy verified; obstetric_history_step2 REST drop jams old-app devices' sync (device list inside)
-- [Rollbar quiet since 2026-09-18](rollbar-quiet-since-2026-09-18.md) — Rwanda Rollbar silent from Sep 18, Burundi from Sep 14; looks like a tail-off, not a break (not end-to-end tested)
+- [Rollbar quiet Sep–Oct 2026, then back](rollbar-quiet-since-2026-09-18.md) — the silence ended 2026-10-27; holds the Rollbar project id of each of the four sites
 - [Jenkins scheduled jobs inventory](jenkins-scheduled-jobs-inventory.md) — real ci.gizra.com job list per site (2026-10-10): queue drains, overnight completion/large-datasets, WhatsApp, weekly email; read via the user's Chrome
 - [Prod AdvancedQueue is Jenkins-serialized](prod-advancedqueue-jenkins-serialized.md) — Jenkins concurrency OFF → one AQ worker per site DB; B-058pt2/B-059 closed won't-fix
 - [Show code snippets when citing](show-code-snippets-when-citing.md) — ⛔ 100% rule (user 2026-09-01): mentioning code means SHOWING the snippet (`-- path:lines` + today's code), never a bare file:line
