@@ -10737,10 +10737,10 @@ function hedley_reports_recurrent_test_required($last_date, DateTime $encounter_
 }
 
 /**
- * Whole months from one date to a later one, counted by calendar date.
+ * Whole months from one date to a later one, by calendar date.
  *
- * DateTime::diff() is not used: it compares in UTC, where local midnight falls
- * on the day before. It gives 5 months for 2025-01-01 to 2025-07-01.
+ * DateTime::diff() compares in UTC: it gives 5 months for 2025-01-01 to
+ * 2025-07-01.
  *
  * @param DateTime $from
  *   The earlier date.
