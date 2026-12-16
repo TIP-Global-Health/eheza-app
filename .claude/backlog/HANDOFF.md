@@ -28,7 +28,7 @@ metadata:
 
 ✅ **Merged 2026-12-07** (user: "Merge #2651 and #2653"), merge commits, branches deleted, CI green, no QA: #2651 `97d416731` (deploy stale-`www` guard, issue #2650), #2653 `7d91c7eb6` (B-680, issue #2652; no blind tests, so no `-tests` branch). No post-deploy steps. Issues stay open until the release sweep. Side-finding B-681 queued. Next free id: B-682.
 
-⏰ **To handle 2026-12-17** (user 2026-12-16: "schedule it to be handled tomorrow"): **B-703** (tier 3) — Rwanda cron never finishes, cache cleanup reads a 9 GB table. Present it first; the fix and emptying the table on live both still need the user's approval. Must be live before 2027-01-05. Next free id: B-704.
+⏰ **To handle 2026-12-17** (user 2026-12-16: "schedule it to be handled tomorrow"): **B-703** (tier 3) — Rwanda cron never finishes, cache cleanup reads a 9 GB table. Present it first; the fix and emptying the table on live both still need the user's approval. Must be live before 2027-01-05. Then **B-704** (tier 4; user 2026-12-16: "schedule to be handled tomorrow") — rollbar.js 2.26.2 → 2.26.5, a security fix; present it before building. Next free id: B-705.
 
 ⏰ **Monitoring due — raise at the start of the survey on or after the date:** **B-514** 2026-12-19 (rerun the recurrence query in the entry on ihangane + vhw; none found 2026-11-19; user 2026-11-19: "keep monitoring for another 30 days") · **B-499** 2026-12-25 (user 2026-11-25: "yes" to a new date — old builds still upload; rerun the step-1 queries in the entry, replay only the candidates; the 6 losses found 2026-11-25 were restored by the user the same day, by hand in the admin UI).
 
