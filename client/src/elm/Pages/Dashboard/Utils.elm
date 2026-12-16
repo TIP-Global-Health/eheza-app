@@ -82,6 +82,7 @@ import Pages.GlobalCaseManagement.View
         , generateNutritionFollowUpEntries
         , generatePrenatalFollowUpEntries
         )
+import Pages.Utils exposing (percentageOfTotal)
 import Set
 import SyncManager.Model exposing (Site)
 import Utils.NominalDate exposing (sortByDate, sortByDateDesc)
@@ -1350,6 +1351,9 @@ resolvePreviousMonth thisMonth =
         thisMonth - 1
 
 
+{-| The children of each month: those enrolled during it, and those measured
+during it. A child who is both counts once.
+-}
 generateTotalBeneficiariesMonthlyDuringPastYear :
     NominalDate
     -> DashboardStats
@@ -1372,17 +1376,34 @@ generateTotalBeneficiariesMonthlyDuringPastYear currentDate stats =
         |> List.indexedMap
             (\index month ->
                 let
-                    totalBeneficiaries =
+                    enrolled =
                         stats.childrenBeneficiaries
                             |> List.filter (isBeneficiaryDuringMonth (Date.add Months (-1 * index) statsDate))
                             |> List.map .identifier
-                            -- We want to get unique participants.
-                            |> EverySet.fromList
+
+                    measured =
+                        stats.caseManagement.thisYear
+                            |> List.filter (.nutrition >> isMeasuredDuringMonth month)
+                            |> List.map .identifier
+
+                    totalBeneficiaries =
+                        -- We want to get unique participants.
+                        EverySet.fromList (enrolled ++ measured)
                             |> EverySet.size
                 in
                 ( month, totalBeneficiaries )
             )
         |> Dict.fromList
+
+
+isMeasuredDuringMonth : Int -> CaseNutrition -> Bool
+isMeasuredDuringMonth month nutrition =
+    [ nutrition.stunting, nutrition.underweight, nutrition.wasting, nutrition.muac, nutrition.nutritionSigns ]
+        |> List.any
+            (Dict.get month
+                >> Maybe.map (\value -> value.class /= Backend.Dashboard.Model.Neutral)
+                >> Maybe.withDefault False
+            )
 
 
 generateCaseNutritionTotals : CaseNutrition -> CaseNutritionTotal
@@ -1518,10 +1539,6 @@ accumCaseNutritionTotals totals dict =
 
 applyTotalBeneficiariesDenomination : Dict Int Int -> Dict Int TotalBeneficiaries -> Dict Int TotalBeneficiaries
 applyTotalBeneficiariesDenomination beneficiariesPerMonthsDict totalBeneficiariesDict =
-    let
-        applyDenomination number denominator =
-            round (100 * toFloat number / toFloat denominator)
-    in
     totalBeneficiariesDict
         |> Dict.map
             (\month totalBeneficiaries ->
@@ -1529,17 +1546,17 @@ applyTotalBeneficiariesDenomination beneficiariesPerMonthsDict totalBeneficiarie
                     |> Maybe.map
                         (\total ->
                             { stunting =
-                                Nutrition (applyDenomination totalBeneficiaries.stunting.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.stunting.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.stunting.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.stunting.moderateNutrition total)
                             , underweight =
-                                Nutrition (applyDenomination totalBeneficiaries.underweight.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.underweight.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.underweight.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.underweight.moderateNutrition total)
                             , wasting =
-                                Nutrition (applyDenomination totalBeneficiaries.wasting.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.wasting.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.wasting.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.wasting.moderateNutrition total)
                             , muac =
-                                Nutrition (applyDenomination totalBeneficiaries.muac.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.muac.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.muac.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.muac.moderateNutrition total)
                             }
                         )
                     |> Maybe.withDefault totalBeneficiaries
