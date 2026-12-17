@@ -13,7 +13,7 @@ import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted)
 import Pages.NCD.Model exposing (AssembledData, NCDEncounterPhase(..))
 import Pages.NCD.RecurrentActivity.Model exposing (Msg(..), NextStepsData)
 import Pages.NCD.RecurrentActivity.Types exposing (NextStepsTask(..))
-import Pages.NCD.Utils exposing (generateRecommendedTreatmentSignsForHypertension, medicateForDiabetes, medicateForHypertension, medicationDistributionFormWithDefault, recommendedTreatmentMeasurementTaken, recommendedTreatmentSignsForDiabetes, referForDiabetes, referForHypertension, referForRenalComplications, referralFormWithDefaultRecurrentPhase, referralTaskCompleted, resolveMedicationDistributionInputsAndTasks, resolveReferralInputsAndTasks)
+import Pages.NCD.Utils exposing (generateNCDDiagnoses, generateRecommendedTreatmentSignsForHypertension, medicateForDiabetes, medicateForHypertension, medicationDistributionFormWithDefault, recommendedTreatmentMeasurementTaken, recommendedTreatmentSignsForDiabetes, referForDiabetes, referForHypertension, referForRenalComplications, referralFormWithDefaultRecurrentPhase, referralTaskCompleted, resolveMedicationDistributionInputsAndTasks, resolveReferralInputsAndTasks)
 import Pages.Utils exposing (resolveTasksCompletedFromTotal)
 import Translate.Model exposing (Language)
 
@@ -266,10 +266,18 @@ labsResultsValueWithResult currentDate assembled test storedValue =
             EverySet.isEmpty (EverySet.diff updatedValue.performedTests storedValue.performedTests)
                 && EverySet.isEmpty (EverySet.diff updatedValue.completedTests storedValue.completedTests)
 
+        -- The diagnoses this result gives are not saved on the encounter yet.
+        assembledWithDiagnoses =
+            let
+                encounter =
+                    assembled.encounter
+            in
+            { assembled | encounter = { encounter | diagnoses = generateNCDDiagnoses assembled } }
+
         -- With Next Steps completed or not required, the entry is resolved
         -- once every performed test is completed.
         resolved =
-            if activityCompleted assembled RecurrentNextSteps then
+            if activityCompleted assembledWithDiagnoses RecurrentNextSteps then
                 resolvedLabsResultsValue currentDate updatedValue
 
             else
