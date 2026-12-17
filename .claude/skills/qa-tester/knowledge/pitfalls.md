@@ -1656,3 +1656,27 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the second visit's Laboratory had no Creatinine tab, so nothing was sent and the pane listed nobody (PR #2723, develop control).
 - **Wrong conclusion:** the filler skipped the tab, or the entry was lost.
 - **Rule:** creatinine, liver function and lipid panel are asked once in 12 months (`recurrentTestRequired`). Use the urine dipstick for a second renal result, and compare the logged tab list with the order.
+
+## Pairing a fresh tablet right after gulp has rebuilt
+
+- **Symptom:** "main menu not reached", with 404 on `/sw/config/device` and `/sw/nodes/village`; every later scenario in the chain failed too (PR #2724).
+- **Wrong conclusion:** the PR's build is broken.
+- **Rule:** the page ran without its service worker. Pair again and check the session before chaining scenarios, and make the chain stop at the first failure.
+
+## Waiting for sync on the word "Success"
+
+- **Symptom:** Device Status said Success with 0 left to upload while the last save was not sent yet (PR #2724).
+- **Wrong conclusion:** the server closed, or did not close, the follow-up.
+- **Rule:** Success can be from the cycle before. Also wait until `nodeChanges` and `shardChanges` in IndexedDB are empty, then read the server.
+
+## Dashboard cards missing on a newly paired tablet
+
+- **Symptom:** "CHW SNAPSHOT" opened with no cards for 60 seconds on a fresh profile (PR #2724, on develop).
+- **Wrong conclusion:** the page fails on that build.
+- **Rule:** the tablet has no statistics yet. Run `hedley_stats_calculate_stats_for_health_center(4)` after pairing, then sync.
+
+## One dashboard reading that does not repeat
+
+- **Symptom:** the Acute Illness card showed 5 once and 6 on every later reading of the same data (PR #2724).
+- **Wrong conclusion:** either a defect, or nothing.
+- **Rule:** list the records that should count from IndexedDB, repeat the steps that came before, read the card on both builds with the same data, and report the odd reading.

@@ -922,6 +922,12 @@ flag simply does not appear.
 - The roster is one in-memory list (`GET /sw/nodes/person?geo_fields=…`), asked for by Case Management, the Dashboard, village Stock Management and the
   Education Session, and dropped by the five-minute forget or a reload. Registration helpers and `qa.signIn` (to the nurse and back) keep it; `page.goto('/')` does not.
   Since #2630 a person saved or downloaded updates it at once; before, it stayed as loaded. An entry's name is `.follow-up-entry .name`.
+- **Suspected Tuberculosis in the CHW Tuberculosis pane**: an Acute Illness follow-up saved with the diagnosis Tuberculosis Suspect is listed there, not under Acute Illness.
+  Its entry asks "Do you want to start a Tuberculosis Management encounter for <name>?"; YES opens the Tuberculosis encounter, and the server closes the follow-up at the next sync.
+- **Suspecting Tuberculosis**: Symptom Review with Cough over 14 days, then Physical Exam. The Acute Findings save opens Next Steps behind the assessment popup; Prior Treatment is never needed.
+  The nurse gets Follow Up only; the CHW gets Send to Health Center and Follow Up.
+- **A later visit at an illness already suspected of Tuberculosis**: the participant page does not offer that illness. Two routes reach one.
+  Either a CHW tablet that has not downloaded the nurse's suspicion records it (two tablets), or the CHW saves Next Steps of a visit left open earlier that day.
 - CHW Tuberculosis and HIV panes: a TB or HIV encounter's Next Steps Follow Up makes the entry ("Tuberculosis Follow up" / "HIV Follow up").
   A positive `ncd_hiv_test` or `prenatal_hiv_test` makes an HIV entry too, unless the person has an HIV follow-up (the service worker adds it, `src/js/nodes.js`).
 - Case Management's loads list uuids in the path (`/sw/nodes/tuberculosis_encounter/<uuid>,<uuid>`); `context.on('request')` shows whose data a page asks for.
@@ -957,7 +963,7 @@ flag simply does not appear.
     entry will show. The entry is the `well_child_next_visit` that Next Steps saves
     (`h.wellChild.completeNextSteps`); without Next Steps there is none.
   - **A record that reaches the server late** (a CHW device, one fixture): upload a follow-up today, set `qaDateOffset` to −5 days, open the participant page (Home Visit, Well Child Visit, Subsequent Antenatal, Existing Acute Illness → Subsequent, TB/HIV Encounter all offered), start the encounter, set the offset back to 0, sync. The server gets a higher nid with an earlier date, as from an offline device.
-  - The CHW Dashboard's Case Management "Acute Illness" card counts the same entries as the Acute Illness pane (`generateAcuteIllnessFollowUpEntries`). The Akanduga pane lists entries in name order.
+  - The CHW Dashboard's Case Management "Acute Illness" card counts the Acute Illness pane's entries plus open suspected Tuberculosis follow-ups from an illness's last visit (2026-12-17: 5 + 2 = 7, same on develop and PR #2724). The Akanduga pane lists entries in name order.
 - Tapping YES on an entry sets that follow-up's `field_date_concluded`, which takes the entry off
     the pane. Clearing it on the server and syncing lists the entry again.
 - The server dates a resolution when the closing node arrives (`time()`, site time: `2026-12-15 14:53:09`), so a visit made on a shifted tablet date still resolves on the real day.
@@ -982,7 +988,7 @@ flag simply does not appear.
   "Currently in Care" come from follow-ups on the tablet. They change as soon as a visit saves.
 - Acute Illness page filters: Overview / COVID-19 / Malaria / Gastro. Malaria and Gastro show "Resolved Cases: Currently in Care" as `<resolved> : <in care>`; COVID-19 "Currently Under Care".
   The chosen month stays across these pages and after `syncAndWait` returns to the Dashboard.
-- **An empty village for counting**: Buhara (163, Nyange) has no nutrition, acute illness or antenatal follow-ups. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
+- **A quiet village for counting**: Buhara (163, Nyange). Since PR #2724 it holds Qa2724 people: 7 Tuberculosis and 2 Acute Illness entries (2026-12-17), so read the starting counts first. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
   every Case Management figure starts at 0, so each counts only the run's people. Akanduga on 2026-12-15: December 14 / 12 / 17, November 14 / 10 / 17, Malaria in care 11.
 - Every other card, including the Antenatal Care page's With Danger Signs, comes from those
   server statistics. A new visit shows only after upload, the drush recalculation and a sync.
@@ -1188,3 +1194,5 @@ flag simply does not appear.
 - `gh pr comment --attach` took 19 videos (20 MB together) in one call and rendered 19 players (gh 2.105).
 - Measured: empty profile → paired, signed in and synced in ~10 s; register a woman, open a
   first ANC encounter and reach the Random Blood Sugar tab, while recording, in ~17 s.
+- **Two tablets, one driver**: stop the driver, move `.driver/profile` aside as `profile-<pr>-<name>`, move the other one in and start without `--fresh`. Pairing, clock offset and data survive.
+  Cut `/api/sync` in the page before the app loads to keep a tablet behind the server. Set `syncSpeed` `offline` to 3000, or the first retry after reconnecting takes up to 2 minutes.
