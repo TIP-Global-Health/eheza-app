@@ -3,6 +3,7 @@ module Pages.GlobalCaseManagement.Test exposing (all)
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (emptyAcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
+import Backend.AcuteIllnessEncounter.Utils exposing (acuteIllnessDiagnosisToString)
 import Backend.Entities exposing (PersonId)
 import Backend.HIVEncounter.Model exposing (HIVEncounter)
 import Backend.IndividualEncounterParticipant.Model as IndividualEncounterParticipant exposing (emptyIndividualEncounterParticipant)
@@ -16,7 +17,7 @@ import Date
 import EverySet
 import Expect
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, EncounterStartedToday(..), ImmunizationFollowUpItem)
-import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateAcuteIllnessFollowUps, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday)
+import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateAcuteIllnessFollowUps, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday, splitAcuteIllnessFollowUps)
 import Pages.GlobalCaseManagement.View exposing (generateAcuteIllnessFollowUpEntries, generateImmunizationFollowUpEntries)
 import RemoteData
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
@@ -39,6 +40,7 @@ all =
         , panesOfResolvedFollowUpsTests
         , resolveEncounterStartedTodayTests
         , resolveOpenParticipantTests
+        , splitAcuteIllnessFollowUpsTests
         , tuberculosisSuspectEntryTests
         ]
 
@@ -1110,4 +1112,428 @@ resolveOpenParticipantTests =
                     ]
                     |> resolveOpenParticipant IndividualEncounterParticipant.TuberculosisEncounter
                     |> Expect.equal Nothing
+        ]
+
+
+{-| Where a patient with suspected Tuberculosis is listed, as the health worker
+sees it: the Tuberculosis pane, and the Acute Illness pane.
+
+The scenario: one patient, with one or more illnesses. Each visit for an
+illness may record a follow up. All of them are open on the device, unless a
+resolution date says otherwise, and the server no longer closes the suspected
+Tuberculosis one when the illness has another visit. The patient has to stay in
+the Tuberculosis pane until a Tuberculosis visit.
+
+-}
+splitAcuteIllnessFollowUpsTests : Test
+splitAcuteIllnessFollowUpsTests =
+    let
+        june =
+            Date.fromCalendarDate 2026 Time.Jun
+
+        today =
+            june 20
+
+        personId =
+            toEntityUuid "person"
+
+        tuberculosisParticipantId =
+            toEntityUuid "tuberculosis-participant"
+
+        ordinaryDiagnoses =
+            [ Just DiagnosisCovid19Suspect
+            , Just DiagnosisFeverOfUnknownOrigin
+            , Just DiagnosisGastrointestinalInfectionComplicated
+            , Just DiagnosisGastrointestinalInfectionUncomplicated
+            , Just DiagnosisLowRiskCovid19
+            , Just DiagnosisMalariaComplicated
+            , Just DiagnosisMalariaUncomplicated
+            , Just DiagnosisMalariaUncomplicatedAndPregnant
+            , Just DiagnosisPneuminialCovid19
+            , Just DiagnosisRespiratoryInfectionComplicated
+            , Just DiagnosisRespiratoryInfectionUncomplicated
+            , Just DiagnosisSevereCovid19
+            , Just DiagnosisSimpleColdAndCough
+            , Just DiagnosisUndeterminedMoreEvaluationNeeded
+            , Just NoAcuteIllnessDiagnosis
+            , Nothing
+            ]
+
+        followUpWith diagnosis =
+            { options = EverySet.singleton ThreeDays
+            , resolutionDate = Nothing
+            , diagnosis = diagnosis
+            }
+
+        suspect =
+            followUpWith (Just DiagnosisTuberculosisSuspect)
+
+        ordinary =
+            followUpWith (Just DiagnosisRespiratoryInfectionUncomplicated)
+
+        notNeeded followUp =
+            { followUp | options = EverySet.singleton FollowUpNotNeeded }
+
+        closedOn date followUp =
+            { followUp | resolutionDate = Just date }
+
+        -- A visit for an illness. Sequence number orders visits of one day.
+        visitOf illness name date sequenceNumber followUp =
+            { illnessId = toEntityUuid illness
+            , encounterId = toEntityUuid name
+            , date = date
+            , sequenceNumber = sequenceNumber
+            , followUp = followUp
+            }
+
+        visit =
+            visitOf "illness"
+
+        measurement encounterId date value =
+            { dateMeasured = date
+            , nurse = Nothing
+            , healthCenter = Nothing
+            , participantId = personId
+            , deleted = False
+            , encounterId = Just encounterId
+            , value = value
+            }
+
+        encounterOf data =
+            let
+                encounter =
+                    emptyAcuteIllnessEncounter data.illnessId data.date data.sequenceNumber AcuteIllnessEncounterCHW Nothing
+            in
+            -- The panes fall back to it when the follow up has no diagnosis.
+            { encounter | diagnosis = DiagnosisFeverOfUnknownOrigin }
+
+        -- Tuberculosis visits are given as a date, and whether the visit
+        -- recorded a follow up of its own.
+        tuberculosisEncounters visits =
+            List.map
+                (\( date, _ ) ->
+                    ( toEntityUuid ("tuberculosis-" ++ Date.toIsoString date)
+                    , TuberculosisEncounter tuberculosisParticipantId date Nothing False Nothing
+                    )
+                )
+                visits
+
+        tuberculosisFollowUps visits =
+            List.filter Tuple.second visits
+                |> List.map
+                    (\( date, _ ) ->
+                        ( toEntityUuid ("tuberculosis-follow-up-" ++ Date.toIsoString date)
+                        , measurement (toEntityUuid ("tuberculosis-" ++ Date.toIsoString date))
+                            date
+                            (FollowUpValue (EverySet.singleton OneMonth) Nothing)
+                        )
+                    )
+                |> Dict.fromList
+
+        participant type_ =
+            emptyIndividualEncounterParticipant (june 1) personId type_ (toEntityUuid "health-center")
+
+        dbWith tuberculosisVisits visits =
+            let
+                illnessIds =
+                    List.map .illnessId visits
+                        |> EverySet.fromList
+                        |> EverySet.toList
+
+                participants =
+                    List.map (\id -> ( id, participant IndividualEncounterParticipant.AcuteIllnessEncounter )) illnessIds
+                        ++ (if List.isEmpty tuberculosisVisits then
+                                []
+
+                            else
+                                [ ( tuberculosisParticipantId, participant IndividualEncounterParticipant.TuberculosisEncounter ) ]
+                           )
+            in
+            { emptyModelIndexedDb
+                | individualParticipants =
+                    List.map (Tuple.mapSecond RemoteData.Success) participants
+                        |> Dict.fromList
+                , individualParticipantsByPerson =
+                    Dict.singleton personId (RemoteData.Success <| Dict.fromList participants)
+                , acuteIllnessEncounters =
+                    List.map (\data -> ( data.encounterId, RemoteData.Success (encounterOf data) )) visits
+                        |> Dict.fromList
+                , acuteIllnessEncountersByParticipant =
+                    List.map
+                        (\id ->
+                            ( id
+                            , List.filter (.illnessId >> (==) id) visits
+                                |> List.map (\data -> ( data.encounterId, encounterOf data ))
+                                |> Dict.fromList
+                                |> RemoteData.Success
+                            )
+                        )
+                        illnessIds
+                        |> Dict.fromList
+                , tuberculosisEncounters =
+                    tuberculosisEncounters tuberculosisVisits
+                        |> List.map (Tuple.mapSecond RemoteData.Success)
+                        |> Dict.fromList
+                , tuberculosisEncountersByParticipant =
+                    tuberculosisEncounters tuberculosisVisits
+                        |> Dict.fromList
+                        |> RemoteData.Success
+                        |> Dict.singleton tuberculosisParticipantId
+            }
+
+        -- The entries of both panes: those of the Tuberculosis pane, and the
+        -- visits whose follow ups the Acute Illness pane lists.
+        panes tuberculosisVisits visits =
+            let
+                db =
+                    dbWith tuberculosisVisits visits
+
+                followUps =
+                    { noFollowUps
+                        | acuteIllness =
+                            List.filterMap
+                                (\data ->
+                                    Maybe.map
+                                        (\value ->
+                                            ( toEntityUuid ("follow-up-" ++ fromEntityUuid data.encounterId)
+                                            , measurement data.encounterId data.date value
+                                            )
+                                        )
+                                        data.followUp
+                                )
+                                visits
+                                |> Dict.fromList
+                        , tuberculosis = tuberculosisFollowUps tuberculosisVisits
+                    }
+
+                ( forTuberculosis, forAcuteIllness ) =
+                    splitAcuteIllnessFollowUps today db followUps
+
+                ( existing, new ) =
+                    generateTuberculosisFollowUps today db followUps forTuberculosis
+            in
+            { tuberculosis = Dict.values existing ++ Dict.values new
+            , acuteIllness =
+                generateAcuteIllnessFollowUpEntries today (Date.add Date.Days 1 today) forAcuteIllness db
+                    |> List.filterMap (.item >> .encounterId >> Maybe.map fromEntityUuid)
+            }
+
+        tuberculosisPane tuberculosisVisits visits =
+            panes tuberculosisVisits visits
+                |> .tuberculosis
+                |> List.map .dateMeasured
+
+        acuteIllnessPane visits =
+            panes [] visits
+                |> .acuteIllness
+
+        suspectedAtFirst =
+            visit "first" (june 5) 1 (Just suspect)
+
+        diagnosisLabel diagnosis =
+            Maybe.map acuteIllnessDiagnosisToString diagnosis
+                |> Maybe.withDefault "no diagnosis stored"
+    in
+    describe "Suspected Tuberculosis in the Tuberculosis and Acute Illness panes"
+        [ describe "A second visit for the same illness leaves the suspected Tuberculosis entry open"
+            [ test "a first visit alone lists it" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst ]
+                        |> Expect.equal [ june 5 ]
+            , test "a second visit without a follow up, on a later day" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 Nothing ]
+                        |> Expect.equal [ june 5 ]
+            , test "a second visit without a follow up, on the same day" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 5) 2 Nothing ]
+                        |> Expect.equal [ june 5 ]
+            ]
+        , describe "An ordinary Acute Illness follow-up recorded for the same illness leaves it open too"
+            ([ test "recorded on the same day, at a later visit" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 5) 2 (Just ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded later, and stored on the device before the suspected one" <|
+                \_ ->
+                    tuberculosisPane [] [ visit "second" (june 10) 1 (Just ordinary), suspectedAtFirst ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded before Tuberculosis was suspected" <|
+                \_ ->
+                    tuberculosisPane [] [ visit "first" (june 1) 1 (Just ordinary), visit "second" (june 5) 1 (Just suspect) ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded at a second and at a third visit" <|
+                \_ ->
+                    tuberculosisPane []
+                        [ suspectedAtFirst
+                        , visit "second" (june 10) 1 (Just ordinary)
+                        , visit "third" (june 15) 1 (Just ordinary)
+                        ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded as not needing a follow up" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| notNeeded ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "already closed" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| closedOn (june 15) ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded for another illness" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visitOf "other-illness" "other" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "for a patient whose earlier Tuberculosis visit has an open follow up: the entry takes the date of the suspicion" <|
+                \_ ->
+                    tuberculosisPane [ ( june 2, True ) ] [ suspectedAtFirst, visit "second" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             ]
+                ++ List.map
+                    (\diagnosis ->
+                        test ("recorded later, with " ++ diagnosisLabel diagnosis) <|
+                            \_ ->
+                                tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| followUpWith diagnosis) ]
+                                    |> Expect.equal [ june 5 ]
+                    )
+                    ordinaryDiagnoses
+            )
+        , describe "A Tuberculosis visit on or after the follow-up date removes it"
+            (List.concatMap
+                (\( label, visits ) ->
+                    [ test ("on the follow-up date, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 5, False ) ] visits
+                                |> Expect.equal []
+                    , test ("after the follow-up date, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 7, False ) ] visits
+                                |> Expect.equal []
+                    , test ("before the follow-up date it does not, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 4, False ) ] visits
+                                |> Expect.equal [ june 5 ]
+                    , test ("leaving the follow up of the Tuberculosis visit itself, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 7, True ) ] visits
+                                |> Expect.equal [ june 7 ]
+                    ]
+                )
+                [ ( "with a single visit for the illness", [ suspectedAtFirst ] )
+                , ( "with a newer ordinary follow-up", [ suspectedAtFirst, visit "second" (june 10) 1 (Just ordinary) ] )
+                ]
+            )
+        , describe "A newer suspected Tuberculosis follow-up replaces the older one"
+            [ test "at the same illness" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just suspect) ]
+                        |> Expect.equal [ june 10 ]
+            , test "at the same illness, stored on the device before the older one" <|
+                \_ ->
+                    tuberculosisPane [] [ visit "second" (june 10) 1 (Just suspect), suspectedAtFirst ]
+                        |> Expect.equal [ june 10 ]
+            , test "at the same illness, on the same day" <|
+                \_ ->
+                    panes []
+                        [ suspectedAtFirst
+                        , visit "second" (june 5) 2 (Just { suspect | options = EverySet.singleton OneWeek })
+                        ]
+                        |> .tuberculosis
+                        |> List.map (.value >> .options >> EverySet.toList)
+                        |> Expect.equal [ [ OneWeek ] ]
+            , test "at another illness" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visitOf "other-illness" "other" (june 10) 1 (Just suspect) ]
+                        |> Expect.equal [ june 10 ]
+            , test "at another illness, stored on the device before the older one" <|
+                \_ ->
+                    tuberculosisPane [] [ visitOf "other-illness" "other" (june 10) 1 (Just suspect), suspectedAtFirst ]
+                        |> Expect.equal [ june 10 ]
+            , test "with an ordinary follow-up recorded between the two" <|
+                \_ ->
+                    tuberculosisPane []
+                        [ suspectedAtFirst
+                        , visit "second" (june 10) 1 (Just ordinary)
+                        , visit "third" (june 15) 1 (Just suspect)
+                        ]
+                        |> Expect.equal [ june 15 ]
+            , test "with an ordinary follow-up recorded after the two" <|
+                \_ ->
+                    tuberculosisPane []
+                        [ suspectedAtFirst
+                        , visit "second" (june 10) 1 (Just suspect)
+                        , visit "third" (june 15) 1 (Just ordinary)
+                        ]
+                        |> Expect.equal [ june 10 ]
+            , test "and takes the patient off the pane when it needs no follow up" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| notNeeded suspect) ]
+                        |> Expect.equal []
+            ]
+        , describe "Closed entries are not listed"
+            [ test "a suspected Tuberculosis entry closed on an earlier day" <|
+                \_ ->
+                    panes [] [ visit "first" (june 5) 1 (Just <| closedOn (june 7) suspect) ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [] }
+            , test "a suspected Tuberculosis entry closed today" <|
+                \_ ->
+                    panes [] [ visit "first" (june 5) 1 (Just <| closedOn today suspect) ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [] }
+            , test "a closed suspected Tuberculosis entry, with a newer ordinary follow-up that is open" <|
+                \_ ->
+                    panes []
+                        [ visit "first" (june 5) 1 (Just <| closedOn (june 10) suspect)
+                        , visit "second" (june 10) 1 (Just ordinary)
+                        ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [ "second" ] }
+            , test "a closed ordinary follow-up" <|
+                \_ ->
+                    panes [] [ visit "first" (june 5) 1 (Just <| closedOn (june 7) ordinary) ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [] }
+            ]
+        , describe "What the Acute Illness pane lists does not change"
+            ([ test "a suspected Tuberculosis follow-up is not on it" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst ]
+                        |> Expect.equal []
+             , test "the newer ordinary follow-up is listed, next to an older suspected Tuberculosis one" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst, visit "second" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ "second" ]
+             , test "the newer ordinary follow-up is listed, next to a suspected Tuberculosis one of the same day" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst, visit "second" (june 5) 2 (Just ordinary) ]
+                        |> Expect.equal [ "second" ]
+             , test "an ordinary follow-up is not listed once Tuberculosis is suspected at a later visit" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 1) 1 (Just ordinary), visit "second" (june 5) 1 (Just suspect) ]
+                        |> Expect.equal []
+             , test "an ordinary follow-up is not listed once Tuberculosis is suspected at a later visit of the same day" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 5) 2 (Just suspect) ]
+                        |> Expect.equal []
+             , test "only the newer of two ordinary follow-ups is listed" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ "second" ]
+             , test "an ordinary follow-up is not listed after a later visit without a follow up" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 10) 1 Nothing ]
+                        |> Expect.equal []
+             , test "a newer ordinary follow-up that is not needed leaves nothing on it" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 10) 1 (Just <| notNeeded ordinary) ]
+                        |> Expect.equal []
+             , test "an ordinary follow-up of another illness is listed, next to a suspected Tuberculosis one" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst, visitOf "other-illness" "other" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ "other" ]
+             ]
+                ++ List.map
+                    (\diagnosis ->
+                        test ("a follow-up is on it, and not on the Tuberculosis pane, with " ++ diagnosisLabel diagnosis) <|
+                            \_ ->
+                                panes [] [ visit "first" (june 5) 1 (Just <| followUpWith diagnosis) ]
+                                    |> Expect.equal { tuberculosis = [], acuteIllness = [ "first" ] }
+                    )
+                    ordinaryDiagnoses
+            )
         ]
