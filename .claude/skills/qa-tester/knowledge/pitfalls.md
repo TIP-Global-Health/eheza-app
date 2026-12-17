@@ -1638,3 +1638,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a recorded develop overlay said "Dec Infinity/Infinity" for bars drawn at 10% and 20% (PR #2716).
 - **Wrong conclusion:** none; the video was deleted and recorded again.
 - **Rule:** derive shown percentages from what the screen holds (the top y label and its position), never from the oracle's maximum. Look at the first recorded frame before recording the next test.
+
+## `qa.click` given a selector as a string
+
+- **Symptom:** `qa.click('#pending-tab')` waited 10 s: "waiting for getByText('#pending-tab')" (PR #2723, develop control).
+- **Wrong conclusion:** the tab was not drawn.
+- **Rule:** a string is text to look for on screen. Pass a selector as `page.locator('#pending-tab')`.
+
+## A "gone from the list" recording that ends at the top of the list
+
+- **Symptom:** the first develop controls ended on the NCD Labs pane's first eight entries; twelve were listed, and a present entry would also have been out of view (PR #2723, re-recorded).
+- **Wrong conclusion:** the passing count makes the video show the absence.
+- **Rule:** the same pit as "Ending a recording on a long Case Management list", for an absent entry: scroll slowly to the end of the list before the recording stops.
+
+## Planning a later NCD visit on the test of the first
+
+- **Symptom:** the second visit's Laboratory had no Creatinine tab, so nothing was sent and the pane listed nobody (PR #2723, develop control).
+- **Wrong conclusion:** the filler skipped the tab, or the entry was lost.
+- **Rule:** creatinine, liver function and lipid panel are asked once in 12 months (`recurrentTestRequired`). Use the urine dipstick for a second renal result, and compare the logged tab list with the order.

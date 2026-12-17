@@ -382,8 +382,13 @@ flag simply does not appear.
 - Since #2631 a changed Referral answer (NCD, antenatal nurse, CHW Send to Health Center) keeps only its own follow-ups: Yes drops the place's reason, No drops "form handed"
   and "accompanied", and "Why not?" opens unanswered. A develop-saved record holding `hospital` with a reason shows that reason ticked on develop when changed to No.
   Stage 2 (165/105) has no first-part Referral; a lab results 250 then asks the hospital. Fixture scripts: register, helpers, a lab filler, ~50 s per first part.
-- After the last lab result the NCD Labs entry closes, so the lab-results page cannot be reopened from Case Management;
-  read its saved answers on the server or through the visit's own Next Steps.
+- When the last lab result leaves no Next Steps, the NCD Labs entry closes, so the lab-results page cannot be reopened from Case Management;
+  read its saved answers on the server or through the visit's own Next Steps. With #2723 a last result that brings Next Steps keeps the entry,
+  on its expiry date, until they are saved; develop closed it with the result, though not when an earlier result had already stored the diagnosis.
+- NCD fixtures without the full visit (~12 s unrecorded, ~27 s recorded): start the visit, Examination › Vitals, back, then only the wanted Laboratory tabs; leave the
+  rest To Do. 165/105 or 150/95 gives the hypertension. Next Steps after the results: 250 medication; hypertension + creatinine 2 or urine protein +1 referral;
+  a first 150/95 + creatinine 2 both. A later NCD visit does not offer Creatinine, Liver Function or Lipid Panel within 12 months of the last one; Urine Dipstick it does.
+- NCD Lipid Panel result: select `unit-of-measurement` first, then `total-cholesterol`, `ldl`, `hdl`, `triglycerides`.
 - The NCD participant page's "NCD Encounter" reopens today's open visit only once the person's encounters have loaded
   (see pitfalls); right after a full load it starts a second one.
 - Acute Illness laboratory (nurse, initial encounter): the COVID rapid test is offered only
