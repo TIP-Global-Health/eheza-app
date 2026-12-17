@@ -213,7 +213,13 @@ function hedley_case_management_resolve_acute_illness_follow_ups($person_id, arr
     return;
   }
 
-  foreach (array_keys($result['node']) as $follow_up) {
+  $follow_ups = array_keys($result['node']);
+  if (!empty($node)) {
+    // A created node leaves suspected Tuberculosis to a Tuberculosis encounter.
+    $follow_ups = array_diff($follow_ups, hedley_case_management_load_tuberculosis_suspect_follow_ups($person_id, $node, $limit));
+  }
+
+  foreach ($follow_ups as $follow_up) {
     hedley_case_management_resolve_follow_up($follow_up);
   }
 }
@@ -400,6 +406,31 @@ function hedley_case_management_resolve_tuberculosis_follow_ups($person_id, $nod
   $result = $query->execute();
   $tb_follow_ups = !empty($result['node']) ? array_keys($result['node']) : [];
 
+  $ai_follow_ups = hedley_case_management_load_tuberculosis_suspect_follow_ups($person_id, $node, $limit);
+
+  if (empty($tb_follow_ups) && empty($ai_follow_ups)) {
+    return;
+  }
+
+  foreach (array_merge($tb_follow_ups, $ai_follow_ups) as $follow_up) {
+    hedley_case_management_resolve_follow_up($follow_up);
+  }
+}
+
+/**
+ * Loads open acute illness follow-ups of a person with suspected Tuberculosis.
+ *
+ * @param int $person_id
+ *   Person ID.
+ * @param object $node
+ *   Optional; the created node that closes the follow-ups.
+ * @param int $limit
+ *   Maximal number of follow-ups to load. Defaults to 200.
+ *
+ * @return array
+ *   IDs of the follow-ups.
+ */
+function hedley_case_management_load_tuberculosis_suspect_follow_ups($person_id, $node = NULL, $limit = 200) {
   $query = hedley_general_create_entity_field_query_excluding_deleted();
   $query
     ->entityCondition('entity_type', 'node')
@@ -413,15 +444,7 @@ function hedley_case_management_resolve_tuberculosis_follow_ups($person_id, $nod
   hedley_case_management_limit_to_follow_ups_closed_by($query, $node);
 
   $result = $query->execute();
-  $ai_follow_ups = !empty($result['node']) ? array_keys($result['node']) : [];
-
-  if (empty($tb_follow_ups) && empty($ai_follow_ups)) {
-    return;
-  }
-
-  foreach (array_merge($tb_follow_ups, $ai_follow_ups) as $follow_up) {
-    hedley_case_management_resolve_follow_up($follow_up);
-  }
+  return !empty($result['node']) ? array_keys($result['node']) : [];
 }
 
 /**
