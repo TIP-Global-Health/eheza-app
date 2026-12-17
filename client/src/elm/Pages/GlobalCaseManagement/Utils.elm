@@ -1,6 +1,7 @@
-module Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, calculateDueDate, chwFilters, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, followUpDueOptionByDate, generateAcuteIllnessEncounters, generateAcuteIllnessFollowUps, generateAcuteIllnessParticipants, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalEncounters, generatePrenatalFollowUps, generatePrenatalParticipants, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, labTechFilters, labsResultsTestData, nurseFilters, resolveEncounterStartedToday, resolveUniquePatientsFromFollowUps)
+module Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, calculateDueDate, chwFilters, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, followUpDueOptionByDate, generateAcuteIllnessEncounters, generateAcuteIllnessFollowUps, generateAcuteIllnessParticipants, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalEncounters, generatePrenatalFollowUps, generatePrenatalParticipants, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, labTechFilters, labsResultsTestData, nurseFilters, resolveEncounterStartedToday, resolveUniquePatientsFromFollowUps, splitAcuteIllnessFollowUps)
 
 import AssocList as Dict exposing (Dict)
+import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..))
 import Backend.Entities exposing (..)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
 import Backend.IndividualEncounterParticipant.Utils exposing (isDailyEncounterActive)
@@ -164,6 +165,22 @@ generateAcuteIllnessFollowUps limitDate db followUps =
             )
             Dict.empty
         |> filterDictFollowUpsSetToNotNeeded
+
+
+{-| Acute Illness follow ups of the Tuberculosis pane, where Tuberculosis is
+suspected, and those of the Acute Illness pane.
+-}
+splitAcuteIllnessFollowUps :
+    NominalDate
+    -> ModelIndexedDb
+    -> FollowUpMeasurements
+    ->
+        ( Dict ( IndividualEncounterParticipantId, PersonId ) AcuteIllnessFollowUpItem
+        , Dict ( IndividualEncounterParticipantId, PersonId ) AcuteIllnessFollowUpItem
+        )
+splitAcuteIllnessFollowUps limitDate db followUps =
+    generateAcuteIllnessFollowUps limitDate db followUps
+        |> Dict.partition (\_ item -> item.value.diagnosis == Just DiagnosisTuberculosisSuspect)
 
 
 generatePrenatalFollowUps :
