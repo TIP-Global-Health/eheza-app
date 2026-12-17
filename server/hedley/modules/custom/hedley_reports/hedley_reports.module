@@ -3613,8 +3613,7 @@ function hedley_reports_generate_completion_data_for_nutrition_group_encounter($
 
         // Calculate age in months.
         $birth_date_obj = new DateTime($birth_date);
-        $interval = $start_date_obj->diff($birth_date_obj);
-        $age_in_months = ($interval->y * 12) + $interval->m;
+        $age_in_months = hedley_reports_whole_months($birth_date_obj, $start_date_obj);
       }
       catch (Exception $e) {
         $age_in_months = NULL;
@@ -5764,7 +5763,7 @@ function hedley_reports_well_child_get_expected_immunisation_activities(array $e
       }
     }
     else {
-      $age_in_years = $interval->y;
+      $age_in_years = hedley_reports_whole_years($birth_date_obj, $start_date_obj);
       if ($age_in_years >= 12 && $gender == 'female') {
         $possible_immunisations[] = 'hpv';
       }
@@ -6478,7 +6477,7 @@ function hedley_reports_child_scoreboard_get_expected_immunisation_activities(ar
     }
   }
   else {
-    $age_in_years = $interval->y;
+    $age_in_years = hedley_reports_whole_years($birth_date_obj, $start_date_obj);
     if ($age_in_years >= 12 && $gender == 'female') {
       $possible_immunisations[] = 'hpv';
     }
@@ -6842,8 +6841,7 @@ function hedley_reports_ncd_generate_expected_initial_activities(array $encounte
 
   // If fertile woman, add Family Planning.
   if ($gender == 'female' && !empty($birth_date_obj)) {
-    $interval = $start_date_obj->diff($birth_date_obj);
-    $age_in_years = $interval->y;
+    $age_in_years = hedley_reports_whole_years($birth_date_obj, $start_date_obj);
 
     if ($age_in_years > 12 && $age_in_years < 50) {
       $expected[] = 'ncd_family_planning';
@@ -7028,8 +7026,7 @@ function hedley_reports_ncd_add_labs_activities(array $encounter_data, DateTime 
       case 'ncd_pregnancy_test':
         if (empty($last_date)) {
           if ($gender == 'female' && !empty($birth_date_obj)) {
-            $interval = $encounter_data['start_date_obj']->diff($birth_date_obj);
-            $age_in_years = $interval->y;
+            $age_in_years = hedley_reports_whole_years($birth_date_obj, $encounter_data['start_date_obj']);
 
             if ($age_in_years > 12 && $age_in_years < 50) {
               $expected[] = 'ncd_pregnancy_test';
@@ -10736,15 +10733,43 @@ function hedley_reports_recurrent_test_required($last_date, DateTime $encounter_
     return TRUE;
   }
 
-  $last_date_obj = new DateTime($last_date);
-  // Calculate the difference between the encounter start date
-  // and the last test date.
-  $interval = $encounter_start_date_obj->diff($last_date_obj);
+  return hedley_reports_whole_months(new DateTime($last_date), $encounter_start_date_obj) >= $period_between_tests;
+}
 
-  // Total number of months, accounting for years as well.
-  $diff_months = ($interval->y * 12) + $interval->m;
+/**
+ * Whole months from one date to a later one, by calendar date.
+ *
+ * DateTime::diff() compares in UTC: it gives 5 months for 2025-01-01 to
+ * 2025-07-01.
+ *
+ * @param DateTime $from
+ *   The earlier date.
+ * @param DateTime $to
+ *   The later date.
+ *
+ * @return int
+ *   The number of months.
+ */
+function hedley_reports_whole_months(DateTime $from, DateTime $to) {
+  [$from_year, $from_month, $from_day] = array_map('intval', explode('-', $from->format('Y-n-j')));
+  [$to_year, $to_month, $to_day] = array_map('intval', explode('-', $to->format('Y-n-j')));
 
-  return $diff_months >= $period_between_tests;
+  return ($to_year - $from_year) * 12 + $to_month - $from_month - ($to_day < $from_day ? 1 : 0);
+}
+
+/**
+ * Whole years from one date to a later one.
+ *
+ * @param DateTime $from
+ *   The earlier date.
+ * @param DateTime $to
+ *   The later date.
+ *
+ * @return int
+ *   The number of years.
+ */
+function hedley_reports_whole_years(DateTime $from, DateTime $to) {
+  return intdiv(hedley_reports_whole_months($from, $to), 12);
 }
 
 /**
@@ -10762,10 +10787,7 @@ function hedley_reports_recurrent_test_required($last_date, DateTime $encounter_
  *   The age in months.
  */
 function hedley_reports_age_in_months_reached(DateTime $birth_date_obj, DateTime $date_obj) {
-  [$birth_year, $birth_month, $birth_day] = array_map('intval', explode('-', $birth_date_obj->format('Y-n-j')));
-  [$year, $month, $day] = array_map('intval', explode('-', $date_obj->format('Y-n-j')));
-
-  $whole_months = ($year - $birth_year) * 12 + $month - $birth_month - ($day < $birth_day ? 1 : 0);
+  $whole_months = hedley_reports_whole_months($birth_date_obj, $date_obj);
 
   $next_anniversary = hedley_reports_add_interval($birth_date_obj, '+' . ($whole_months + 1) . ' months')->format('Y-m-d');
 
@@ -10846,14 +10868,13 @@ function hedley_reports_resolve_age_for_individual_encounter($encounter, DateTim
 
     // Calculate age in months.
     $birth_date_obj = new DateTime($birth_date);
-    $interval = $start_date_obj->diff($birth_date_obj);
 
     switch ($unit) {
       case 'day':
-        return $interval->days;
+        return $start_date_obj->diff($birth_date_obj)->days;
 
       case 'month':
-        return ($interval->y * 12) + $interval->m;
+        return hedley_reports_whole_months($birth_date_obj, $start_date_obj);
 
       default:
         return NULL;
