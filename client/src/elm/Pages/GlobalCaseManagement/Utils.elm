@@ -22,6 +22,7 @@ import Date exposing (Unit(..))
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffDays)
 import Measurement.Utils exposing (allVaccineTypesByGender)
+import Pages.AcuteIllness.Participant.Utils exposing (isAcuteIllnessActive)
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, CaseManagementFilter(..), EncounterStartedToday(..), FollowUpDueOption(..), FollowUpPatients, HIVFollowUpItem, ImmunizationFollowUpItem, NutritionFollowUpItem, PrenatalFollowUpItem, TuberculosisFollowUpItem)
 import Pages.Utils
 import RemoteData exposing (WebData)
@@ -187,8 +188,16 @@ splitAcuteIllnessFollowUps limitDate db followUps =
         -- the newest follow up per illness is generated.
         suspectedFollowUps =
             { followUps | acuteIllness = Dict.filter (always tuberculosisSuspected) followUps.acuteIllness }
+
+        -- Recording an outcome closes the follow up on the server only.
+        illnessActive ( participantId, _ ) _ =
+            Dict.get participantId db.individualParticipants
+                |> Maybe.andThen RemoteData.toMaybe
+                |> Maybe.map isAcuteIllnessActive
+                |> Maybe.withDefault True
     in
     ( generateAcuteIllnessFollowUps limitDate db suspectedFollowUps
+        |> Dict.filter illnessActive
     , generateAcuteIllnessFollowUps limitDate db followUps
         |> Dict.filter (always (tuberculosisSuspected >> not))
     )

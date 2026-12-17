@@ -31,6 +31,7 @@ all : Test
 all =
     describe "Pages.GlobalCaseManagement"
         [ allLabsCompletedTest
+        , concludedIllnessTuberculosisSuspectTests
         , filterFollowUpsOfChasedChildrenTests
         , filterFollowUpsOfResidentsTests
         , filterResolvedFollowUpsTests
@@ -1536,4 +1537,72 @@ splitAcuteIllnessFollowUpsTests =
                     )
                     ordinaryDiagnoses
             )
+        ]
+
+
+{-| An outcome recorded on the device takes a suspected Tuberculosis follow up
+off the pane before the server closes it.
+-}
+concludedIllnessTuberculosisSuspectTests : Test
+concludedIllnessTuberculosisSuspectTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Jun 11
+
+        personId =
+            toEntityUuid "person"
+
+        illnessId =
+            toEntityUuid "illness"
+
+        encounterId =
+            toEntityUuid "encounter"
+
+        followUps =
+            { noFollowUps
+                | acuteIllness =
+                    Dict.singleton (toEntityUuid "follow-up")
+                        { dateMeasured = Date.fromCalendarDate 2026 Time.Jun 5
+                        , nurse = Nothing
+                        , healthCenter = Nothing
+                        , participantId = personId
+                        , deleted = False
+                        , encounterId = Just encounterId
+                        , value =
+                            { options = EverySet.singleton ThreeDays
+                            , resolutionDate = Nothing
+                            , diagnosis = Just DiagnosisTuberculosisSuspect
+                            }
+                        }
+            }
+
+        suspectedWith updateIllness =
+            splitAcuteIllnessFollowUps today
+                { emptyModelIndexedDb
+                    | individualParticipants =
+                        emptyIndividualEncounterParticipant (Date.fromCalendarDate 2026 Time.Jun 5)
+                            personId
+                            IndividualEncounterParticipant.AcuteIllnessEncounter
+                            (toEntityUuid "health-center")
+                            |> updateIllness
+                            |> RemoteData.Success
+                            |> Dict.singleton illnessId
+                    , acuteIllnessEncounters =
+                        emptyAcuteIllnessEncounter illnessId (Date.fromCalendarDate 2026 Time.Jun 5) 1 AcuteIllnessEncounterCHW Nothing
+                            |> RemoteData.Success
+                            |> Dict.singleton encounterId
+                }
+                followUps
+                |> Tuple.first
+                |> Dict.keys
+    in
+    describe "Suspected Tuberculosis of a concluded illness"
+        [ test "is listed while the illness has no outcome" <|
+            \_ ->
+                suspectedWith identity
+                    |> Expect.equal [ ( illnessId, personId ) ]
+        , test "is not listed once an outcome is recorded, with the follow up still open" <|
+            \_ ->
+                suspectedWith (concludeParticipant today (IndividualEncounterParticipant.AcuteIllness IndividualEncounterParticipant.OutcomeMovedOutsideCA))
+                    |> Expect.equal []
         ]
