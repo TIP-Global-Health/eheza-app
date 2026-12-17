@@ -1,11 +1,11 @@
 module Pages.Dashboard.Test exposing (all)
 
-import AssocList as Dict
+import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (emptyAcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
 import Backend.Dashboard.Decoder exposing (decodeDashboardStatsRaw, decodePrenatalDataItem)
 import Backend.Dashboard.Encoder exposing (encodeDashboardStatsRaw)
-import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, ChildrenBeneficiariesStats, DashboardStats, DashboardStatsRaw, NutritionStatus(..), NutritionValue, ParticipantStats, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, SPVDataItem, SPVEncounterDataItem)
+import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, ChildrenBeneficiariesStats, DashboardStats, DashboardStatsRaw, NutritionStatus(..), NutritionValue, ParticipantStats, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, ProgramType(..), SPVDataItem, SPVEncounterDataItem, TotalBeneficiaries, emptyTotalBeneficiaries)
 import Backend.Entities exposing (AcuteIllnessEncounterId, IndividualEncounterParticipantId, PersonId, PrenatalEncounterId, VillageId)
 import Backend.HomeVisitEncounter.Model exposing (emptyHomeVisitEncounter)
 import Backend.IndividualEncounterParticipant.Model exposing (DeliveryLocation(..), IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), PregnancyOutcome(..), emptyIndividualEncounterParticipant)
@@ -20,8 +20,8 @@ import Gizra.NominalDate exposing (NominalDate)
 import Json.Decode
 import Json.Encode
 import Pages.Dashboard.Fetch exposing (fetch)
-import Pages.Dashboard.Model exposing (ECDStatus(..), FilterGender(..), FilterPeriod(..), MalnorishedNutritionData, emptyModel)
-import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, filterStatsWithinPeriod, generateBeneficiariesTableFigures, generateTotalBeneficiariesMonthlyDuringPastYear, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
+import Pages.Dashboard.Model exposing (ECDStatus(..), FilterGender(..), FilterPeriod(..), FilterProgramType(..), MalnorishedNutritionData, emptyModel)
+import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generateTotalBeneficiariesMonthlyDuringPastYear, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
@@ -2049,6 +2049,571 @@ generateTotalBeneficiariesMonthlyDuringPastYearTest =
         ]
 
 
+
+-- MONTHLY CHARTS FIXTURES
+
+
+{-| The day the monthly charts are read on, which is also the day the statistics
+were generated. The charts run from September 2025 to August 2026.
+-}
+chartsDate : NominalDate
+chartsDate =
+    date2026 Time.Aug 15
+
+
+{-| A child who is in the program during all the months of the charts.
+-}
+enrolledChild : PersonIdentifier -> ChildrenBeneficiariesStats
+enrolledChild identifier =
+    beneficiary identifier (date2026 Time.Jan 1) (Date.fromCalendarDate 2025 Time.Jan 1)
+
+
+{-| A child who was in the program until July 20th, so is enrolled in July and
+not in August.
+-}
+graduatedInJuly : PersonIdentifier -> ChildrenBeneficiariesStats
+graduatedInJuly identifier =
+    let
+        child =
+            enrolledChild identifier
+    in
+    { child | graduationDate = day 20 }
+
+
+{-| The 13 months the server sends for each measure, with no measurement in any
+month but the given ones.
+-}
+measuredIn : List ( Int, NutritionStatus ) -> Dict Int NutritionValue
+measuredIn classes =
+    List.range 1 13
+        |> List.map
+            (\month ->
+                ( month
+                , Dict.fromList classes
+                    |> Dict.get month
+                    |> Maybe.map (\class -> { class = class, value = "1.0" })
+                    |> Maybe.withDefault { class = Neutral, value = "X" }
+                )
+            )
+        |> Dict.fromList
+
+
+{-| A child without a measurement in any month.
+-}
+notMeasured : CaseNutrition
+notMeasured =
+    { stunting = measuredIn []
+    , underweight = measuredIn []
+    , wasting = measuredIn []
+    , muac = measuredIn []
+    , nutritionSigns = measuredIn []
+    }
+
+
+childWithNutrition : PersonIdentifier -> CaseNutrition -> CaseManagement
+childWithNutrition identifier nutrition =
+    { identifier = identifier
+    , birthDate = date2026 Time.Jan 1
+    , gender = Female
+    , nutrition = nutrition
+    }
+
+
+{-| A child weighed in the given months, and measured in no other way.
+-}
+weighedChild : PersonIdentifier -> List ( Int, NutritionStatus ) -> CaseManagement
+weighedChild identifier classes =
+    childWithNutrition identifier { notMeasured | underweight = measuredIn classes }
+
+
+chartsStats : List ( ProgramType, List ChildrenBeneficiariesStats ) -> List ( ProgramType, List CaseManagement ) -> DashboardStatsRaw
+chartsStats enrolled measured =
+    { statsWithGenerationDate
+        | childrenBeneficiaries = Dict.fromList enrolled
+        , caseManagement = { thisYear = Dict.fromList measured, lastYear = Dict.empty }
+        , statsGeneratedDate = Just chartsDate
+    }
+
+
+{-| Statistics of children who are all in the FBF program.
+-}
+fbfStats : List ChildrenBeneficiariesStats -> List CaseManagement -> DashboardStatsRaw
+fbfStats enrolled measured =
+    chartsStats [ ( ProgramFbf, enrolled ) ] [ ( ProgramFbf, measured ) ]
+
+
+{-| What the Total Beneficiaries and the Incidence charts show for a month.
+-}
+type alias MonthInCharts =
+    { total : Maybe TotalBeneficiaries
+    , incidence : Maybe TotalBeneficiaries
+    }
+
+
+monthInFilteredCharts : FilterProgramType -> Maybe VillageId -> Int -> DashboardStatsRaw -> MonthInCharts
+monthInFilteredCharts programFilter villageFilter month stats =
+    let
+        data =
+            generateAssembledData chartsDate stats programFilter villageFilter
+                |> .nutritionPageData
+    in
+    { total = Dict.get month data.totalsGraphData
+    , incidence = Dict.get month data.newCasesGraphData
+    }
+
+
+monthInCharts : Int -> DashboardStatsRaw -> MonthInCharts
+monthInCharts =
+    monthInFilteredCharts FilterAllPrograms Nothing
+
+
+underweightFigure : { severe : Int, moderate : Int } -> TotalBeneficiaries
+underweightFigure { severe, moderate } =
+    { emptyTotalBeneficiaries | underweight = { severeNutrition = severe, moderateNutrition = moderate } }
+
+
+inBothCharts : TotalBeneficiaries -> MonthInCharts
+inBothCharts figure =
+    { total = Just figure, incidence = Just figure }
+
+
+severeUnderweightInBothCharts : Int -> MonthInCharts
+severeUnderweightInBothCharts percentage =
+    inBothCharts (underweightFigure { severe = percentage, moderate = 0 })
+
+
+nothingInBothCharts : MonthInCharts
+nothingInBothCharts =
+    inBothCharts emptyTotalBeneficiaries
+
+
+{-| The months in which the charts show anything but what is expected. An
+invalid percentage is not equal to 0, so its month is listed as well.
+-}
+monthsOtherThan : (Int -> MonthInCharts) -> (Int -> MonthInCharts) -> List Int
+monthsOtherThan expected actual =
+    List.range 1 12
+        |> List.filter (\month -> actual month /= expected month)
+
+
+{-| 10 children are enrolled, and one of them is severely underweight. Child
+100, who graduated in July, is weighed in August and is severely underweight.
+-}
+tenEnrolledAndOneGraduate : DashboardStatsRaw
+tenEnrolledAndOneGraduate =
+    fbfStats
+        (graduatedInJuly 100 :: List.map enrolledChild (List.range 1 10))
+        [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 100 [ ( 8, Severe ) ] ]
+
+
+monthlyChartsTest : Test
+monthlyChartsTest =
+    let
+        village =
+            toEntityUuid "charts-village"
+    in
+    describe "generateAssembledData, the monthly charts"
+        [ describe "In both charts, a month's total is every child enrolled that month, plus every child measured that month"
+            [ test "a child who is measured and healthy, and is not enrolled, is in the total" <|
+                \_ ->
+                    fbfStats [ enrolledChild 1 ]
+                        [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 100 [ ( 8, Good ) ] ]
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 50)
+            , test "a child who is moderately underweight, and is not enrolled, is in the total" <|
+                \_ ->
+                    fbfStats [ enrolledChild 1 ]
+                        [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 100 [ ( 8, Moderate ) ] ]
+                        |> monthInCharts 8
+                        |> Expect.equal (inBothCharts (underweightFigure { severe = 50, moderate = 50 }))
+            , test "a child measured the month before they joined is in that month's total" <|
+                \_ ->
+                    -- Child 100 is weighed in July, and joined in August. July
+                    -- has 3 enrolled children and one measured child. In August
+                    -- all 4 are enrolled, and none is malnourished.
+                    let
+                        stats =
+                            fbfStats
+                                (beneficiary 100 (date2026 Time.Jan 1) (date2026 Time.Aug 5)
+                                    :: List.map enrolledChild [ 1, 2, 3 ]
+                                )
+                                [ weighedChild 100 [ ( 7, Severe ) ] ]
+                    in
+                    ( monthInCharts 7 stats, monthInCharts 8 stats )
+                        |> Expect.equal ( severeUnderweightInBothCharts 25, nothingInBothCharts )
+            , test "a child who is still severely underweight is not a new case, and is in the Incidence total" <|
+                \_ ->
+                    -- Child 100 was already severely underweight in July. Child
+                    -- 1 is the only new case of August: 1 of 11.
+                    fbfStats
+                        (graduatedInJuly 100 :: List.map enrolledChild (List.range 1 10))
+                        [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 100 [ ( 7, Severe ), ( 8, Severe ) ] ]
+                        |> monthInCharts 8
+                        |> Expect.equal
+                            { total = Just (underweightFigure { severe = 18, moderate = 0 })
+                            , incidence = Just (underweightFigure { severe = 9, moderate = 0 })
+                            }
+            , test "the total is the same for stunting, underweight, wasting and MUAC" <|
+                \_ ->
+                    -- Child 100 is not enrolled, and has a different result in
+                    -- each measure. Child 1 is enrolled and was not measured.
+                    fbfStats [ enrolledChild 1 ]
+                        [ childWithNutrition 100
+                            { notMeasured
+                                | stunting = measuredIn [ ( 8, Severe ) ]
+                                , underweight = measuredIn [ ( 8, Moderate ) ]
+                                , wasting = measuredIn [ ( 8, Good ) ]
+                                , muac = measuredIn [ ( 8, Severe ) ]
+                            }
+                        ]
+                        |> monthInCharts 8
+                        |> Expect.equal
+                            (inBothCharts
+                                { stunting = { severeNutrition = 50, moderateNutrition = 0 }
+                                , underweight = { severeNutrition = 0, moderateNutrition = 50 }
+                                , wasting = { severeNutrition = 0, moderateNutrition = 0 }
+                                , muac = { severeNutrition = 50, moderateNutrition = 0 }
+                                }
+                            )
+            , describe "a child with a single measurement, of any kind, counts as measured"
+                ([ ( "stunting", { notMeasured | stunting = measuredIn [ ( 8, Good ) ] } )
+                 , ( "underweight", { notMeasured | underweight = measuredIn [ ( 8, Good ) ] } )
+                 , ( "wasting", { notMeasured | wasting = measuredIn [ ( 8, Good ) ] } )
+                 , ( "MUAC", { notMeasured | muac = measuredIn [ ( 8, Good ) ] } )
+                 , ( "nutrition signs", { notMeasured | nutritionSigns = measuredIn [ ( 8, Good ) ] } )
+                 ]
+                    |> List.map
+                        (\( label, nutrition ) ->
+                            test label <|
+                                \_ ->
+                                    fbfStats [ enrolledChild 1 ]
+                                        [ weighedChild 1 [ ( 8, Severe ) ], childWithNutrition 100 nutrition ]
+                                        |> monthInCharts 8
+                                        |> Expect.equal (severeUnderweightInBothCharts 50)
+                        )
+                )
+            , test "a child who is not enrolled counts only in the month of the measurement, whichever month it is" <|
+                \_ ->
+                    -- Nobody is enrolled. For each month of the charts, a child
+                    -- weighed in that month only. Lists the months for which the
+                    -- charts differ from 100% in that month and 0% in the rest.
+                    List.range 1 12
+                        |> List.filter
+                            (\measuredMonth ->
+                                let
+                                    stats =
+                                        fbfStats [] [ weighedChild 100 [ ( measuredMonth, Severe ) ] ]
+
+                                    expected month =
+                                        if month == measuredMonth then
+                                            severeUnderweightInBothCharts 100
+
+                                        else
+                                            nothingInBothCharts
+                                in
+                                not (List.isEmpty (monthsOtherThan expected (\month -> monthInCharts month stats)))
+                            )
+                        |> Expect.equal []
+            , test "a child who is not enrolled, and has no measurement that month, is not in the total" <|
+                \_ ->
+                    -- Child 100 was weighed in July only. Child 101 has no
+                    -- measurement in any month, and child 102 no months at all.
+                    fbfStats [ enrolledChild 1 ]
+                        [ weighedChild 1 [ ( 8, Severe ) ]
+                        , weighedChild 100 [ ( 7, Good ) ]
+                        , childWithNutrition 101 notMeasured
+                        , childWithNutrition 102 emptyCaseNutrition
+                        ]
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 100)
+            , test "a child measured only in the month before the charts begin is in none of their totals" <|
+                \_ ->
+                    -- Child 1 is severely underweight in all months, so is not
+                    -- a new case in any of them.
+                    let
+                        stats =
+                            fbfStats [ enrolledChild 1 ]
+                                [ weighedChild 1 (List.map (\month -> ( month, Severe )) (List.range 1 13))
+                                , weighedChild 100 [ ( 13, Severe ) ]
+                                ]
+                    in
+                    monthsOtherThan
+                        (\_ ->
+                            { total = Just (underweightFigure { severe = 100, moderate = 0 })
+                            , incidence = Just emptyTotalBeneficiaries
+                            }
+                        )
+                        (\month -> monthInCharts month stats)
+                        |> Expect.equal []
+            , test "a child measured in the same month of last year is not in this year's total" <|
+                \_ ->
+                    let
+                        stats =
+                            fbfStats [ enrolledChild 1 ] [ weighedChild 1 [ ( 8, Severe ) ] ]
+                    in
+                    { stats
+                        | caseManagement =
+                            { thisYear = stats.caseManagement.thisYear
+                            , lastYear = Dict.singleton ProgramFbf [ weighedChild 100 [ ( 8, Severe ) ] ]
+                            }
+                    }
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 100)
+            ]
+        , describe "A child who is both counts once"
+            [ test "a child who is enrolled and measured counts once" <|
+                \_ ->
+                    fbfStats [ enrolledChild 1, enrolledChild 2 ]
+                        [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 2 [ ( 8, Good ) ] ]
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 50)
+            , test "a child who is enrolled in one program, and measured in another, counts once" <|
+                \_ ->
+                    chartsStats [ ( ProgramFbf, [ enrolledChild 1, enrolledChild 2 ] ) ]
+                        [ ( ProgramIndividual, [ weighedChild 1 [ ( 8, Severe ) ] ] ) ]
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 50)
+            , test "a child who is not enrolled, and is measured in two programs, counts once" <|
+                \_ ->
+                    chartsStats [ ( ProgramFbf, [ enrolledChild 1 ] ) ]
+                        [ ( ProgramChw, [ weighedChild 100 [ ( 8, Severe ) ] ] )
+                        , ( ProgramIndividual, [ weighedChild 100 [ ( 8, Good ) ] ] )
+                        ]
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 50)
+            ]
+        , describe "10 children are enrolled, one of them severely underweight, and so is a child who graduated last month: the chart shows 2 of 11, so 18%"
+            [ test "in both charts" <|
+                \_ ->
+                    tenEnrolledAndOneGraduate
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 18)
+            , test "when the statistics of August are read in September" <|
+                \_ ->
+                    { tenEnrolledAndOneGraduate | statsGeneratedDate = Just lastDayOfAugust }
+                        |> (\stats -> generateAssembledData (date2026 Time.Sep 3) stats FilterAllPrograms Nothing)
+                        |> .nutritionPageData
+                        |> (\data -> { total = Dict.get 8 data.totalsGraphData, incidence = Dict.get 8 data.newCasesGraphData })
+                        |> Expect.equal (severeUnderweightInBothCharts 18)
+            , test "when the statistics do not carry the date they were generated on" <|
+                \_ ->
+                    { tenEnrolledAndOneGraduate | statsGeneratedDate = Nothing }
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 18)
+            ]
+        , describe "A month with nobody enrolled and nobody measured shows 0%"
+            [ test "in every month, when there are no children at all" <|
+                \_ ->
+                    monthsOtherThan (always nothingInBothCharts)
+                        (\month -> monthInCharts month (fbfStats [] []))
+                        |> Expect.equal []
+            , test "in the months before the first child joined" <|
+                \_ ->
+                    -- Child 1 joined in August, and is severely underweight.
+                    let
+                        stats =
+                            fbfStats [ beneficiary 1 (date2026 Time.Jan 1) (date2026 Time.Aug 5) ]
+                                [ weighedChild 1 [ ( 8, Severe ) ] ]
+
+                        expected month =
+                            if month == 8 then
+                                severeUnderweightInBothCharts 100
+
+                            else
+                                nothingInBothCharts
+                    in
+                    monthsOtherThan expected (\month -> monthInCharts month stats)
+                        |> Expect.equal []
+            , test "when the only children listed have no measurement and are not enrolled" <|
+                \_ ->
+                    fbfStats [ graduatedInJuly 100 ] [ childWithNutrition 100 notMeasured ]
+                        |> monthInCharts 8
+                        |> Expect.equal nothingInBothCharts
+            , test "a month with children enrolled and nobody measured shows 0% as well" <|
+                \_ ->
+                    fbfStats [ enrolledChild 1 ] []
+                        |> monthInCharts 8
+                        |> Expect.equal nothingInBothCharts
+            ]
+        , test "Nobody is enrolled, two children are measured and one of them is severely underweight: the chart shows 50%" <|
+            \_ ->
+                fbfStats [] [ weighedChild 100 [ ( 8, Severe ) ], weighedChild 101 [ ( 8, Good ) ] ]
+                    |> monthInCharts 8
+                    |> Expect.equal (severeUnderweightInBothCharts 50)
+        , describe "A percentage never goes above 100"
+            [ test "when more children are malnourished than enrolled" <|
+                \_ ->
+                    fbfStats [ enrolledChild 1 ]
+                        (List.map (\identifier -> weighedChild identifier [ ( 8, Severe ) ]) [ 1, 100, 101, 102 ])
+                        |> monthInCharts 8
+                        |> Expect.equal (severeUnderweightInBothCharts 100)
+            , test "in any month, chart or measure" <|
+                \_ ->
+                    -- One child is enrolled. Three others are measured in every
+                    -- month, and go back and forth between severe and moderate,
+                    -- so they are new cases time and again. Lists the percentages
+                    -- that are not between 0 and 100.
+                    let
+                        backAndForth =
+                            List.range 1 13
+                                |> List.map
+                                    (\month ->
+                                        if modBy 2 month == 0 then
+                                            ( month, Severe )
+
+                                        else
+                                            ( month, Moderate )
+                                    )
+                                |> measuredIn
+
+                        malnourishedInAll =
+                            { stunting = backAndForth
+                            , underweight = backAndForth
+                            , wasting = backAndForth
+                            , muac = backAndForth
+                            , nutritionSigns = backAndForth
+                            }
+
+                        data =
+                            fbfStats [ enrolledChild 1 ]
+                                (List.map (\identifier -> childWithNutrition identifier malnourishedInAll) [ 100, 101, 102 ])
+                                |> (\stats -> generateAssembledData chartsDate stats FilterAllPrograms Nothing)
+                                |> .nutritionPageData
+                    in
+                    (Dict.values data.totalsGraphData ++ Dict.values data.newCasesGraphData)
+                        |> List.concatMap (\figure -> [ figure.stunting, figure.underweight, figure.wasting, figure.muac ])
+                        |> List.concatMap (\nutrition -> [ nutrition.severeNutrition, nutrition.moderateNutrition ])
+                        |> List.filter (\percentage -> not (percentage >= 0 && percentage <= 100))
+                        |> Expect.equal []
+            ]
+        , describe "The same holds under every program and village filter"
+            [ describe "a program filter counts the children enrolled or measured in that program, and no others"
+                ([ ( "ACHI", FilterProgramAchi, ProgramAchi )
+                 , ( "FBF", FilterProgramFbf, ProgramFbf )
+                 , ( "PMTCT", FilterProgramPmtct, ProgramPmtct )
+                 , ( "Sorwathe", FilterProgramSorwathe, ProgramSorwathe )
+                 ]
+                    |> List.map
+                        (\( label, programFilter, selectedProgram ) ->
+                            test label <|
+                                \_ ->
+                                    -- The selected program has 3 enrolled children,
+                                    -- one of them severely underweight, and a
+                                    -- graduate who is too: 2 of 4. Every other
+                                    -- program has an enrolled and a graduated
+                                    -- child of its own, both severely underweight.
+                                    let
+                                        otherPrograms =
+                                            [ ProgramAchi, ProgramChw, ProgramFbf, ProgramIndividual, ProgramPmtct, ProgramSorwathe ]
+                                                |> List.filter ((/=) selectedProgram)
+                                                |> List.indexedMap (\index program -> ( program, 200 + 10 * index ))
+                                    in
+                                    chartsStats
+                                        (( selectedProgram, graduatedInJuly 100 :: List.map enrolledChild [ 1, 2, 3 ] )
+                                            :: List.map (Tuple.mapSecond (\identifier -> [ enrolledChild identifier ])) otherPrograms
+                                        )
+                                        (( selectedProgram, [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 100 [ ( 8, Severe ) ] ] )
+                                            :: List.map
+                                                (Tuple.mapSecond
+                                                    (\identifier ->
+                                                        [ weighedChild identifier [ ( 8, Severe ) ]
+                                                        , weighedChild (identifier + 1) [ ( 8, Severe ) ]
+                                                        ]
+                                                    )
+                                                )
+                                                otherPrograms
+                                        )
+                                        |> monthInFilteredCharts programFilter Nothing 8
+                                        |> Expect.equal (severeUnderweightInBothCharts 50)
+                        )
+                )
+            , test "a child measured in the selected program, and enrolled only in another, is in the total" <|
+                \_ ->
+                    chartsStats
+                        [ ( ProgramAchi, [ enrolledChild 1 ] ), ( ProgramFbf, [ enrolledChild 2 ] ) ]
+                        [ ( ProgramAchi, [ weighedChild 2 [ ( 8, Severe ) ] ] ) ]
+                        |> monthInFilteredCharts FilterProgramAchi Nothing 8
+                        |> Expect.equal (severeUnderweightInBothCharts 50)
+            , test "a program with no children shows 0%, while another has some" <|
+                \_ ->
+                    tenEnrolledAndOneGraduate
+                        |> monthInFilteredCharts FilterProgramAchi Nothing 8
+                        |> Expect.equal nothingInBothCharts
+            , test "all programs count the children of every program, each of them once" <|
+                \_ ->
+                    -- Children 1, 2 and 3 are enrolled, the first in two
+                    -- programs. Children 100 and 101 are only measured, one at
+                    -- an individual visit and one by a CHW. One of 5 is severely
+                    -- underweight.
+                    chartsStats
+                        [ ( ProgramAchi, [ enrolledChild 1, enrolledChild 2 ] )
+                        , ( ProgramFbf, [ enrolledChild 1, enrolledChild 3 ] )
+                        ]
+                        [ ( ProgramChw, [ weighedChild 101 [ ( 8, Good ) ] ] )
+                        , ( ProgramIndividual, [ weighedChild 100 [ ( 8, Severe ) ] ] )
+                        ]
+                        |> monthInFilteredCharts FilterAllPrograms Nothing 8
+                        |> Expect.equal (severeUnderweightInBothCharts 20)
+            , test "a village counts its own residents who are enrolled or measured, and no others" <|
+                \_ ->
+                    -- Residents 1 and 2 are enrolled. Resident 100 is measured
+                    -- by a CHW. Child 3 is enrolled and child 101 is measured,
+                    -- and both live elsewhere. One of 3 is severely underweight.
+                    let
+                        stats =
+                            chartsStats
+                                [ ( ProgramFbf, List.map enrolledChild [ 1, 2, 3 ] ) ]
+                                [ ( ProgramChw, [ weighedChild 100 [ ( 8, Severe ) ], weighedChild 101 [ ( 8, Severe ) ] ] ) ]
+                    in
+                    { stats
+                        | villagesWithResidents =
+                            Dict.fromList
+                                [ ( village, [ 1, 2, 100 ] )
+                                , ( toEntityUuid "another-village", [ 3, 101 ] )
+                                ]
+                    }
+                        |> monthInFilteredCharts FilterProgramCommunity (Just village) 8
+                        |> Expect.equal (severeUnderweightInBothCharts 33)
+            , test "a village without children shows 0%" <|
+                \_ ->
+                    { tenEnrolledAndOneGraduate | villagesWithResidents = Dict.singleton village [] }
+                        |> monthInFilteredCharts FilterProgramCommunity (Just village) 8
+                        |> Expect.equal nothingInBothCharts
+            , test "the community filter shows 0% as long as no village is selected" <|
+                \_ ->
+                    tenEnrolledAndOneGraduate
+                        |> monthInFilteredCharts FilterProgramCommunity Nothing 8
+                        |> Expect.equal nothingInBothCharts
+            ]
+        , test "The Beneficiaries table on the statistics page does not change" <|
+            \_ ->
+                -- The table is built from the same statistics as the charts. It
+                -- counts enrolled children only, so a child who is measured and
+                -- not enrolled is in the charts' total and not in the table.
+                -- The enrolled child is 7 months old.
+                let
+                    stats =
+                        fbfStats [ enrolledChild 1 ] [ weighedChild 1 [ ( 8, Severe ) ], weighedChild 100 [ ( 8, Severe ) ] ]
+                            |> (\raw -> generateAssembledData chartsDate raw FilterAllPrograms Nothing)
+                            |> .stats
+
+                    initialModel =
+                        emptyModel Nothing
+                in
+                generateBeneficiariesTableFigures chartsDate
+                    { initialModel | period = ThisMonth, beneficiariesGender = Boys }
+                    stats
+                    (filterStatsWithinPeriod chartsDate ThisMonth stats)
+                    []
+                    |> Expect.equal
+                        { total = [ 0, 1, 0, 0 ]
+                        , new = [ 0, 0, 0, 0 ]
+                        , missed = [ 0, 0, 0, 0 ]
+                        , malnourished = [ 0, 0, 0, 0 ]
+                        }
+        ]
+
+
 all : Test
 all =
     describe "Pages.Dashboard.Utils"
@@ -2067,6 +2632,7 @@ all =
         , generateTotalBeneficiariesMonthlyDuringPastYearTest
         , countHospitalReferralsForSelectedMonthTest
         , hospitalReferralsInSavedDataTest
+        , monthlyChartsTest
         , previousThreeMonthsNewestFirstTest
         , resolveDayAfterSelectedDateTest
         , statsStorageRoundTripTest
