@@ -1270,6 +1270,25 @@ labsEntryClosingTest =
             \_ ->
                 savedWithResult TestRandomBloodSugar (withRandomBloodSugar False 6 emptyNCDMeasurements) resolvedEntry
                     |> Expect.equal Nothing
+        , describe "a result that gives no diagnosis leaves the entry open while the encounter's diagnosis needs Next Steps, though an earlier visit has it too" <|
+            List.map
+                (\( name, result ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                assembled =
+                                    emptyNCDMeasurements
+                                        |> withRandomBloodSugar False 250
+                                        |> labVisit { stored = [ DiagnosisDiabetesRecurrent ], earlier = [ DiagnosisDiabetesRecurrent ] }
+                            in
+                            TestFixtures.labsEntry labVisitDate [ TestRandomBloodSugar, result ] [ TestRandomBloodSugar ]
+                                |> labsResultsValueWithResult dummyDate assembled result
+                                |> Maybe.map .resolutionDate
+                                |> Expect.equal (Just labVisitEntryExpiry)
+                )
+                [ ( "lipid panel", TestLipidPanel )
+                , ( "liver function", TestLiverFunction )
+                ]
         , test "an entry resolved on an earlier day keeps its resolution date" <|
             \_ ->
                 resolvedLabsResultsValue dummyDate resolvedEntry

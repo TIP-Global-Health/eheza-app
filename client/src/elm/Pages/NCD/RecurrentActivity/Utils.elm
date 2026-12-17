@@ -267,12 +267,17 @@ labsResultsValueWithResult currentDate assembled test storedValue =
                 && EverySet.isEmpty (EverySet.diff updatedValue.completedTests storedValue.completedTests)
 
         -- The diagnoses this result gives are not saved on the encounter yet.
+        -- Lipid panel and liver function results give none.
         assembledWithDiagnoses =
-            let
-                encounter =
-                    assembled.encounter
-            in
-            { assembled | encounter = { encounter | diagnoses = generateNCDDiagnoses assembled } }
+            if List.member test [ TestLipidPanel, TestLiverFunction ] then
+                assembled
+
+            else
+                let
+                    encounter =
+                        assembled.encounter
+                in
+                { assembled | encounter = { encounter | diagnoses = generateNCDDiagnoses assembled } }
 
         -- With Next Steps completed or not required, the entry is resolved
         -- once every performed test is completed.
