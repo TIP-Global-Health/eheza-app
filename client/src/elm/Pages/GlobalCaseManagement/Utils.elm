@@ -179,8 +179,19 @@ splitAcuteIllnessFollowUps :
         , Dict ( IndividualEncounterParticipantId, PersonId ) AcuteIllnessFollowUpItem
         )
 splitAcuteIllnessFollowUps limitDate db followUps =
-    generateAcuteIllnessFollowUps limitDate db followUps
-        |> Dict.partition (\_ item -> item.value.diagnosis == Just DiagnosisTuberculosisSuspect)
+    let
+        tuberculosisSuspected followUp =
+            followUp.value.diagnosis == Just DiagnosisTuberculosisSuspect
+
+        -- A newer follow up of the same illness does not replace these, as only
+        -- the newest follow up per illness is generated.
+        suspectedFollowUps =
+            { followUps | acuteIllness = Dict.filter (always tuberculosisSuspected) followUps.acuteIllness }
+    in
+    ( generateAcuteIllnessFollowUps limitDate db suspectedFollowUps
+    , generateAcuteIllnessFollowUps limitDate db followUps
+        |> Dict.filter (always (tuberculosisSuspected >> not))
+    )
 
 
 generatePrenatalFollowUps :
