@@ -11,7 +11,8 @@
  * Merges HedleyDevicePairingCode, HedleyUserPinCode, HedleyDeviceRevisions,
  * and HedleyScheduleIntegrity into a single test class to reduce the number
  * of Drupal installs in CI. Also covers the admin content lists, which must
- * leave out content marked deleted.
+ * leave out content marked deleted, and the cron cleanup of old field cache
+ * entries and old queue items.
  */
 class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
@@ -40,7 +41,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
   public static function getInfo() {
     return [
       'name' => 'HedleyIntegrityTests',
-      'description' => 'Tests pairing codes, PIN codes, node deletion, unpublishing constraints, and admin lists of deleted content.',
+      'description' => 'Tests pairing codes, PIN codes, node deletion, unpublishing constraints, admin lists of deleted content, and cron cleanup.',
       'group' => 'Hedley',
     ];
   }
@@ -67,6 +68,9 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *   7. Nutrition assessment repair -- the follow-up's assessment is
    *      copied onto the nutrition signs record, and the completion report
    *      reads it.
+   *   8. Cron cleanup -- old field cache entries are deleted, a limited number
+   *      per run, without reading the whole table; old queue items are
+   *      deleted too.
    */
   public function testIntegrityInvariants() {
     // 1. Device pairing code.
@@ -168,6 +172,381 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     // 7. Nutrition assessment repair.
     $this->checkCopyFollowUpAssessment();
     $this->checkCompletionReportAfterAssessmentRepair();
+
+    // 8. Cron cleanup of old field cache entries and old queue items.
+    $this->checkNewInstallHasFieldCacheIndex();
+    $this->checkCronDoesNotReadWholeFieldCache();
+    $this->checkCronDeletesFieldCacheEntriesOlderThan30Days();
+    $this->checkCronRunDeletesLimitedNumberOfFieldCacheEntries();
+    $this->checkCronCleansOldQueueItemsAsBefore();
+    // Drops the index, so it goes last.
+    $this->checkExistingSiteGetsFieldCacheIndex();
+  }
+
+  /**
+   * A new install has an index on the date cron filters by.
+   *
+   * The test site is itself a new install, so it must have the index without
+   * any update having run.
+   */
+  protected function checkNewInstallHasFieldCacheIndex() {
+    $this->assertIdentical($this->fieldCacheIndexColumns(), ['created'], 'New install: the field cache table has the index "created", on the column "created".');
+  }
+
+  /**
+   * An existing site gets the index when the deploy runs the updates.
+   *
+   * The index is dropped, which is how the table of an existing site looks.
+   * The updates that such a site has not run yet then follow, in order, until
+   * one of them adds the index. Updates after that one are not needed here.
+   */
+  protected function checkExistingSiteGetsFieldCacheIndex() {
+    db_drop_index('cache_field', 'created');
+    $this->assertIdentical($this->fieldCacheIndexColumns(), [], 'Existing site: before the deploy the field cache table has no index on the date.');
+
+    // The last update of each module that existing sites have already run.
+    // The other Hedley modules had no updates.
+    $already_run = [
+      'hedley' => 7048,
+      'hedley_admin' => 7004,
+      'hedley_device' => 7002,
+    ];
+
+    require_once DRUPAL_ROOT . '/includes/install.inc';
+    drupal_load_updates();
+    drupal_static_reset('drupal_get_schema_versions');
+
+    foreach (module_list() as $module) {
+      if (strpos($module, 'hedley') !== 0) {
+        continue;
+      }
+      $last_run = isset($already_run[$module]) ? $already_run[$module] : 0;
+
+      foreach (drupal_get_schema_versions($module) ?: [] as $version) {
+        if ($version <= $last_run) {
+          continue;
+        }
+
+        $function = $module . '_update_' . $version;
+        $sandbox = [];
+        do {
+          // An update that works in batches reports its progress here.
+          $sandbox['#finished'] = 1;
+          $function($sandbox);
+        } while ($sandbox['#finished'] < 1);
+
+        if ($this->fieldCacheIndexColumns()) {
+          break 2;
+        }
+      }
+    }
+
+    $this->assertIdentical($this->fieldCacheIndexColumns(), ['created'], 'Existing site: the updates run by the deploy add the index "created", on the column "created", to the field cache table.');
+  }
+
+  /**
+   * When no entry is old enough, cron does not read the whole table.
+   *
+   * The database counts the rows each connection reads. With 5,000 entries,
+   * all recent, a cleanup that goes through the table reads at least 5,000
+   * rows, and one that looks the date up reads a handful. The limit of 1,000
+   * leaves room for the rows that reading the counters adds.
+   */
+  protected function checkCronDoesNotReadWholeFieldCache() {
+    $this->emptyCronTables();
+
+    $logs = $this->runCleanupCron();
+    $this->assertIdentical($logs, [], 'Cron logs nothing when the field cache is empty.');
+
+    $this->insertFieldCacheEntries('recent', 5000, 24 * 60 * 60);
+
+    $before = $this->databaseRowsRead();
+    $logs = $this->runCleanupCron();
+    $read = $this->databaseRowsRead() - $before;
+
+    $this->assertTrue($read < 1000, format_string('When no entry is old enough, cron does not read the whole table (@read rows read, 5000 in the table).', ['@read' => $read]));
+    $this->assertIdentical($this->countFieldCacheEntries('recent'), 5000, 'When no entry is old enough, cron deletes none.');
+    $this->assertIdentical($logs, [], 'The log says nothing when no entry was old enough.');
+  }
+
+  /**
+   * Cron deletes entries older than 30 days, and newer ones stay.
+   *
+   * Only the age counts. The expiration date of an entry does not: it may be
+   * permanent, temporary, or a date in the future, and the outcome is the
+   * same. The newer entries are 6 hours short of 30 days, so the time the test
+   * itself takes does not age them past the limit.
+   */
+  protected function checkCronDeletesFieldCacheEntriesOlderThan30Days() {
+    $this->emptyCronTables();
+    $month = 30 * 24 * 60 * 60;
+
+    $expirations = [
+      'permanent' => CACHE_PERMANENT,
+      'temporary' => CACHE_TEMPORARY,
+      'dated' => REQUEST_TIME + $month,
+    ];
+    foreach ($expirations as $name => $expire) {
+      $this->insertFieldCacheEntries('old-' . $name, 1, $month + 60, $expire);
+      $this->insertFieldCacheEntries('new-' . $name, 1, $month - 6 * 60 * 60, $expire);
+    }
+    $this->insertFieldCacheEntries('old-year', 1, 365 * 24 * 60 * 60);
+    $this->insertFieldCacheEntries('new-now', 1, 0);
+
+    $logs = $this->runCleanupCron();
+
+    foreach (array_keys($expirations) as $name) {
+      $this->assertIdentical($this->countFieldCacheEntries('old-' . $name), 0, format_string('Cron deletes a field cache entry older than 30 days (@name).', ['@name' => $name]));
+      $this->assertIdentical($this->countFieldCacheEntries('new-' . $name), 1, format_string('A field cache entry newer than 30 days stays (@name).', ['@name' => $name]));
+    }
+    $this->assertIdentical($this->countFieldCacheEntries('old-year'), 0, 'Cron deletes a field cache entry that is a year old.');
+    $this->assertIdentical($this->countFieldCacheEntries('new-now'), 1, 'A field cache entry created just now stays.');
+    $this->assertTrue($this->fieldCacheLogSays($logs, 4), 'The log says that the run deleted 4 field cache entries.');
+
+    $logs = $this->runCleanupCron();
+    $this->assertIdentical($logs, [], 'The next run finds no old entry, and the log says nothing.');
+    $this->assertIdentical($this->countFieldCacheEntries('new-'), 4, 'The next run leaves the newer field cache entries in place.');
+  }
+
+  /**
+   * One run deletes at most 20,000 entries, and the next runs the rest.
+   *
+   * The table holds 20,005 old entries and 3 newer ones. There are also 2 old
+   * queue items: a run that reaches the limit still cleans the queue.
+   */
+  protected function checkCronRunDeletesLimitedNumberOfFieldCacheEntries() {
+    $this->emptyCronTables();
+    $month = 30 * 24 * 60 * 60;
+
+    $remaining = 20005;
+    $this->insertFieldCacheEntries('old', $remaining, $month + 60);
+    $this->insertFieldCacheEntries('new', 3, $month - 6 * 60 * 60);
+    $this->insertQueueItems('old', 2, 6 * $month + 60);
+
+    // Two runs are enough when each one deletes all it may. A few more are
+    // allowed, as the limit is a maximum.
+    for ($run = 1; $run <= 5 && $remaining; $run++) {
+      $logs = $this->runCleanupCron();
+      $left = $this->countFieldCacheEntries('old');
+      $deleted = $remaining - $left;
+      $remaining = $left;
+
+      $this->assertTrue($deleted > 0 && $deleted <= 20000, format_string('Run @run deletes at most 20,000 field cache entries (@deleted deleted).', ['@run' => $run, '@deleted' => $deleted]));
+      $this->assertTrue($this->fieldCacheLogSays($logs, $deleted), format_string('The log says how many field cache entries run @run deleted (@deleted).', ['@run' => $run, '@deleted' => $deleted]));
+
+      if ($run === 1) {
+        $this->assertTrue($left >= 5, 'The first run leaves the field cache entries above the limit for the next runs.');
+        $this->assertIdentical($this->countQueueItems('old'), 0, 'The run that reaches the limit of field cache entries still deletes old queue items.');
+      }
+    }
+
+    $this->assertIdentical($remaining, 0, 'The next runs delete the rest of the old field cache entries.');
+    $this->assertIdentical($this->countFieldCacheEntries('new'), 3, 'Newer field cache entries stay through all the runs.');
+  }
+
+  /**
+   * Old queue items are cleaned as before.
+   *
+   * Items older than 6 months of 30 days go, whatever their status, and one
+   * run deletes all of them: the limit is for the field cache only.
+   */
+  protected function checkCronCleansOldQueueItemsAsBefore() {
+    $this->emptyCronTables();
+    $half_year = 6 * 30 * 24 * 60 * 60;
+
+    // Queued, being processed, processed, failed.
+    $statuses = [-1, 0, 1, 2];
+    foreach ($statuses as $status) {
+      $this->insertQueueItems('old', 1, $half_year + 60, $status);
+      $this->insertQueueItems('new', 1, $half_year - 6 * 60 * 60, $status);
+    }
+    // Old enough for the field cache, but not for the queue.
+    $this->insertQueueItems('new', 1, 31 * 24 * 60 * 60);
+
+    $logs = $this->runCleanupCron();
+    $this->assertIdentical($this->countQueueItems('old'), 0, 'Cron deletes queue items older than 6 months, in every status.');
+    $this->assertIdentical($this->countQueueItems('new'), 5, 'Queue items newer than 6 months stay, in every status.');
+    $this->assertIdentical($logs, ['Pruned 4 old entries from advancedqueue.'], 'The log says how many queue items were deleted, and nothing about the field cache.');
+
+    $logs = $this->runCleanupCron();
+    $this->assertIdentical($logs, [], 'The log says nothing when there were no old queue items.');
+
+    $this->insertQueueItems('old', 20005, $half_year + 60);
+    $logs = $this->runCleanupCron();
+    $this->assertIdentical($this->countQueueItems('old'), 0, 'One run deletes all old queue items, also when there are more than 20,000.');
+    $this->assertIdentical($logs, ['Pruned 20005 old entries from advancedqueue.'], 'The log says that the run deleted 20005 queue items.');
+    $this->assertIdentical($this->countQueueItems('new'), 5, 'Newer queue items stay when many old ones are deleted.');
+  }
+
+  /**
+   * Runs the cleanup, and returns what it logged.
+   *
+   * @return string[]
+   *   The log messages the cleanup added, oldest first.
+   */
+  protected function runCleanupCron() {
+    $last = (int) db_query('SELECT MAX(wid) FROM {watchdog}')->fetchField();
+
+    hedley_general_cron();
+
+    $messages = [];
+    foreach (db_query('SELECT message, variables FROM {watchdog} WHERE wid > :last ORDER BY wid', [':last' => $last]) as $row) {
+      $messages[] = format_string($row->message, unserialize($row->variables) ?: []);
+    }
+
+    return $messages;
+  }
+
+  /**
+   * Tells if the log gives a number of deleted field cache entries.
+   *
+   * The wording is free, and the number may be written as 20,000 or 20000.
+   *
+   * @param string[] $messages
+   *   The log messages of one run.
+   * @param int $count
+   *   The number of entries that the run deleted.
+   *
+   * @return bool
+   *   TRUE if a message, other than that of the queue, has the number.
+   */
+  protected function fieldCacheLogSays(array $messages, $count) {
+    foreach ($messages as $message) {
+      if (strpos($message, 'advancedqueue') === FALSE && preg_match('/\b' . $count . '\b/', str_replace(',', '', $message))) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
+   * Empties the two tables that cron cleans.
+   */
+  protected function emptyCronTables() {
+    db_truncate('cache_field')->execute();
+    db_truncate('advancedqueue')->execute();
+  }
+
+  /**
+   * Adds field cache entries of the same age.
+   *
+   * @param string $prefix
+   *   The start of the cache ID of each entry.
+   * @param int $count
+   *   The number of entries.
+   * @param int $age
+   *   The age of the entries, in seconds.
+   * @param int $expire
+   *   The expiration of the entries.
+   */
+  protected function insertFieldCacheEntries($prefix, $count, $age, $expire = CACHE_PERMANENT) {
+    $this->insertNumberedRows('cache_field', 'cid', $prefix . ':', $count, [
+      'expire' => $expire,
+      'created' => REQUEST_TIME - $age,
+      'serialized' => 0,
+    ]);
+  }
+
+  /**
+   * Adds queue items of the same age.
+   *
+   * @param string $name
+   *   The queue name.
+   * @param int $count
+   *   The number of items.
+   * @param int $age
+   *   The age of the items, in seconds.
+   * @param int $status
+   *   The status of the items. By default they are processed.
+   */
+  protected function insertQueueItems($name, $count, $age, $status = 1) {
+    $this->insertNumberedRows('advancedqueue', 'title', 'Item ', $count, [
+      'name' => $name,
+      'uid' => 1,
+      'status' => $status,
+      'created' => REQUEST_TIME - $age,
+    ]);
+  }
+
+  /**
+   * Adds rows that differ only in a numbered text column.
+   *
+   * The rows are sent 1,000 at a time, which is fast for the 20,005 that some
+   * scenarios need, and never holds all of them in memory.
+   *
+   * @param string $table
+   *   The table name.
+   * @param string $numbered_column
+   *   The column that holds the prefix, followed by the number of the row.
+   * @param string $prefix
+   *   The start of the value of that column.
+   * @param int $count
+   *   The number of rows.
+   * @param array $values
+   *   The values of the other columns, the same in every row.
+   */
+  protected function insertNumberedRows($table, $numbered_column, $prefix, $count, array $values) {
+    for ($start = 0; $start < $count; $start += 1000) {
+      $insert = db_insert($table)->fields(array_merge([$numbered_column], array_keys($values)));
+      for ($number = $start; $number < min($start + 1000, $count); $number++) {
+        $insert->values(array_merge([$prefix . $number], array_values($values)));
+      }
+      $insert->execute();
+    }
+  }
+
+  /**
+   * Counts the field cache entries whose cache ID starts with a prefix.
+   *
+   * @param string $prefix
+   *   The start of the cache ID.
+   *
+   * @return int
+   *   The number of entries.
+   */
+  protected function countFieldCacheEntries($prefix) {
+    return (int) db_query('SELECT COUNT(*) FROM {cache_field} WHERE cid LIKE :prefix', [':prefix' => $prefix . '%'])->fetchField();
+  }
+
+  /**
+   * Counts the items of a queue.
+   *
+   * @param string $name
+   *   The queue name.
+   *
+   * @return int
+   *   The number of items.
+   */
+  protected function countQueueItems($name) {
+    return (int) db_query('SELECT COUNT(*) FROM {advancedqueue} WHERE name = :name', [':name' => $name])->fetchField();
+  }
+
+  /**
+   * The columns of the index "created" of the field cache table, in order.
+   *
+   * @return string[]
+   *   The column names; empty when there is no such index.
+   */
+  protected function fieldCacheIndexColumns() {
+    $columns = [];
+    foreach (db_query("SHOW INDEX FROM {cache_field} WHERE Key_name = 'created'") as $row) {
+      $columns[(int) $row->Seq_in_index] = $row->Column_name;
+    }
+    ksort($columns);
+
+    return array_values($columns);
+  }
+
+  /**
+   * The number of rows this database connection has read so far.
+   *
+   * @return int
+   *   The sum of the counters of rows read, by index or by going through a
+   *   table.
+   */
+  protected function databaseRowsRead() {
+    return (int) array_sum(db_query("SHOW SESSION STATUS LIKE 'Handler_read%'")->fetchAllKeyed());
   }
 
   /**
