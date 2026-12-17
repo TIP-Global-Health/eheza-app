@@ -35,11 +35,11 @@ class HedleyCaseManagementFakeQuery {
   protected $excludeResolved = FALSE;
 
   /**
-   * Maximal number of results.
+   * Maximal number of results; NULL when the query sets no range.
    *
-   * @var int
+   * @var int|null
    */
-  protected $limit = 0;
+  protected $limit = NULL;
 
   /**
    * Adds a condition on the bundle; the entity type is always node.
@@ -66,6 +66,9 @@ class HedleyCaseManagementFakeQuery {
 
   /**
    * Adds a condition on a field; a node without the field never matches.
+   *
+   * As in Drupal 7, this holds for every operator: the field's table is inner
+   * joined, so '<>' and 'NOT IN' leave out nodes with no value as well.
    */
   public function fieldCondition($field, $column, $value, $operator = NULL) {
     $this->conditions[] = function ($node) use ($field, $column, $value, $operator) {
@@ -80,10 +83,16 @@ class HedleyCaseManagementFakeQuery {
 
   /**
    * Honours the query tag that leaves out closed follow-ups.
+   *
+   * A tag nobody alters does nothing in Drupal. One the module alters has to
+   * be taught to this stand-in, so it fails loudly instead of being ignored.
    */
   public function addTag($tag) {
     if ($tag === 'exclude_resolved') {
       $this->excludeResolved = TRUE;
+    }
+    elseif (function_exists('hedley_case_management_query_' . $tag . '_alter')) {
+      throw new Exception("The query stand-in does not know the tag $tag.");
     }
     return $this;
   }
@@ -225,8 +234,24 @@ function compare_values($stored, $value, $operator) {
     case '<=':
       return $stored <= $value;
 
-    default:
+    case '>':
+      return $stored > $value;
+
+    case '>=':
+      return $stored >= $value;
+
+    case '<>':
+    case '!=':
+      return $stored != $value;
+
+    case 'NOT IN':
+      return !in_array($stored, $value);
+
+    case '=':
       return $stored == $value;
+
+    default:
+      throw new Exception("The query stand-in does not know the operator $operator.");
   }
 }
 
@@ -350,18 +375,27 @@ function set_up_patient(array $list) {
  *   The patient, from set_up_patient().
  * @param string $day
  *   The follow-up's date.
+ * @param string|null $diagnosis
+ *   The diagnosis of an Acute Illness follow-up; NULL when none is stored.
  *
  * @return object
  *   The follow-up node.
  */
-function upload_follow_up($bundle, array $patient, $day) {
+function upload_follow_up($bundle, array $patient, $day, $diagnosis = 'pneumonia') {
   $references = ['field_person' => $patient['person']];
   $values = ['field_date_measured' => stored_date($day)];
   if ($bundle === 'acute_illness_follow_up') {
     $references['field_acute_illness_encounter'] = $patient['encounter'];
-    $values['field_acute_illness_diagnosis'] = 'pneumonia';
+    if ($diagnosis !== NULL) {
+      $values['field_acute_illness_diagnosis'] = $diagnosis;
+    }
   }
-  return upload_node($bundle, $references, $values);
+  $follow_up = upload_node($bundle, $references, $values);
+  if ($bundle === 'acute_illness_follow_up' && $diagnosis === NULL) {
+    // Once stored, Drupal loads a field with no value as an empty array.
+    $follow_up->field_acute_illness_diagnosis = [];
+  }
+  return $follow_up;
 }
 
 /**
@@ -379,6 +413,94 @@ function upload_follow_up($bundle, array $patient, $day) {
  */
 function upload_encounter(array $list, array $patient, $day) {
   return upload_node($list['encounter'], ['field_individual_participant' => $patient['participant']], $list['encounter_values'] + ['field_scheduled_date' => stored_date($day)]);
+}
+
+/**
+ * Sets up a person with an illness seen once, who is also a TB participant.
+ *
+ * @return array
+ *   Node IDs: person, participant (the illness), encounter (its first visit)
+ *   and tb_participant.
+ */
+function set_up_illness() {
+  $person = store_node('person');
+  $illness = store_node('individual_participant', ['field_person' => $person->nid]);
+  $encounter = store_node('acute_illness_encounter', ['field_individual_participant' => $illness->nid], ['field_scheduled_date' => stored_date('2026-01-01')]);
+  $tb_participant = store_node('individual_participant', ['field_person' => $person->nid]);
+
+  return [
+    'person' => $person->nid,
+    'participant' => $illness->nid,
+    'encounter' => $encounter->nid,
+    'tb_participant' => $tb_participant->nid,
+  ];
+}
+
+/**
+ * Adds a second illness, seen once, to a person from set_up_illness().
+ *
+ * @return array
+ *   The same node IDs as set_up_illness(), for the second illness.
+ */
+function add_illness(array $patient) {
+  $illness = store_node('individual_participant', ['field_person' => $patient['person']]);
+  $encounter = store_node('acute_illness_encounter', ['field_individual_participant' => $illness->nid], ['field_scheduled_date' => stored_date('2026-01-01')]);
+
+  return [
+    'participant' => $illness->nid,
+    'encounter' => $encounter->nid,
+  ] + $patient;
+}
+
+/**
+ * Uploads a visit, with its date exactly as given.
+ *
+ * @param string $type
+ *   The encounter bundle.
+ * @param int $participant
+ *   The participant's node ID.
+ * @param string $date
+ *   The stored date, with or without a time.
+ *
+ * @return object
+ *   The encounter node.
+ */
+function upload_visit($type, $participant, $date) {
+  return upload_node($type, ['field_individual_participant' => $participant], ['field_scheduled_date' => $date]);
+}
+
+/**
+ * Uploads an Acute Illness follow-up recorded at a second visit.
+ *
+ * The second visit is stored without running the module, so that only the
+ * follow-up can close anything.
+ *
+ * @return object
+ *   The follow-up node.
+ */
+function upload_follow_up_of_second_visit(array $patient, $day, $diagnosis) {
+  $second_visit = store_node('acute_illness_encounter', ['field_individual_participant' => $patient['participant']], ['field_scheduled_date' => stored_date($day)]);
+  return upload_follow_up('acute_illness_follow_up', ['encounter' => $second_visit->nid] + $patient, $day, $diagnosis);
+}
+
+/**
+ * Updates a participant, and runs the module's reaction to the update.
+ *
+ * @param int $nid
+ *   The participant's node ID.
+ * @param string $encounter_type
+ *   The participant's encounter type.
+ * @param string|null $outcome
+ *   The outcome to record; NULL when the update records none.
+ */
+function update_participant($nid, $encounter_type, $outcome) {
+  $participant = $GLOBALS['nodes'][$nid];
+  $participant->field_encounter_type[LANGUAGE_NONE][0]['value'] = $encounter_type;
+  $participant->original = clone $participant;
+  if ($outcome !== NULL) {
+    $participant->field_outcome[LANGUAGE_NONE][0]['value'] = $outcome;
+  }
+  hedley_case_management_node_update($participant);
 }
 
 /**
@@ -579,13 +701,210 @@ foreach ($outcomes as $encounter_type => [$name, $bundle]) {
   $patient = set_up_patient($list);
   $follow_up = upload_follow_up($bundle, $patient, '2027-01-01');
 
-  $participant = $GLOBALS['nodes'][$patient['participant']];
-  $participant->field_encounter_type[LANGUAGE_NONE][0]['value'] = $encounter_type;
-  $participant->original = clone $participant;
-  $participant->field_outcome[LANGUAGE_NONE][0]['value'] = 'concluded';
-  hedley_case_management_node_update($participant);
+  update_participant($patient['participant'], $encounter_type, 'concluded');
 
   assert_same(is_closed($follow_up), TRUE, "$name: recording an outcome closes the follow-up, whatever its date", $passed, $failed);
+}
+
+// Suspected Tuberculosis: the entry is an Acute Illness follow-up, but it is
+// listed in the Tuberculosis pane, and waits there for a Tuberculosis visit.
+$ai_follow_up = 'acute_illness_follow_up';
+$suspect = 'tuberculosis-suspect';
+$other_diagnoses = [
+  'covid19',
+  'covid19-severe',
+  'covid19-pneumonia',
+  'covid19-low-risk',
+  'malaria-complicated',
+  'malaria-uncomplicated',
+  'malaria-uncomplicated-pregnant',
+  'gi-complicated',
+  'gi-uncomplicated',
+  'ri-complicated',
+  'ri-uncomplicated',
+  'cough-and-cold',
+  'fever-of-unknown-origin',
+  'undetermined',
+  'none',
+  NULL,
+];
+
+// The dates of a visit relative to the follow-up's. Devices upload a date with
+// no time, and the server may hold one with a time.
+$visit_dates = [
+  'dated earlier' => stored_date($older),
+  'dated the same day' => stored_date($newer),
+  'dated the same day, with no time' => $newer,
+  'dated later' => stored_date($later),
+];
+
+foreach ($visit_dates as $dated => $date) {
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+  upload_visit('acute_illness_encounter', $patient['participant'], $date);
+  assert_same(is_closed($follow_up), FALSE, "A second visit for the same illness, $dated, leaves the suspected Tuberculosis entry open", $passed, $failed);
+
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+  upload_visit('tuberculosis_encounter', $patient['tb_participant'], $date);
+  assert_same(is_closed($follow_up), $dated !== 'dated earlier', "A Tuberculosis visit on or after the follow-up date closes the suspected Tuberculosis entry: $dated", $passed, $failed);
+}
+
+// The whole course: visits for the illness do not close the entry, however many
+// there are, and the Tuberculosis visit still does.
+$patient = set_up_illness();
+$follow_up = upload_follow_up($ai_follow_up, $patient, $older, $suspect);
+upload_visit('acute_illness_encounter', $patient['participant'], stored_date('2026-02-10'));
+upload_visit('acute_illness_encounter', $patient['participant'], stored_date($newer));
+assert_same(is_closed($follow_up), FALSE, 'A third visit for the same illness leaves the suspected Tuberculosis entry open', $passed, $failed);
+upload_visit('tuberculosis_encounter', $patient['tb_participant'], stored_date($later));
+assert_same(is_closed($follow_up), TRUE, 'A Tuberculosis visit closes the suspected Tuberculosis entry after further visits for the illness', $passed, $failed);
+
+// Tuberculosis suspected only at the second visit.
+$patient = set_up_illness();
+$follow_up = upload_follow_up_of_second_visit($patient, $older, $suspect);
+upload_visit('acute_illness_encounter', $patient['participant'], stored_date($newer));
+assert_same(is_closed($follow_up), FALSE, 'A third visit for the same illness leaves the entry open when Tuberculosis was suspected at the second', $passed, $failed);
+
+foreach ($other_diagnoses as $diagnosis) {
+  $diagnosed = $diagnosis === NULL ? 'with no diagnosis stored' : "with diagnosis $diagnosis";
+
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+  upload_follow_up_of_second_visit($patient, $later, $diagnosis);
+  assert_same(is_closed($follow_up), FALSE, "An ordinary Acute Illness follow-up recorded for the same illness, $diagnosed, leaves the suspected Tuberculosis entry open", $passed, $failed);
+
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $diagnosis);
+  upload_visit('acute_illness_encounter', $patient['participant'], stored_date($older));
+  assert_same(is_closed($follow_up), FALSE, "An Acute Illness follow-up $diagnosed stays open at a second visit dated earlier", $passed, $failed);
+  upload_visit('acute_illness_encounter', $patient['participant'], stored_date($newer));
+  assert_same(is_closed($follow_up), TRUE, "An Acute Illness follow-up $diagnosed is closed by a visit for the same illness", $passed, $failed);
+
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $diagnosis);
+  upload_follow_up_of_second_visit($patient, $later, 'ri-uncomplicated');
+  assert_same(is_closed($follow_up), TRUE, "An Acute Illness follow-up $diagnosed is closed by a newer ordinary follow-up for the same illness", $passed, $failed);
+
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $diagnosis);
+  update_participant($patient['participant'], 'acute-illness', 'illness-resolved');
+  assert_same(is_closed($follow_up), TRUE, "An Acute Illness follow-up $diagnosed is closed by an outcome for the illness", $passed, $failed);
+
+  // These are not on the Tuberculosis list.
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $diagnosis);
+  upload_visit('tuberculosis_encounter', $patient['tb_participant'], stored_date($later));
+  upload_follow_up_of_second_visit($patient, $later, $suspect);
+  assert_same(is_closed($follow_up), FALSE, "An Acute Illness follow-up $diagnosed stays open at a Tuberculosis visit and a suspected Tuberculosis follow-up", $passed, $failed);
+}
+
+// One illness with entries of every kind: the visit tells them apart.
+$patient = set_up_illness();
+$suspected = upload_follow_up($ai_follow_up, $patient, $older, $suspect);
+$ordinary = upload_follow_up_of_second_visit($patient, $older, 'ri-uncomplicated');
+$undiagnosed = upload_follow_up_of_second_visit($patient, $older, NULL);
+// Uploading one follow-up may close another; have all three open at the visit.
+foreach ([$suspected, $ordinary, $undiagnosed] as $follow_up) {
+  unset($follow_up->field_date_concluded);
+}
+upload_visit('acute_illness_encounter', $patient['participant'], stored_date($newer));
+assert_same([
+  is_closed($suspected),
+  is_closed($ordinary),
+  is_closed($undiagnosed),
+], [FALSE, TRUE, TRUE], 'A visit closes the ordinary and the undiagnosed follow-ups of an illness, and leaves its suspected Tuberculosis entry open', $passed, $failed);
+
+// A newer suspected Tuberculosis follow-up, at the same illness or another.
+$suspect_again = [
+  'for the same illness' => function (array $patient, $day) use ($suspect) {
+    return upload_follow_up_of_second_visit($patient, $day, $suspect);
+  },
+  'for another illness' => function (array $patient, $day) use ($suspect, $ai_follow_up) {
+    return upload_follow_up($ai_follow_up, add_illness($patient), $day, $suspect);
+  },
+];
+foreach ($suspect_again as $illness => $upload_suspect) {
+  foreach ([$newer, $later] as $day) {
+    $patient = set_up_illness();
+    $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+    $newest = $upload_suspect($patient, $day);
+    assert_same(is_closed($follow_up), TRUE, "A newer suspected Tuberculosis follow-up $illness, dated $day, closes the older one of $newer", $passed, $failed);
+    assert_same(is_closed($newest), FALSE, "The newer suspected Tuberculosis follow-up $illness, dated $day, is itself open", $passed, $failed);
+  }
+
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+  $upload_suspect($patient, $older);
+  assert_same(is_closed($follow_up), FALSE, "A late suspected Tuberculosis follow-up $illness, dated earlier, leaves the newer one open", $passed, $failed);
+}
+
+$patient = set_up_illness();
+$follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+upload_follow_up('tuberculosis_follow_up', $patient, $later);
+assert_same(is_closed($follow_up), TRUE, 'A later follow-up of a Tuberculosis visit closes the suspected Tuberculosis entry', $passed, $failed);
+
+// Nothing that happens to another patient closes the entry.
+$patient = set_up_illness();
+$follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+$other = set_up_illness();
+upload_visit('tuberculosis_encounter', $other['tb_participant'], stored_date($later));
+upload_follow_up($ai_follow_up, $other, $later, $suspect);
+update_participant($other['participant'], 'acute-illness', 'illness-resolved');
+assert_same(is_closed($follow_up), FALSE, "Another patient's Tuberculosis visit, suspected Tuberculosis follow-up and outcome leave the entry open", $passed, $failed);
+
+// Outcomes, with one visit for the illness and with two.
+foreach ([FALSE, TRUE] as $second_visit) {
+  $visits = $second_visit ? 'after a second visit' : 'after a single visit';
+  $cases = [
+    'Recording an outcome for the illness closes the suspected Tuberculosis entry' => [
+      'participant',
+      'acute-illness',
+      'illness-resolved',
+      TRUE,
+    ],
+    'Updating the illness with no outcome leaves the suspected Tuberculosis entry open' => [
+      'participant',
+      'acute-illness',
+      NULL,
+      FALSE,
+    ],
+    'Recording a Tuberculosis outcome closes the suspected Tuberculosis entry' => [
+      'tb_participant',
+      'tuberculosis',
+      'not-dignosed',
+      TRUE,
+    ],
+  ];
+  foreach ($cases as $label => [$concluded, $type, $outcome, $closed]) {
+    $patient = set_up_illness();
+    // Dated ahead: an outcome closes the entry whatever its date.
+    $follow_up = upload_follow_up($ai_follow_up, $patient, '2027-01-01', $suspect);
+    if ($second_visit) {
+      upload_visit('acute_illness_encounter', $patient['participant'], stored_date('2027-01-02'));
+    }
+    update_participant($patient[$concluded], $type, $outcome);
+    assert_same(is_closed($follow_up), $closed, "$label, $visits", $passed, $failed);
+  }
+}
+
+$patient = set_up_illness();
+$follow_up = upload_follow_up($ai_follow_up, $patient, $newer, $suspect);
+$other_illness = add_illness($patient);
+update_participant($other_illness['participant'], 'acute-illness', 'illness-resolved');
+assert_same(is_closed($follow_up), FALSE, 'Recording an outcome for another illness of the patient leaves the suspected Tuberculosis entry open', $passed, $failed);
+
+// Entries already closed stay closed, with their closing date.
+foreach ([$suspect, 'ri-uncomplicated', NULL] as $diagnosis) {
+  $patient = set_up_illness();
+  $follow_up = upload_follow_up($ai_follow_up, $patient, $older, $diagnosis);
+  $follow_up->field_date_concluded[LANGUAGE_NONE][0]['value'] = 'closed earlier';
+  upload_visit('acute_illness_encounter', $patient['participant'], stored_date($newer));
+  upload_follow_up_of_second_visit($patient, $newer, 'ri-uncomplicated');
+  upload_follow_up_of_second_visit($patient, $newer, $suspect);
+  upload_visit('tuberculosis_encounter', $patient['tb_participant'], stored_date($later));
+  update_participant($patient['participant'], 'acute-illness', 'illness-resolved');
+  assert_same($follow_up->field_date_concluded[LANGUAGE_NONE][0]['value'], 'closed earlier', 'Entries that are already closed stay closed, with their closing date: ' . ($diagnosis ?? 'no diagnosis stored'), $passed, $failed);
 }
 
 report_results('Follow-up resolution', $passed, $failed);
