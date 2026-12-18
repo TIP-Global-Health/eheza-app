@@ -7,11 +7,12 @@
 #       fast-forwards the main tree's develop, then prints what stops a run on this
 #       station, or "ready"
 #   bash .claude/skills/qa-tester/scripts/qa-watch.sh next-review
-#       prints the PR whose QA report is to be reviewed next (labelled QA Review),
-#       or nothing
-#   bash .claude/skills/qa-tester/scripts/qa-watch.sh label <pr> ready|running|passed|approved|followup|blocked
+#       prints "<pr> <label>" for the PR whose QA report is to be reviewed next, or
+#       nothing. It first fast-forwards the main tree's develop, unless a QA run holds it
+#   bash .claude/skills/qa-tester/scripts/qa-watch.sh label <pr> ready|running|passed|reviewing|approved|followup|blocked
 #       gives the PR that QA label and removes the other QA labels; passed is QA Review,
-#       a run that passed and waits for its report's review, which alone gives approved
+#       a run that passed and waits for its report's review, which alone gives approved;
+#       reviewing is QA Review Running
 #   bash .claude/skills/qa-tester/scripts/qa-watch.sh last-report <pr>
 #       prints "<comment-id> <tested-commit>" for this skill's newest report on the PR,
 #       or nothing when QA has not reported on it yet
@@ -36,8 +37,20 @@ case ${1:-} in
     ;;
 
   next-review)
-    gh pr list -R "$repo" --state open --label 'QA Review' --json number \
-      --jq 'map(.number) | sort | .[0] // empty'
+    # The review reads this skill's scripts from the main tree, so it wants origin's latest.
+    # A QA run has a PR's files laid over that tree and gulp building it: leave it alone.
+    testing=$(gh pr list -R "$repo" --state open --label 'QA Running' --json number --jq length)
+    if [ "$testing" = 0 ] && [ "$(git -C "$main" branch --show-current)" = develop ] \
+      && [ -z "$(git -C "$main" diff --cached --name-only)" ]; then
+      git -C "$main" pull -q --ff-only origin develop 2>/dev/null \
+        || echo "the main tree's develop cannot fast-forward to origin/develop" >&2
+    fi
+    # A PR still labelled QA Review Running had its review end without a verdict, so it goes first.
+    for l in 'QA Review Running' 'QA Review'; do
+      n=$(gh pr list -R "$repo" --state open --label "$l" --json number \
+        --jq 'map(.number) | sort | .[0] // empty')
+      if [ -n "$n" ]; then echo "$n $l"; exit 0; fi
+    done
     ;;
 
   ready)
@@ -58,11 +71,12 @@ case ${1:-} in
     ;;
 
   label)
-    pr=${2:?usage: $0 label <pr> ready|running|passed|approved|followup|blocked}
+    pr=${2:?usage: $0 label <pr> ready|running|passed|reviewing|approved|followup|blocked}
     case ${3:-} in
       ready) want='Ready for QA' ;;
       running) want='QA Running' ;;
       passed) want='QA Review' ;;
+      reviewing) want='QA Review Running' ;;
       approved) want='Approved by QA' ;;
       followup) want='QA Followup' ;;
       blocked) want='QA Blocked' ;;
@@ -71,7 +85,7 @@ case ${1:-} in
     have=$(gh api "repos/$repo/issues/$pr/labels" --jq '.[].name')
     while IFS= read -r l; do
       case $l in
-        'Ready for QA' | 'QA Running' | 'Approved by QA' | 'QA Followup' | 'QA Blocked' | 'QA Review') ;;
+        'Ready for QA' | 'QA Running' | 'Approved by QA' | 'QA Followup' | 'QA Blocked' | 'QA Review' | 'QA Review Running') ;;
         *) continue ;;
       esac
       [ "$l" = "$want" ] && continue
@@ -117,7 +131,7 @@ case ${1:-} in
     ;;
 
   *)
-    sed -n '3,23p' "$0" >&2
+    sed -n '3,24p' "$0" >&2
     exit 1
     ;;
 esac

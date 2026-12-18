@@ -24,8 +24,8 @@ stops for neither (see Watch mode).
 
 The user starts the watch in a session kept open for QA, and again after a reboot. Each PR
 moves through labels: `Ready for QA` (set by the developer) → `QA Running` → one result.
-A run that passes is then reviewed: `QA Review` → `Approved by QA`, or back to
-`Ready for QA` (see Report review).
+A run that passes is then reviewed: `QA Review` → `QA Review Running` → `Approved by QA`,
+or back to `Ready for QA` (see Report review).
 The loop session only dispatches. Each PR is run by a fresh subagent, so the loop's context
 stays small and no PR's run carries over into the next.
 
@@ -88,12 +88,15 @@ and the posted videos against the report, frame by frame. It never runs the app.
 
 The tick's dispatch:
 
-1. `qa-watch.sh next-review`. If it prints nothing, there is nothing to review.
+1. `qa-watch.sh next-review` prints `<pr> <label>`. If it prints nothing, there is nothing
+   to review. It first fast-forwards the main tree's `develop`, unless a QA run holds it.
+   A PR labelled `QA Review Running` comes first: no reviewer of this session is running,
+   so its review was cut short.
 2. `qa-watch.sh last-review <pr>`. A `current` review already covers this report — a
    session closed before labelling — so go to step 4 with its verdict.
-3. Otherwise start one `qa-report-reviewer` subagent: `Review the QA report of PR <pr>,
-   mode post.` It posts its review as a PR comment and opens its reply with
-   `REVIEW: approved|incomplete — <why>`.
+3. Otherwise `qa-watch.sh label <pr> reviewing`, which also removes `QA Review`. Then start
+   one `qa-report-reviewer` subagent: `Review the QA report of PR <pr>, mode post.` It posts
+   its review as a PR comment and opens its reply with `REVIEW: approved|incomplete — <why>`.
    A session started before that agent file arrived does not list the agent: start a
    `general-purpose` one instead, with `model: opus` as the agent file pins it, told to
    follow `.claude/agents/qa-report-reviewer.md`.
@@ -103,7 +106,7 @@ The tick's dispatch:
      review's findings.
    - `incomplete` when `last-review` now counts two rejections → `label <pr> blocked`,
      and tell the user: QA and its reviewer disagree, and a person decides.
-   With no `REVIEW` line, leave `QA Review`, so the next tick reviews it again.
+   With no `REVIEW` line, leave `QA Review Running`, so the next tick reviews it again.
 5. Append a row to `knowledge/reviews.md`, and relay the verdict and findings to the user.
 
 `Approved by QA` is the label a PR is merged on, and only a review gives it. The reviewer
