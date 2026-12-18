@@ -1,0 +1,13 @@
+# Report reviews
+
+One row per review of a QA report. The loop adds the row when it sets the label; the re-test
+a review sent back fills in the last column.
+
+After ten rows they say whether the review finds real gaps: how many reports it sent back,
+and how many of its findings the re-test confirmed.
+
+| PR | Date | Verdict | Findings | What each finding turned out to be |
+|---|---|---|---|---|
+| #2723 | 2026-12-18 | approved | none | — |
+| #2724 | 2026-12-18 | incomplete | 1. Qa2724PrE's malaria entry leaves the Acute Illness pane between tests 5 and 11 unexplained (rows 4, 9, 11; also test 9's time and PrB). 2. Test 5 never shows PrS's suspicion is dated on the visit day | 1. Right: the entry is dropped five minutes after the patient's page was last open, on develop too (pre-existing, issue drafted); PrB was closed in test 11's preparation; test 9 ran before the PR's patients existed. 2. Right: evidence gap, re-recorded with "Began: 18/12/2026" |
+| #2724 | 2026-12-18 | approved | none (re-test report; notes only: test 9 moment 0:28 shows the main menu, Device Status is at 0:31) | — |

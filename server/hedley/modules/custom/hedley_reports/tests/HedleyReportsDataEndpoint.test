@@ -202,6 +202,143 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
     $this->checkPrevalenceCounts();
     $this->checkPrenatalDiagnosisMappingCoverage();
     $this->checkScoreboardBirthDateFloor($dm);
+    $this->checkChildScoreboardDosesReachReportData();
+  }
+
+  /**
+   * Saving a dose at a Child Scoreboard visit updates the report data.
+   *
+   * The Postnatal Care rows read doses from Well Child and Child Scoreboard
+   * visits alike. Saving a Child Scoreboard dose therefore queues the child's
+   * report calculation, as saving a Well Child dose does, and the stored
+   * Child Scoreboard visit carries its doses: the visit date, then "|" and
+   * the doses written as in a Well Child visit, e.g. "2026-03-04|a:2026-01-21".
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkChildScoreboardDosesReachReportData() {
+    $child = $this->drupalCreateNode(['type' => 'person']);
+    $wrapper = entity_metadata_wrapper('node', $child);
+    $wrapper->field_second_name->set($this->randomName());
+    $wrapper->field_gender->set('male');
+    $wrapper->field_birth_date->set(strtotime('2026-01-21'));
+    $wrapper->save();
+    $child_id = $child->nid;
+
+    // One Child Scoreboard visit, on 4 March 2026.
+    $participant = $this->createIndividualParticipant($child_id, strtotime('2026-01-21'), 'child-scoreboard');
+    $encounter = (object) [
+      'type' => 'child_scoreboard_encounter',
+      'title' => 'Child scoreboard encounter',
+      'status' => NODE_PUBLISHED,
+      'field_individual_participant' => [
+        LANGUAGE_NONE => [
+          ['target_id' => $participant->nid],
+        ],
+      ],
+      'field_scheduled_date' => [
+        LANGUAGE_NONE => [
+          [
+            'value' => '2026-03-04',
+            'value2' => '2026-03-04',
+          ],
+        ],
+      ],
+    ];
+    node_save($encounter);
+
+    // The calculation queued by creating the child and the visit has run, so
+    // nothing is waiting for the child when the dose is saved.
+    $title = HEDLEY_REPORTS_CALCULATE_AGGREGATED_DATA . '_' . $child_id;
+    $this->processQueuedReportsCalculation($title);
+    $this->assertFalse(hedley_general_get_aq_item_by_title($title), 'No report calculation waits for the child before the dose is saved.');
+
+    // BCG, given at birth, recorded at the visit.
+    $this->createChildScoreboardDose(HEDLEY_ACTIVITY_CHILD_SCOREBOARD_BCG_IMMUNISATION_CONTENT_TYPE, $encounter->nid, $child_id, ['2026-01-21']);
+    $this->assertTrue(hedley_general_get_aq_item_by_title($title), "Saving a dose at a Child Scoreboard visit queues the child's report calculation.");
+
+    // OPV 0 at birth and OPV 1 on the visit day, recorded at the same visit.
+    $this->createChildScoreboardDose(HEDLEY_ACTIVITY_CHILD_SCOREBOARD_OPV_IMMUNISATION_CONTENT_TYPE, $encounter->nid, $child_id, ['2026-01-21', '2026-03-04']);
+
+    hedley_reports_calculate_aggregated_data_for_person(node_load($child_id, NULL, TRUE));
+    $person = node_load($child_id, NULL, TRUE);
+    $data = json_decode($person->field_reports_data[LANGUAGE_NONE][0]['value']);
+    $participations = isset($data->individual->{'child-scoreboard'}) ? $data->individual->{'child-scoreboard'} : [];
+    $this->assertEqual(count($participations), 1, 'The child has one Child Scoreboard participation in the report data.');
+    $visits = !empty($participations) ? $participations[0] : [];
+    $this->assertEqual(count($visits), 1, 'The participation holds the one visit.');
+    $stored = !empty($visits) ? $visits[0] : '';
+
+    $segments = explode('|', $stored, 2);
+    $this->assertEqual($segments[0], '2026-03-04', "The stored visit starts with the visit's date.");
+
+    // The doses, read regardless of the order they were written in.
+    $doses = [];
+    $doses_segment = isset($segments[1]) ? $segments[1] : '';
+    foreach (array_filter(explode(',', $doses_segment)) as $dose) {
+      list($letter, $dates) = explode(':', $dose, 2) + [NULL, ''];
+      $dates = explode('+', $dates);
+      sort($dates);
+      $doses[$letter] = $dates;
+    }
+    ksort($doses);
+    $this->assertEqual($doses, [
+      'a' => ['2026-01-21'],
+      'b' => ['2026-01-21', '2026-03-04'],
+    ], "The stored visit carries its BCG and OPV doses, by their dates: $stored");
+  }
+
+  /**
+   * Run the queued report calculation with the given title, if there is one.
+   */
+  protected function processQueuedReportsCalculation($title) {
+    $item_id = hedley_general_get_aq_item_by_title($title);
+    if (!$item_id) {
+      return;
+    }
+
+    entity_get_controller('advancedqueue_item')->resetCache();
+    $item = entity_load_single('advancedqueue_item', $item_id);
+    $queues = advancedqueue_get_queues_info();
+    advancedqueue_process_item(DrupalQueue::get($item->name), $item->name, $queues[$item->name], $item);
+  }
+
+  /**
+   * Save a Child Scoreboard immunisation, in one save, as a device sync does.
+   *
+   * @param string $bundle
+   *   The immunisation bundle, e.g. 'child_scoreboard_bcg_iz'.
+   * @param int $encounter_id
+   *   The Child Scoreboard visit's node ID.
+   * @param int $child_id
+   *   The child's node ID.
+   * @param array $dates
+   *   The administration dates, as Y-m-d, one per dose.
+   *
+   * @return int
+   *   The immunisation's node ID.
+   */
+  protected function createChildScoreboardDose($bundle, $encounter_id, $child_id, array $dates) {
+    $doses = $administration_dates = [];
+    foreach ($dates as $index => $date) {
+      $doses[] = ['value' => 'dose-' . ($index + 1)];
+      $administration_dates[] = ['value' => "$date 00:00:00"];
+    }
+
+    $node = (object) [
+      'type' => $bundle,
+      'title' => $bundle,
+      'status' => NODE_PUBLISHED,
+      'field_person' => [LANGUAGE_NONE => [['target_id' => $child_id]]],
+      'field_child_scoreboard_encounter' => [LANGUAGE_NONE => [['target_id' => $encounter_id]]],
+      'field_date_measured' => [LANGUAGE_NONE => [['value' => '2026-03-04 00:00:00']]],
+      'field_administered_doses' => [LANGUAGE_NONE => $doses],
+      'field_administration_dates' => [LANGUAGE_NONE => $administration_dates],
+      'field_administration_note' => [LANGUAGE_NONE => [['value' => 'administered-today']]],
+    ];
+    node_save($node);
+
+    return $node->nid;
   }
 
   /**

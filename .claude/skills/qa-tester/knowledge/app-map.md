@@ -57,6 +57,9 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   (PR #2644: upload handler first, the CSV export module later). A file the PR adds is untracked after `git reset`; delete it when restoring.
 - Person name columns (`node.title`, first, second, spouse, next-of-kin names) are `utf8` locally, as on live: a 4-byte character in an uncleaned field
   fails the upload with HTTP 500 (watchdog `1366 Incorrect string value`). Device Status then reads "Status: Error" with "Remaining for Upload: 0".
+  PR #2666 removes 4-byte characters from every other uploaded text, so only develop without it refuses a batch number, a note or a phone number.
+- An upload naming a uuid the server lacks answers 400 "Could not find UUID: …", logs `[MAIN] … [DATA] …` under watchdog type `hedley_restful` and saves a
+  `sync_incident` node (admin `/node/<nid>` shows Incident details); the tablet then posts `/api/report-incident-details`. One incident per device and uuid.
 - Re-pairing an already-paired device needs super user mode
   (`ddev drush vset hedley_super_user_mode 1`, back to 0 after).
 - `node_delete` on the server fails with "Content deletion is forbidden!" unless super user mode is on; hide a stray record with `field_deleted` 1 instead.
@@ -147,6 +150,8 @@ flag simply does not appear.
 - The upload is a main-thread XHR to `/api/sync`, so `page.on('request')` in the driver sees
   its body (`request.postData()`). That is the only way to tell a dropped key from a null
   one, since the backend treats both alike. Downloads go through the service worker.
+- **Changing an upload on its way**: `page.context().route(/\/api\/sync(\?|$)/, …)`, and for a POST `route.fetch({ postData: <edited JSON> })` then `route.fulfill({ response })`.
+  It sends what an older app would (a phone number with an emoji: the form takes digits only) or a reference the server lacks. The reply's status and body are readable there.
 - **Holding a sync download in flight** (to land a save during it): `page.context().route(/\/api\/sync/, …)`
   sees the download GETs, though `page.route` does not. Downloads are `GET /api/sync` (general) and
   `GET /api/sync/<hc uuid>` (authority). The same URL with `statistics=1` is the dashboard-stats
@@ -201,7 +206,7 @@ flag simply does not appear.
   result is held per first person in memory only, so a reload clears it. A successful save goes to the first person's page even when the
   nurse has meanwhile opened another pair.
 - Save buttons: `button.ui.fluid.primary.button` with class `disabled` or `active`; the
-  `disabled` attribute is never set, so read the class. Buttons from `viewEncounterActionButton`
+  `disabled` attribute is never set, so read the class. Greyed is `rgb(204, 204, 204)`, `active` `rgb(18, 121, 198)`; a plain one is light `rgb(6, 185, 255)`. Buttons from `viewEncounterActionButton`
   (prenatal Next Steps › Next ANC Visit) carry neither class when pressable — only `disabled` means off.
 - Task tabs (`.link-section`): the active tab never carries `completed`, even when it is
   done (`not isActive && isCompleted`); read the task counter for the open tab instead.
@@ -214,6 +219,7 @@ flag simply does not appear.
   done, then `active`. Acute Illness and Antenatal then ask in an in-app "END ENCOUNTER?" modal
   (CANCEL / CONTINUE); Well Child and Home Visit end without one. None of these are native
   dialogs. Ending an antenatal visit lands on the main menu.
+- Keyboard activation: `locator.focus()` then `page.keyboard.press('Enter')` (or `' '`) fires a click (`detail` 0) on any button, the `disabled` class does not stop it; only a missing handler does.
 - A disabled button inside `div.actions` cannot be hovered (`.actions` takes the pointer), so
   `qa.click` on it times out: hover with `{ force: true }` to show it on video, and read its class.
 - Date of birth: open `div.date-input.field`, set YEAR (it rebuilds the MONTH list), then
@@ -235,6 +241,9 @@ flag simply does not appear.
   (Rwanda adult; a child has next of kin only; other sites have neither section). The edit form shows the stored values.
 - Since #2644 the server keeps letters of any alphabet, accents, digits, spaces, apostrophes, hyphens and underscores in the four names and removes the rest.
   A first name of only removed characters is stored empty, title "<second name> " (B-678).
+  With PR #2666 an edit to such a name leaves the stored name, and the tablet shows it again after the next sync; a new person gets no first-name value.
+- Participant Directory: `.icon-task-participant-directory` → `input.search-input` → `.item.participant-view` (name in `h2`) → `.action-icon.forward` → person page →
+  `.action-icon.edit` opens the edit form. The three phone boxes take digits only.
 - The local Rwanda Province list is the blank option plus Amajyaruguru, Iburasirazuba, Umujyi wa kigali; Amajyaruguru's districts are Gakenke and Rulindo.
   The address lists come from the site the device stores; since #2571 they are built at app start, and rebuilt when a general sync brings another site.
 - Address values: Amajyaruguru 2755 → Gakenke 2756 → Coko 2803 → Mbirima 2809 → Akanduga
@@ -251,10 +260,24 @@ flag simply does not appear.
   `/` and `-` need the Burundi site, or a server edit (`field_national_id_number`, reaching `shards` `national_id_number` on
   the next sync). Once the field holds more than 13 characters, Save warns "National ID … is already assigned to patient
   …" (CANCEL / CONTINUE) when a stored ID starts with it.
+- A stored ID longer than 16 digits lets the Rwanda site reach "the typed ID only starts a stored one": set `field_national_id_number` to 17 digits on the server
+  (`node_save`; a trailing space is kept too, on the server and in `shards`), sync, and type its first 16. The warning shows the stored ID and the holder's name.
+  The check's results come sorted by label; before #2682 the warning named the first of them, since then only a person whose ID is the same (case and outer spaces ignored).
+- The national ID check is a device request, `/sw/nodes/person?national_id_contains=<id>&range=500` (`context.on('request')` sees it), one per digit from the 14th.
+  Since #2668 only the create form sends it, again after each sync that brings a person, and Save is grey (`disabled`) until it answers; before, any text field over 13
+  characters sent it, on the edit form too. Hold or fail its answer with the device-answer hook (Device, sync and local data); calling the request's `error` listener makes it fail.
+  Rwanda's Save with 14 digits answers "national_id_number should contain 16 characters". The form from an Antenatal search is `#person/antenatal/new`.
+- Since #2689 the device's national ID search puts people with exactly the typed ID (case ignored) into its 500 results before filling the rest with longer IDs. The search box takes letters
+  on any site, so a Rwanda run can check this with people added on the device: `dbSync.shards.bulkPut` of copies of a person row, each with a new `uuid`, `label`, `name_search` and
+  `national_id_number` (nothing uploads them; a fresh profile drops them). Develop returns the first 500 in index order, so upper-case IDs push out a lower-case exact one. With digits only the exact ID is always first.
 - Burundi registration: Second Name comes first; the address is Province → Commune → Zone → Colline → Sub-Colline. A
   CHW's registration fails there ("cell/district/… is a required field"): the local villages are Rwandan. Use the nurse.
   `registerChild` and `createChildAndStartWellChildEncounter` select the Rwandan labels (District, Sector, …), so walk the Burundi
   labels with `h.common.selectByLabel(page, label, 1)`; the first option at each level saves. "Health Center:" still lists Nyange.
+  The nurse's Participant Directory form there: Second Name, First Name, National ID (a text input), HIV Status (an adult too), Level of Education,
+  Marital Status, Province (Burunga, Bururi, Rumonge) → Commune → Zone → Colline → Sub-Colline, Telephone Number. The Rwanda demo people stay on the device.
+  The duplicate warning names the stored ID, not the typed one ("National ID BU-12345 …" after typing `bu-12345`).
+- A Save that is grey (`disabled` class) takes no Playwright click; tap it as a person would: `hover({ force: true })`, then `page.mouse.click` at its box centre.
 - **Person edit form** (person page pencil, `#person/<uuid>/edit`): a select is greyed out (`select-input disabled`, pointer events off) while the
   level below it holds a place, and the health centre always is once set, so a nurse cannot clear it on edit. To change an adult's address: blank
   Village, then Cell, and so on up. A child's Village is locked on edit, so a child's address cannot change there. A saved edit lands on `#person/<uuid>/directory`.
@@ -359,8 +382,13 @@ flag simply does not appear.
 - Since #2631 a changed Referral answer (NCD, antenatal nurse, CHW Send to Health Center) keeps only its own follow-ups: Yes drops the place's reason, No drops "form handed"
   and "accompanied", and "Why not?" opens unanswered. A develop-saved record holding `hospital` with a reason shows that reason ticked on develop when changed to No.
   Stage 2 (165/105) has no first-part Referral; a lab results 250 then asks the hospital. Fixture scripts: register, helpers, a lab filler, ~50 s per first part.
-- After the last lab result the NCD Labs entry closes, so the lab-results page cannot be reopened from Case Management;
-  read its saved answers on the server or through the visit's own Next Steps.
+- When the last lab result leaves no Next Steps, the NCD Labs entry closes, so the lab-results page cannot be reopened from Case Management;
+  read its saved answers on the server or through the visit's own Next Steps. With #2723 a last result that brings Next Steps keeps the entry,
+  on its expiry date, until they are saved; develop closed it with the result, though not when an earlier result had already stored the diagnosis.
+- NCD fixtures without the full visit (~12 s unrecorded, ~27 s recorded): start the visit, Examination › Vitals, back, then only the wanted Laboratory tabs; leave the
+  rest To Do. 165/105 or 150/95 gives the hypertension. Next Steps after the results: 250 medication; hypertension + creatinine 2 or urine protein +1 referral;
+  a first 150/95 + creatinine 2 both. A later NCD visit does not offer Creatinine, Liver Function or Lipid Panel within 12 months of the last one; Urine Dipstick it does.
+- NCD Lipid Panel result: select `unit-of-measurement` first, then `total-cholesterol`, `ldl`, `hdl`, `triglycerides`.
 - The NCD participant page's "NCD Encounter" reopens today's open visit only once the person's encounters have loaded
   (see pitfalls); right after a full load it starts a second one.
 - Acute Illness laboratory (nurse, initial encounter): the COVID rapid test is offered only
@@ -378,6 +406,10 @@ flag simply does not appear.
   (a nurse while a CHW visit is still open; a CHW once their own visit has ended). An illness is listed only once an encounter carries a diagnosis other than Fever of Unknown Origin or TB Suspect.
 - Adult nurse encounter, Cough + Nasal Congestion, RR 18, 37.0 °C, no acute findings: the Physical Exam save gives "Simple Cold and Cough" (`cough-and-cold`). Ending a CHW encounter lands on the main menu.
 - Simple Cold and Cough, CHW adult (Cough + Nasal Congestion, RR 18, 37.0 °C): diagnosed at the Physical Exam save, no Next Steps, End straight away. A nurse's child of 5 or 6 months with the same answers: the Physical Exam save opens Next Steps behind the popup (lemon juice Medication Distribution, Follow Up), so `completePriorTreatment` cannot run until that is done.
+  The nurse's child of 11 months (RR 42) and of 59 months (RR 35) does the same; a 6-year-old (RR 25) gets no Next Steps, like the adult: Prior Treatment, then End.
+- Two visits of one illness across a birthday (~30 s a visit): `registerChild(… { ageMonths: 12 | 60 | 72 })` keeps today's day, so the birthday is today. First visit with `qaDateOffset` −1 day
+  (every-call Date hook, The QA driver), ended; offset 0, wait 12 s, Existing Acute Illness → Subsequent. A nurse's subsequent Physical Exam has Vitals, Core Exam, MUAC (6–59 months), Nutrition (under 5);
+  a child's Vitals also asks heart rate (Save off at 2/3 without it). A subsequent visit at 37.5 °C adds Laboratory to To Do.
 - A nurse opening a CHW's illness: Existing Acute Illness → button "Subsequent Acute Illness Encounter / CHW Referral / <diagnosis>" starts a `nurse-encounter` (a first visit: Symptoms, Physical Exam, Prior Treatment, Laboratory), not a subsequent one.
 - Diagnosis labels: `DiagnosisMalariaUncomplicatedAndPregnant` shows the same words as plain uncomplicated ("Uncomplicated Malaria" / "Malaria without Complications"); the stored value (`malaria-uncomplicated-pregnant`) is the only place that tells them apart.
 - Acute Illness encounter page: header `.ui.basic.segment.head h1` ("Acute Illness Encounter" for a first visit, "Subsequent Acute Illness Encounter: <diagnosis>" for a follow-up), `.diagnosis-wrapper .diagnosis`, cards `.card .icon-task-<activity>`.
@@ -402,8 +434,16 @@ flag simply does not appear.
   and `given-medicine` once a ticked diagnosis has medicines (Malaria, hypertension, Syphilis, anemia, HIV). With medicine Yes, the first Save opens the medicine
   list ("< Back" / "Save"; Malaria: Quinine, Coartem). Server `ncd_outside_care` / `prenatal_outside_care`: `field_outside_care_signs`,
   `field_outside_care_medications` (`coartem`, `methyldopa-2`, `none`), `field_medical_conditions` / `field_prenatal_diagnoses`.
-- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Once such a record exists, a changed answer opens the questions below it as No, and the
-  medicine list counts as done with nothing ticked (1/1, Save on), on every build; a first-time form reads 0/1 with Save off.
+  Signs: `seen-at-another-facility`, `given-new-diagnoses`, `given-medicine`, `follow-up-with-specialist`; a plain No stores `none`. A medicine's box reads "Coartem: 4 tablets by mouth 2x a day for 7 days".
+- The NCD first visit's Outside Care tab opens without saving the four tabs before it (~15 s with registration); its Save moves to Co-Morbidities and Medical History stays under To Do.
+  Since #2660 a Yes tapped again keeps the answers below it, and a No also clears the medicines and the follow-up (develop: each tap, Yes included, emptied the answers below).
+- `completeMedicalHistory` saves Outside Care as "not seen elsewhere". Before #2674, once such a record existed, a changed answer opened the questions below it as No, and
+  the medicine list counted as done with nothing ticked (1/1, Save on); a first-time form reads 0/1 with Save off.
+  Since #2674 a saved answer shows only under a parent saved as Yes, a No then Yes leaves everything below unanswered, and a diagnosis tick that brings or removes
+  "medicine given" asks it afresh. Before it, the last ticked diagnosis or medicine of a saved record could not be unticked (the saved one came back).
+- NCD Outside Care boxes: Neuropathy, HIV, Rental Complications, Malaria, Tuberculosis, Hypertension, Hepatitis B, Syphilis, Eye Complications, Anemia, Pregnancy, Diabetes, Other.
+  Hypertension's medicines: three Methyldopa doses, Carvedilol, Amlodipine, None of these. Diabetes asks for no medicine. One saved record serves a
+  save-unchanged row and then a change row; ten such rows on both builds, with fixtures, took about 25 minutes.
 - Later-visit fixtures for Outside Care (~25 s each): antenatal — first visit with Pregnancy Dating only, upload, `backdatePrenatalEncounter(name, 14)`, sync twice,
   reload, Subsequent Antenatal. NCD — start a visit, leave, upload, `backdateNCDEncounter(name)`, sync twice, reload, NCD Encounter starts the later visit.
 - The antenatal progress report lists an outside-care diagnosis as "Malaria - diagnosed by outside care, treated with Coartem, added to patient record on DD/MM/YYYY":
@@ -521,7 +561,12 @@ flag simply does not appear.
   `prenatal_indicators` (`adequate-gwg` / `inadequate-gwg`, server `field_prenatal_indicators`). Expected gain is
   23.5 g/day before 13 weeks, 60 g/day after (73 if underweight), from the previous nurse visit's start to this visit's start.
 - With Healthy Start off the same form shows the four-level verdict and "Pre-pregnancy baseline BMI". The flag reaches the
-  tablet after `syncAndWait` and a reload; the Ultrasound card then goes.
+  tablet after `syncAndWait` and a reload; the Ultrasound card then goes. A watch run's `ddev drush vset hedley_admin_feature_healthy_start_enabled 0|1` was accepted (PR #2698).
+- No form takes a reported pre-pregnancy weight any more. Set it on the server as `field_weight` on the visit's `last_menstrual_period` node (wrapper save, sync); the device's LMP row then holds `weight`.
+- Progress report weight gain chart (`.weight-gain-info`): table rows `th`/`td` (EGA, then "Weight gain" per nurse visit), then an `svg` with `.red-area` / `.green-area` (`.yellow-area` without
+  Healthy Start) polygons, `polyline.data` and class-less `circle` points. x = 110.9 + weeks × 626.8/42, y = 506.7 − kg × 386.8/26; a gain below 0 kg is not drawn.
+  Points and the booking date are the visits' start dates, so moving only the encounter's `field_scheduled_date` moves them. The plot's frame rect has no fill: any part no zone covers shows black.
+  Since #2698 a Healthy Start chart draws `.blank-area` (white, grid showing) from week 0 to booking, then red and green. Women `Qa2698PrA`–`D` / `DevA`–`D` (12, 12, 16, 13 w bookings) stay on the server for re-reads.
 - A nurse visit's save day can differ from its visit day without drush: shift the page clock (The QA driver), open the
   visit on one day and reopen it later. Subsequent Antenatal reopens an open nurse visit from any earlier day.
 - Progress report panes: chronic hypertension and diabetes are under `.medical-diagnosis`; gestational hypertension
@@ -720,7 +765,7 @@ flag simply does not appear.
 - From the main menu, an in-app jump to `#well-child-encounter/<uuid>` (location.hash) showed a spinner for a
   minute. Reach the visit through its participant page.
 - Child Scorecard offers Vaccination History only after NCDA is saved
-  (`h.childScoreboard.completeNCDA`), and only while the history shows the child behind.
+  (`h.childScoreboard.completeNCDA`), and only while the history shows the child behind. End Encounter stays disabled until it is done; the NCDA is stored either way.
 - Saving Vaccination History's last tab opens the progress report. An earlier dose is entered with Yes, `h.common.setDate(page, date, '.ui.form.vaccination .form-input.date')`,
   then `.update.actions` Save; the tab then asks about the next dose. The participant page's Child Scorecard Encounter reopens today's open visit (wait ~5 s first).
 - **NCDA Antenatal Care step with recorded visits** needs a child linked to a pregnancy (`field_newborn`) that has prenatal
@@ -766,8 +811,19 @@ flag simply does not appear.
 - A group Nutrition save that assesses opens Next Steps behind a `.diagnosis-popup` (CONTINUE). From the Activities page that page has no back link:
   each task saves with `div.actions.next-steps button`, and the last returns to the activity page. On a child's own page the same tasks are
   tabs on that page (Contributing Factors, Health Education, Send to Health Center, Follow Up), each saving with `#save-form`.
+  The Activities-page Next Steps (`#session/<id>/next-steps/<child>/<activity>`) opens on Contributing Factors: tabs `.link-section`, counter `.tasks-count`,
+  Save `div.actions.next-steps button` (class `disabled` while unanswered; since #2696 the shared Save, `active` and dark blue when on); each save moves to the next unfinished task. Fixture (~25 s): child page MUAC 11 + Edema,
+  then the Activities page's Weight 9 → "Severe acute malnutrition / With Danger Signs" popup → CONTINUE. Device and server types: `group_send_to_hc`, `group_health_education`, `contributing_factors`, `follow_up`.
   The assessment is kept on the `follow_up` node; the `nutrition` node's own `field_nutrition_assesment` stays empty when the Nutrition
   save completes the set for a child whose history was already loaded.
+- Nutrition assessment copies: `nutrition_nutrition` / `nutrition_follow_up` (individual), `nutrition` / `follow_up` (group), `well_child_nutrition` / `well_child_follow_up`;
+  device rows hold `nutrition_assesment` and `nutrition_signs`, the server `field_nutrition_assesment`. To make the signs copy go stale on a build without #2675: save signs Edema
+  before a normal Weight (2-year-old: 87 cm, MUAC 14.5, 12.2 kg; 1-year-old: 75 cm, MUAC 14, 9.6 kg). Weight 7.5 kg at 2 years gives "Severely underweight".
+- Assessment that changes after the follow-up is saved (2-year-old 7.5 kg, or group 1-year-old 6.0 kg, signs none, Next Steps done): a weight edit to normal saves the signs record and the
+  follow-up once each, both `none`, and the Next Steps tasks leave the page. A signs edit to Edema saves the signs record twice and the follow-up once, on develop too.
+  A group child's saved activity is reopened from the child's page `Completed (n)` tab (`.ui.tabular.menu .item`), then its icon in `.ui.task.segment`.
+- Group mandatory measurements are MUAC, Nutrition and Weight, not Height. A Well Child visit shows its assessment warning when the NEXT STEPS card is opened, not after the Weight save.
+- The Height activity page lists children by full name in `.participant.card`; its Save is `#save-form`.
 - A mother's FBF Mother tab shows only after Lactation is answered Yes. Tabs reachable: Family Planning, Lactation, then FBF Mother.
 - A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter.
 - `ul.links-head` (attendance, participants, activities icons) is on the Attendance, Participants and Activities pages only, not on a child's or mother's page: press `.link-back` first.
@@ -787,6 +843,9 @@ flag simply does not appear.
   one `.entry` per illness with a diagnosis — "<diagnosis> / ONGOING|RESOLVED / DD/MM/YYYY" — or
   "No matches found". An illness without a diagnosis is not listed. An entry's forward icon opens the progress report of the illness's
   latest encounter, never an earlier one.
+- A child's record opens the Standard Pediatric Report; its Active Diagnosis lists the illness as `.entry.diagnosis` ("Simple Cold and CoughOngoing15/12/2026"), whose `.icon-forward` opens the same report.
+- Acute Illness report Physical Exam pane: `.pane.physical-exam` table, `th` classes `date`, `body-temperature`, `respiratory-rate`, `muac`; marks are `span.alert red|orange`; a "Not taken" cell has no class.
+  Since #2714 each row is judged by the age at its visit, and the MUAC column shows while any visit was under 5 (an older visit's cell empty). Develop judged every row by today's age.
 
 ## Case Management
 
@@ -863,8 +922,16 @@ flag simply does not appear.
 - The roster is one in-memory list (`GET /sw/nodes/person?geo_fields=…`), asked for by Case Management, the Dashboard, village Stock Management and the
   Education Session, and dropped by the five-minute forget or a reload. Registration helpers and `qa.signIn` (to the nurse and back) keep it; `page.goto('/')` does not.
   Since #2630 a person saved or downloaded updates it at once; before, it stayed as loaded. An entry's name is `.follow-up-entry .name`.
+- **Suspected Tuberculosis in the CHW Tuberculosis pane**: an Acute Illness follow-up saved with the diagnosis Tuberculosis Suspect is listed there, not under Acute Illness.
+  Its entry asks "Do you want to start a Tuberculosis Management encounter for <name>?"; YES opens the Tuberculosis encounter, and the server closes the follow-up at the next sync.
+- **Suspecting Tuberculosis**: Symptom Review with Cough over 14 days, then Physical Exam. The Acute Findings save opens Next Steps behind the assessment popup; Prior Treatment is never needed.
+  The nurse gets Follow Up only; the CHW gets Send to Health Center and Follow Up.
+- **A later visit at an illness already suspected of Tuberculosis**: the participant page does not offer that illness. Two routes reach one.
+  Either a CHW tablet that has not downloaded the nurse's suspicion records it (two tablets), or the CHW saves Next Steps of a visit left open earlier that day.
 - CHW Tuberculosis and HIV panes: a TB or HIV encounter's Next Steps Follow Up makes the entry ("Tuberculosis Follow up" / "HIV Follow up").
   A positive `ncd_hiv_test` or `prenatal_hiv_test` makes an HIV entry too, unless the person has an HIV follow-up (the service worker adds it, `src/js/nodes.js`).
+- **A patient leaves every CHW Case Management pane five minutes after their own page was last open** (participant page, encounter, report), while the follow-up stays open. Reopening the page or a reload
+  brings them back (develop and PR #2724, 2026-12-18): forgetting `FetchPerson` removes the person from `db.people`, and `fillPersonName` drops entries without one. Read a pane within five minutes, or reopen the page first.
 - Case Management's loads list uuids in the path (`/sw/nodes/tuberculosis_encounter/<uuid>,<uuid>`); `context.on('request')` shows whose data a page asks for.
 - **Each pane decides for itself whether an encounter clears its entry** — read its
   `generate<Type>FollowUpEntryData` and the `limitDate` its view passes
@@ -898,9 +965,12 @@ flag simply does not appear.
     entry will show. The entry is the `well_child_next_visit` that Next Steps saves
     (`h.wellChild.completeNextSteps`); without Next Steps there is none.
   - **A record that reaches the server late** (a CHW device, one fixture): upload a follow-up today, set `qaDateOffset` to −5 days, open the participant page (Home Visit, Well Child Visit, Subsequent Antenatal, Existing Acute Illness → Subsequent, TB/HIV Encounter all offered), start the encounter, set the offset back to 0, sync. The server gets a higher nid with an earlier date, as from an offline device.
-  - The CHW Dashboard's Case Management "Acute Illness" card counts the same entries as the Acute Illness pane (`generateAcuteIllnessFollowUpEntries`). The Akanduga pane lists entries in name order.
+  - The CHW Dashboard's Case Management "Acute Illness" card counts the Acute Illness pane's entries plus open suspected Tuberculosis follow-ups from an illness's last visit (2026-12-17: 5 + 2 = 7, same on develop and PR #2724). The Akanduga pane lists entries in name order.
 - Tapping YES on an entry sets that follow-up's `field_date_concluded`, which takes the entry off
     the pane. Clearing it on the server and syncing lists the entry again.
+- The server dates a resolution when the closing node arrives (`time()`, site time: `2026-12-15 14:53:09`), so a visit made on a shifted tablet date still resolves on the real day.
+  Starting a Home Visit, a later acute illness visit or a later CHW antenatal visit resolves it, with no activity saved. For another day, set the raw value with `$node->revision = TRUE` and `node_save`;
+  the device row's `date_concluded` follows after one sync. Main-menu Case Management icon: `.icon-task-case-management`; a CHW's filters start with All.
   - **Acute Illness (CHW, adult) → Acute Illness pane.** Fever + Chills; temperature 38.5;
     Malaria RDT positive, not pregnant → Uncomplicated Malaria; Next Steps: Coartem Yes and
     Follow Up "1 Day".
@@ -918,6 +988,10 @@ flag simply does not appear.
   statistics, open visits included. A change shows only after upload, the recalculation and a sync.
 - The Case Management cards (Acute Illness, Home Visit, Antenatal Care) and Malaria/Covid/GI
   "Currently in Care" come from follow-ups on the tablet. They change as soon as a visit saves.
+- Acute Illness page filters: Overview / COVID-19 / Malaria / Gastro. Malaria and Gastro show "Resolved Cases: Currently in Care" as `<resolved> : <in care>`; COVID-19 "Currently Under Care".
+  The chosen month stays across these pages and after `syncAndWait` returns to the Dashboard.
+- **A quiet village for counting**: Buhara (163, Nyange). Since PR #2724 it holds Qa2724 people: 7 Tuberculosis and 4 Acute Illness entries (2026-12-18), so read the starting counts first. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
+  every Case Management figure starts at 0, so each counts only the run's people. Akanduga on 2026-12-15: December 14 / 12 / 17, November 14 / 10 / 17, Malaria in care 11.
 - Every other card, including the Antenatal Care page's With Danger Signs, comes from those
   server statistics. A new visit shows only after upload, the drush recalculation and a sync.
 - Each statistics section has its own cache (prenatal, NCD, …). After overlaying a change to a builder such as `hedley_stats_get_prenatal_data`,
@@ -932,6 +1006,27 @@ flag simply does not appear.
   `.month-selector .label`; previous month is `span.icon-back:not(.rotate-180)`, next is `.rotate-180`.
 - Sub-pages: Antenatal Care / Child Nutrition / Acute Illness / Group Education buttons; Acute
   Illness has Overview / COVID-19 / Malaria / Gastro in `.page-filters`.
+- Nurse Child Nutrition: main menu `.icon-task-dashboards` → `.page-filters button` "Child Nutrition" (charts page) → "Filters" → modal select Program Type (All, FBF, PMTCT,
+  Sorwathe, ACHI, Community) → CLOSE. The statistics page (`.dashboards-links .ui.segment.stats`, below the charts) shows only with FBF: period buttons "This month" /
+  "Last month" (`button.primary.ui.button`, `inactive` when off), cards, then `.fbf-beneficiaries table` (Total / New / Missed session / Malnourished × 0-5, 6-8, 9-11, 12-25) with
+  Boys / Girls `.dashboard-filter`. Community adds a village select.
+- FBF beneficiaries come from `pmtct_participant` nodes of FBF groups: `memberSince` is the node's `created` timestamp, graduation its `field_expected` value2. Setting
+  `node.created` (`db_update`) moves a child's joining day; clear `sync_children_beneficiaries_stats_4*`, `sync_session_attendance_stats_4*` and `sync_case_management_stats_4*`
+  (`cache_clear_all(<prefix>, 'cache', TRUE)`) before `hedley_stats_calculate_stats_for_health_center(4)`. A missed session is a FBF member with no measurement at any session
+  of the month (`expected_date` = the month's 1st); malnourished last month is the case management month's z-score ≤ −2 or MUAC ≤ 12.5.
+- The device's `statistics` row (`dbSync.statistics`) holds `children_beneficiaries.<program>` (`birth_date`, `created`, `graduation_date`), `missed_sessions`,
+  `case_management.this_year.<program>` (z-scores by month number) and `stats_generated_date`: enough to work out a table's expected counts in the page.
+- Monthly charts (Total Beneficiaries, Incidence; `.dashboards-monthly-chart` 0 and 1, tabs Stunting / Underweight / Wasting / MUAC): a month's malnourished children out of
+  its enrolled plus measured children (since #2716). Bar height = 340 × value / (1.2 × max(3, largest bar)); rects in `g.data > g` run Jan..Dec, moderate then severe;
+  y labels are `text[x="-9"]`. Until #2716, develop logs `"NaNpx"` errors for every empty month, `"Infinitypx"` when nobody was enrolled but someone was measured, and
+  draws a filter with no children (Sorwathe) as half-height bars with no y labels. To weigh a child at a past month's session, the membership's `field_expected` start
+  must be before that day, or Attendance does not list the mother.
+- Chart months: the window is the 12 months up to the statistics' month; `case_management.this_year` keys months 1–12, plus 13 for the month before the window. Group
+  measurements are dated by `field_date_measured`, so moving that date moves the child's month. Nutrition signs are stored as −3 (signs) / 3 (none); a null value is Neutral.
+- ACHI memberships have no `field_expected` end, so the beneficiaries query never counts them as enrolled: give them an end date to make an ACHI child enrolled.
+- Filters modal: Program select values `all`, `fbf`, `pmtct`, `sorwathe`, `achi`, `community`; the village select takes village uuids (Akanduga at Mbirima `203d9a2d…`,
+  Nyaburira at Nyabuliba `3dc3ed4b…`, which has no children). CHW Jojo's Child Nutrition page opens on his village with no filter needed, and equals the nurse's
+  Community filter for that village.
 
 ## Stock Management
 
@@ -943,6 +1038,11 @@ flag simply does not appear.
   years back, so a past month's receipt can be entered through the form with `h.common.setDate`.
 - Details rows: `.pane.month-details .row:not(.header)`; the signature cell holds only an image,
   so a row's joined `textContent` ends in an empty cell.
+  Cells: date, from/to, batch, expiry, received, issued, balance, months of stock, signature. Same-day rows come in no fixed order.
+- Receive Stock: "What is the batch number?" (`input.form-input.batch-number`) and Observations (`textarea.form-input.textarea`) take any character, emoji included.
+  With the person names they are the nurse's only free-text boxes on the Rwanda site. The server record is `stock_update` (`field_batch_number`, `field_notes`).
+- Receive Stock's signature: typing the quantity adds "Months of Stock" when the centre has a consumption average (locally it has), and the pad then takes no ink.
+  Sign and press Accept before the quantity. A receipt saved while the upload lane is in error uploads without its `signature` key, on any build.
 - The page's three cards are `.dashboard-card` (`.header`, `.value`): MTD in, MTD out, Current Stock. A CHW's "MTD out" is the Aheza given this month
   to residents of the village, and shows without any stock received. The local `stock_management_village` flag was off on 2026-12-01 and was set to 1.
 - Aheza fixture (CHW, ~12 s): `h.familyNutrition.createMotherAndNavigateToPersonPage`, `continueToParticipantPage`, `startFamilyNutritionEncounter`,
@@ -980,6 +1080,10 @@ flag simply does not appear.
 - Scope menus: `.page-content select.select-input` in order, then the button in `.actions` (Load Data; the Scoreboard's is Generate Report). The Scoreboard menu is
   `/admin/reports/aggregated-ncda` (Province, District, … ; a district is enough). Its data is empty until
   `ddev drush scr profiles/hedley/modules/custom/hedley_ncda/scripts/generate-data-for-all.php` runs (~20 s, 338 children on 2026-12-03).
+  The province option reads "Umujyi wa kigali". The year arrows are `.year-selector svg` (first = previous year), the year `.year-selector .label`.
+  One child: `hedley_ncda_calculate_aggregated_data_for_person(node_load($nid, NULL, TRUE))`. Its `edd_date` is the pregnancy's (`field_newborn`)
+  `field_expected_date_concluded`, else the birth date; a CHW postpartum-only pregnancy has no EDD. "Iron during pregnancy" is
+  `ncda.pane1.row2`, true only for "taken it as per guidance" Yes.
 - Sign in with `h.reports.drupalLogin(page)`. Pick the report with the first `select.select-input`
   (`prenatal-contacts` is ANC Contact), then `h.reports.setDateRange`. Read rows with
   `h.reports.readPrenatalContactsTable` and `findSimpleRow`.
@@ -995,6 +1099,31 @@ flag simply does not appear.
   `private://hedley_view_export/…csv` (`file_managed`) at `/system/files/hedley_view_export/<name>` with `fetch` in the admin page. It is the only view with this export.
 - Prenatal data sits under `individual.antenatal`. Each encounter is `date|nurse|<diagnosis codes>|<indicator codes>`;
   the codes are in `hedley_reports_prenatal_*_mapping()` (for example `h` is intra-uterine death).
+
+## Admin content lists (admin)
+
+- Lists: `admin/content/children`, `/mothers`, `/sessions` (Group Encounters), `/measurements`, `/clinics` (Groups), `/nurses`, `admin/measurement-historical-mother`,
+  `admin/measurement-historical-child`, `admin/ledger/<child nid>`, and the general `admin/content`. Views `admin_views`, `historical_child`, `ledger`; `admin/content` is `admin_views_node`.
+- Filters: Children `#edit-child-name`, `#edit-mother-name`; Mothers `#edit-mother-name`; Historical Mother `#edit-title-1`; Content `#edit-title`. Apply is
+  `.views-exposed-form input[value=Apply]`. Rows are `.view-content table tbody tr`. Lists page by 50 with a lite pager that always shows "next".
+- A Group Encounters row's "Measurements" link opens `admin/content/measurements/<session nid>`: that encounter's rows (no person names). A Children row's "ledger" link opens the ledger.
+- CSV: the feed icon (`a[href*="childs/csv"]`, `mothers/csv`, `sessions/csv`, `measurements/csv`, `clinics/csv`) downloads at once (Playwright `download`). The link carries the list's
+  filter, and a name filter gives a file with only the header (develop, 2026-12-07). The reply is cached 60 s by the browser.
+- Mothers' "Children" figure is children × group enrolments (two children in a group read 4). The ledger's MUAC column is not tied to the child: it showed another child's MUAC of the same encounter.
+- Marking deleted: Content page, tick the row, Operations "Mark as deleted", Execute (no confirm step); or the node's edit form, `#edit-field-deleted-und`, Save. By drush:
+  `hedley_admin_mark_as_deleted_action(node_load($nid))`. Restoring is the edit form with Deleted unticked. Deleting a person also marks their relationships and group enrolments;
+  restoring the person leaves those deleted (B-687), so the restored child shows no mother.
+- Every local node of the listed types has a `field_deleted` row (0 from the tablet and the migration alike), so "flag never set" cannot be reached locally.
+- A group-encounter family (`createMotherOnAttendancePage` + `addChildToMother`) gets an attendance record, so the mother cannot be marked deleted. A family registered from the
+  Participant Directory has none: "Register a new participant", then the person page's `.add-participant-icon`; on the Relationship page Save stays off until a group is picked
+  in the "Add to Group" select, so `addChildToMother` times out there. The same icon with a search links an existing child to a second parent.
+- Nurse groups by programme: FBF has Nyange I, PMTCT has Nyagne II; opening a group creates today's session node.
+- Add Village (`/node/add/village`, edit `/node/<nid>/edit`): five text inputs `#edit-field-<province|district|sector|cell|village>-und-0-value`, Health Center autocomplete (type `Nyange Health Center (4)`),
+  Published `#edit-status` behind the "Publishing options" vertical tab. No title field: the title is "<village> at <cell>" as typed. Errors: `.messages.error`, the field `input.error`.
+  Every new village, draft or not, gets "<title> CHW group" (Groups list) holding its residents. Unpublishing needs super user mode. Since #2699 a published village's address (case ignored, any centre) is refused.
+- Village fixtures: Umujyi wa Kigali › Gasabo › Jali › Nyabuliba (Nyaburira, Rubona, Byimana, Kirehe, Nyarurembo, Mataba), Agateko › Byimana, Buhiza › Gatare, Nkusi, Nyakabungo are on the
+  location list. PR #2699's develop twins (Nyaburira ×3 + draft, Kirehe ×2) stay there. Since PR #2705, Nyabuliba's Nyaburira, Kirehe, Byimana and Nyarurembo
+  each hold one QA child (`E2ETest Qa2705…`); Rubona, Mataba and the others have no residents.
 
 ## HealthyStart dashboards (admin)
 
@@ -1067,3 +1196,5 @@ flag simply does not appear.
 - `gh pr comment --attach` took 19 videos (20 MB together) in one call and rendered 19 players (gh 2.105).
 - Measured: empty profile → paired, signed in and synced in ~10 s; register a woman, open a
   first ANC encounter and reach the Random Blood Sugar tab, while recording, in ~17 s.
+- **Two tablets, one driver**: stop the driver, move `.driver/profile` aside as `profile-<pr>-<name>`, move the other one in and start without `--fresh`. Pairing, clock offset and data survive.
+  Cut `/api/sync` in the page before the app loads to keep a tablet behind the server. Set `syncSpeed` `offline` to 3000, or the first retry after reconnecting takes up to 2 minutes.

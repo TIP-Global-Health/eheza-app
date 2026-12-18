@@ -1,4 +1,4 @@
-module Pages.Dashboard.Utils exposing (applyGenderFilter, caseManagementMergeDuplicates, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeFromString, filterProgramTypeToString, filterStatsByGender, filterStatsWithinPeriod, generateAssembledData, generatePatientsWithHIV, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
+module Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeFromString, filterProgramTypeToString, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generatePatientsWithHIV, generateTotalBeneficiariesMonthlyDuringPastYear, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
@@ -11,6 +11,7 @@ import Backend.Dashboard.Model
         , CaseNutrition
         , CaseNutritionTotal
         , ChildScoreboardEncounterDataItem
+        , ChildrenBeneficiariesStats
         , DashboardStats
         , DashboardStatsRaw
         , EducationSessionData
@@ -53,6 +54,7 @@ import Backend.Measurement.Model
         )
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NCDEncounter.Types exposing (NCDDiagnosis(..))
+import Backend.Person.Utils exposing (ageInMonthsReached)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..))
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Backend.PrenatalEncounter.Utils exposing (isNurseEncounter)
@@ -65,7 +67,7 @@ import List.Extra
 import Maybe.Extra exposing (isJust)
 import Measurement.Model exposing (VaccinationProgressDict)
 import Measurement.Utils exposing (allVaccineTypes)
-import Pages.Dashboard.Model exposing (ECDStatus(..), FilterPeriod(..), FilterProgramType(..), Model)
+import Pages.Dashboard.Model exposing (ECDStatus(..), FilterPeriod(..), FilterProgramType(..), MalnorishedNutritionData, Model)
 import Pages.GlobalCaseManagement.Utils
     exposing
         ( fillPersonName
@@ -80,6 +82,7 @@ import Pages.GlobalCaseManagement.View
         , generateNutritionFollowUpEntries
         , generatePrenatalFollowUpEntries
         )
+import Pages.Utils exposing (percentageOfTotal)
 import Set
 import SyncManager.Model exposing (Site)
 import Utils.NominalDate exposing (sortByDate, sortByDateDesc)
@@ -1177,27 +1180,30 @@ filterVillageFollowUpsBefore limitDate db villageId allFollowUps =
 
 
 getFollowUpsTotals : NominalDate -> NominalDate -> ModelIndexedDb -> VillageId -> FollowUpMeasurements -> ( Int, Int, Int )
-getFollowUpsTotals currentDate limitDate db villageId allFollowUps =
+getFollowUpsTotals currentDate selectedDate db villageId allFollowUps =
     let
+        limitDate =
+            resolveDayAfterSelectedDate selectedDate
+
         followUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
         nutritionFollowUps =
-            generateNutritionFollowUps limitDate followUps
+            generateNutritionFollowUps selectedDate followUps
                 |> fillPersonName identity db
 
         nutritionEntries =
             generateNutritionFollowUpEntries limitDate nutritionFollowUps db
 
         acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps limitDate db followUps
+            generateAcuteIllnessFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         acuteIllnessEntries =
             generateAcuteIllnessFollowUpEntries currentDate limitDate acuteIllnessFollowUps db
 
         prenatalFollowUps =
-            generatePrenatalFollowUps limitDate db followUps
+            generatePrenatalFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         prenatalEntries =
@@ -1216,13 +1222,16 @@ getAcuteIllnessFollowUpsBreakdownByDiagnosis :
     -> VillageId
     -> FollowUpMeasurements
     -> ( Int, Int, Int )
-getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate limitDate db villageId allFollowUps =
+getAcuteIllnessFollowUpsBreakdownByDiagnosis currentDate selectedDate db villageId allFollowUps =
     let
+        limitDate =
+            resolveDayAfterSelectedDate selectedDate
+
         followUps =
             filterVillageFollowUpsBefore limitDate db villageId allFollowUps
 
         acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps limitDate db followUps
+            generateAcuteIllnessFollowUps selectedDate db followUps
                 |> fillPersonName Tuple.second db
 
         acuteIllnessEntries =
@@ -1342,6 +1351,9 @@ resolvePreviousMonth thisMonth =
         thisMonth - 1
 
 
+{-| The children of each month: those enrolled during it, and those measured
+during it. A child who is both counts once.
+-}
 generateTotalBeneficiariesMonthlyDuringPastYear :
     NominalDate
     -> DashboardStats
@@ -1364,34 +1376,34 @@ generateTotalBeneficiariesMonthlyDuringPastYear currentDate stats =
         |> List.indexedMap
             (\index month ->
                 let
-                    maxJoinDate =
-                        Date.add Months (-1 * index) statsDate
-                            |> toLastDayOfMonth
+                    enrolled =
+                        stats.childrenBeneficiaries
+                            |> List.filter (isBeneficiaryDuringMonth (Date.add Months (-1 * index) statsDate))
+                            |> List.map .identifier
 
-                    minGraduationDate =
-                        Date.add Months (-1 * index) statsDate
-                            |> Date.floor Date.Month
+                    measured =
+                        stats.caseManagement.thisYear
+                            |> List.filter (.nutrition >> isMeasuredDuringMonth month)
+                            |> List.map .identifier
 
                     totalBeneficiaries =
-                        stats.childrenBeneficiaries
-                            |> List.filterMap
-                                (\child ->
-                                    if
-                                        (Date.compare child.memberSince maxJoinDate == LT)
-                                            && (Date.compare minGraduationDate child.graduationDate == LT)
-                                    then
-                                        Just child.identifier
-
-                                    else
-                                        Nothing
-                                )
-                            -- We want to get unique participants.
-                            |> EverySet.fromList
+                        -- We want to get unique participants.
+                        EverySet.fromList (enrolled ++ measured)
                             |> EverySet.size
                 in
                 ( month, totalBeneficiaries )
             )
         |> Dict.fromList
+
+
+isMeasuredDuringMonth : Int -> CaseNutrition -> Bool
+isMeasuredDuringMonth month nutrition =
+    [ nutrition.stunting, nutrition.underweight, nutrition.wasting, nutrition.muac, nutrition.nutritionSigns ]
+        |> List.any
+            (Dict.get month
+                >> Maybe.map (\value -> value.class /= Backend.Dashboard.Model.Neutral)
+                >> Maybe.withDefault False
+            )
 
 
 generateCaseNutritionTotals : CaseNutrition -> CaseNutritionTotal
@@ -1527,10 +1539,6 @@ accumCaseNutritionTotals totals dict =
 
 applyTotalBeneficiariesDenomination : Dict Int Int -> Dict Int TotalBeneficiaries -> Dict Int TotalBeneficiaries
 applyTotalBeneficiariesDenomination beneficiariesPerMonthsDict totalBeneficiariesDict =
-    let
-        applyDenomination number denominator =
-            round (100 * toFloat number / toFloat denominator)
-    in
     totalBeneficiariesDict
         |> Dict.map
             (\month totalBeneficiaries ->
@@ -1538,17 +1546,17 @@ applyTotalBeneficiariesDenomination beneficiariesPerMonthsDict totalBeneficiarie
                     |> Maybe.map
                         (\total ->
                             { stunting =
-                                Nutrition (applyDenomination totalBeneficiaries.stunting.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.stunting.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.stunting.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.stunting.moderateNutrition total)
                             , underweight =
-                                Nutrition (applyDenomination totalBeneficiaries.underweight.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.underweight.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.underweight.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.underweight.moderateNutrition total)
                             , wasting =
-                                Nutrition (applyDenomination totalBeneficiaries.wasting.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.wasting.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.wasting.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.wasting.moderateNutrition total)
                             , muac =
-                                Nutrition (applyDenomination totalBeneficiaries.muac.severeNutrition total)
-                                    (applyDenomination totalBeneficiaries.muac.moderateNutrition total)
+                                Nutrition (percentageOfTotal totalBeneficiaries.muac.severeNutrition total)
+                                    (percentageOfTotal totalBeneficiaries.muac.moderateNutrition total)
                             }
                         )
                     |> Maybe.withDefault totalBeneficiaries
@@ -1617,14 +1625,66 @@ filterStatsByPeriod fiterFunc currentDate period stats =
     }
 
 
-{-| Filter stats to match the selected gender.
+{-| Whether the child was a beneficiary during the month of the given date:
+joined by its last day, and did not graduate by its first day.
 -}
-filterStatsByGender : Model -> DashboardStats -> DashboardStats
-filterStatsByGender model stats =
-    { stats
-        | childrenBeneficiaries = applyGenderFilter model stats.childrenBeneficiaries
-        , completedPrograms = applyGenderFilter model stats.completedPrograms
-        , missedSessions = applyGenderFilter model stats.missedSessions
+isBeneficiaryDuringMonth : NominalDate -> ChildrenBeneficiariesStats -> Bool
+isBeneficiaryDuringMonth date child =
+    (Date.compare child.memberSince (toLastDayOfMonth date) /= GT)
+        && (Date.compare child.graduationDate (Date.floor Date.Month date) == GT)
+
+
+{-| The figures of the FBF Beneficiaries table. Each row lists the age groups
+from the youngest: 0-5, 6-8, 9-11 and 12-25 months.
+-}
+generateBeneficiariesTableFigures :
+    NominalDate
+    -> Model
+    -> DashboardStats
+    -> DashboardStats
+    -> List MalnorishedNutritionData
+    ->
+        { total : List Int
+        , new : List Int
+        , missed : List Int
+        , malnourished : List Int
+        }
+generateBeneficiariesTableFigures currentDate model stats currentPeriodStats malnourished =
+    let
+        -- The last day of the period, on which ages are taken: today, or the
+        -- last day of last month.
+        periodEndDate =
+            if model.period == LastMonth then
+                Date.add Months -1 currentDate
+                    |> toLastDayOfMonth
+
+            else
+                currentDate
+
+        totalBeneficiaries =
+            if List.member model.period [ ThisMonth, LastMonth ] then
+                List.filter (isBeneficiaryDuringMonth periodEndDate) stats.childrenBeneficiaries
+
+            else
+                []
+
+        countByAgeGroup children =
+            let
+                ages =
+                    applyGenderFilter model children
+                        |> List.map (\child -> ageInMonthsReached child.birthDate periodEndDate)
+            in
+            [ \months -> months <= 5
+            , \months -> months >= 6 && months <= 8
+            , \months -> months >= 9 && months <= 11
+            , \months -> months >= 12
+            ]
+                |> List.map (\isInGroup -> List.Extra.count isInGroup ages)
+    in
+    { total = countByAgeGroup totalBeneficiaries
+    , new = countByAgeGroup currentPeriodStats.childrenBeneficiaries
+    , missed = countByAgeGroup currentPeriodStats.missedSessions
+    , malnourished = countByAgeGroup malnourished
     }
 
 

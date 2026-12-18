@@ -121,9 +121,6 @@ if [ ! $UNATTENDED ]; then
 fi
 
 
-# Cleanup contrib modules, themes & libraries from the profile directory.
-delete_profile_contrib
-
 # Cleanup the sites/default content.
 delete_sites_default_content
 

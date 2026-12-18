@@ -1,4 +1,4 @@
-module Backend.NutritionEncounter.Utils exposing (calculateZScoreWeightForAge, generateIndividualChildScoreboardMeasurementsForChild, generateIndividualNutritionMeasurementsForChild, generateIndividualWellChildMeasurementsForChild, generateNutritionAssessment, getAcuteIllnessEncountersForParticipant, getChildScoreboardEncountersForParticipant, getChildScoreboardEncountersForPerson, getHIVEncountersForParticipant, getHomeVisitEncountersForParticipant, getHomeVisitEncountersForPerson, getNCDEncountersForParticipant, getNCDEncountersForPerson, getNewbornExamPregnancySummary, getNutritionEncountersForParticipant, getNutritionEncountersForPerson, getParticipantEncountersByEncounterType, getPrenatalEncountersForParticipant, getTuberculosisEncountersForParticipant, getWellChildEncountersForParticipant, getWellChildEncountersForPerson, nutritionAssessmentForBackend, resolveAllWeightMeasurementsForChild, resolveLatestValue, resolveNCDANeverFilled, resolveNCDANotFilledAfterAgeOfSixMonths, resolvePreviousValuesSetForChild, zScoreWeightForAgeModerate, zScoreWeightForAgeSevere)
+module Backend.NutritionEncounter.Utils exposing (assessmentRewritesFor, calculateZScoreWeightForAge, generateIndividualChildScoreboardMeasurementsForChild, generateIndividualNutritionMeasurementsForChild, generateIndividualWellChildMeasurementsForChild, generateNutritionAssessment, getAcuteIllnessEncountersForParticipant, getChildScoreboardEncountersForParticipant, getChildScoreboardEncountersForPerson, getHIVEncountersForParticipant, getHomeVisitEncountersForParticipant, getHomeVisitEncountersForPerson, getNCDEncountersForParticipant, getNCDEncountersForPerson, getNewbornExamPregnancySummary, getNutritionEncountersForParticipant, getNutritionEncountersForPerson, getParticipantEncountersByEncounterType, getPrenatalEncountersForParticipant, getTuberculosisEncountersForParticipant, getWellChildEncountersForParticipant, getWellChildEncountersForPerson, nutritionAssessmentForBackend, resolveAllWeightMeasurementsForChild, resolveLatestValue, resolveNCDANeverFilled, resolveNCDANotFilledAfterAgeOfSixMonths, resolvePreviousValuesSetForChild, zScoreWeightForAgeModerate, zScoreWeightForAgeSevere)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (AcuteIllnessEncounter)
@@ -7,6 +7,8 @@ import Backend.Entities exposing (..)
 import Backend.HIVEncounter.Model exposing (HIVEncounter)
 import Backend.HomeVisitEncounter.Model exposing (HomeVisitEncounter)
 import Backend.IndividualEncounterParticipant.Model
+import Backend.Measurement.Decoder exposing (decodeNutritionFollowUpValue, decodeNutritionValue)
+import Backend.Measurement.Encoder exposing (encodeNutritionFollowUpValueWithType, encodeNutritionValueWithType)
 import Backend.Measurement.Model exposing (..)
 import Backend.Measurement.Utils
     exposing
@@ -26,11 +28,13 @@ import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonths)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter)
 import Backend.TuberculosisEncounter.Model exposing (TuberculosisEncounter)
-import Backend.Utils exposing (resolveIndividualParticipantsForPerson)
+import Backend.Utils exposing (everySetsEqual, resolveIndividualParticipantsForPerson)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounter)
 import Date exposing (Unit(..))
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
+import Json.Decode
+import Json.Encode
 import List.Extra
 import Maybe.Extra
 import Pages.Utils exposing (ifEverySetEmpty)
@@ -673,6 +677,58 @@ muacSevere muac =
 muacModerate : MuacInCm -> Bool
 muacModerate muac =
     muacIndicationForChild muac == ColorAlertYellow
+
+
+{-| The assessment, and each stored copy that reads back differently once
+rewritten. Empty counts as "none". A follow-up still being saved is skipped.
+-}
+assessmentRewritesFor :
+    Bool
+    -> List NutritionAssessment
+    -> Maybe ( nutritionId, { a | value : NutritionValue } )
+    -> Maybe ( followUpId, { b | value : NutritionFollowUpValue } )
+    -> NutritionAssessmentRewrites nutritionId followUpId
+assessmentRewritesFor followUpSaving assessment nutrition followUp =
+    let
+        assessmentForBackend =
+            nutritionAssessmentForBackend assessment
+
+        -- The decoder rebuilds malnutrition signs from the saved signs, so a
+        -- copy is compared after the same encoding and decoding.
+        rewrite encode decoder =
+            Maybe.andThen
+                (\( measurementId, measurement ) ->
+                    let
+                        value =
+                            measurement.value
+
+                        rewritten =
+                            { value | assesment = assessmentForBackend }
+
+                        readBack =
+                            Json.Encode.object (encode "" rewritten)
+                                |> Json.Decode.decodeValue decoder
+                                |> Result.map .assesment
+                                |> Result.withDefault assessmentForBackend
+                    in
+                    if everySetsEqual (ifEverySetEmpty NoNutritionAssessment value.assesment) readBack then
+                        Nothing
+
+                    else
+                        Just ( measurementId, rewritten )
+                )
+    in
+    { assessment = assessment
+    , nutrition = rewrite encodeNutritionValueWithType decodeNutritionValue nutrition
+    , followUp =
+        -- The signs' copy is never skipped: the check runs while the signs'
+        -- own save is still on its way.
+        if followUpSaving then
+            Nothing
+
+        else
+            rewrite encodeNutritionFollowUpValueWithType decodeNutritionFollowUpValue followUp
+    }
 
 
 nutritionAssessmentForBackend : List NutritionAssessment -> EverySet NutritionAssessment

@@ -64,17 +64,24 @@ Run these and report a ✅/❌ checklist. **Stop and surface any ❌ — do not 
    ddev exec terminus auth:whoami   # expect an email, not "You are not logged in"
    ```
    - If not logged in: run **`ddev terminus-auth`** (logs terminus in from `TERMINUS_MACHINE_TOKEN`, or `ddev terminus-auth <token>`). If the token isn't set yet, add `TERMINUS_MACHINE_TOKEN` to `.ddev/config.local.yaml` (see shared reference) and `ddev restart`.
+6. **Release PR instructions read.** ⛔ Read the body of the release PR (develop → `main`, "Developments starting …") before any later step. The newest is listed first, and should be MERGED:
+   ```bash
+   gh pr list --base main --head develop --state all --limit 1 --json number,title,state,body
+   ```
+   List for the user the items under `### Before deploy instructions:` and `### Post deploy instructions:` that apply to this site. Each item names its PRs and sites. Step 2 item 7 runs the first list.
 
 ## Step 2 — Local prep
 
 1. 🟢 You run: `git checkout main && git pull`.
-2. **Restart DDEV — always, deciding reinstall first.** Ask the user (AskUserQuestion) whether to reinstall the project on this restart — **default No**:
+2. **Restart DDEV — always, deciding reinstall first.** Ask the user (AskUserQuestion) whether to reinstall the project on this restart — **default No**. A reinstall only resets the local database; the deploy never needs one, because item 3 below refreshes a stale `www`.
    - **No (default):** ensure the `post-start` hook in `.ddev/config.local.yaml` is in its default state (only `- exec-host: ddev client-install` active; everything below commented). No reinstall.
    - **Yes:** uncomment the entire commented `post-start` block (see *Reinstall-on-restart toggle* in the shared reference) so the restart runs `site-install` + migrations + feature flags for the selected `$EHEZA_SITE`. Re-comment afterward if future restarts shouldn't reinstall.
    Then run `ddev restart` (local-only and safe to run; the reinstall answer is the confirmation for the destructive local-DB wipe a reinstall performs).
-3. 🟢 You run: `ddev auth ssh` — injects SSH keys so the deploy can push to Pantheon. (Hand to the user only if it prompts for a key passphrase.)
-4. 🟢 You run: `ddev composer install -d server/www/sites/default/files/composer` — installs the PHP packages the composer_manager `composer.lock` lists, so the deploy's vendor check passes. Plain `ddev composer install` fails: the repo root has no `composer.json`. If the deploy still says the vendor tree does not match, tell the user: `composer.lock` is older than `composer.json` and needs a `composer update` in a PR.
-5. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client. Long (allow several minutes); let it finish before deploying.
+3. 🟢 You run: `ddev exec 'cd .. && scripts/www-checksum.sh check'`. If it fails, run `ddev exec 'cd .. && ./scripts/build'`: it rebuilds core and contrib from the make files, keeping the database.
+4. 🟢 You run: `ddev auth ssh` — injects SSH keys so the deploy can push to Pantheon. (Hand to the user only if it prompts for a key passphrase.)
+5. 🟢 You run: `ddev composer install -d server/www/sites/default/files/composer` — installs the PHP packages the composer_manager `composer.lock` lists, so the deploy's vendor check passes. Plain `ddev composer install` fails: the repo root has no `composer.json`. If the deploy still says the vendor tree does not match, tell the user: `composer.lock` is older than `composer.json` and needs a `composer update` in a PR.
+6. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client. Long (allow several minutes); let it finish before deploying.
+7. 🟢 You run each **Before deploy instruction** from Step 1 item 6 that applies to this site, in the order the PR lists them. ⛔ Do not offer the deploy until every one passes; one that fails is a ❌.
 
 ## Step 3 — Deploy to Dev
 

@@ -450,11 +450,11 @@ update currentTime activePage dbVersion device msg model =
                                 currentZipper =
                                     Zipper.current zipper
 
-                                ( cmd, statsCacheHash, appMsgs ) =
+                                ( cmd, statsCacheHashBeingSaved, appMsgs ) =
                                     case RemoteData.toMaybe webData of
                                         Just data ->
                                             if List.isEmpty data.entities then
-                                                ( Cmd.none, currentZipper.statsCacheHash, [] )
+                                                ( Cmd.none, Nothing, [] )
 
                                             else
                                                 let
@@ -481,12 +481,12 @@ update currentTime activePage dbVersion device msg model =
                                                             |> Maybe.withDefault currentZipper.statsCacheHash
                                                 in
                                                 ( sendSyncedDataToIndexDb { table = "AuthorityStats", data = dataToSend, shard = currentZipper.uuid, timestamp = "" }
-                                                , cacheHash
+                                                , Just cacheHash
                                                 , [ handleNewRevisionsMsg backendAuthorityEntityToRevision data.entities ]
                                                 )
 
                                         Nothing ->
-                                            ( Cmd.none, currentZipper.statsCacheHash, [] )
+                                            ( Cmd.none, Nothing, [] )
 
                                 currentTimeMillis =
                                     Time.posixToMillis currentTime
@@ -500,7 +500,6 @@ update currentTime activePage dbVersion device msg model =
                                                         | lastSuccesfulContact = currentTimeMillis
                                                         , remainingToDownload = data.revisionCount
                                                         , status = Success
-                                                        , statsCacheHash = statsCacheHash
                                                     }
                                                 )
                                                 zipper
@@ -513,6 +512,15 @@ update currentTime activePage dbVersion device msg model =
                                         { model
                                             | syncStatus = SyncDownloadAuthorityDashboardStats webData
                                             , syncInfoAuthorities = Just syncInfoAuthorities
+                                            , statsCacheHashesBeingSaved =
+                                                Maybe.map
+                                                    (\hash ->
+                                                        Dict.update currentZipper.uuid
+                                                            (Maybe.withDefault [] >> (\hashes -> hashes ++ [ hash ]) >> Just)
+                                                            model.statsCacheHashesBeingSaved
+                                                    )
+                                                    statsCacheHashBeingSaved
+                                                    |> Maybe.withDefault model.statsCacheHashesBeingSaved
                                         }
 
                                 -- When the cycle ends: after a successful sync longer than 45 seconds
@@ -2374,6 +2382,44 @@ update currentTime activePage dbVersion device msg model =
                                     { model | lastSaveError = Nothing }
                             in
                             case indexDbSaveResult.table of
+                                IndexDbSaveResultTableAuthorityStats ->
+                                    -- The statistics are on the device now, so their hash is recorded
+                                    -- and sent with the next request, and the server stops resending them.
+                                    indexDbSaveResult.shard
+                                        |> Maybe.andThen
+                                            (\shard ->
+                                                let
+                                                    ( savedHash, hashesBeingSaved ) =
+                                                        SyncManager.Utils.popStatsCacheHashBeingSaved shard clearedModel.statsCacheHashesBeingSaved
+                                                in
+                                                Maybe.map2
+                                                    (\hash zipper ->
+                                                        let
+                                                            syncInfoAuthorities =
+                                                                Zipper.map
+                                                                    (\info ->
+                                                                        if info.uuid == shard then
+                                                                            { info | statsCacheHash = hash }
+
+                                                                        else
+                                                                            info
+                                                                    )
+                                                                    zipper
+                                                        in
+                                                        SubModelReturn
+                                                            { clearedModel
+                                                                | syncInfoAuthorities = Just syncInfoAuthorities
+                                                                , statsCacheHashesBeingSaved = hashesBeingSaved
+                                                            }
+                                                            (sendSyncInfoAuthoritiesCmd syncInfoAuthorities)
+                                                            noError
+                                                            []
+                                                    )
+                                                    savedHash
+                                                    clearedModel.syncInfoAuthorities
+                                            )
+                                        |> Maybe.withDefault (SubModelReturn clearedModel Cmd.none noError [])
+
                                 IndexDbSaveResultTableAutority ->
                                     update
                                         currentTime
@@ -2403,9 +2449,6 @@ update currentTime activePage dbVersion device msg model =
                                         device
                                         (BackendGeneralFetchedDataSavedHandle indexDbSaveResult.timestamp)
                                         clearedModel
-
-                                _ ->
-                                    SubModelReturn clearedModel Cmd.none noError []
 
                         IndexDbSaveFailure ->
                             -- A save into IndexedDB actually failed (e.g.
@@ -2446,7 +2489,18 @@ update currentTime activePage dbVersion device msg model =
                                             modelWithError
                             in
                             SubModelReturn
-                                parkedModel
+                                { parkedModel
+                                    | statsCacheHashesBeingSaved =
+                                        -- A failed statistics save keeps the old hash, so the next
+                                        -- request differs from the server's and gets the statistics again.
+                                        case ( indexDbSaveResult.table, indexDbSaveResult.shard ) of
+                                            ( IndexDbSaveResultTableAuthorityStats, Just shard ) ->
+                                                SyncManager.Utils.popStatsCacheHashBeingSaved shard parkedModel.statsCacheHashesBeingSaved
+                                                    |> Tuple.second
+
+                                            _ ->
+                                                parkedModel.statsCacheHashesBeingSaved
+                                }
                                 Cmd.none
                                 noError
                                 []

@@ -328,9 +328,52 @@ function hedley_restful_sanitize_name($value) {
   }
 
   // Variation selectors and the keycap mark count as accents (\p{M}).
-  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{10000}-\x{10FFFF}\x{FE00}-\x{FE0F}\x{20E3}]/u', '', $sanitized);
+  $sanitized = preg_replace('/[^\p{L}\p{M}\p{N} _\'\x{2019}-]|[\x{FE00}-\x{FE0F}\x{20E3}]/u', '', hedley_restful_sanitize_text($sanitized));
 
   return trim($sanitized);
+}
+
+/**
+ * The value stored for a name field uploaded with a non-empty value.
+ *
+ * @param string $value
+ *   The name as uploaded, e.g. "Désiré 😀".
+ *
+ * @return string|false
+ *   The name to store, e.g. "Désiré", or FALSE to leave the field unchanged.
+ */
+function hedley_restful_upload_name($value) {
+  $name = hedley_restful_sanitize_name($value);
+
+  // Nothing typed could be kept, e.g. "😀": an edit keeps the stored name.
+  return $name === '' ? FALSE : $name;
+}
+
+/**
+ * The value stored for an uploaded field that is not a name or a reference.
+ *
+ * Removes 4-byte characters, which utf8 cannot store, from every string in it:
+ * "0788123456😀" becomes "0788123456".
+ *
+ * @param mixed $value
+ *   The value as uploaded: a string, a number, an array of them, or NULL.
+ *
+ * @return mixed
+ *   The value to store.
+ */
+function hedley_restful_sanitize_text($value) {
+  if (is_array($value)) {
+    return array_map('hedley_restful_sanitize_text', $value);
+  }
+
+  if (!is_string($value)) {
+    return $value;
+  }
+
+  $sanitized = preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $value);
+
+  // Not valid UTF-8: stored as sent, as before.
+  return $sanitized === NULL ? $value : $sanitized;
 }
 
 /**

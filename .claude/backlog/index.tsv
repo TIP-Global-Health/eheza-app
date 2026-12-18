@@ -72,7 +72,7 @@ B-071	4	IMPLEMENTED		2126	2127	15	SyncManager General save-handler reports error
 B-072	3	IMPLEMENTED		1951	1952	15	CorePhysicalExam `heartMurmur` required by save but not counted (B-037 class, SHARED → BOTH NCD and Prenatal)
 B-073	4	IMPLEMENTED	LOW	2470	2471	16	PersonsPage (relation mode): `relationshipsByPerson` never fetched → "already related" filter silently off
 B-074	3	IMPLEMENTED	MED-LOW	1970	1974	16	GroupEncounterOrigin `db.sessions` reads never fetched on People / Relationship / CreatePerson pages (systemic: initiato
-B-075	4	READY				16	Elm sync-incident `incident_type` off the backend allowed-values list
+B-075	4	CLOSED			2688	16	Elm sync-incident `incident_type` off the backend allowed-values list
 B-076	3	REFUTED				16	❌ REFUTED 2026-07-22 (traced end-to-end before implementing). ⚠ DO NOT re-pitch — the described symptom is unreachable.
 B-077	4	READY				16	Locality enumeration for large-dataset reports lacks bundle/deleted filters → junk/empty report_data nodes
 B-078	4	READY				16	NCDA scorecard: `continue` on empty Vitamin A skips the MUAC/stunting block in the same loop
@@ -87,7 +87,7 @@ B-086	4	READY				16	AQ dedup "stuck task" check uses ENQUEUE time, not processin
 B-087	3	PARKED				16	view_export worker returns permanent FAILURE when the final-batch MAIL fails → user silently never receives a fully-buil
 B-088	4	READY				16	No `hook_node_delete` in hedley_ncda / hedley_reports / hedley_stats → hard-delete (super_user_mode only) leaves stale a
 B-089	4	IMPLEMENTED		2202	2200	16	Kirundi `MissedDosesOfMedication` missing leading space ("3y'imiti")
-B-090	4	READY				16	Stats case-management "month 13" cutoff not midnight-anchored
+B-090	4	IMPLEMENTED		2704	2707	16	Stats case-management "month 13" cutoff not midnight-anchored
 B-091	4	IMPLEMENTED		2431	2436	16	Prenatal syphilis medication guard omits `syphilisAdverseEventsHospitalization`
 B-092	4	READY				16	a11y PR1: shared/shell primitives (~30 sites: `Pages/Utils` viewAlert :1154 / viewPhotoThumb :1249 / exclamation :1356, 
 B-093	4	READY				16	a11y PR2: group-session flow (~34 sites: Attendance/Activities/Participants nav tabs + check-in/out toggles, EducationSe
@@ -215,7 +215,7 @@ B-214	3	IMPLEMENTED	MED			23	Child progress report: "the last Well Child encount
 B-215	3	IMPLEMENTED	MED	2196	2197	23	Patient Record (adult): the Acute Illness pane — the DEFAULT filter — never fetches its encounters, so an adult's illnes
 B-216	2	IMPLEMENTED	MED-HIGH	2288	2289	23	Person: correcting an ADULT's birth date rewrites the enrolment/graduation dates of every child they bring to a group
 B-217	3	IMPLEMENTED	MED	2484	2488	23	Patient consolidation: the tool accepts original == duplicate (and unloadable / already-deleted ids) and then soft-delet
-B-218	4	READY	MED-LOW			23	Person: un-deleting a person does not un-delete what its deletion cascaded (relationships, group enrolments, pregnancies
+B-218	4	PARKED	MED-LOW			23	Person: un-deleting a person does not un-delete what its deletion cascaded (relationships, group enrolments, pregnancies
 B-219	4	READY	LOW			23	Patient consolidation: moved measurements/encounters/participants keep the DUPLICATE's shards, so transferred history ca
 B-220	2	IMPLEMENTED	HIGH	2143	2144	23	Acute Illness progress report: the encounter it was opened for is never rendered — a first visit's report shows no diagn
 B-221	1	IMPLEMENTED	MED	2203	2204	23	Prenatal: saving the Partner HIV test never re-runs the diagnosis assessment, so a discordant-partnership diagnosis reac
@@ -246,26 +246,26 @@ B-245	3	IMPLEMENTED	MED-HIGH	2258	2259	25	Statistical Queries: 15 prenatal diagn
 B-246	3	READY	MED			25	Completion report: its query filters on publication status instead of the soft-delete flag, so encounters an administrat
 B-247	3	IMPLEMENTED	MED-HIGH			25	Nutrition report: the Elm half throws away edema on well-child encounters, so the same child is SAM at district scope an
 B-248	4	IMPLEMENTED	MED	2608	2612	25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
-B-249	3	READY	MED			25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
+B-249	3	IMPLEMENTED	MED	2676	2680	25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
 B-250	3	IMPLEMENTED	MED	2626	2629	25	Dashboard stats: soft-deleted people still appear in case management, beneficiaries and attendance, so a merged-away dup
-B-251	3	READY	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
+B-251	3	PARKED	MED			25	Progress-report lab pane: urine-dipstick rows are built from an unfiltered list, so a long-only test also renders a phan
 B-252	4	IMPLEMENTED	LOW	2198	2200	25	NCD progress report: the Partner HIV lab row ignores its own display flag, so every NCD report shows a permanently blank
 B-253	4	IMPLEMENTED	LOW			25	Pregnancy Outcome page reads an arbitrary encounter instead of the latest, so Gravida and Para can render as `----`
 B-254	4	IMPLEMENTED	LOW	2408	2409	25	Prenatal participant page picks an arbitrary pregnancy when a person has two active ones, so encounters can land on the 
 B-255	4	IMPLEMENTED	LOW	2545	2548	25	CHW progress report: the breech/transverse alert re-grades a stale exam against TODAY's gestational age, so a normal EGA
 B-256	4	IMPLEMENTED	MED-LOW	2478	2483	25	Well-child registration: a birth date exactly 13 years back is offered, and then the form demands two fields it never re
-B-257	4	READY	LOW			25	Duplicate-patient lookup is triggered by any text field over 13 characters and sized to Rwanda's ID, so the duplicate wa
+B-257	4	CLOSED	LOW			25	Duplicate-patient lookup is triggered by any text field over 13 characters and sized to Rwanda's ID, so the duplicate wa
 B-258	4	READY	LOW			25	Person edit page never fetches relationships, so after a page reload an address change silently skips the children
 B-259	4	IMPLEMENTED	LOW	2267	2269	25	A freshly opened person form greets the nurse with "Person has been saved"
 B-260	4	READY	LOW			25	Strict decoders on optional stats values: two dashboard enum sites lack the fallback their siblings have, and one requir
 B-261	4	IMPLEMENTED	LOW	2423	2424	25	Dashboard case-management table: columns are sorted by bare month number, so they come out of order when the stats month
 B-262	4	READY	LOW			25	Person-counting cards that count participants or measurements instead of people (three siblings, one family)
 B-263	4	READY	LOW			25	Dashboard's copy of the vaccination-progress builder drops DTP-standalone after a fourth dose date, so the Burundi immun
-B-264	3	READY	MED-LOW			25	Dashboard monthly charts divide a case-management numerator by a beneficiaries denominator from a different population
+B-264	3	IMPLEMENTED	MED-LOW	2709	2716	25	Dashboard monthly charts divide a case-management numerator by a beneficiaries denominator from a different population
 B-265	4	READY	LOW			25	Reports recalculation ignores session and clinic edits, so a corrected session date or a re-categorised group leaves eve
 B-266	3	READY	MED			25	WhatsApp uploads carry no UUID, so the sync POST's duplicate guard cannot fire and a retried batch sends the patient the
 B-267	4	READY	LOW			25	Three latent traps in the RESTful writable contract, all unreachable today
-B-268	3	READY	MED			25	Prenatal progress report (Healthy Start): the weight-gain chart classifies from the self-reported pre-pregnancy weight i
+B-268	3	IMPLEMENTED	MED	2692	2698	25	Prenatal progress report (Healthy Start): the weight-gain chart classifies from the self-reported pre-pregnancy weight i
 B-269	4	IMPLEMENTED	MED	2609	2613	25	`HedleyRestfulBulkPhotosTest` has never run: it declares the group `Hedley restful` while the test job runs the group `H
 B-270	4	READY	LOW			25	Child progress report ECD pane: when two Well Child encounters fall in the same pediatric-care milestone window, the one
 B-271	4	READY	LOW			25	Vaccination progress: when two encounters record the same dose with different dates, which date wins depends on an arbit
@@ -284,15 +284,15 @@ B-283	4	READY	LOW			26	NCDA questionnaire (Child Scoreboard, Nutrition, Well Chi
 B-284	4	READY	LOW			26	TB and HIV "not diagnosed": the participant is closed but the encounter is never ended, so every screening that finds no
 B-285	3	IMPLEMENTED	MED-LOW			26	TB/HIV follow-up medication task: the "still taking the prescribed medications?" question shows Kirundi text to every us
 B-286	1	IMPLEMENTED	MED	2215	2216	26	NCD hypertension staging compares against the encounter's OWN just-written stage: a Stage-3 patient with one low reading
-B-287	3	READY	MED-LOW			26	NCD labs Case Management entry is closed by the final lab result BEFORE that result's diagnosis exists, so the Next Step
+B-287	3	IMPLEMENTED	MED-LOW	2721	2723	26	NCD labs Case Management entry is closed by the final lab result BEFORE that result's diagnosis exists, so the Next Step
 B-288	1	IMPLEMENTED	MED	2219	2220	26	NCD: diabetes found from a point-of-care blood-sugar reading at the initial phase gets no medication or referral task, b
 B-289	1	IMPLEMENTED	MED	2221	2222	26	NCD: a pregnancy found by test at the first encounter is forgotten at every later encounter — the full antihypertensive 
 B-290	3	IMPLEMENTED	MED			26	NCD Social History: the drinks-per-week answer is never saved — the encoder writes the cigarettes count into the `bevera
 B-291	3	IMPLEMENTED	MED-LOW	2474	2475	27	NCDA Antenatal Care step (all four hosts): tapping an already-recorded ANC month silently stores a phantom ANC visit dat
 B-292	2	IMPLEMENTED	MED	2348	2349	27	Immunisation (Well Child + Child Scoreboard): for a child followed by BOTH programs, the form derives the interval gate 
 B-293	4	IMPLEMENTED	LOW	2199	2201	27	Dashboard immunization donut + NCDA scorecard row: a dose administered ON the reference day is read as not given, so the
-B-294	3	READY	MED			27	Nutrition (individual): the assessment stored on the `nutrition_nutrition` measurement goes stale when signs are saved b
-B-295	4	READY	MED-LOW			27	Nutrition (individual, CHW): saving Height/Weight as "unable to take" leaves the previously saved measurement alive and 
+B-294	3	IMPLEMENTED	MED	2670	2675	27	Nutrition (individual): the assessment stored on the `nutrition_nutrition` measurement goes stale when signs are saved b
+B-295	4	PARKED	MED-LOW			27	Nutrition (individual, CHW): saving Height/Weight as "unable to take" leaves the previously saved measurement alive and 
 B-296	3	READY	MED-LOW			27	Group sessions: a child enrolled under TWO adults is checked in only through an arbitrary head of the enrolment list — b
 B-297	4	READY	LOW			27	Group sessions: nothing has closed a session since mid-2023 — the close flow was removed but the closed-session guard re
 B-298	4	IMPLEMENTED	MED-LOW	2487	2491	27	Group measurement forms: the save button's double-submission guard and error indication are dead
@@ -306,10 +306,10 @@ B-305	4	READY	LOW			26	Well Child immunisation (Burundi): pre-fix DTP-standalone
 B-306	4	READY	LOW			26	Acute Illness follow-up: a saved follow-up keeps the diagnosis it was saved with, so a later diagnosis correction leaves
 B-307	3	IMPLEMENTED	MED	2192	2193	24	Case Management follow-up entries: tapping one always creates a NEW encounter, so a second encounter can be opened the s
 B-308	2	IMPLEMENTED	MED	2254	2255	28	Statistical Queries › Acute Illness: three respiratory diagnosis rows show each other's counts — the PHP code table and 
-B-309	3	READY	MED-LOW			28	Statistical Queries › Postnatal Care: "Up to date with immunization" rows never see doses recorded at Child Scoreboard e
+B-309	3	IMPLEMENTED	MED-LOW	2684	2691	28	Statistical Queries › Postnatal Care: "Up to date with immunization" rows never see doses recorded at Child Scoreboard e
 B-310	4	IMPLEMENTED	LOW	2404	2405	28	Aggregated NCDA scoreboard, current-month column: it mixes "as of today" and "by the end of the month", so the Immunizat
 B-311	2	IMPLEMENTED	MED-HIGH	2261	2262	28	Aggregated NCDA scoreboard: the "born in the last 3 years" cutoff is evaluated at request time, so every historical colu
-B-312	3	READY	MED-LOW			28	Aggregated NCDA scoreboard, "Iron during pregnancy" row: the nine counted months sit one month before the pregnancy — th
+B-312	3	IMPLEMENTED	MED-LOW	2701	2705	28	Aggregated NCDA scoreboard, "Iron during pregnancy" row: the nine counted months sit one month before the pregnancy — th
 B-313	4	READY	LOW			28	NCDA scoreboard (server blob): nothing re-triggers a child's recalculation when the pregnancy-side inputs change — newbo
 B-314	3	IMPLEMENTED	MED-LOW	2447	2448	28	Growth charts: on three charts the y-axis gridlines and labels are spaced by tick index while the points are plotted by 
 B-315	3	IMPLEMENTED	MED-LOW	2451	2452	28	Growth charts: a measurement outside the chart's x-range is pinned to the frame edge instead of dropped, so a 24–26-mont
@@ -357,7 +357,7 @@ B-356	3	READY	MED-LOW			31	Lab results pane (Prenatal + NCD progress report): a 
 B-357	4	READY	LOW			31	Lab results pane: a "known positive" answer is always dated TODAY and so always ranked newest, and in the history view i
 B-358	3	IMPLEMENTED	MED			31	Child Scoreboard progress report: the Immunization History pane is EMPTY for a child with no Well Child record — the pan
 B-359	3	IMPLEMENTED	MED-LOW	2250	2251	31	Acute Illness progress report: every "simple cold and cough" visit says "Administered lemon juice or honey", whatever wa
-B-360	4	READY	LOW			31	Acute Illness progress report, physical exam pane: earlier readings are judged against the patient's age TODAY — a respi
+B-360	4	IMPLEMENTED	LOW	2711	2714	31	Acute Illness progress report, physical exam pane: earlier readings are judged against the patient's age TODAY — a respi
 B-361	3	READY	MED-LOW			31	Antenatal progress report opened from the Patient Record: whether the viewed encounter counts as a nurse or a CHW visit 
 B-362	4	READY	LOW			31	Child progress report (Well Child / Nutrition / Child Scoreboard / group): sending via WhatsApp while "Review prior diag
 B-363	4	READY	LOW			31	Antenatal / child progress report minors ×4: continued-malaria diagnoses never listed (latent); the end-encounter dialog
@@ -396,7 +396,7 @@ B-395	2	IMPLEMENTED	HIGH	2270	2271	34	The release gate is red: all three e2e job
 B-396	3	PARKED	MED			34	`e2e_playwright_1` joins its two Playwright runs with `&&`, so any failure in the first leg silently skips the other 25 
 B-397	4	READY	MED			34	`[ci skip]` on every commit plus zero required status checks means a PR can be merged with no CI having run at all
 B-398	4	READY	LOW			34	The simpletest CI log is capped at its last 400,000 bytes, and `--verbose` puts the per-class summary before the part th
-B-399	4	READY	LOW			34	`field_incident_type` allows `files-upload`, but the client sends `file-upload` and the backend stores it unvalidated — 
+B-399	4	IMPLEMENTED	LOW	2686	2688	34	`field_incident_type` allows `files-upload`, but the client sends `file-upload` and the backend stores it unvalidated — 
 B-400	4	READY	LOW			34	The Well Child "Vitals skip round-trip" e2e test passes when the vitals row is missing entirely, which is the regression
 B-401	4	READY	LOW			34	Eight e2e backend checks skip the async-write retry every sibling call site uses, so a lagging write fails the test
 B-402	4	READY	LOW			34	A test comment records a "FINDING" that is false — the Labs tab's glucose ranges are not swapped — and two test cases ar
@@ -410,7 +410,7 @@ B-409	4	REFUTED	LOW			34	The native install/reset/upgrade scripts end with a boo
 B-410	4	IMPLEMENTED	LOW	2429	2434	34	`generateReleaseNotes` drops all GitHub enrichment when `origin` is an HTTPS remote, because it reads the org and repo f
 B-411	4	READY	LOW			34	`server/scripts/setup-dev` writes Drupal's settings files to the repository root instead of the docroot
 B-412	4	READY	LOW			34	Three exported field instances permit a shape the client decoder or the sync query cannot survive — the same poison-reco
-B-413	3	READY	MED			34	Every admin content list and CSV export shows soft-deleted content as live, because the views filter `node.status` and n
+B-413	3	IMPLEMENTED	MED	2655	2662	34	Every admin content list and CSV export shows soft-deleted content as live, because the views filter `node.status` and n
 B-414	4	IMPLEMENTED	LOW	2314	2315	34	`admin/content` offers two bulk operations the code forbids outright, so running either throws an uncaught exception mid
 B-415	4	CLOSED	LOW			34	The admin menu's "Create PMTCT Participation" link 404s: the exported path misspells the content type
 B-416	4	READY	LOW			34	`allowed_values` drift both ways: five values the app writes today are undeclared, and three prenatal fields still decla
@@ -422,7 +422,7 @@ B-421	1	IMPLEMENTED	MED	2274	2275	35	NCD pregnancy test: changing a test to "not
 B-422	1	IMPLEMENTED	LOW	2282	2283	35	HIV program Diagnostics: correcting a saved Positive result to "test not run" still stores Positive, and the participant
 B-423	4	IMPLEMENTED	LOW	2300	2302	35	Stock management Receive Stock: an erased batch number still counts as filled
 B-424	3	IMPLEMENTED	MED-LOW	2441	2442	36	Prenatal recurrent labs: entering the last outstanding result saves the labs-results record twice, and the second save i
-B-425	4	READY	LOW			36	Prenatal Completion report: the referral row expects an ARV / NCD-programme referral when the patient says she IS enroll
+B-425	4	IMPLEMENTED	LOW	2712	2715	36	Prenatal Completion report: the referral row expects an ARV / NCD-programme referral when the patient says she IS enroll
 B-426	4	READY	LOW			36	Prenatal Completion report: a vitals recheck is expected at postpartum (and any later nurse) encounters with borderline 
 B-427	3	READY	MED-LOW			36	Child Scoreboard NCDA scorecard: the three "6–24 months" nutrition-behaviour rows and the Breastfed row show a red X for
 B-428	3	READY	MED-LOW			36	Aggregated NCDA scoreboard (percentage mode): the Breastfed, complementary-feeding, diverse-diet, meals-a-day and both A
@@ -460,11 +460,11 @@ B-459	1	PARKED	LOW			38	Prenatal diagnosis: a treated malaria found again at a d
 B-460	2	IMPLEMENTED		2320	2321		Sync incidents: the backend cannot re-create a missing entity the device sent, because a `false` boolean is written as a
 B-461	4	READY					Client build: `client/yarn.lock` is a second lockfile nothing reads, and it has drifted from `package.json` · CONFIRMED 
 B-462	4	IMPLEMENTED	LOW	2524	2525	40	Shared Yes/No-with-reason forms: editing a saved "Yes" to "No" shows the "Why not?" / "How many doses?" question with no
-B-463	3	READY	MED-LOW			40	Case Management TB pane (server): a second Acute Illness encounter of the same illness closes the TB-suspect follow-up, 
+B-463	3	IMPLEMENTED	MED-LOW	2722	2724	40	Case Management TB pane (server): a second Acute Illness encounter of the same illness closes the TB-suspect follow-up, 
 B-464	4	READY	LOW			40	Case Management Nutrition pane: a follow-up written on the same day as an earlier home visit is hidden, and the server n
 B-465	3	IMPLEMENTED	MED-LOW	2340	2341	40	CHW Dashboard: the "Home Visit" case-management figure for a PAST month counts nutrition follow-ups created in later mon
 B-466	4	READY	LOW			40	Reporting e2e: the postpartum fixture records the outcome on the participant page first, so its postpartum visit lands i
-B-467	4	READY	LOW		2341	40	CHW Dashboard: a follow-up resolved on the first day after the selected month is left out of that month's Case Managemen
+B-467	4	IMPLEMENTED	LOW	2702	2708	40	CHW Dashboard: a follow-up resolved on the first day after the selected month is left out of that month's Case Managemen
 B-468	3	IMPLEMENTED	MED-LOW	2368	2369	41	NCDA scorecard › Targeted Interventions: the "Treatment for acute malnutrition" row paints a red X for every CHW questio
 B-469	3	READY	MED-LOW			41	Child Scoreboard progress report › Active Diagnosis: a child's standing malnutrition assessment never appears as active 
 B-470	3	IMPLEMENTED	MED	2350	2351	41	Antenatal progress report › Medical Diagnosis: a moderate-anemia line reads "no treatment recorded" although the nurse a
@@ -481,7 +481,7 @@ B-480	4	READY			2355	38	Statistical Queries › Prenatal (ANC): the outcomes and
 B-481	4	IMPLEMENTED		2495	2498	26	Well Child progress report: a normal head circumference never ends an earlier cephaly warning, so a child whose head is 
 B-482	4	IMPLEMENTED	LOW	2366	2367	42	Case Management Prenatal Labs: an entry whose last lab test is withdrawn stays listed for 35 days with nothing to record
 B-483	3	IMPLEMENTED	MED	2390	2391	42	Statistical Queries › Nutrition report: the under-six gate is evaluated at generation time, so every historical column l
-B-484	4	READY	LOW			42	Dashboard › Beneficiaries table, "Last month": the 0–5 / 6–8 / 9–11 / 12+ month bands are cut at the child's age TODAY w
+B-484	4	IMPLEMENTED	LOW	2703	2706	42	Dashboard › Beneficiaries table, "Last month": the 0–5 / 6–8 / 9–11 / 12+ month bands are cut at the child's age TODAY w
 B-485	4	READY	LOW			42	Antenatal clinical progress report of a CONCLUDED pregnancy (opened from the Patient Record): the header EGA keeps count
 B-486	3	IMPLEMENTED	MED-LOW	2362	2363	42	Antenatal progress report › CHW Activity pane: a CHW postpartum visit never gets the "Danger Signs Present" chip, becaus
 B-487	4	CLOSED	LOW			42	Acute Illness progress report: the treatment review's "feeling better after taking the medication?" answer is asked and 
@@ -519,7 +519,7 @@ B-518	4	READY	LOW		2438	45	Statistical Queries per-person data: a recalculation 
 B-519	4	IMPLEMENTED	LOW	2445	2446	45	NCD labs: the labs entry is closed from the device's own copy, and "all completed" compares set sizes, so a copy behind 
 B-520	4	READY	LOW		2446	45	Prenatal initial phase: "second phase required" compares the sizes of the labs entry's performed and completed tests, so
 B-521	4	IMPLEMENTED	LOW	2479	2482	46	Growth charts: the weight-for-age 0-2 chart labels its gridlines 1.40, 2.43, 3.45 … kg instead of whole kilograms
-B-522	3	READY	MED-LOW			47	Sync download: a soft-deleted duplicate measurement clears the KEPT sibling from the device's in-memory encounter — ever
+B-522	3	IMPLEMENTED	MED-LOW			47	Sync download: a soft-deleted duplicate measurement clears the KEPT sibling from the device's in-memory encounter — ever
 B-523	4	READY	LOW			47	Sync download: `HealthCenterRevision` ignores `deleted`, so a health centre soft-deleted on the server is re-inserted in
 B-524	4	READY	LOW			47	Prenatal participant and encounter: a device's whole-copy PATCH sends `null` for fields it did not change, so a second w
 B-525	1	IMPLEMENTED	MED	2456	2457	47	Acute Illness CHW first visit: the encounter is classified as "subsequent" and shown the LATER encounter's diagnosis whe
@@ -532,7 +532,7 @@ B-531	1	IMPLEMENTED	MED	2454	2455	48	Nutrition malnutrition assessment reads the
 B-532	3	IMPLEMENTED	MED-LOW	2454	2455	48	Immunisation history across a child's DUPLICATE participants (two of the same programme type, B-195): Well Child reads t
 B-533	4	READY	LOW			48	Statistical Queries ANC tables and the Dashboard pregnancy counts count PARTICIPANTS, not pregnancies: a woman with two 
 B-534	2	IMPLEMENTED	MED-LOW	2466	2467	48	Healthy Start gestational weight gain: the expected-gain window runs from the previous weight's SAVE date, not its visit
-B-535	4	READY	LOW			48	`dateMeasured` is the save date, read as the clinical date, ×5: (a) NCDA "malnutrition treatment" pairs referral with as
+B-535	4	READY	LOW			48	`dateMeasured` is the save date, read as the clinical date, ×6: (a) NCDA "malnutrition treatment" pairs referral with as
 B-536	1	IMPLEMENTED	MED	2454	2455	48	Individual encounters, read side: every reader of a person's participant takes ONE participant of the type (`List.head` 
 B-537	3	IMPLEMENTED	MED-LOW	2458	2459	48	Individual encounters, repair: ≈ 2,500 accumulated duplicate participants for the one-per-person types (nutrition 1,197 
 B-538	3	READY	MED-LOW			48	HIV and Tuberculosis: a person can hold two OPEN participants (B-195 race), and nothing merges them
@@ -556,7 +556,7 @@ B-555	4	READY	LOW			50	Case Management Immunization pane: a child whose overdue 
 B-556	4	IMPLEMENTED	LOW	2477	2481	50	Prenatal weight gain (sites without Healthy Start): the expected gain is taken at the pregnancy week of the day the form
 B-557	4	CLOSED	LOW		2473	50	Burundi screens still say "village" in three texts next to the Sub-Colline label
 B-558	4	READY	LOW			50	Prenatal activity page: the rest of the pregnancy-week maths still uses the day the page is opened, so a visit reopened 
-B-559	4	READY	LOW			50	Prenatal Nutrition Assessment (sites without Healthy Start): re-saving the pregnancy's first weight compares it with its
+B-559	4	IMPLEMENTED	LOW	2665	2667	50	Prenatal Nutrition Assessment (sites without Healthy Start): re-saving the pregnancy's first weight compares it with its
 B-560	4	IMPLEMENTED	LOW	2589	2592	50	Child registration: the earliest birth date the FBF-group picker (26 months back) and the Child Scoreboard picker (2 yea
 B-561	4	IMPLEMENTED	LOW	2513	2514	51	National-ID search (Burundi, Somalia): an ID registered with a leading space is never found, because the search trims it
 B-562	4	READY	LOW		2442	51	Prenatal and NCD labs entry: ordering a test, declining a pending test, Wait and review still write the entry whole from
@@ -569,7 +569,7 @@ B-568	4	IMPLEMENTED	LOW	2538	2541	52	Acute Illness outcome page: the diagnosis l
 B-569	3	READY	LOW		2493	52	Acute Illness follow-up: with a positive malaria test, Send to Health Centre stops looking at every other referral reaso
 B-570	4	READY	LOW		2498	0	Dashboard "Number of Cephaly": a later in-range head circumference does not end an earlier macrocephaly or microcephaly 
 B-571	4	IMPLEMENTED	LOW	2503	2507	53	Completion report (Well Child): the server still counts a child's age in whole months by flooring, while the app since #
-B-572	4	READY	LOW			53	HIV encounter: the Prescribed Medication form cannot be saved without at least one antiretroviral, so a positive patient
+B-572	4	CLOSED	LOW			53	HIV encounter: the Prescribed Medication form cannot be saved without at least one antiretroviral, so a positive patient
 B-573	4	IMPLEMENTED	LOW	2553	2555	53	NCD initial phase: the Referral task counts as done when ANY referral record exists, so a hospital referral saved first 
 B-574	3	IMPLEMENTED	MED	2536	2540	54	Prenatal (CHW): a postpartum visit left unfinished on an earlier day locks the woman's Antenatal page — First, Subsequen
 B-575	4	IMPLEMENTED	LOW	2618	2620	54	Prenatal labs history: saving an EARLIER visit's pending lab result from today's Laboratory page can throw the nurse ont
@@ -601,30 +601,30 @@ B-600	3	READY	MED-LOW			B-574	Prenatal (CHW and nurse): a postpartum visit where
 B-601	4	IMPLEMENTED	LOW	2545	2548	56	Prenatal alerts dialog: "no fetal movement" / "no fetal heart rate" from this visit's exam is graded against TODAY's ges
 B-602	4	READY	LOW			56	Family Nutrition progress report: the MUAC chart is a fixed 36-month window starting at the person's FIRST reading, so r
 B-603	3	IMPLEMENTED	MED-LOW	2552	2557	56	Prenatal › Next Steps › Enrol newborn: if the registration form stays open more than five minutes (or the app reloads on
-B-604	3	READY	LOW			56	Registration: the duplicate national-ID warning is lost when any person record arrives by sync between typing the ID and
+B-604	3	IMPLEMENTED	LOW	2663	2668	56	Registration: the duplicate national-ID warning is lost when any person record arrives by sync between typing the ID and
 B-605	4	IMPLEMENTED	LOW	2554	2556	56	Person edit / add family member: an address level left blank or invalid is silently replaced by the related person's sto
 B-606	4	READY	LOW			56	Prenatal Completion report: gestational age comes from the LMP only, while the app prefers the Healthy Start ultrasound'
 B-607	4	IMPLEMENTED	LOW	2546	2549	56	Antenatal progress report › Medication History: Mebendazole shows "--" when it was handed over from Next Steps, although
 B-608	1	IMPLEMENTED	LOW	2550	2551	B-593	Prenatal: diabetes reported to a visit from lab history is diagnosed again at the next visit, with a second hospital ref
 B-609	4	READY	LOW		2549	B-607	Antenatal progress report › Medication History: Iron and Folic acid handed over in Next Steps (anaemia treatment) show "
 B-610	3	IMPLEMENTED	MED	2560	2565	58	Sync upload: a record saved while the upload lanes are running goes up WITHOUT its photo, the pending photo row is then 
-B-611	4	READY				58	Person upload: every character outside `a-z A-Z 0-9 _ space -` is silently deleted from first and second names ("Désiré"
+B-611	4	IMPLEMENTED				58	Person upload: every character outside `a-z A-Z 0-9 _ space -` is silently deleted from first and second names ("Désiré"
 B-612	4	READY	LOW			B-608	Dashboard: diabetes or gestational diabetes found from a lab-history result is never counted in the prenatal diabetes fi
 B-613	4	READY	LOW			B-608	Prenatal (nurse): diabetes found from a lab-history result gives no diabetes health education at the visit it is reporte
 B-614	3	IMPLEMENTED	LOW	2596	2601	B-573	NCD lab-results phase: when both phases refer to the hospital, the lab-results Referral task reads done from the initial
 B-615	3	READY	LOW		2555	B-573	NCD initial phase: a pregnant woman with hypertension AND diabetes or renal complications is referred to ANC services on
-B-616	4	READY	LOW			B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
+B-616	4	IMPLEMENTED	LOW	2657	2659	B-595	NCD HIV test: a saved test whose follow-up signs are pending or absent reopens with all four questions answered No
 B-617	4	CLOSED	LOW			B-584	Completion report immunisations: two doses of one vaccine entered with the same date lose the last dose, so the next dos
-B-618	4	READY	LOW			B-584	Completion report (NCD): a recurrent test due 6 or 12 months after one done on the 29th–31st may not be expected on the 
+B-618	4	IMPLEMENTED	LOW	2710	2713	B-584	Completion report: a whole-month count that spans a clock change can come out one month off for dates on the 1st, 30th o
 B-619	4	READY	LOW			B-584	Completion report (Prenatal): a tetanus dose the app offers at once because the last dose was before this pregnancy is n
 B-620	4	IMPLEMENTED	LOW	2597	2598	B-610	Photo measurements: a late-synced or edited OLDER photo measurement replaces the person's newer profile photo
 B-621	4	IMPLEMENTED	LOW	2617	2621	B-610	Group-session photo pages: a sync stage held there keeps sending its request every tick (a finished general download, a 
 B-622	1	IMPLEMENTED	LOW	2566	2570	59	Prenatal lab history: a second result saved for the same earlier visit stores diabetes and the preeclampsia risk on that
 B-623	3	IMPLEMENTED	MED-LOW			60	Translate: copied-neighbour label batch, second pass — six labels carry another entry's translation (Somali ×3, Kirundi 
-B-624	4	READY	LOW			60	Prenatal Outside Care medication list: Coartem dosage says 7 days and folic acid says 3x a day, against every other text
-B-625	4	READY	LOW			60	Dashboard statistics: the device records the new statistics hash before the statistics are saved, so a failed save leave
+B-624	4	IMPLEMENTED	LOW	2694	2697	60	Prenatal Outside Care medication list: Coartem dosage says 7 days and folic acid says 3x a day, against every other text
+B-625	4	IMPLEMENTED	LOW	2679	2683	60	Dashboard statistics: the device records the new statistics hash before the statistics are saved, so a failed save leave
 B-626	4	READY	LOW			61	Demo data: the Burundi demo villages are not in the Burundi location list, so a demo CHW cannot register a new adult; th
-B-627	4	READY	LOW			61	Village import script: running the same file again creates every village a second time, each with its own CHW group and 
+B-627	4	IMPLEMENTED	LOW	2695	2699	61	Village import script: running the same file again creates every village a second time, each with its own CHW group and 
 B-628	3	IMPLEMENTED	MED			62	Statistical Queries › Postnatal Care: the "up to date with immunization" rows forget every dose given before the FROM da
 B-629	4	READY	LOW			62	Statistical Queries › ANC Contacts: the adequate-weight-gain row is labelled "Number of encounters" and counts pregnanci
 B-630	4	IMPLEMENTED	LOW			62	Person registration: after the app restarts on a group-session child page, the address lists stay empty until the next s
@@ -665,19 +665,45 @@ B-664	4	CLOSED	LOW			B-226	Prenatal participant page: visits started the same da
 B-665	4	READY	LOW		2621	B-621	Sync on group-session photo pages: a general or health centre download reply that lands on the page can unbind Dropzone,
 B-666	3	READY	LOW		2620	B-575	Prenatal labs history (nurse): an urgent result for an earlier visit, entered from today's Complete previous tests, send
 B-667	4	READY	LOW		2629	B-250	Dashboard statistics: a patient merge or any change made from drush clears no statistics cache, so the dashboard keeps t
-B-668	4	READY	LOW		2629	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
+B-668	4	IMPLEMENTED	LOW	2658	2661	B-250	Dashboard statistics: Acute Illness, NCD, SPV and Child Scoreboard figures still count a person marked deleted whose par
 B-669	4	PARKED	LOW	2642	2631	B-592	Outside Care: medicines for a diagnosis that was removed are kept in the record
 B-670	4	PARKED	LOW		2635	B-657	Report downloads (Completion, Statistical Queries, NCDA): a batch whose rows all hold an empty report payload sends the 
-B-671	4	READY	LOW		2635	B-657	Admin report pages (Completion, Statistical Queries, Scoreboard): a failed or unreadable download leaves the page at "PE
+B-671	4	IMPLEMENTED	LOW		2635	B-657	Admin report pages (Completion, Statistical Queries, Scoreboard): a failed or unreadable download leaves the page at "PE
 B-672	4	READY	LOW		2636	B-633	Statistical Queries › Postnatal Care: the "Newborn Exam or SPV within 24 hours of birth" row counts any kind of well-chi
 B-673	4	READY	LOW		2637	B-659	Growth charts 0 to 5 (height, weight, head circumference): the year lines sit a fraction of a pixel left of where each a
-B-674	4	READY	LOW		2637	B-659	Progress report › growth charts over 5: measurements taken before 5 years (or after 10 on weight-for-age) are drawn stac
+B-674	4	IMPLEMENTED	LOW		2637	B-659	Progress report › growth charts over 5: measurements taken before 5 years (or after 10 on weight-for-age) are drawn stac
 B-675	4	READY	LOW		2639	B-623	Translations: "Not referred to Ultrasound" has a Kirundi typo and a Somali text that says "computer"; the Kinyarwanda AS
 B-676	4	READY	LOW		2639	B-623	Translations: the Kirundi "Non-intractable Vomiting" may read as vomiting that cannot be treated
-B-677	4	READY	LOW		2644	B-611	Sync upload: a 4-byte character (emoji, "bold" letter) in any text field other than a person's names still fails the who
-B-678	4	READY	LOW		2644	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
+B-677	4	IMPLEMENTED	LOW	2664	2666	B-611	Sync upload: a 4-byte character (emoji, "bold" letter) in any text field other than a person's names still fails the who
+B-678	4	IMPLEMENTED	LOW	2664	2666	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
 B-679	4	READY	LOW		2645	B-522	Family Nutrition: an encounter loaded while two copies of a measurement are live may hold the older copy, so the nightly
-B-680	4	READY			2631	88	Prenatal and NCD referral, Outside Care: four fixes that review added to PR #2631 have no test, so removing any of them 
+B-680	4	IMPLEMENTED			2631	88	Prenatal and NCD referral, Outside Care: four fixes that review added to PR #2631 have no test, so removing any of them 
+B-681	4	IMPLEMENTED	LOW	2656	2660	B-680	Outside Care (Prenatal and NCD): tapping the already-selected Yes on "new diagnosis" or "seen at another facility" empti
+B-682	4	IMPLEMENTED	LOW	2671	2674	B-681	Outside Care (Prenatal and NCD): on a reopened saved record, a No then Yes brings back the saved "given medicine", medic
+B-683	4	PARKED	LOW		2660	B-681	Outside Care (Prenatal and NCD): unticking a diagnosis keeps the medicines picked for it, and they are saved
+B-684	4	IMPLEMENTED	LOW	2671	2674	B-681	Outside Care (Prenatal and NCD): a record saved with No, reopened and changed to Yes, shows the questions below already 
+B-685	4	READY	LOW		2659	B-616	HIV results form (Prenatal recurrent phase, partner HIV): follow-up questions left unanswered are saved as "None", read 
+B-686	4	IMPLEMENTED	LOW	2672	2673	B-668	Dashboard statistics: Prenatal and PMTCT figures still count a person marked deleted whose participant is live
+B-687	4	PARKED	LOW		2662	B-413	Restoring a deleted person leaves their relationships and participants marked deleted
+B-688	4	READY				89	NCD referral: the cleaning of an old record's stale hospital reason has no test (the NCD twin of B-680's third anchor)
+B-689	3	READY	LOW			89	Prenatal lab history: a positive result reported to a later visit, then corrected to negative, leaves the reported diagn
+B-690	4	IMPLEMENTED	LOW	2678	2682	B-604	Registration (free-text ID sites): the duplicate warning can name a person whose national ID only starts with the typed 
+B-691	4	IMPLEMENTED	LOW	2677	2681	B-686	Dashboard statistics: total encounters count group attendance of a person marked deleted
+B-692	4	READY	LOW		2675	B-294	Nutrition (individual and group): the assessment warning can reopen after the nurse closed it
+B-693	4	IMPLEMENTED	LOW	2687	2689	B-690	Registration (Burundi, Somalia): a national ID of 13 characters or fewer is never checked for duplicates
+B-694	4	IMPLEMENTED	LOW	2685	2690	90	Admin Groups list and its CSV: "Mothers/Caregivers assigned" and "Latest session" still count participants and sessions 
+B-695	4	READY	LOW		2690	B-694	Restoring a person revives their group participations and relationships even when the other person in them is still dele
+B-696	4	READY	LOW			91	Dashboard statistics: the family-planning donut counts records of a person marked deleted
+B-697	3	READY	LOW			94	Prenatal Treatment Review: saving one tab also stores a half-answered other tab, and its unanswered questions come back 
+B-698	4	IMPLEMENTED	LOW	2693	2696	94	Group session Next Steps page: the disabled Save keeps its click handler, so an untouched Send to HC form can be saved f
+B-699	4	READY				95	Statistical Queries › Postnatal Care: "a dose recorded at both programmes counts once" has no test
+B-700	4	READY	LOW			96	Admin reports (Completion, Statistical Queries): the start date can be moved past the limit date, and the report then sh
+B-701	4	READY	LOW		2708	0	Follow-ups: the resolution date is the day the visit reached the server, not the day of the visit, so a past month on th
+B-702	4	READY	LOW			B-425	Prenatal Completion report: Speciality Care is never expected at a nurse's postpartum visit for a diagnosis made in preg
+B-703	3	IMPLEMENTED	MED	2717	2720	0	Rwanda cron: the cleanup of the field cache reads the whole 9 GB table, so the hourly cron never finishes and web reques
+B-704	4	IMPLEMENTED	LOW	2718	2719	0	Rollbar error reporting: the app ships rollbar.js 2.26.2, which has a published security flaw fixed in 2.26.5
+B-705	4	READY	LOW		2723	B-287	NCD labs: the Case Management entry can stay listed until it expires, with nothing left to do, after a same-day correcti
+B-706	3	READY	MED			B-463	Case Management (CHW): a patient drops off every pane five minutes after their own page was last opened, though their fo
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
