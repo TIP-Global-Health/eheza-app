@@ -10,6 +10,8 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
+✅ **MERGED 2026-12-18** (user: "merge the 4 PRs opened yesterday"), merge commits, CI green: #2719 `fe2edf8e6` (B-704, issue #2718, no QA), #2720 `ae4797a3f` (B-703, issue #2717, no QA), #2723 `155c093fe` (B-287, issue #2721, Approved by QA), #2724 `6aab39c30` (B-463, issue #2722, Approved by QA). Fix branches and `B-287-tests`, `B-463-tests`, `B-703-tests` deleted. **Before deploy:** #2719's rollbar check, already in release PR #2654. No post-deploy steps. Issues stay open until the release sweep. No open backlog PRs.
+
 🔧 **Open 2026-12-10** (from "select 1 t3 and 3 t4 items"; B-251 parked): #2680 (B-249) `0d76e152a`, #2682 (B-690) `df039a10e` and #2683 (B-625) `9b1917dca` MERGED 2026-12-13 (user: "merge all 4 prs"); their branches and `-tests` branches deleted, #2680 added to the `recalculate-stats.php` line in release PR #2654. #2681 (B-691, issue #2677) MERGED 2026-12-13 as `314ad05b1` (user: "merge #2681") after a develop merge (`63af1fe24`) and green CI; fix and `B-691-tests` branches deleted, #2681 added to the #2654 recalculate line. Side-finding B-693.
 
 ✅ **MERGED 2026-12-17** (user: "merge all 4"), merge commits, fix and `-tests` branches deleted, PR CI green: #2713 `79f173d26` (B-618, issue #2710, no QA), #2714 `a983502c1` (B-360, issue #2711, Approved by QA), #2715 `5d74136c8` (B-425, issue #2712, no QA), #2716 `33464d73a` (B-264, issue #2709, Approved by QA). **Post-deploy:** Completion data for #2713 and #2715, added to release PR #2654. Issues stay open until the release sweep. Side-finding B-702 queued.
