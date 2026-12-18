@@ -1680,3 +1680,27 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the Acute Illness card showed 5 once and 6 on every later reading of the same data (PR #2724).
 - **Wrong conclusion:** either a defect, or nothing.
 - **Rule:** list the records that should count from IndexedDB, repeat the steps that came before, read the card on both builds with the same data, and report the odd reading.
+
+## A fixture that changes between recorded rows, left unexplained
+
+- **Symptom:** a malaria entry the report called "open and listed" was gone from the next rows' videos and back in a later one; the review sent the report back (PR #2724).
+- **Wrong conclusion:** each row's own checks passed, so the report is complete.
+- **Rule:** before posting, read every video's frames for the run's patients, not only the row's own. A Case Management patient drops out five minutes after their page was last open (app-map); explain any such change in the report.
+
+## A boundary row whose boundary value is not on screen
+
+- **Symptom:** test 5's video showed the entry closing, but no frame showed the suspicion's date, which was the boundary under test (PR #2724 review).
+- **Wrong conclusion:** the logged server date makes the video the evidence.
+- **Rule:** record the step that sets the boundary value (the visit, its "Began" date) in the same video as the step that tests it, or put the value on screen.
+
+## A recorded pane read with no check or mark
+
+- **Symptom:** the re-run videos' moment lists held only "all uploaded"; the seconds of each pane reading had to be found by reading frames (PR #2724 re-test).
+- **Wrong conclusion:** an on-screen stamp is enough for the moments list.
+- **Rule:** end every recorded reading with `qa.check` or `qa.mark` naming what the screen shows, so `qa-evidence.sh moments` lists it.
+
+## A foreground wait over two minutes (met again)
+
+- **Symptom:** a `sleep 150` and a 34 × 5 s loop each passed the Bash call's default 120 s and moved to the background (PR #2724 re-test).
+- **Wrong conclusion:** none; but each cost a background task.
+- **Rule:** the same pit as "A foreground wait on a background chain". Set the call's `timeout` and keep each wait under it (`sleep 110` with `timeout: 118000`).

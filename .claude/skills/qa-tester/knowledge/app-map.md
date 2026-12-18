@@ -930,6 +930,8 @@ flag simply does not appear.
   Either a CHW tablet that has not downloaded the nurse's suspicion records it (two tablets), or the CHW saves Next Steps of a visit left open earlier that day.
 - CHW Tuberculosis and HIV panes: a TB or HIV encounter's Next Steps Follow Up makes the entry ("Tuberculosis Follow up" / "HIV Follow up").
   A positive `ncd_hiv_test` or `prenatal_hiv_test` makes an HIV entry too, unless the person has an HIV follow-up (the service worker adds it, `src/js/nodes.js`).
+- **A patient leaves every CHW Case Management pane five minutes after their own page was last open** (participant page, encounter, report), while the follow-up stays open. Reopening the page or a reload
+  brings them back (develop and PR #2724, 2026-12-18): forgetting `FetchPerson` removes the person from `db.people`, and `fillPersonName` drops entries without one. Read a pane within five minutes, or reopen the page first.
 - Case Management's loads list uuids in the path (`/sw/nodes/tuberculosis_encounter/<uuid>,<uuid>`); `context.on('request')` shows whose data a page asks for.
 - **Each pane decides for itself whether an encounter clears its entry** — read its
   `generate<Type>FollowUpEntryData` and the `limitDate` its view passes
@@ -988,7 +990,7 @@ flag simply does not appear.
   "Currently in Care" come from follow-ups on the tablet. They change as soon as a visit saves.
 - Acute Illness page filters: Overview / COVID-19 / Malaria / Gastro. Malaria and Gastro show "Resolved Cases: Currently in Care" as `<resolved> : <in care>`; COVID-19 "Currently Under Care".
   The chosen month stays across these pages and after `syncAndWait` returns to the Dashboard.
-- **A quiet village for counting**: Buhara (163, Nyange). Since PR #2724 it holds Qa2724 people: 7 Tuberculosis and 2 Acute Illness entries (2026-12-17), so read the starting counts first. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
+- **A quiet village for counting**: Buhara (163, Nyange). Since PR #2724 it holds Qa2724 people: 7 Tuberculosis and 4 Acute Illness entries (2026-12-18), so read the starting counts first. Add it to Jojo's `field_villages`, sync, sign in at "Buhara at Nyange";
   every Case Management figure starts at 0, so each counts only the run's people. Akanduga on 2026-12-15: December 14 / 12 / 17, November 14 / 10 / 17, Malaria in care 11.
 - Every other card, including the Antenatal Care page's With Danger Signs, comes from those
   server statistics. A new visit shows only after upload, the drush recalculation and a sync.
