@@ -9,3 +9,4 @@ and how many of its findings the re-test confirmed.
 | PR | Date | Verdict | Findings | What each finding turned out to be |
 |---|---|---|---|---|
 | #2723 | 2026-12-18 | approved | none | — |
+| #2724 | 2026-12-18 | incomplete | 1. Qa2724PrE's malaria entry leaves the Acute Illness pane between tests 5 and 11 unexplained (rows 4, 9, 11; also test 9's time and PrB). 2. Test 5 never shows PrS's suspicion is dated on the visit day | |
