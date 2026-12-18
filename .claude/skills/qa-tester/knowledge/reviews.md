@@ -8,3 +8,4 @@ and how many of its findings the re-test confirmed.
 
 | PR | Date | Verdict | Findings | What each finding turned out to be |
 |---|---|---|---|---|
+| #2723 | 2026-12-18 | approved | none | — |
