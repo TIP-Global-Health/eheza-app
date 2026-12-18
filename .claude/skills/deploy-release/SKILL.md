@@ -64,6 +64,11 @@ Run these and report a ✅/❌ checklist. **Stop and surface any ❌ — do not 
    ddev exec terminus auth:whoami   # expect an email, not "You are not logged in"
    ```
    - If not logged in: run **`ddev terminus-auth`** (logs terminus in from `TERMINUS_MACHINE_TOKEN`, or `ddev terminus-auth <token>`). If the token isn't set yet, add `TERMINUS_MACHINE_TOKEN` to `.ddev/config.local.yaml` (see shared reference) and `ddev restart`.
+6. **Release PR instructions read.** ⛔ Read the body of the release PR (develop → `main`, "Developments starting …") before any later step. The newest is listed first, and should be MERGED:
+   ```bash
+   gh pr list --base main --head develop --state all --limit 1 --json number,title,state,body
+   ```
+   List for the user the items under `### Before deploy instructions:` and `### Post deploy instructions:` that apply to this site. Each item names its PRs and sites. Step 2 item 7 runs the first list.
 
 ## Step 2 — Local prep
 
@@ -76,6 +81,7 @@ Run these and report a ✅/❌ checklist. **Stop and surface any ❌ — do not 
 4. 🟢 You run: `ddev auth ssh` — injects SSH keys so the deploy can push to Pantheon. (Hand to the user only if it prompts for a key passphrase.)
 5. 🟢 You run: `ddev composer install -d server/www/sites/default/files/composer` — installs the PHP packages the composer_manager `composer.lock` lists, so the deploy's vendor check passes. Plain `ddev composer install` fails: the repo root has no `composer.json`. If the deploy still says the vendor tree does not match, tell the user: `composer.lock` is older than `composer.json` and needs a `composer update` in a PR.
 6. 🟢 You run: `ddev gulp publish` — minified production build of the Elm client. Long (allow several minutes); let it finish before deploying.
+7. 🟢 You run each **Before deploy instruction** from Step 1 item 6 that applies to this site, in the order the PR lists them. ⛔ Do not offer the deploy until every one passes; one that fails is a ❌.
 
 ## Step 3 — Deploy to Dev
 

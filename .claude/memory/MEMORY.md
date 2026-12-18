@@ -61,7 +61,7 @@
 - [Client cannot use elm --optimize](client-cannot-use-elm-optimize.md) — 7 `Debug.todo` in `Utils/AllDict.elm` block it; Main.js is mangled (+ Main.js.map) since #2323 → 3.5 MB/789 KB gz; adding `--optimize` → 2.5 MB/649 KB
 - [Elm 0.19.3 upgrade assessment](elm-0193-upgrade-assessment.md) — ADOPTED in PR #2323 (with Main.js mangle + source map; CI e2e doesn't cover the mangled bundle — local recipe inside)
 - [Elm 0.19.2 Debug.todo off-by-one](elm-0192-debug-todo-region-offbyone.md) — 0.19.2 emits 0-based regions; `TODO ... on line N` really means line N+1 (unreported upstream bug)
-- [Post-deploy steps go in the release PR](post-deploy-steps-go-in-release-pr.md) — a merged PR's drush/post-deploy steps are added to the open develop→main release PR's "Post deploy instructions" (#2417 now), in the merge turn
+- [Post-deploy steps go in the release PR](post-deploy-steps-go-in-release-pr.md) — a merged PR's drush/post-deploy steps go in the open develop→main release PR's "Post deploy instructions" (#2654 now), in the merge turn; pre-deploy checks go in its first section, "Before deploy instructions"
 - [Live post-deploy script runs](live-postdeploy-script-runs.md) — ⛔ new drush command refused on live until `cc drush` hits EVERY app server; run from host terminus; exit-137 kills → resume `--nid`; Rwanda ≈ all day; Global large-dataset failure open
 - [Release deploys ask devices to update](release-deploy-asks-devices-to-update.md) — every deploy already asks all devices to update ASAP; never propose a release-note line saying so as a mitigation
 - [Enum variant breaks deployed clients](enum-variant-breaks-deployed-clients.md) — ⛔ a new VALUE on a client-decoded enum jams old devices' sync; needs a two-release rollout (a new FIELD is safe in one)
