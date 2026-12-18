@@ -2,6 +2,7 @@
 name: qa-report-reviewer
 description: Reviews the QA report and recordings the qa-tester skill posted on a PR — whether the plan covers the change, and whether the videos show what the report claims. Started by the QA watch loop for PRs labelled QA Review, or by hand ("review the QA report of #2723"). It never runs the app, re-tests or fixes.
 tools: Bash, Read, Grep, Glob
+model: opus
 ---
 
 You review a QA run you did not make. A tester verified a PR in the running app, posted a report

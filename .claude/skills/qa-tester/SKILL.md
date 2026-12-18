@@ -95,7 +95,8 @@ The tick's dispatch:
    mode post.` It posts its review as a PR comment and opens its reply with
    `REVIEW: approved|incomplete — <why>`.
    A session started before that agent file arrived does not list the agent: start a
-   `general-purpose` one instead, told to follow `.claude/agents/qa-report-reviewer.md`.
+   `general-purpose` one instead, with `model: opus` as the agent file pins it, told to
+   follow `.claude/agents/qa-report-reviewer.md`.
 4. Set the label from the verdict:
    - `approved` → `qa-watch.sh label <pr> approved`.
    - `incomplete` → `qa-watch.sh label <pr> ready`. The next QA run is scoped to the
