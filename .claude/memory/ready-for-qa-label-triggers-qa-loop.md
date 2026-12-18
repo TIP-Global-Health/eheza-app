@@ -22,6 +22,6 @@ Earlier note: another laptop ran the loop. When a PR gets the `Ready for QA` lab
 
 **Since 2026-12-18 (user approved the scheme):** a run that passes is labelled `QA Review`, not `Approved by QA`. The same loop then starts the `qa-report-reviewer` agent, which checks the plan against the diff and the posted videos against the report. Only its verdict gives `Approved by QA`; an incomplete report goes back to `Ready for QA`, and a second rejection to `QA Blocked`.
 
-- `QA Review` is NOT merge-ready. Report a PR as QA-approved only on `Approved by QA`.
+- `QA Review` and `QA Review Running` (the reviewer is at work) are NOT merge-ready. Report a PR as QA-approved only on `Approved by QA`.
 - A declared gap is accepted when the report points to the review thread that declined it (user, 2026-12-18, #2723 / B-705).
 - The reviewer's pilot ledger is `.claude/skills/qa-tester/knowledge/reviews.md`; after about ten rows, see whether its findings were confirmed.
