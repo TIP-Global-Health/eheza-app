@@ -6,11 +6,19 @@
 #   bash .claude/skills/qa-tester/scripts/qa-watch.sh ready
 #       fast-forwards the main tree's develop, then prints what stops a run on this
 #       station, or "ready"
-#   bash .claude/skills/qa-tester/scripts/qa-watch.sh label <pr> ready|running|approved|followup|blocked
-#       gives the PR that QA label and removes the other QA labels
+#   bash .claude/skills/qa-tester/scripts/qa-watch.sh next-review
+#       prints the PR whose QA report is to be reviewed next (labelled QA Review),
+#       or nothing
+#   bash .claude/skills/qa-tester/scripts/qa-watch.sh label <pr> ready|running|passed|approved|followup|blocked
+#       gives the PR that QA label and removes the other QA labels; passed is QA Review,
+#       a run that passed and waits for its report's review, which alone gives approved
 #   bash .claude/skills/qa-tester/scripts/qa-watch.sh last-report <pr>
 #       prints "<comment-id> <tested-commit>" for this skill's newest report on the PR,
 #       or nothing when QA has not reported on it yet
+#   bash .claude/skills/qa-tester/scripts/qa-watch.sh last-review <pr>
+#       prints "<comment-id> <verdict> <current|outdated> <rejections>" for the newest
+#       review of the PR's QA report, or nothing. "current" means the report has not
+#       changed since; <rejections> counts the reviews that found it incomplete
 
 set -eu
 
@@ -25,6 +33,11 @@ case ${1:-} in
         --jq 'map(.number) | sort | .[0] // empty')
       if [ -n "$n" ]; then echo "$n $l"; exit 0; fi
     done
+    ;;
+
+  next-review)
+    gh pr list -R "$repo" --state open --label 'QA Review' --json number \
+      --jq 'map(.number) | sort | .[0] // empty'
     ;;
 
   ready)
@@ -45,10 +58,11 @@ case ${1:-} in
     ;;
 
   label)
-    pr=${2:?usage: $0 label <pr> ready|running|approved|followup|blocked}
+    pr=${2:?usage: $0 label <pr> ready|running|passed|approved|followup|blocked}
     case ${3:-} in
       ready) want='Ready for QA' ;;
       running) want='QA Running' ;;
+      passed) want='QA Review' ;;
       approved) want='Approved by QA' ;;
       followup) want='QA Followup' ;;
       blocked) want='QA Blocked' ;;
@@ -57,7 +71,7 @@ case ${1:-} in
     have=$(gh api "repos/$repo/issues/$pr/labels" --jq '.[].name')
     while IFS= read -r l; do
       case $l in
-        'Ready for QA' | 'QA Running' | 'Approved by QA' | 'QA Followup' | 'QA Blocked') ;;
+        'Ready for QA' | 'QA Running' | 'Approved by QA' | 'QA Followup' | 'QA Blocked' | 'QA Review') ;;
         *) continue ;;
       esac
       [ "$l" = "$want" ] && continue
@@ -84,8 +98,26 @@ case ${1:-} in
     echo "$id $sha"
     ;;
 
+  last-review)
+    pr=${2:?usage: $0 last-review <pr>}
+    comments=$(gh api --paginate "repos/$repo/issues/$pr/comments" | jq -s 'add')
+    # A report edited after the review was written is one the review has not seen.
+    jq -r --arg report '**Manual tests executed using the QA Tester skill**' \
+      --arg review '**QA report review**' '
+      (map(select(.body | startswith($review)))) as $reviews
+      | (map(select(.body | startswith($report))) | last) as $r
+      | ($reviews | last) as $v
+      | if $v == null then empty else
+          [ $v.id,
+            ($v.body | capture("(?m)^Verdict: (?<v>approved|incomplete)").v // "unknown"),
+            (if $r != null and $r.updated_at > $v.created_at then "outdated" else "current" end),
+            ($reviews | map(select(.body | test("(?m)^Verdict: incomplete"))) | length)
+          ] | join(" ")
+        end' <<<"$comments"
+    ;;
+
   *)
-    sed -n '3,12p' "$0" >&2
+    sed -n '3,23p' "$0" >&2
     exit 1
     ;;
 esac

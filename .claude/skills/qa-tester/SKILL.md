@@ -24,36 +24,41 @@ stops for neither (see Watch mode).
 
 The user starts the watch in a session kept open for QA, and again after a reboot. Each PR
 moves through labels: `Ready for QA` (set by the developer) → `QA Running` → one result.
+A run that passes is then reviewed: `QA Review` → `Approved by QA`, or back to
+`Ready for QA` (see Report review).
 The loop session only dispatches. Each PR is run by a fresh subagent, so the loop's context
 stays small and no PR's run carries over into the next.
 
 The loop paces itself, and each tick does this:
 
-1. If a QA subagent this session started is still running (`ListAgents`), the tick ends:
+1. Reviews come first. They do not use the app, so one may run beside a QA run. Unless a
+   reviewer this session started is still running, do the dispatch under Report review.
+2. If a QA subagent this session started is still running (`ListAgents`), the tick ends:
    wake again in 1800 s, `noop: true`. Its completion notice wakes the loop sooner.
-2. `bash .claude/skills/qa-tester/scripts/qa-watch.sh next`. If it prints nothing, the tick
+3. `bash .claude/skills/qa-tester/scripts/qa-watch.sh next`. If it prints nothing, the tick
    ends: `ScheduleWakeup` in 1200 s, `noop: true`, the same prompt.
-3. `qa-watch.sh ready`, which first fast-forwards the main tree's `develop` so the run
+4. `qa-watch.sh ready`, which first fast-forwards the main tree's `develop` so the run
    uses this skill's latest version. Anything but `ready` is a station problem, not the
    PR's: tell the user what is missing, change no label, and wake again in 1200 s with
    `noop: false`.
    Never start or restart ddev or gulp yourself.
-4. `qa-watch.sh label <pr> running`, which also removes `Ready for QA`. Then start one
+5. `qa-watch.sh label <pr> running`, which also removes `Ready for QA`. Then start one
    `general-purpose` subagent with this prompt, and wake again in 1800 s:
 
    > Run the qa-tester skill (Skill tool, `qa-tester`, args `<pr>`) in watch mode, from
    > Step 1 to the learning loop, without stopping to ask. Do not change the PR's labels.
-   > Start your reply with one line, `RESULT: approved|followup|blocked|ready — <why>`,
+   > Start your reply with one line, `RESULT: passed|followup|blocked|ready — <why>`,
    > then give the report and recordings links, any drafted issue, and any helper proposal.
 
-5. When the subagent finishes, set the label from its `RESULT` line with
+6. When the subagent finishes, set the label from its `RESULT` line with
    `qa-watch.sh label <pr> <state>`, and relay its links, drafted issue and helper proposal
    to the user. With no `RESULT` line, leave `QA Running`, so the next tick runs it again.
    Then wake again in 60 s, so a second labelled PR does not wait.
 
 The subagent picks the result:
 
-- `approved` — every row passed.
+- `passed` — every row passed. The label is `QA Review`; only the report's review gives
+  `Approved by QA`.
 - `followup` — a row failed because the PR is wrong (case 1 under "When you find a bug").
   The FAIL comment is posted without waiting for approval.
 - `blocked` — the PR could not be tested: it does not build, a screen cannot be reached, or
@@ -66,13 +71,47 @@ The subagent picks the result:
 it, its run was cut short, for example when a session closed. Run it again from the start;
 if that run already posted a report, the new run replaces it with `--update`.
 
-A PR QA has reported on before — sent back to `Ready for QA` after `QA Followup`, or after
-new commits — gets a re-test scoped to what changed since that report, whatever label sent
-it (see "A PR QA has seen before" in Step 1). There is no separate re-test label.
+A PR QA has reported on before — sent back to `Ready for QA` after `QA Followup`, after
+new commits, or by its report's review — gets a re-test scoped to what changed since that
+report or to the review's findings, whatever label sent it (see "A PR QA has seen before"
+in Step 1). There is no separate re-test label.
 
 A watch run never posts a new issue for a pre-existing bug, and nobody is there to answer a
 helper proposal: both go in the subagent's reply, for the loop to relay. Removing
 `Approved by QA` after new commits land is the user's manual step.
+
+### Report review
+
+A pass is only as good as its plan and its evidence, so a second agent that did not run the
+QA reads both: `.claude/agents/qa-report-reviewer.md`. It checks the plan against the diff
+and the posted videos against the report, frame by frame. It never runs the app.
+
+The tick's dispatch:
+
+1. `qa-watch.sh next-review`. If it prints nothing, there is nothing to review.
+2. `qa-watch.sh last-review <pr>`. A `current` review already covers this report — a
+   session closed before labelling — so go to step 4 with its verdict.
+3. Otherwise start one `qa-report-reviewer` subagent: `Review the QA report of PR <pr>,
+   mode post.` It posts its review as a PR comment and opens its reply with
+   `REVIEW: approved|incomplete — <why>`.
+   A session started before that agent file arrived does not list the agent: start a
+   `general-purpose` one instead, told to follow `.claude/agents/qa-report-reviewer.md`.
+4. Set the label from the verdict:
+   - `approved` → `qa-watch.sh label <pr> approved`.
+   - `incomplete` → `qa-watch.sh label <pr> ready`. The next QA run is scoped to the
+     review's findings.
+   - `incomplete` when `last-review` now counts two rejections → `label <pr> blocked`,
+     and tell the user: QA and its reviewer disagree, and a person decides.
+   With no `REVIEW` line, leave `QA Review`, so the next tick reviews it again.
+5. Append a row to `knowledge/reviews.md`, and relay the verdict and findings to the user.
+
+`Approved by QA` is the label a PR is merged on, and only a review gives it. The reviewer
+never sets `QA Followup`:
+when a video seems to show the PR is wrong, the finding goes back to QA, which re-runs the
+row and fails it by the rules under "When you find a bug".
+
+By hand, "review the QA report of #<pr>" starts the same agent in `dry-run` mode: it writes
+the review and posts nothing.
 
 ## Knowledge base — read first, update last
 
@@ -100,6 +139,8 @@ Also list the helpers (`grep -n "^export" client/e2e/helpers/*.ts`), and use
   fact belongs to — never append a new dated section.
 - If you drove a form by hand that a later run will need again, propose it to the user as
   a new e2e helper. Helpers are product code, so this is their call and goes through a PR.
+- After a re-test a review sent back, fill in `knowledge/reviews.md`: what each finding
+  turned out to be. A finding that was right is also a mistake for `knowledge/pitfalls.md`.
 
 Do not write to the knowledge files mid-run; unvetted guesses never enter memory.
 
@@ -171,6 +212,21 @@ means QA has not reported on it: run in full. Otherwise this run is a re-test:
 
 An inferred commit (from a report with no "Tested at" line) is a best guess: check it
 against the report's text before scoping from it.
+
+```bash
+bash .claude/skills/qa-tester/scripts/qa-watch.sh last-review <n>
+```
+
+When it prints `incomplete` and `current`, the report's review sent the PR back, and this
+run is a re-test even with no new commits. Read that review comment; its findings are the
+scope, on top of any new commits:
+
+- A finding about a row: re-run that row and record it again, so that the video shows what
+  the finding says is missing.
+- A finding about a missing row: add the row at the end of the table and run it.
+- A finding you can show is wrong gets no row. Answer it with the evidence: the test that
+  covers it, or the frame that shows it.
+- The report's opening note lists each finding by number, with what settled it.
 
 ## Step 2: Environment
 
@@ -259,7 +315,7 @@ and thirty on the PR is a FAIL the error channel cannot see.
 | `qa.sh start [--fresh] [--watch]` | open the browser; it stays open between commands and reopens the last page. `--watch` shows the window, which a screen shorter than 1024 px crops — videos too |
 | `qa.sh run [file] [--shot]` | run JS (file or stdin) as the body of `async (page, h, qa) => {...}` |
 | `qa.sh state [--shot]` | summary of the screen; `--shot` also saves a PNG to look at |
-| `qa.sh record start <pr> <name>` / `record stop` | real-time video to `client/qa-recordings/<pr>/qa-<pr>-<name>.mp4` |
+| `qa.sh record start <pr> <name>` / `record stop` | real-time video to `client/qa-recordings/<pr>/qa-<pr>-<name>.mp4`, and beside it a `.json` listing the second of each check |
 | `qa.sh frame <pr> <name> <seconds>` | save that video's frame at `<seconds>` as a PNG to look at |
 | `qa.sh stop` | close the browser (kills it if a command is stuck) |
 
@@ -272,8 +328,8 @@ the second of the video the command ended at. Read that
 instead of taking a screenshot to find out where you are. In the command body, `page` is
 the Playwright page, `h` holds every helper module (`h.prenatal`, `h.common`, `h.ncd`, …),
 and `qa` has `state()`, `shot(name, { fullPage })`, `log(...)`, `click(locator | text)`,
-`fill(locator, value)`, `form()`, `check(label, actual, expected)`, `signIn(pin, location)`
-and `freshDevice()`. `qa.form()` reads the open form: each yes/no question's answer (`null`
+`fill(locator, value)`, `form()`, `check(label, actual, expected)`, `mark(label)`,
+`signIn(pin, location)` and `freshDevice()`. `qa.form()` reads the open form: each yes/no question's answer (`null`
 when unanswered), select values, the task counter, and whether Save is on.
 
 ### How to drive
@@ -292,7 +348,10 @@ when unanswered), select values, the task counter, and whether Save is on.
   questions appear and when, so write the whole scenario before running it: each action,
   then `qa.check` on what the screen must show next (`qa.form()` and `qa.state()` give the
   values), and `qa.shot` in every state that matters. A mismatch stops the scenario with a
-  screenshot — the only time to pause and look. Start and stop the recording in the same
+  screenshot — the only time to pause and look. While recording, each check is logged with
+  its second of the video, so label it as what the screen shows: "he is still listed under
+  NCD Labs", not "row 3 ok". `qa.mark(label)` logs a moment no check covers, such as an
+  open dialog. Start and stop the recording in the same
   shell call as the run, so the video holds no thinking time (about 8 s instead of 53 s
   for the same malaria scenario).
 - **Then review like a tester.** After the run, look at every screenshot it took —
@@ -441,10 +500,22 @@ of adding one. The report names no video files.
 first, each as `**Preparation <k>:** <what is prepared, and which test needs it>`, then each
 test as `**Recording — test <n>:** <one line on what it shows>`, and last
 `**After re-pairing:** <the saved values each test's form shows>`, each with its video below.
+
+Between a test's caption and its video, list the moments that prove the row, one a line,
+as `- 0:14 — he is still listed under NCD Labs`. The reviewer reads the frame at each, and
+a reader can jump to it:
+
+```bash
+bash .claude/skills/qa-tester/scripts/qa-evidence.sh moments <pr> <name>
+```
+
+It prints every logged check of that video. Keep the ones that prove the row, drop the
+setup checks, and reword a label a reader would not follow; never change a second.
+
 Attach the files; `gh` uploads them and puts each player where its reference is:
 
 ```bash
-# recordings.md:  **Recording — test 1:** …  then a line  ![](client/qa-recordings/<pr>/qa-<pr>-<name>.mp4)
+# recordings.md:  **Recording — test 1:** …  its moment lines, then  ![](client/qa-recordings/<pr>/qa-<pr>-<name>.mp4)
 gh pr comment <pr> --body-file recordings.md --attach client/qa-recordings/<pr>/qa-<pr>-<name>.mp4
 ```
 
