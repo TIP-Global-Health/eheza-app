@@ -1,5 +1,6 @@
 module Pages.NCD.Test exposing (all)
 
+import App.Model
 import AssocList as Dict
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType(..))
 import Backend.Measurement.Decoder exposing (decodeNCDReferral)
@@ -1005,6 +1006,7 @@ all =
         , repeatedTapOnSavedTest
         , randomBloodSugarNotPerformedTest
         , labsEntryClosingTest
+        , labsEntryWaitsForNextStepsTest
         , referralTasksTest
         , changedReferralAnswerTest
         , hospitalReferralAnsweredInFirstPartTest
@@ -1268,6 +1270,25 @@ labsEntryClosingTest =
             \_ ->
                 savedWithResult TestRandomBloodSugar (withRandomBloodSugar False 6 emptyNCDMeasurements) resolvedEntry
                     |> Expect.equal Nothing
+        , describe "a result that gives no diagnosis leaves the entry open while the encounter's diagnosis needs Next Steps, though an earlier visit has it too" <|
+            List.map
+                (\( name, result ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                assembled =
+                                    emptyNCDMeasurements
+                                        |> withRandomBloodSugar False 250
+                                        |> labVisit { stored = [ DiagnosisDiabetesRecurrent ], earlier = [ DiagnosisDiabetesRecurrent ] }
+                            in
+                            TestFixtures.labsEntry labVisitDate [ TestRandomBloodSugar, result ] [ TestRandomBloodSugar ]
+                                |> labsResultsValueWithResult dummyDate assembled result
+                                |> Maybe.map .resolutionDate
+                                |> Expect.equal (Just labVisitEntryExpiry)
+                )
+                [ ( "lipid panel", TestLipidPanel )
+                , ( "liver function", TestLiverFunction )
+                ]
         , test "an entry resolved on an earlier day keeps its resolution date" <|
             \_ ->
                 resolvedLabsResultsValue dummyDate resolvedEntry
@@ -1277,6 +1298,419 @@ labsEntryClosingTest =
                 resolvedLabsResultsValue (Date.add Date.Days 31 dummyDate) (labsEntry [ TestCreatinine ] [ TestCreatinine ])
                     |> Expect.equal Nothing
         ]
+
+
+{-| The second part of an NCD visit. Results come from the lab days after the
+visit, so the visit started ten days before today (`dummyDate`) and its labs
+entry expires thirty days after the visit, twenty days from today.
+
+The assembled data is what the app holds right after the result's measurement is
+saved. The measurements include the new result, while the encounter still carries
+the diagnoses stored before it: those are the `stored` ones here.
+
+-}
+labVisitDate : NominalDate
+labVisitDate =
+    Date.add Date.Days -10 dummyDate
+
+
+labVisitEntryExpiry : NominalDate
+labVisitEntryExpiry =
+    Date.add Date.Days 30 labVisitDate
+
+
+labVisit : { stored : List NCDDiagnosis, earlier : List NCDDiagnosis } -> NCDMeasurements -> AssembledData
+labVisit { stored, earlier } measurements =
+    let
+        assembled =
+            ncdAssembled measurements
+    in
+    { assembled
+        | encounter = { dummyEncounter | startDate = labVisitDate, diagnoses = EverySet.fromList stored }
+        , previousEncountersData =
+            if List.isEmpty earlier then
+                []
+
+            else
+                [ previousEncounterWith earlier ]
+    }
+
+
+{-| Vitals of Stage 2 hypertension, with the medication the first part of the
+visit gave for it. The first part asks for no referral at this stage.
+-}
+stage2FirstPart : NCDMeasurements
+stage2FirstPart =
+    emptyNCDMeasurements
+        |> withVitals 170 85
+        |> withTreatment [ TreatmentAmlodipine ]
+
+
+withTreatment : List RecommendedTreatmentSign -> NCDMeasurements -> NCDMeasurements
+withTreatment signs measurements =
+    { measurements
+        | medicationDistribution =
+            wrapMeasurement
+                { recommendedTreatmentSigns = EverySet.fromList signs
+                , guidanceSigns = EverySet.empty
+                }
+    }
+
+
+{-| The hospital referral answered Yes in the given part of the visit.
+-}
+withHospitalReferral : PhaseRecorded -> NCDMeasurements -> NCDMeasurements
+withHospitalReferral phase measurements =
+    { measurements | referral = wrapMeasurement { hospitalReferred | hospitalReferralPhase = Just phase } }
+
+
+{-| The labs entry must stay in the NCD Labs pane while the last result's
+diagnosis still calls for Next Steps, and leave it when nothing is left to do.
+A closed entry's resolution date is today; an open one keeps its expiry date.
+-}
+labsEntryWaitsForNextStepsTest : Test
+labsEntryWaitsForNextStepsTest =
+    let
+        labsEntry =
+            TestFixtures.labsEntry labVisitDate
+
+        -- The resolution date of the entry saved with the result, and whether
+        -- the entry lists the test as completed.
+        savedWith result assembled entry =
+            labsResultsValueWithResult dummyDate assembled result entry
+                |> Maybe.map (\value -> ( value.resolutionDate, EverySet.member result value.completedTests ))
+
+        staysOpen name result assembled entry =
+            test (name ++ ": the entry stays") <|
+                \_ ->
+                    savedWith result assembled entry
+                        |> Expect.equal (Just ( labVisitEntryExpiry, True ))
+
+        closes name result assembled entry =
+            test (name ++ ": the entry closes at once") <|
+                \_ ->
+                    savedWith result assembled entry
+                        |> Expect.equal (Just ( dummyDate, True ))
+
+        sugarPending =
+            labsEntry [ TestRandomBloodSugar ] []
+
+        creatininePending =
+            labsEntry [ TestCreatinine ] []
+
+        urinePending =
+            labsEntry [ TestUrineDipstick ] []
+
+        firstVisit stored =
+            labVisit { stored = stored, earlier = [] }
+
+        withEarlier earlier =
+            labVisit { stored = [], earlier = earlier }
+
+        normalVitals =
+            baseMeasurements
+
+        diabetesVisit =
+            normalVitals |> withRandomBloodSugar False 250 |> firstVisit []
+
+        renalVisit =
+            stage2FirstPart |> withCreatinine 2 |> firstVisit [ DiagnosisHypertensionStage2 ]
+
+        -- The entry after the result is saved, then the Next Steps saved on
+        -- the given date.
+        closedByNextSteps date result assembled entry =
+            labsResultsValueWithResult dummyDate assembled result entry
+                |> Maybe.andThen (resolvedLabsResultsValue date)
+                |> Maybe.map .resolutionDate
+
+        -- What saving a Next Steps task writes on the entry that saving the
+        -- result left on the device.
+        entrySavedByNextSteps msg result assembled entry =
+            let
+                measurements =
+                    assembled.measurements
+
+                db =
+                    { emptyModelIndexedDb
+                        | ncdMeasurements =
+                            Dict.singleton assembled.id
+                                (RemoteData.Success
+                                    { measurements
+                                        | labsResults =
+                                            labsResultsValueWithResult dummyDate assembled result entry
+                                                |> Maybe.andThen wrapMeasurement
+                                    }
+                                )
+                    }
+
+                savedEntryDate appMsg =
+                    case appMsg of
+                        App.Model.MsgIndexedDb (Backend.Model.MsgNCDEncounter _ (NCDEncounterModel.SaveLabsResults _ _ value)) ->
+                            Just value.resolutionDate
+
+                        _ ->
+                            Nothing
+            in
+            RecurrentUpdate.update dummyDate assembled.id db msg RecurrentModel.emptyModel
+                |> (\( _, _, msgs ) -> List.filterMap savedEntryDate msgs)
+
+        personId =
+            dummyParticipant.person
+    in
+    describe "the NCD labs entry and the Next Steps of the last result"
+        [ describe "when the last result gives a diagnosis that needs Next Steps, the entry stays"
+            [ staysOpen "blood sugar result that gives diabetes"
+                TestRandomBloodSugar
+                diabetesVisit
+                sugarPending
+            , staysOpen "blood sugar result that gives diabetes, the encounter stored as having no diagnosis"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 250 |> firstVisit [ NoNCDDiagnosis ])
+                sugarPending
+            , staysOpen "blood sugar 200, not fasting (lowest that gives diabetes)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 200 |> firstVisit [])
+                sugarPending
+            , staysOpen "blood sugar 127, fasting (above the fasting limit)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar True 127 |> firstVisit [])
+                sugarPending
+            , staysOpen "blood sugar result that gives diabetes, with hypertension medicated in the first part"
+                TestRandomBloodSugar
+                (stage2FirstPart |> withRandomBloodSugar False 250 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                sugarPending
+            , staysOpen "urine glucose result that gives diabetes"
+                TestUrineDipstick
+                (normalVitals |> withUrineGlucoseAndProtein GlucosePlus2 Protein0 |> firstVisit [])
+                urinePending
+            , staysOpen "creatinine result that gives renal complications, hypertension found at this visit"
+                TestCreatinine
+                renalVisit
+                creatininePending
+            , staysOpen "creatinine result that gives renal complications, first Stage 1 hypertension, not medicated yet"
+                TestCreatinine
+                (emptyNCDMeasurements
+                    |> withVitals 150 85
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage1 ]
+                )
+                creatininePending
+            , staysOpen "creatinine result that gives renal complications, hypertension found at an earlier visit"
+                TestCreatinine
+                (normalVitals
+                    |> withTreatment [ TreatmentAmlodipine ]
+                    |> withCreatinine 2
+                    |> withEarlier [ DiagnosisHypertensionStage2 ]
+                )
+                creatininePending
+            , -- The first part's hospital referral was for the blood pressure.
+              -- The lab results part asks the question again.
+              staysOpen "creatinine result that gives renal complications, Stage 3 already referred to hospital in the first part"
+                TestCreatinine
+                (emptyNCDMeasurements
+                    |> withVitals 185 85
+                    |> withTreatment [ TreatmentAmlodipine ]
+                    |> withHospitalReferral PhaseInitial
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage3 ]
+                )
+                creatininePending
+            , staysOpen "creatinine result that gives renal complications, pregnant woman referred to ANC in the first part"
+                TestCreatinine
+                (referralMeasurements knownPregnant (Just ancReferred)
+                    |> withVitals 170 85
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage2 ]
+                )
+                creatininePending
+            , staysOpen "urine protein result that gives renal complications, with hypertension"
+                TestUrineDipstick
+                (stage2FirstPart |> withUrineProtein ProteinPlus1 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                urinePending
+            , test "the same result saved again while its Next Steps are pending: nothing is saved" <|
+                \_ ->
+                    savedWith TestRandomBloodSugar
+                        (normalVitals |> withRandomBloodSugar False 250 |> firstVisit [ DiagnosisDiabetesRecurrent ])
+                        (labsEntry [ TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+                        |> Expect.equal Nothing
+            ]
+        , describe "the entry closes once those Next Steps are completed"
+            [ test "diabetes, Next Steps completed the same day: the entry closes that day" <|
+                \_ ->
+                    closedByNextSteps dummyDate TestRandomBloodSugar diabetesVisit sugarPending
+                        |> Expect.equal (Just dummyDate)
+            , test "renal complications with hypertension, Next Steps completed three days later: the entry closes on that later day" <|
+                \_ ->
+                    closedByNextSteps (Date.add Date.Days 3 dummyDate) TestCreatinine renalVisit creatininePending
+                        |> Expect.equal (Just (Date.add Date.Days 3 dummyDate))
+            , test "saving the medication as the only Next Steps task closes the entry the result left open" <|
+                \_ ->
+                    entrySavedByNextSteps (RecurrentModel.SaveMedicationDistribution personId Nothing Nothing)
+                        TestRandomBloodSugar
+                        diabetesVisit
+                        sugarPending
+                        |> Expect.equal [ dummyDate ]
+            , test "saving the referral as the last Next Steps task closes the entry the result left open" <|
+                \_ ->
+                    entrySavedByNextSteps (RecurrentModel.SaveReferral personId Nothing Nothing)
+                        TestCreatinine
+                        renalVisit
+                        creatininePending
+                        |> Expect.equal [ dummyDate ]
+            , test "saving the medication with the referral still to do does not close the entry" <|
+                \_ ->
+                    entrySavedByNextSteps (RecurrentModel.SaveMedicationDistribution personId Nothing (Just RecurrentTypes.TaskReferral))
+                        TestRandomBloodSugar
+                        (stage2FirstPart |> withRandomBloodSugar False 250 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                        sugarPending
+                        |> Expect.equal []
+            ]
+        , describe "when the last result needs no Next Steps, the entry closes at once"
+            [ closes "normal blood sugar result"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 100 |> firstVisit [])
+                sugarPending
+            , closes "normal blood sugar result, the encounter stored as having no diagnosis"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 100 |> firstVisit [ NoNCDDiagnosis ])
+                sugarPending
+            , closes "blood sugar 199, not fasting (just below diabetes)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 199 |> firstVisit [])
+                sugarPending
+            , closes "blood sugar 126, fasting (at the fasting limit)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar True 126 |> firstVisit [])
+                sugarPending
+            , closes "normal creatinine result, with hypertension"
+                TestCreatinine
+                (stage2FirstPart |> withCreatinine 1.3 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                creatininePending
+            , closes "normal urine dipstick result, with hypertension"
+                TestUrineDipstick
+                (stage2FirstPart |> withUrineGlucoseAndProtein Glucose0 Protein0 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                urinePending
+            , closes "renal complications in a patient with no hypertension"
+                TestCreatinine
+                (normalVitals |> withCreatinine 2 |> firstVisit [])
+                creatininePending
+            , closes "renal complications already diagnosed at an earlier visit, with hypertension"
+                TestCreatinine
+                (normalVitals
+                    |> withTreatment [ TreatmentAmlodipine ]
+                    |> withCreatinine 2
+                    |> withEarlier [ DiagnosisHypertensionStage2, DiagnosisRenalComplications ]
+                )
+                creatininePending
+            , closes "diabetes already diagnosed at an earlier visit"
+                TestRandomBloodSugar
+                (normalVitals
+                    |> withTreatment [ TreatmentMetformin1m1e ]
+                    |> withRandomBloodSugar False 250
+                    |> withEarlier [ DiagnosisDiabetesRecurrent ]
+                )
+                sugarPending
+            , closes "diabetes reported in the first part of this visit"
+                TestRandomBloodSugar
+                (normalVitals
+                    |> withCoMorbidities (EverySet.singleton MedicalConditionDiabetes)
+                    |> withTreatment [ TreatmentMetformin1m1e ]
+                    |> withRandomBloodSugar False 250
+                    |> firstVisit [ DiagnosisDiabetesInitial ]
+                )
+                sugarPending
+            , -- The abnormal result's diagnosis is still stored on the encounter
+              -- when the corrected, normal result is saved.
+              test "a result corrected to normal while its Next Steps are pending: the entry closes at once" <|
+                \_ ->
+                    savedWith TestCreatinine
+                        (stage2FirstPart
+                            |> withCreatinine 1
+                            |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisRenalComplications ]
+                        )
+                        (labsEntry [ TestCreatinine ] [ TestCreatinine ])
+                        |> Expect.equal (Just ( dummyDate, True ))
+            ]
+        , describe "when Next Steps were already completed"
+            [ closes "diabetes medicated, then a normal creatinine result"
+                TestCreatinine
+                (normalVitals
+                    |> withRandomBloodSugar False 250
+                    |> withTreatment [ TreatmentMetformin1m1e ]
+                    |> withCreatinine 1
+                    |> firstVisit [ DiagnosisDiabetesRecurrent ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+            , closes "diabetes with hypertension medicated and referred to hospital, then renal complications, which add nothing"
+                TestCreatinine
+                (stage2FirstPart
+                    |> withRandomBloodSugar False 250
+                    |> withTreatment [ TreatmentAmlodipine, TreatmentMetformin1m1e ]
+                    |> withHospitalReferral PhaseRecurrent
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisDiabetesRecurrent ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+            , staysOpen "renal complications referred to hospital, then diabetes, which adds medication"
+                TestRandomBloodSugar
+                (stage2FirstPart
+                    |> withCreatinine 2
+                    |> withHospitalReferral PhaseRecurrent
+                    |> withRandomBloodSugar False 250
+                    |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisRenalComplications ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestCreatinine ])
+            , staysOpen "only the medication of diabetes with hypertension done, then a normal creatinine result"
+                TestCreatinine
+                (stage2FirstPart
+                    |> withRandomBloodSugar False 250
+                    |> withTreatment [ TreatmentAmlodipine, TreatmentMetformin1m1e ]
+                    |> withCreatinine 1
+                    |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisDiabetesRecurrent ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+            ]
+        , describe "while another test is still waiting for its result"
+            [ staysOpen "normal blood sugar result, creatinine pending"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 100 |> firstVisit [])
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [])
+            , staysOpen "blood sugar result that gives diabetes, creatinine pending"
+                TestRandomBloodSugar
+                diabetesVisit
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [])
+            , test "Next Steps of diabetes completed, creatinine pending: the entry stays" <|
+                \_ ->
+                    closedByNextSteps dummyDate
+                        TestRandomBloodSugar
+                        diabetesVisit
+                        (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [])
+                        |> Expect.equal Nothing
+            ]
+        , describe "an entry left open still expires on the same date"
+            [ test "an entry that expires tomorrow still expires tomorrow" <|
+                \_ ->
+                    savedWith TestRandomBloodSugar
+                        diabetesVisit
+                        { sugarPending | resolutionDate = Date.add Date.Days 1 dummyDate }
+                        |> Expect.equal (Just ( Date.add Date.Days 1 dummyDate, True ))
+            , test "an entry left open is not closed by Next Steps after its expiry date" <|
+                \_ ->
+                    closedByNextSteps (Date.add Date.Days 1 labVisitEntryExpiry) TestRandomBloodSugar diabetesVisit sugarPending
+                        |> Expect.equal Nothing
+            ]
+        ]
+
+
+{-| Urine dipstick value with both readings a diagnosis depends on.
+-}
+withUrineGlucoseAndProtein : GlucoseValue -> ProteinValue -> NCDMeasurements -> NCDMeasurements
+withUrineGlucoseAndProtein glucose protein measurements =
+    let
+        value =
+            urineProteinValue protein
+    in
+    { measurements | urineDipstickTest = wrapMeasurement { value | glucose = Just glucose } }
 
 
 
