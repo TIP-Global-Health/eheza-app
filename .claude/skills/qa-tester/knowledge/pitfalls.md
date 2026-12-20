@@ -1704,3 +1704,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a `sleep 150` and a 34 × 5 s loop each passed the Bash call's default 120 s and moved to the background (PR #2724 re-test).
 - **Wrong conclusion:** none; but each cost a background task.
 - **Rule:** the same pit as "A foreground wait on a background chain". Set the call's `timeout` and keep each wait under it (`sleep 110` with `timeout: 118000`).
+
+## Expecting a list of methods in the order they were ticked
+
+- **Symptom:** test 1's first take failed: "IUD, Condoms" expected, the pane read "Condoms, IUD" (PR #2729).
+- **Wrong conclusion:** the pane shows the wrong methods.
+- **Rule:** a multi-choice record is a set; the pane joins it in the set's own order, not the tap order. Compare the methods sorted, or read the order from develop first.
+
+## `require` in a driver command body
+
+- **Symptom:** a hold reader failed at its last line with "require is not defined"; its return value was lost, though its logs and video were kept (PR #2729, develop control).
+- **Wrong conclusion:** the reading failed and must be run again.
+- **Rule:** the body runs as an ES module function: use `(await import('node:fs'))`, as with `node:child_process`. Log each reading as it is made, so a failure at the end loses nothing.

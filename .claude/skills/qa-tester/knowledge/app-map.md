@@ -846,6 +846,12 @@ flag simply does not appear.
 - A child's record opens the Standard Pediatric Report; its Active Diagnosis lists the illness as `.entry.diagnosis` ("Simple Cold and CoughOngoing15/12/2026"), whose `.icon-forward` opens the same report.
 - Acute Illness report Physical Exam pane: `.pane.physical-exam` table, `th` classes `date`, `body-temperature`, `respiratory-rate`, `muac`; marks are `span.alert red|orange`; a "Not taken" cell has no class.
   Since #2714 each row is judged by the age at its visit, and the MUAC column shows while any visit was under 5 (an older visit's cell empty). Develop judged every row by today's age.
+- An adult's filters are `div.ui.segment.filters button`: Acute Illness / Antenatal Care / Family Planning (women only) / Group Education / Demographics. The selected pane is the second `.pane` on the page.
+- Family Planning pane (`.pane.family-planning`): `.entry.family-planning` rows with `.date` and `.signs` (methods joined in the record's own order, not tap order), newest first.
+  Sources: group session mother Family Planning, antenatal (first nurse or postpartum visit) and, since #2729, NCD visits (asked of women aged 13–49). Develop leaves NCD out.
+- Opening an adult's record after a reload asks the device for `individual_participant`, `mother-measurements`, `education_session`, `relationship`, `person`, and prenatal encounters and measurements;
+  since #2729 also `ncd_encounter` once and `ncd-measurements` per NCD visit. A demo woman without visits: 7 requests.
+- Visits on several days for one woman, no backdating: the every-call `qaDateOffset` clock (The QA driver); an NCD or antenatal visit left open on an earlier tablet day does not block a new one, and each record carries its tablet day.
 
 ## Case Management
 
