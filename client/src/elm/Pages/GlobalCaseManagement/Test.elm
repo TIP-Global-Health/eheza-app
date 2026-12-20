@@ -1953,6 +1953,27 @@ forgottenPatientPagesTests =
                 \_ ->
                     panes afterCaseManagement
                         |> Expect.equal everyPaneListed
+            , test "boundary: a resident no longer chased for immunization stays out of the Immunization pane after five minutes" <|
+                \_ ->
+                    let
+                        -- Over two, so the Immunization pane does not chase the child.
+                        olderChild =
+                            let
+                                base =
+                                    testChild (Date.fromCalendarDate 2023 Time.Jan 10)
+                            in
+                            { base | name = "Immunization child", firstName = "Immunization child" }
+
+                        olderStore =
+                            { store
+                                | people = Dict.insert immunizationChild (RemoteData.Success olderChild) store.people
+                                , peopleInVillage = Dict.map (\_ -> RemoteData.map (Dict.insert immunizationChild olderChild)) store.peopleInVillage
+                            }
+                    in
+                    [ (panes olderStore).immunization
+                    , (panes (afterFiveMinutesOn caseManagementPage patientPagesMsgs olderStore)).immunization
+                    ]
+                        |> Expect.equal [ [], [] ]
             , test "boundary: the patients' records are released once Case Management is left, whichever page the app forgets first" <|
                 \_ ->
                     afterLeavingAll (caseManagementPage store ++ patientPagesMsgs)
