@@ -105,8 +105,11 @@ flag simply does not appear.
 - A CHW's participant search, and the CHW's Participant Directory, list only people living in the chosen village. A nurse's registration
   puts a woman in Birambo, so a woman both roles must open is registered by the CHW: Akanduga
   belongs to Nyange, where the nurse finds her.
-- Group sessions: a CHW opens straight onto Attendance; a nurse goes Clinical → Group
+- Group sessions: a CHW goes Clinical → Group Encounter to "Begin a new encounter" (`#group-encounter-types/`,
+  `div.page-encounter-types`). Its `button.encounter-type` "Child Nutrition" opens today's session's Attendance (`div.page-attendance`,
+  `#session/<uuid>/…`), creating the session when the village's group (Akanduga CHW group, clinic nid 141) has none today. A nurse goes Clinical → Group
   Encounter → programme → group.
+- A "no session today" fixture: set `field_deleted` 1 (with `node_save`) on the group's `session` nodes dated today, then sync and reload.
 - Education Session (CHW): every tap on Clinical → Group Encounter → Health Education creates a new session; leaving by the back arrows leaves it open.
   After the topics, Attendance lists the village's adults (`.participants-list .item .content .header`) behind "Display all participants" or the name
   filter (`input[placeholder="Enter participant name here"]`, "No matches found"). Server: `education_session`, `field_participating_patients`.
@@ -828,6 +831,8 @@ flag simply does not appear.
 - A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter.
 - `ul.links-head` (attendance, participants, activities icons) is on the Attendance, Participants and Activities pages only, not on a child's or mother's page: press `.link-back` first.
 - Attendance row: `.item` with the mother's name; `.icon-checked-in` (checked in, tap to check out) or `.link-check-in` (not checked in). The mother leaves Participants when checked out.
+- Fail one device read in the page: an init script that wraps `XMLHttpRequest.prototype.addEventListener` and, for a matching URL
+  (`/sw/nodes/session?clinic=`), calls the request's `error` listeners in place of its `load` one, gated by a localStorage counter.
 - Hold or fail a group save without the server: wrap `XMLHttpRequest.prototype.send` in the page for POST/PATCH `/sw/nodes/<type>` (those go through the service worker, so `page.route` misses them); `client/e2e/group-session-save-button.spec.ts` has `installSaveControls`.
 - Registering a mother and child for a group session (`createMotherOnAttendancePage` + `addChildToMother`) takes about 15 s and reloads the page.
 - The child-data load for one child requests `/sw/nodes/pregnancy-by-newborn/<child uuid>` (`context.on('request')` sees it).
@@ -862,7 +867,9 @@ flag simply does not appear.
   `#prenatal-recurrent-activity/<uuid>/laboratory`: Partner HIV / HIV / Syphilis - RPR /
   Hepatitis B / Malaria / Blood Group / Urine Dipstick / Hemoglobin / Random Blood Sugar.
 - Pane filter buttons are `div.ui.segment.filters button`; an entry's tap target is
-  `div.icon-forward`.
+  `div.icon-forward`. Entries are `.follow-up-entry`; the list does not move with the mouse wheel, so use `scrollIntoViewIfNeeded()`.
+- CHW panes and the Dashboard's Case Management cards and Malaria "Currently in Care" name each patient from loaded person data. A
+  patient's own page is reached from the Participant Directory (`#person/<uuid>/directory`); leaving it starts that record's five-minute release.
 - **Nurse after the lab technician**: once every ordered test is answered, the nurse's ANC Labs entry opens a
   "LAB RESULTS" page (`div.page-report.clinical`: patient info, a results table, REVIEW & ACCEPT), not the diagnoses
   (`openLabsResultsReviewFromCaseManagement`). "Review & Accept" opens the recurrent encounter; its Reports tab has the diagnoses.
