@@ -990,7 +990,7 @@ olderEncounterAssessmentTests =
             in
             generateAssembledData (toEntityUuid editedEncounter) db
                 |> RemoteData.toMaybe
-                |> Maybe.map (generateNutritionAssessment today linearWeightForAgeZScores db)
+                |> Maybe.map (generateNutritionAssessment linearWeightForAgeZScores db)
     in
     describe "A weight edited on an older Nutrition encounter"
         [ -- A 12-month-old: March 1 was moderate, May 1 normal.

@@ -147,11 +147,37 @@ generateNutritionAssessmentByWeight :
     -> List NutritionAssessment
 generateNutritionAssessmentByWeight currentDate zscores childId child weightValue assessByPreviousWeights db =
     let
-        -- We do not want to include here weight
-        -- measurements taken at Well Child encounters.
-        nutritionWeightMeasuements =
+        -- One weight for each earlier day, newest first: the weights of the
+        -- child's other Nutrition encounters, dated by the encounter, and of
+        -- group sessions. When a day has both, the Nutrition encounter's
+        -- weight is kept. Well Child weights are not included.
+        previousWeights =
             if assessByPreviousWeights then
-                resolveNutritionWeightMeasurementsForChild childId db
+                let
+                    individualWeights =
+                        generateIndividualNutritionMeasurementsForChild childId db
+                            |> List.filterMap
+                                (\( startDate, ( _, measurements ) ) ->
+                                    Maybe.map (\( _, weight ) -> ( startDate, weightValueFunc weight.value )) measurements.weight
+                                )
+
+                    groupWeights =
+                        Dict.get childId db.childMeasurements
+                            |> Maybe.andThen RemoteData.toMaybe
+                            |> Maybe.map
+                                (.weights
+                                    >> Dict.values
+                                    >> List.map (\measurement -> ( measurement.dateMeasured, weightValueFunc measurement.value ))
+                                )
+                            |> Maybe.withDefault []
+                in
+                -- Later entries replace earlier ones of the same day.
+                groupWeights
+                    ++ individualWeights
+                    |> List.filter (\( date, _ ) -> Date.compare date currentDate == LT)
+                    |> Dict.fromList
+                    |> Dict.toList
+                    |> List.sortWith sortTuplesByDateDesc
 
             else
                 -- We do need to assess by previous weights,
@@ -169,7 +195,7 @@ generateNutritionAssessmentByWeight currentDate zscores childId child weightValu
                         else
                             let
                                 previousZScore =
-                                    List.Extra.getAt 1 nutritionWeightMeasuements
+                                    List.head previousWeights
                                         |> Maybe.andThen
                                             (\( date, previousWeightValue ) ->
                                                 calculateZScoreWeightForAge date zscores child (Just previousWeightValue)
@@ -193,8 +219,10 @@ generateNutritionAssessmentByWeight currentDate zscores childId child weightValu
                         else
                             let
                                 fourLatest =
-                                    List.take 4 nutritionWeightMeasuements
-                                        |> List.map Tuple.second
+                                    Maybe.map
+                                        (\current -> current :: List.map Tuple.second (List.take 3 previousWeights))
+                                        weightValue
+                                        |> Maybe.withDefault []
                             in
                             if List.length fourLatest < 4 then
                                 -- There're less than 4 measuremnts, so we can't determine.
