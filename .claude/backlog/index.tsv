@@ -708,6 +708,8 @@ B-707	4	READY	LOW			101	CHW Dashboard: the "Acute Illness" Case Management card 
 B-708	3	READY	MED-LOW			104	Malnutrition assessment (individual Nutrition encounter and group session): a second weight dated the same day in the ot
 B-709	3	READY	LOW			104	Prenatal lab history: today's visit is not kept loaded while an earlier visit's result is entered, so the diagnosis that
 B-710	3	READY	MED-LOW		2731	104	Malnutrition assessment: an edited group-session weight moves to the day it was edited, so it is compared as the wrong v
+B-711	3	READY	LOW			105	Nutrition assessment (individual Nutrition encounter and Well Child, CHW): when "unable to take" on Weight or Height is 
+B-712	4	READY	LOW			105	Dashboard › Child Wellness › Immunization donut: for a past month it counts children born after that month, and each of 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
