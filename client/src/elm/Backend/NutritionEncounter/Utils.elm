@@ -147,10 +147,9 @@ generateNutritionAssessmentByWeight :
     -> List NutritionAssessment
 generateNutritionAssessmentByWeight currentDate zscores childId child weightValue assessByPreviousWeights db =
     let
-        -- One weight for each earlier day, newest first: the weights of the
-        -- child's other Nutrition encounters, dated by the encounter, and of
-        -- group sessions. When a day has both, the Nutrition encounter's
-        -- weight is kept. Well Child weights are not included.
+        -- One weight per earlier day, newest first, from Nutrition encounters
+        -- (dated by encounter) and group sessions. A Nutrition encounter's
+        -- weight wins its day. No Well Child weights.
         previousWeights =
             if assessByPreviousWeights then
                 let
