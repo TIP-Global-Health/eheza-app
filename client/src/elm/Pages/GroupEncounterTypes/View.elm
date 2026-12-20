@@ -17,7 +17,7 @@ import Html.Events exposing (onClick)
 import Pages.GroupEncounterTypes.Model exposing (GroupEncounterType(..))
 import Pages.Page exposing (Page(..), SessionPage(..), UserPage(..))
 import Pages.Utils exposing (viewBySyncStatus)
-import RemoteData
+import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (SiteFeature)
 import Translate exposing (Language, translate)
 
@@ -74,30 +74,35 @@ viewContent language currentDate features healthCenterId nurseId model =
                             (\clinicId ->
                                 -- Until the clinic's sessions are loaded, we cannot
                                 -- tell whether today's session exists.
-                                Dict.get clinicId model.indexedDb.sessionsByClinic
-                                    |> Maybe.andThen RemoteData.toMaybe
-                                    |> Maybe.map
-                                        (\clinicSessions ->
-                                            Dict.toList clinicSessions
-                                                |> List.filter (Tuple.second >> .startDate >> (==) currentDate)
-                                                |> List.head
-                                                |> Maybe.map
-                                                    (\( sessionId, _ ) ->
-                                                        SessionPage sessionId AttendancePage
-                                                            |> UserPage
-                                                            |> SetActivePage
-                                                    )
-                                                |> Maybe.withDefault
-                                                    ({ startDate = currentDate
-                                                     , endDate = Nothing
-                                                     , clinicId = clinicId
-                                                     , clinicType = Chw
-                                                     , deleted = False
-                                                     }
-                                                        |> PostSession
-                                                        |> MsgIndexedDb
-                                                    )
-                                        )
+                                case Dict.get clinicId model.indexedDb.sessionsByClinic of
+                                    Just (Success clinicSessions) ->
+                                        Dict.toList clinicSessions
+                                            |> List.filter (Tuple.second >> .startDate >> (==) currentDate)
+                                            |> List.head
+                                            |> Maybe.map
+                                                (\( sessionId, _ ) ->
+                                                    SessionPage sessionId AttendancePage
+                                                        |> UserPage
+                                                        |> SetActivePage
+                                                )
+                                            |> Maybe.withDefault
+                                                ({ startDate = currentDate
+                                                 , endDate = Nothing
+                                                 , clinicId = clinicId
+                                                 , clinicType = Chw
+                                                 , deleted = False
+                                                 }
+                                                    |> PostSession
+                                                    |> MsgIndexedDb
+                                                )
+                                            |> Just
+
+                                    Just (Failure _) ->
+                                        -- Reading them failed, so a tap reads them again.
+                                        Just (MsgIndexedDb (FetchSessionsByClinic clinicId))
+
+                                    _ ->
+                                        Nothing
                             )
                 )
                 model.villageId
