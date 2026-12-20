@@ -4,26 +4,41 @@ import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (emptyAcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
 import Backend.AcuteIllnessEncounter.Utils exposing (acuteIllnessDiagnosisToString)
-import Backend.Entities exposing (PersonId)
+import Backend.Entities exposing (HealthCenterId, PersonId, VillageId)
 import Backend.HIVEncounter.Model exposing (HIVEncounter)
 import Backend.IndividualEncounterParticipant.Model as IndividualEncounterParticipant exposing (emptyIndividualEncounterParticipant)
 import Backend.IndividualEncounterParticipant.Utils exposing (concludeParticipant, resolveOpenParticipant)
-import Backend.Measurement.Model exposing (FollowUpMeasurements, FollowUpOption(..), FollowUpValue, Gender(..), LaboratoryTest(..), PrenatalAssesment(..))
-import Backend.Model exposing (emptyModelIndexedDb)
+import Backend.Measurement.Model exposing (FollowUpMeasurements, FollowUpOption(..), FollowUpValue, Gender(..), LaboratoryTest(..), PrenatalAssesment(..), emptyPrenatalMeasurements)
+import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb, emptyModelIndexedDb)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
 import Backend.TuberculosisEncounter.Model exposing (TuberculosisEncounter)
+import Backend.Village.Utils exposing (resolveVillageResidents)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
 import Date
 import EverySet
 import Expect
+import Pages.AcuteIllness.Encounter.Fetch
+import Pages.AcuteIllness.Participant.Fetch
+import Pages.AcuteIllness.ProgressReport.Fetch
+import Pages.Dashboard.Fetch
+import Pages.Dashboard.Model
+import Pages.Dashboard.Utils exposing (getFollowUpsTotals)
+import Pages.GlobalCaseManagement.Fetch
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, EncounterStartedToday(..), ImmunizationFollowUpItem)
 import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateAcuteIllnessFollowUps, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday, splitAcuteIllnessFollowUps)
-import Pages.GlobalCaseManagement.View exposing (generateAcuteIllnessFollowUpEntries, generateImmunizationFollowUpEntries)
+import Pages.GlobalCaseManagement.View exposing (generateAcuteIllnessFollowUpEntries, generateImmunizationFollowUpEntries, generateNutritionFollowUpEntries, generatePrenatalFollowUpEntries)
+import Pages.HIV.Participant.Fetch
+import Pages.Nutrition.Participant.Fetch
+import Pages.Prenatal.Encounter.Fetch
+import Pages.Prenatal.Participant.Fetch
+import Pages.Prenatal.ProgressReport.Fetch
+import Pages.Tuberculosis.Participant.Fetch
+import Pages.WellChild.Participant.Fetch
 import RemoteData
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (testPerson)
+import TestFixtures exposing (afterFiveMinutesOn, emptyAcuteIllnessMeasurements, testChild, testPerson)
 import Time
 
 
@@ -35,6 +50,7 @@ all =
         , filterFollowUpsOfChasedChildrenTests
         , filterFollowUpsOfResidentsTests
         , filterResolvedFollowUpsTests
+        , forgottenPatientPagesTests
         , generateAcuteIllnessFollowUpEntriesTests
         , generateImmunizationFollowUpEntriesTests
         , generateTuberculosisFollowUpsTests
@@ -1605,4 +1621,345 @@ concludedIllnessTuberculosisSuspectTests =
             \_ ->
                 suspectedWith (concludeParticipant today (IndividualEncounterParticipant.AcuteIllness IndividualEncounterParticipant.OutcomeMovedOutsideCA))
                     |> Expect.equal []
+        ]
+
+
+{-| A community health worker's Case Management, and the Case Management
+cards of the CHW Dashboard, list a patient only while the patient's record is
+in memory.
+
+The scenario: the CHW's village has six residents, each with an open follow
+up in one pane: Acute Illness, Antenatal, Nutrition, Immunization,
+Tuberculosis and HIV. An outsider, from another village, was found by a
+search. Everything is on the device, as Case Management loads it. The CHW
+opened each patient's own page (participant page, encounter, progress
+report) and the outsider's, then went back to Case Management (or to the
+Dashboard) and stayed there more than five minutes.
+
+-}
+forgottenPatientPagesTests : Test
+forgottenPatientPagesTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Dec 1
+
+        measuredOn =
+            Date.fromCalendarDate 2026 Time.Nov 25
+
+        healthCenterId : HealthCenterId
+        healthCenterId =
+            toEntityUuid "health-center"
+
+        villageId : VillageId
+        villageId =
+            toEntityUuid "village"
+
+        aiPatient =
+            toEntityUuid "ai-patient"
+
+        ancPatient =
+            toEntityUuid "anc-patient"
+
+        nutritionChild =
+            toEntityUuid "nutrition-child"
+
+        immunizationChild =
+            toEntityUuid "immunization-child"
+
+        tbPatient =
+            toEntityUuid "tb-patient"
+
+        hivPatient =
+            toEntityUuid "hiv-patient"
+
+        outsider =
+            toEntityUuid "outsider"
+
+        residents =
+            [ aiPatient, ancPatient, nutritionChild, immunizationChild, tbPatient, hivPatient ]
+
+        adult name =
+            { testPerson | name = name, firstName = name }
+
+        -- Under two, so the Immunization pane still chases the child.
+        child name =
+            let
+                base =
+                    testChild (Date.fromCalendarDate 2026 Time.Jan 10)
+            in
+            { base | name = name, firstName = name }
+
+        people =
+            [ ( aiPatient, adult "AI patient" )
+            , ( ancPatient, adult "ANC patient" )
+            , ( nutritionChild, child "Nutrition child" )
+            , ( immunizationChild, child "Immunization child" )
+            , ( tbPatient, adult "TB patient" )
+            , ( hivPatient, adult "HIV patient" )
+            , ( outsider, adult "Outsider" )
+            ]
+
+        aiParticipant =
+            toEntityUuid "ai-participant"
+
+        ancParticipant =
+            toEntityUuid "anc-participant"
+
+        tbParticipant =
+            toEntityUuid "tb-participant"
+
+        hivParticipant =
+            toEntityUuid "hiv-participant"
+
+        participant personId encounterType =
+            emptyIndividualEncounterParticipant measuredOn personId encounterType healthCenterId
+
+        participants =
+            [ ( aiParticipant, participant aiPatient IndividualEncounterParticipant.AcuteIllnessEncounter )
+            , ( ancParticipant, participant ancPatient IndividualEncounterParticipant.AntenatalEncounter )
+            , ( tbParticipant, participant tbPatient IndividualEncounterParticipant.TuberculosisEncounter )
+            , ( hivParticipant, participant hivPatient IndividualEncounterParticipant.HIVEncounter )
+            ]
+
+        aiEncounterId =
+            toEntityUuid "ai-encounter"
+
+        aiEncounter =
+            let
+                base =
+                    emptyAcuteIllnessEncounter aiParticipant measuredOn 1 AcuteIllnessEncounterCHW Nothing
+            in
+            { base | diagnosis = DiagnosisFeverOfUnknownOrigin }
+
+        ancEncounterId =
+            toEntityUuid "anc-encounter"
+
+        ancEncounter =
+            emptyPrenatalEncounter ancParticipant measuredOn ChwFirstEncounter Nothing
+
+        tbEncounterId =
+            toEntityUuid "tb-encounter"
+
+        tbEncounter =
+            TuberculosisEncounter tbParticipant measuredOn Nothing False Nothing
+
+        hivEncounterId =
+            toEntityUuid "hiv-encounter"
+
+        hivEncounter =
+            HIVEncounter hivParticipant measuredOn Nothing False Nothing
+
+        measurement personId encounterId value =
+            { dateMeasured = measuredOn
+            , nurse = Nothing
+            , healthCenter = Nothing
+            , participantId = personId
+            , deleted = False
+            , encounterId = Just encounterId
+            , value = value
+            }
+
+        options =
+            EverySet.singleton OneDay
+
+        followUps =
+            { noFollowUps
+                | acuteIllness =
+                    Dict.singleton (toEntityUuid "ai-follow-up")
+                        (measurement aiPatient aiEncounterId { options = options, resolutionDate = Nothing, diagnosis = Nothing })
+                , prenatal =
+                    Dict.singleton (toEntityUuid "anc-follow-up")
+                        (measurement ancPatient ancEncounterId { options = options, resolutionDate = Nothing, assesment = AssesmentNormalPregnancy })
+                , nutritionIndividual =
+                    Dict.singleton (toEntityUuid "nutrition-follow-up")
+                        (measurement nutritionChild (toEntityUuid "nutrition-encounter") { options = options, resolutionDate = Nothing, assesment = EverySet.empty })
+                , nextVisit =
+                    Dict.singleton (toEntityUuid "next-visit")
+                        (measurement immunizationChild
+                            (toEntityUuid "well-child-encounter")
+                            { immunisationDate = Nothing, asapImmunisationDate = Just measuredOn, pediatricVisitDate = Nothing, resolutionDate = Nothing }
+                        )
+                , tuberculosis =
+                    Dict.singleton (toEntityUuid "tb-follow-up") (measurement tbPatient tbEncounterId (FollowUpValue options Nothing))
+                , hiv =
+                    Dict.singleton (toEntityUuid "hiv-follow-up") (measurement hivPatient hivEncounterId (FollowUpValue options Nothing))
+            }
+
+        participantsOf personId =
+            List.filter (\( _, data ) -> data.person == personId) participants
+                |> Dict.fromList
+                |> RemoteData.Success
+
+        -- Everything on the device, and in memory before the five minutes.
+        store : ModelIndexedDb
+        store =
+            { emptyModelIndexedDb
+                | people = Dict.fromList (List.map (Tuple.mapSecond RemoteData.Success) people)
+                , peopleInVillage =
+                    List.filter (\( id, _ ) -> List.member id residents) people
+                        |> Dict.fromList
+                        |> RemoteData.Success
+                        |> Dict.singleton villageId
+                , followUpMeasurements = Dict.singleton healthCenterId (RemoteData.Success followUps)
+                , villages = RemoteData.Success Dict.empty
+                , healthCenters = RemoteData.Success Dict.empty
+                , individualParticipants = Dict.fromList (List.map (Tuple.mapSecond RemoteData.Success) participants)
+                , individualParticipantsByPerson = Dict.fromList (List.map (\( id, _ ) -> ( id, participantsOf id )) people)
+                , acuteIllnessEncounters = Dict.singleton aiEncounterId (RemoteData.Success aiEncounter)
+                , acuteIllnessEncountersByParticipant = Dict.singleton aiParticipant (RemoteData.Success (Dict.singleton aiEncounterId aiEncounter))
+                , acuteIllnessMeasurements = Dict.singleton aiEncounterId (RemoteData.Success emptyAcuteIllnessMeasurements)
+                , prenatalEncounters = Dict.singleton ancEncounterId (RemoteData.Success ancEncounter)
+                , prenatalEncountersByParticipant = Dict.singleton ancParticipant (RemoteData.Success (Dict.singleton ancEncounterId ancEncounter))
+                , prenatalMeasurements = Dict.singleton ancEncounterId (RemoteData.Success emptyPrenatalMeasurements)
+                , tuberculosisEncounters = Dict.singleton tbEncounterId (RemoteData.Success tbEncounter)
+                , tuberculosisEncountersByParticipant = Dict.singleton tbParticipant (RemoteData.Success (Dict.singleton tbEncounterId tbEncounter))
+                , hivEncounters = Dict.singleton hivEncounterId (RemoteData.Success hivEncounter)
+                , hivEncountersByParticipant = Dict.singleton hivParticipant (RemoteData.Success (Dict.singleton hivEncounterId hivEncounter))
+            }
+
+        patientPagesMsgs : List MsgIndexedDb
+        patientPagesMsgs =
+            Pages.AcuteIllness.Participant.Fetch.fetch aiPatient store
+                ++ Pages.AcuteIllness.Encounter.Fetch.fetch aiEncounterId store
+                ++ Pages.AcuteIllness.ProgressReport.Fetch.fetch aiEncounterId store
+                ++ Pages.Prenatal.Participant.Fetch.fetch ancPatient store
+                ++ Pages.Prenatal.Encounter.Fetch.fetch ancEncounterId store
+                ++ Pages.Prenatal.ProgressReport.Fetch.fetch ancEncounterId store
+                ++ Pages.Nutrition.Participant.Fetch.fetch nutritionChild store
+                ++ Pages.WellChild.Participant.Fetch.fetch immunizationChild store
+                ++ Pages.Tuberculosis.Participant.Fetch.fetch tbPatient store
+                ++ Pages.HIV.Participant.Fetch.fetch hivPatient store
+
+        outsiderPageMsgs =
+            Pages.AcuteIllness.Participant.Fetch.fetch outsider store
+
+        caseManagementPage =
+            Pages.GlobalCaseManagement.Fetch.fetch today healthCenterId (Just villageId)
+
+        -- The CHW's Dashboard, with the CHW's village selected.
+        dashboardPage db =
+            Pages.Dashboard.Model.emptyModel (Just villageId)
+                |> Pages.Dashboard.Fetch.fetch today healthCenterId db
+
+        afterCaseManagement =
+            afterFiveMinutesOn caseManagementPage (patientPagesMsgs ++ outsiderPageMsgs) store
+
+        afterDashboard =
+            afterFiveMinutesOn dashboardPage patientPagesMsgs store
+
+        -- The patients each pane lists, built the way the CHW's Case
+        -- Management page builds them.
+        panes db =
+            let
+                limitDate =
+                    Date.add Date.Days 1 today
+
+                residentsFollowUps =
+                    Dict.get healthCenterId db.followUpMeasurements
+                        |> Maybe.andThen RemoteData.toMaybe
+                        |> Maybe.withDefault noFollowUps
+                        |> filterFollowUpsOfResidents (resolveVillageResidents villageId db)
+
+                ( tbSuspectItems, acuteIllnessItems ) =
+                    splitAcuteIllnessFollowUps today db residentsFollowUps
+                        |> Tuple.mapBoth (fillPersonName Tuple.second db) (fillPersonName Tuple.second db)
+
+                prenatalItems =
+                    generatePrenatalFollowUps today db residentsFollowUps
+                        |> fillPersonName Tuple.second db
+
+                nutritionItems =
+                    generateNutritionFollowUps today residentsFollowUps
+                        |> fillPersonName identity db
+
+                immunizationItems =
+                    generateImmunizationFollowUps today residentsFollowUps
+                        |> filterFollowUpsOfChasedChildren today SiteRwanda db
+                        |> fillPersonName identity db
+
+                ( tbExisting, tbNew ) =
+                    generateTuberculosisFollowUps today db residentsFollowUps tbSuspectItems
+            in
+            { acuteIllness = generateAcuteIllnessFollowUpEntries today limitDate acuteIllnessItems db |> List.map .personId
+            , antenatal = generatePrenatalFollowUpEntries limitDate prenatalItems db |> List.map .personId
+            , nutrition = generateNutritionFollowUpEntries limitDate nutritionItems db |> List.map .personId
+            , immunization = generateImmunizationFollowUpEntries limitDate immunizationItems db |> List.map .personId
+            , tuberculosis =
+                (fillPersonName Tuple.second db tbExisting |> Dict.keys |> List.map Tuple.second)
+                    ++ (fillPersonName identity db tbNew |> Dict.keys)
+            , hiv = generateHIVFollowUps today db residentsFollowUps |> fillPersonName Tuple.second db |> Dict.keys |> List.map Tuple.second
+            }
+
+        everyPaneListed =
+            { acuteIllness = [ aiPatient ]
+            , antenatal = [ ancPatient ]
+            , nutrition = [ nutritionChild ]
+            , immunization = [ immunizationChild ]
+            , tuberculosis = [ tbPatient ]
+            , hiv = [ hivPatient ]
+            }
+
+        dashboardCards db =
+            Dict.get healthCenterId db.followUpMeasurements
+                |> Maybe.andThen RemoteData.toMaybe
+                |> Maybe.map (getFollowUpsTotals today today db villageId)
+
+        staysListed paneName pane expected =
+            test ("In Case Management (CHW), a patient with an open follow-up stays listed in every pane however long ago their own page was opened: " ++ paneName) <|
+                \_ ->
+                    pane (panes afterCaseManagement)
+                        |> Expect.equal expected
+
+        residentsInMemory db =
+            List.filter (\id -> Dict.member id db.people) residents
+
+        -- Case Management and every patient page were left more than five
+        -- minutes ago, for a page that uses none of their data.
+        afterLeavingAll leftMsgs =
+            afterFiveMinutesOn (always []) leftMsgs store
+                |> residentsInMemory
+    in
+    describe "after a patient's own page was left more than five minutes ago"
+        [ describe "criteria"
+            [ staysListed "Acute Illness" .acuteIllness [ aiPatient ]
+            , staysListed "Antenatal" .antenatal [ ancPatient ]
+            , staysListed "Nutrition" .nutrition [ nutritionChild ]
+            , staysListed "Immunization" .immunization [ immunizationChild ]
+            , staysListed "Tuberculosis" .tuberculosis [ tbPatient ]
+            , staysListed "HIV" .hiv [ hivPatient ]
+            , test "The CHW Dashboard's Case Management cards keep counting that patient as well" <|
+                \_ ->
+                    dashboardCards afterDashboard
+                        |> Expect.equal (Just ( 1, 1, 1 ))
+            , test "Data that no open page uses is still released after five minutes, as today: the outsider's record, while Case Management is open" <|
+                \_ ->
+                    Dict.get outsider afterCaseManagement.people
+                        |> Expect.equal Nothing
+            , test "Data that no open page uses is still released after five minutes, as today: the patients' records, once Case Management is left too" <|
+                \_ ->
+                    afterLeavingAll (patientPagesMsgs ++ caseManagementPage store)
+                        |> Expect.equal []
+            ]
+        , describe "boundaries"
+            [ test "guard: with every page just shown, each pane lists its patient" <|
+                \_ ->
+                    panes store
+                        |> Expect.equal everyPaneListed
+            , test "guard: with every page just shown, the Dashboard cards count each patient" <|
+                \_ ->
+                    dashboardCards store
+                        |> Expect.equal (Just ( 1, 1, 1 ))
+            , test "boundary: every pane at once keeps its patient after five minutes" <|
+                \_ ->
+                    panes afterCaseManagement
+                        |> Expect.equal everyPaneListed
+            , test "boundary: the patients' records are released once Case Management is left, whichever page the app forgets first" <|
+                \_ ->
+                    afterLeavingAll (caseManagementPage store ++ patientPagesMsgs)
+                        |> Expect.equal []
+            , test "boundary: the outsider's participants are released too, while Case Management is open" <|
+                \_ ->
+                    Dict.get outsider afterCaseManagement.individualParticipantsByPerson
+                        |> Expect.equal Nothing
+            ]
         ]

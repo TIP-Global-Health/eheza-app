@@ -1,6 +1,8 @@
 module TestFixtures exposing
     ( NutritionAssessmentVisit
     , RewritesOutcome
+    , afterFiveMinutesOn
+    , afterReloadOn
     , emptyAcuteIllnessMeasurements
     , emptyNutritionAssessmentVisit
     , emptyNutritionMeasurements
@@ -36,6 +38,8 @@ module TestFixtures exposing
 {-| Fixtures shared by the unit-test modules (the `*/Test.elm` files).
 -}
 
+import AssocList as Dict exposing (Dict)
+import Backend.Fetch
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType)
 import Backend.Measurement.Model
     exposing
@@ -60,12 +64,14 @@ import Backend.Measurement.Model
         , WellChildMeasurements
         )
 import Backend.Measurement.Utils exposing (nutritionAssessmentToString, nutritionSignToString)
+import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
 import Backend.Person.Model exposing (Person)
 import Date
 import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (Html, div)
+import RemoteData
 import Restful.Endpoint exposing (EntityUuid, fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..), SyncInfoStatus(..))
 import Test.Html.Event as Event
@@ -570,3 +576,211 @@ sameOutsideCare first second =
         && same (.signs >> Just)
         && same .diagnoses
         && same .medications
+
+
+{-| The device's memory after a page stayed open for more than five minutes.
+
+Each page asks for its data with fetch messages. A message no page has asked
+for in five minutes goes to `Backend.Fetch.forget`. So every message of the
+pages left earlier that the open page does not ask for itself is forgotten.
+On its next rounds the app loads again, from the device, whatever the open
+page asks for and memory no longer has.
+
+`store` is everything on the device, and also what memory held before the
+five minutes, when every page had been shown.
+
+-}
+afterFiveMinutesOn : (ModelIndexedDb -> List MsgIndexedDb) -> List MsgIndexedDb -> ModelIndexedDb -> ModelIndexedDb
+afterFiveMinutesOn openPage leftPagesMsgs store =
+    let
+        stillWanted =
+            openPage store
+    in
+    List.filter (\msg -> not (List.member msg stillWanted)) leftPagesMsgs
+        |> List.foldl Backend.Fetch.forget store
+        |> loadWantedFrom store openPage fetchRounds
+
+
+{-| The device's memory after the app reloads on a page: memory starts
+empty, and only what that page asks for is loaded, round after round, until
+it asks for nothing more.
+-}
+afterReloadOn : (ModelIndexedDb -> List MsgIndexedDb) -> ModelIndexedDb -> ModelIndexedDb
+afterReloadOn openPage store =
+    loadWantedFrom store openPage fetchRounds emptyModelIndexedDb
+
+
+{-| Enough rounds for a page whose messages depend on data the previous
+round loaded (an encounter, then its participant, then the person).
+-}
+fetchRounds : Int
+fetchRounds =
+    10
+
+
+loadWantedFrom : ModelIndexedDb -> (ModelIndexedDb -> List MsgIndexedDb) -> Int -> ModelIndexedDb -> ModelIndexedDb
+loadWantedFrom store openPage rounds model =
+    let
+        toLoad =
+            openPage model
+                |> List.filter (Backend.Fetch.shouldFetch (Time.millisToPosix 0) model)
+    in
+    if rounds <= 0 || List.isEmpty toLoad then
+        model
+
+    else
+        List.foldl (loadFrom store) model toLoad
+            |> loadWantedFrom store openPage (rounds - 1)
+
+
+{-| What answering a fetch message puts in memory, taken from the device's
+`store`. Each branch writes the same part of memory as the app's handler of
+that message. A message not listed here loads nothing.
+-}
+loadFrom : ModelIndexedDb -> MsgIndexedDb -> ModelIndexedDb -> ModelIndexedDb
+loadFrom store msg model =
+    case msg of
+        FetchAcuteIllnessEncounter id ->
+            { model | acuteIllnessEncounters = copyEntries [ id ] store.acuteIllnessEncounters model.acuteIllnessEncounters }
+
+        FetchAcuteIllnessEncounters ids ->
+            { model | acuteIllnessEncounters = copyEntries ids store.acuteIllnessEncounters model.acuteIllnessEncounters }
+
+        FetchAcuteIllnessEncountersForParticipant id ->
+            { model | acuteIllnessEncountersByParticipant = copyEntries [ id ] store.acuteIllnessEncountersByParticipant model.acuteIllnessEncountersByParticipant }
+
+        FetchAcuteIllnessEncountersForParticipants ids ->
+            { model | acuteIllnessEncountersByParticipant = copyEntries ids store.acuteIllnessEncountersByParticipant model.acuteIllnessEncountersByParticipant }
+
+        FetchAcuteIllnessMeasurements id ->
+            { model | acuteIllnessMeasurements = copyEntries [ id ] store.acuteIllnessMeasurements model.acuteIllnessMeasurements }
+
+        FetchClinics ->
+            { model | clinics = store.clinics }
+
+        FetchFollowUpMeasurements id ->
+            { model | followUpMeasurements = copyEntries [ id ] store.followUpMeasurements model.followUpMeasurements }
+
+        FetchFollowUpParticipants ids ->
+            { model | people = copyEntries ids store.people model.people }
+
+        FetchHealthCenters ->
+            { model | healthCenters = store.healthCenters }
+
+        FetchHIVEncounter id ->
+            { model | hivEncounters = copyEntries [ id ] store.hivEncounters model.hivEncounters }
+
+        FetchHIVEncounters ids ->
+            { model | hivEncounters = copyEntries ids store.hivEncounters model.hivEncounters }
+
+        FetchHIVEncountersForParticipant id ->
+            { model | hivEncountersByParticipant = copyEntries [ id ] store.hivEncountersByParticipant model.hivEncountersByParticipant }
+
+        FetchHIVEncountersForParticipants ids ->
+            { model | hivEncountersByParticipant = copyEntries ids store.hivEncountersByParticipant model.hivEncountersByParticipant }
+
+        FetchHomeVisitEncountersForParticipant id ->
+            { model | homeVisitEncountersByParticipant = copyEntries [ id ] store.homeVisitEncountersByParticipant model.homeVisitEncountersByParticipant }
+
+        FetchHomeVisitEncountersForParticipants ids ->
+            { model | homeVisitEncountersByParticipant = copyEntries ids store.homeVisitEncountersByParticipant model.homeVisitEncountersByParticipant }
+
+        FetchIndividualEncounterParticipant id ->
+            { model | individualParticipants = copyEntries [ id ] store.individualParticipants model.individualParticipants }
+
+        FetchIndividualEncounterParticipants ids ->
+            { model | individualParticipants = copyEntries ids store.individualParticipants model.individualParticipants }
+
+        FetchIndividualEncounterParticipantsForPeople ids ->
+            { model | individualParticipantsByPerson = copyEntries ids store.individualParticipantsByPerson model.individualParticipantsByPerson }
+
+        FetchIndividualEncounterParticipantsForPerson id ->
+            { model | individualParticipantsByPerson = copyEntries [ id ] store.individualParticipantsByPerson model.individualParticipantsByPerson }
+
+        FetchPeople ids ->
+            { model | people = copyEntries ids store.people model.people }
+
+        FetchPeopleInVillage id ->
+            let
+                -- The residents' records are stored as people too.
+                residents =
+                    Dict.get id store.peopleInVillage
+                        |> Maybe.andThen RemoteData.toMaybe
+                        |> Maybe.map Dict.keys
+                        |> Maybe.withDefault []
+            in
+            { model
+                | peopleInVillage = copyEntries [ id ] store.peopleInVillage model.peopleInVillage
+                , people = copyEntries residents store.people model.people
+            }
+
+        FetchPerson id ->
+            { model | people = copyEntries [ id ] store.people model.people }
+
+        FetchPrenatalEncounter id ->
+            { model | prenatalEncounters = copyEntries [ id ] store.prenatalEncounters model.prenatalEncounters }
+
+        FetchPrenatalEncounters ids ->
+            { model | prenatalEncounters = copyEntries ids store.prenatalEncounters model.prenatalEncounters }
+
+        FetchPrenatalEncountersForParticipant id ->
+            { model | prenatalEncountersByParticipant = copyEntries [ id ] store.prenatalEncountersByParticipant model.prenatalEncountersByParticipant }
+
+        FetchPrenatalEncountersForParticipants ids ->
+            { model | prenatalEncountersByParticipant = copyEntries ids store.prenatalEncountersByParticipant model.prenatalEncountersByParticipant }
+
+        FetchPrenatalMeasurements id ->
+            { model | prenatalMeasurements = copyEntries [ id ] store.prenatalMeasurements model.prenatalMeasurements }
+
+        FetchRelationshipsForPerson id ->
+            { model | relationshipsByPerson = copyEntries [ id ] store.relationshipsByPerson model.relationshipsByPerson }
+
+        FetchSession id ->
+            { model | sessions = copyEntries [ id ] store.sessions model.sessions }
+
+        FetchSessionsByClinic id ->
+            { model | sessionsByClinic = copyEntries [ id ] store.sessionsByClinic model.sessionsByClinic }
+
+        FetchTuberculosisEncounter id ->
+            { model | tuberculosisEncounters = copyEntries [ id ] store.tuberculosisEncounters model.tuberculosisEncounters }
+
+        FetchTuberculosisEncounters ids ->
+            { model | tuberculosisEncounters = copyEntries ids store.tuberculosisEncounters model.tuberculosisEncounters }
+
+        FetchTuberculosisEncountersForParticipant id ->
+            { model | tuberculosisEncountersByParticipant = copyEntries [ id ] store.tuberculosisEncountersByParticipant model.tuberculosisEncountersByParticipant }
+
+        FetchTuberculosisEncountersForParticipants ids ->
+            { model | tuberculosisEncountersByParticipant = copyEntries ids store.tuberculosisEncountersByParticipant model.tuberculosisEncountersByParticipant }
+
+        FetchVillages ->
+            { model | villages = store.villages }
+
+        FetchWellChildEncounter id ->
+            { model | wellChildEncounters = copyEntries [ id ] store.wellChildEncounters model.wellChildEncounters }
+
+        FetchWellChildEncountersForParticipant id ->
+            { model | wellChildEncountersByParticipant = copyEntries [ id ] store.wellChildEncountersByParticipant model.wellChildEncountersByParticipant }
+
+        FetchWellChildEncountersForParticipants ids ->
+            { model | wellChildEncountersByParticipant = copyEntries ids store.wellChildEncountersByParticipant model.wellChildEncountersByParticipant }
+
+        FetchWellChildMeasurements id ->
+            { model | wellChildMeasurements = copyEntries [ id ] store.wellChildMeasurements model.wellChildMeasurements }
+
+        _ ->
+            model
+
+
+{-| Copy the entries of the given keys that `from` has into `into`.
+-}
+copyEntries : List k -> Dict k v -> Dict k v -> Dict k v
+copyEntries keys from into =
+    List.foldl
+        (\key accum ->
+            Dict.get key from
+                |> Maybe.map (\value -> Dict.insert key value accum)
+                |> Maybe.withDefault accum
+        )
+        into
+        keys
