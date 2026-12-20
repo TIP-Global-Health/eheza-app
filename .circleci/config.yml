@@ -133,6 +133,9 @@ jobs:
     resource_class: large
     environment:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      # The compiler starts a thread per host core, each with its own memory;
+      # match the container's 4 cores.
+      GHCRTS: "-N4"
     steps:
       - checkout
       - run:
