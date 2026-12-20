@@ -1,7 +1,7 @@
 module Pages.Prenatal.RecurrentActivity.Fetch exposing (fetch, fetchForLabsHistory)
 
 import Backend.Entities exposing (..)
-import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb)
+import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..))
 import Pages.Prenatal.Encounter.Fetch
 
 
@@ -14,5 +14,7 @@ fetch id db =
 earlier visit whose result is entered.
 -}
 fetchForLabsHistory : PrenatalEncounterId -> PrenatalEncounterId -> ModelIndexedDb -> List MsgIndexedDb
-fetchForLabsHistory _ labEncounterId db =
-    fetch labEncounterId db
+fetchForLabsHistory originEncounterId labEncounterId db =
+    -- A result entered here reports its diagnosis to today's visit, so that
+    -- visit is kept loaded too.
+    FetchPrenatalEncounter originEncounterId :: fetch labEncounterId db

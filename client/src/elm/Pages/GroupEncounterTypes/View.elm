@@ -70,36 +70,33 @@ viewContent language currentDate features healthCenterId nurseId model =
                     -- There is one clinic for each village, so, if we got village ID,
                     -- we should be able to find the ID of its clinic.
                     getVillageClinicId villageId model.indexedDb
-                        |> Maybe.map
+                        |> Maybe.andThen
                             (\clinicId ->
-                                let
-                                    clinicSessions =
-                                        Dict.get clinicId model.indexedDb.sessionsByClinic
-                                            |> Maybe.andThen RemoteData.toMaybe
-                                            |> Maybe.map Dict.toList
-                                            |> Maybe.withDefault []
-
-                                    currentDaySessionId =
-                                        List.filter (Tuple.second >> .startDate >> (==) currentDate) clinicSessions
-                                            |> List.head
-                                            |> Maybe.map Tuple.first
-                                in
-                                currentDaySessionId
+                                -- Until the clinic's sessions are loaded, we cannot
+                                -- tell whether today's session exists.
+                                Dict.get clinicId model.indexedDb.sessionsByClinic
+                                    |> Maybe.andThen RemoteData.toMaybe
                                     |> Maybe.map
-                                        (\sessionId ->
-                                            SessionPage sessionId AttendancePage
-                                                |> UserPage
-                                                |> SetActivePage
-                                        )
-                                    |> Maybe.withDefault
-                                        ({ startDate = currentDate
-                                         , endDate = Nothing
-                                         , clinicId = clinicId
-                                         , clinicType = Chw
-                                         , deleted = False
-                                         }
-                                            |> PostSession
-                                            |> MsgIndexedDb
+                                        (\clinicSessions ->
+                                            Dict.toList clinicSessions
+                                                |> List.filter (Tuple.second >> .startDate >> (==) currentDate)
+                                                |> List.head
+                                                |> Maybe.map
+                                                    (\( sessionId, _ ) ->
+                                                        SessionPage sessionId AttendancePage
+                                                            |> UserPage
+                                                            |> SetActivePage
+                                                    )
+                                                |> Maybe.withDefault
+                                                    ({ startDate = currentDate
+                                                     , endDate = Nothing
+                                                     , clinicId = clinicId
+                                                     , clinicType = Chw
+                                                     , deleted = False
+                                                     }
+                                                        |> PostSession
+                                                        |> MsgIndexedDb
+                                                    )
                                         )
                             )
                 )
