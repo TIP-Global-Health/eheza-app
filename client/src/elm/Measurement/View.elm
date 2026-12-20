@@ -852,7 +852,7 @@ viewFollowUp language currentDate zscores childId measurement offlineSession db 
             getMeasurementValueFunc measurement.current
 
         assesment =
-            generateNutritionAssessment currentDate zscores childId db offlineSession
+            generateNutritionAssessment zscores childId db offlineSession
                 |> nutritionAssessmentForBackend
 
         form_ =

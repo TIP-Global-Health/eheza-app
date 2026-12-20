@@ -240,7 +240,7 @@ viewNextStepsContent language currentDate zscores childId session db model =
                                             NextStepFollowUp ->
                                                 let
                                                     assesment =
-                                                        generateNutritionAssessment currentDate zscores childId db session.offlineSession
+                                                        generateNutritionAssessment zscores childId db session.offlineSession
                                                             |> nutritionAssessmentForBackend
 
                                                     form =

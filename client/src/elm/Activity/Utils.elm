@@ -32,8 +32,8 @@ import SyncManager.Model exposing (SiteFeature)
 import ZScore.Model
 
 
-generateNutritionAssessment : NominalDate -> ZScore.Model.Model -> PersonId -> ModelIndexedDb -> OfflineSession -> List NutritionAssessment
-generateNutritionAssessment currentDate zscores childId db offlineSession =
+generateNutritionAssessment : ZScore.Model.Model -> PersonId -> ModelIndexedDb -> OfflineSession -> List NutritionAssessment
+generateNutritionAssessment zscores childId db offlineSession =
     let
         measurements =
             LocalData.unwrap
@@ -51,7 +51,9 @@ generateNutritionAssessment currentDate zscores childId db offlineSession =
         weightValue =
             Maybe.andThen (.weight >> Maybe.map (Tuple.second >> .value >> weightValueFunc)) measurements
     in
-    Backend.NutritionEncounter.Utils.generateNutritionAssessment currentDate zscores childId muacValue nutritionValue weightValue True db
+    -- A session can stay open after its day. Assessing as of its start date
+    -- keeps the session's own weights out of the earlier visits.
+    Backend.NutritionEncounter.Utils.generateNutritionAssessment offlineSession.session.startDate zscores childId muacValue nutritionValue weightValue True db
 
 
 {-| Used for URL etc., not for display in the normal UI (since we'd translatefor that).
@@ -343,7 +345,7 @@ expectChildActivity currentDate zscores features offlineSession childId isChw db
 
         ContributingFactors ->
             mandatoryActivitiesCompleted currentDate zscores features offlineSession childId isChw db
-                && (generateNutritionAssessment currentDate zscores childId db offlineSession
+                && (generateNutritionAssessment zscores childId db offlineSession
                         |> List.isEmpty
                         |> not
                    )
@@ -394,7 +396,7 @@ nutritionAssessmentRewrites currentDate zscores features isChw sessionId childId
                 (Dict.get sessionId db.sessionRequests
                     |> Maybe.Extra.unwrap False (.saveFollowUpRequest >> isPostInFlight childId)
                 )
-                (generateNutritionAssessment currentDate zscores childId db offlineSession)
+                (generateNutritionAssessment zscores childId db offlineSession)
                 (currentMeasurement .nutrition)
                 (currentMeasurement .followUp)
 
