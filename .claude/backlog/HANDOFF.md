@@ -10,6 +10,8 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
+🛠 **Batch started 2026-12-20** (user: "Find new batch to tackle. 4 items in a batch" + a same-class check per item; B-708 kept at tier 3, user: "b-708 is t3"; batch approved, user: "yes"): #2725 B-706 + B-709 + B-330 (a page loses data after five minutes or a reload), #2726 B-246 (Completion report counts deleted encounters), #2727 B-708 + B-526 (malnutrition assessment previous weight; fix approved), #2728 B-418 (Family Planning pane misses NCD). Criteria await approval; no code yet.
+
 ✅ **MERGED 2026-12-18** (user: "merge the 4 PRs opened yesterday"), merge commits, CI green: #2719 `fe2edf8e6` (B-704, issue #2718, no QA), #2720 `ae4797a3f` (B-703, issue #2717, no QA), #2723 `155c093fe` (B-287, issue #2721, Approved by QA), #2724 `6aab39c30` (B-463, issue #2722, Approved by QA). Fix branches and `B-287-tests`, `B-463-tests`, `B-703-tests` deleted. **Before deploy:** #2719's rollbar check, already in release PR #2654. No post-deploy steps. Issues stay open until the release sweep. No open backlog PRs.
 
 🔧 **Open 2026-12-10** (from "select 1 t3 and 3 t4 items"; B-251 parked): #2680 (B-249) `0d76e152a`, #2682 (B-690) `df039a10e` and #2683 (B-625) `9b1917dca` MERGED 2026-12-13 (user: "merge all 4 prs"); their branches and `-tests` branches deleted, #2680 added to the `recalculate-stats.php` line in release PR #2654. #2681 (B-691, issue #2677) MERGED 2026-12-13 as `314ad05b1` (user: "merge #2681") after a develop merge (`63af1fe24`) and green CI; fix and `B-691-tests` branches deleted, #2681 added to the #2654 recalculate line. Side-finding B-693.
