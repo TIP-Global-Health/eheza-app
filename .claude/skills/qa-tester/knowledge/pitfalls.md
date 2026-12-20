@@ -1740,3 +1740,27 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the check "diagnosis is Uncomplicated Malaria" failed at the end of a preparation (PR #2732).
 - **Wrong conclusion:** the diagnosis was wrong.
 - **Rule:** the CHW chain ends on the progress report, which names it "Malaria Without Complications". Read the diagnosis from the server or the progress report.
+
+## Writing an expected count from a guess (met again)
+
+- **Symptom:** a hold row's first PR take checked "today's Laboratory lists the same tests as before" and failed; today's Laboratory shows only History until the earlier result is entered. The second take checked "no past diagnosis" against `(empty)`, and the server stores `none` (PR #2732, row 13).
+- **Wrong conclusion:** none; the run stopped on its own checks, but each take spent a fixture.
+- **Rule:** in a hold row, log the values and compare them with `develop`; check only the steps that reach a screen. A value the app stores is read first, never written from a guess.
+
+## A stamp left on the page by a failed command
+
+- **Symptom:** a failed command's on-screen stamp stayed on the page. The next helper's Save click was refused ("`#qa-stamp` intercepts pointer events"), and a retry toggled its danger sign off. A later video opened with the old stamp (PR #2732).
+- **Wrong conclusion:** the helper or the form is broken.
+- **Rule:** a fixed `div` outlives the command that drew it. Remove `#qa-stamp` at the top of every body, and read the form before retrying a helper that clicked part of it.
+
+## A recorded body run without its `ARG`
+
+- **Symptom:** a recorded row's stamps read "undefined build" (PR #2732, row 12's first take).
+- **Wrong conclusion:** none; the video had to be recorded again under a new name.
+- **Rule:** a body that stamps `ARG.build` needs `ARG` set on the command line. Look at one frame of each new video before posting it.
+
+## Listing a new branch as "not covered" because the run did not reach it
+
+- **Symptom:** the report review sent PR #2732 back. The diff's new "sessions still loading" outcome had no row, only a "not covered" line, and five non-test files had two hold rows.
+- **Wrong conclusion:** a branch the fixtures never hit can be declared a gap.
+- **Rule:** each outcome a diff adds gets a boundary row; hold its answer back to reach a loading state. Count hold rows against the non-test files before running the plan.

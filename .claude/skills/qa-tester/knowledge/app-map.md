@@ -147,7 +147,7 @@ flag simply does not appear.
   so "rows added by this save" is `where('localId').above(<last before>)`, which a sync that deletes rows cannot fool.
   Service-worker save failures land in `dbErrors` (`Dropped <method> <type> <uuid>: …`).
 - IndexedDB `sync` stores: `nodes` (general data only, ~36 rows), `shards` (authority data:
-  persons, relationships, measurements), `nodeChanges` / `shardChanges` (queued uploads),
+  persons, relationships, measurements, and group `session` rows with `clinic` and `scheduled_date.value`), `nodeChanges` / `shardChanges` (queued uploads),
   `authorityPhotoUploadChanges` (`{localId, photo, fileId}`, `fileId` null until the file
   uploads), `deferredPhotos`, `syncMetadata`, `statistics`.
 - The upload is a main-thread XHR to `/api/sync`, so `page.on('request')` in the driver sees
@@ -169,7 +169,7 @@ flag simply does not appear.
 - A cycle's last request is the statistics GET (`stats_cache_hash=`); acting just after it lands between two cycles.
 - **Holding a device answer** (`/sw/…`, which `route` cannot see): in the page, mark the request in `XMLHttpRequest.prototype.open` by its URL, and wrap every
   `load` listener in `addEventListener` so that a marked request's callback is queued until released. Elm adds the listener before `open`, so decide at the event.
-  The page then stays in its loading state; a reload removes the hook.
+  The page then stays in its loading state. Installed with `addInitScript` and gated on a localStorage counter, the hook survives a reload, so the first answer after it can be held.
 - Group photo pages (a child's page, the bulk Photo page): sync is held there. Opened while sync is idle, nothing is sent during the visit;
   leaving does not start a cycle, the next idle tick does (photos first). Opened while a download or photo upload is in flight, develop re-sent that stage's request about 20 times a second;
   since #2621 the request in flight finishes, its reply is saved, and nothing more goes out until the nurse leaves, when the stage requests again.
