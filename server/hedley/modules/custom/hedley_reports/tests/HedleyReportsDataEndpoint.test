@@ -203,6 +203,14 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
     $this->checkPrenatalDiagnosisMappingCoverage();
     $this->checkScoreboardBirthDateFloor($dm);
     $this->checkChildScoreboardDosesReachReportData();
+
+    // Completion report and encounters marked deleted.
+    $this->checkCompletionLeavesOutEncounterMarkedDeleted();
+    $this->checkCompletionAfterPatientMergeCountsOnlyRemainingPatient();
+    $this->checkCompletionCountsEncountersNotMarkedDeleted();
+    $this->checkCompletionLeavesOutDeletedEncountersOfEveryType();
+    $this->checkCompletionCountsEncounterWhoseDeletionIsUndone();
+    $this->checkCompletionPagingLeavesOutDeletedEncounters();
   }
 
   /**
@@ -495,6 +503,486 @@ class HedleyReportsDataEndpoint extends HedleyWebTestBase {
       else {
         $this->assertTrue(isset($mapping[$value]), "Diagnosis $value has a report code.");
       }
+    }
+  }
+
+  /**
+   * The Completion report's lists, by the bundle each one is read from.
+   *
+   * Every bundle but 'attendance' is an individual encounter, with the
+   * participant type it belongs to; an attendance is a mother's part in a
+   * group encounter (session).
+   */
+  protected function completionBundles() {
+    return [
+      'acute_illness_encounter' => ['acute_illness', 'acute-illness'],
+      'attendance' => ['nutrition_group', NULL],
+      'child_scoreboard_encounter' => ['child_scoreboard', 'child-scoreboard'],
+      'hiv_encounter' => ['hiv', 'hiv'],
+      'home_visit_encounter' => ['home_visit', 'home-visit'],
+      'ncd_encounter' => ['ncd', 'ncd'],
+      'nutrition_encounter' => ['nutrition_individual', 'nutrition'],
+      'prenatal_encounter' => ['prenatal', 'antenatal'],
+      'tuberculosis_encounter' => ['tuberculosis', 'tuberculosis'],
+      'well_child_encounter' => ['well_child', 'well-child'],
+    ];
+  }
+
+  /**
+   * Create a person for the Completion report checks.
+   */
+  protected function createCompletionPerson() {
+    $node = $this->drupalCreateNode(['type' => 'person']);
+    $wrapper = entity_metadata_wrapper('node', $node);
+    $wrapper->field_second_name->set($this->randomName());
+    $wrapper->field_gender->set('female');
+    $wrapper->field_birth_date->set(strtotime('1995-01-01'));
+    $wrapper->save();
+
+    return $node->nid;
+  }
+
+  /**
+   * Create an encounter that holds stored Completion report data.
+   *
+   * The stored data carries a label, so a check can tell which encounter a
+   * row of the report came from.
+   *
+   * @param string $bundle
+   *   One of the bundles of completionBundles().
+   * @param int $health_center
+   *   The health center the encounter is sharded to.
+   * @param string $label
+   *   The label written into the stored data.
+   * @param array $options
+   *   Optional:
+   *   - 'participant': the individual participant of an individual encounter.
+   *     A new one, of a new person, otherwise.
+   *   - 'session': the group encounter of an attendance. A new one, in a new
+   *     group of the health center, otherwise.
+   *   - 'deleted': TRUE or FALSE to store that value, or 'none' to store no
+   *     value at all. When left out, the field's default is stored.
+   *
+   * @return int
+   *   The encounter's node ID.
+   */
+  protected function createCompletionEncounter($bundle, $health_center, $label, array $options = []) {
+    $bundles = $this->completionBundles();
+    $participant_type = $bundles[$bundle][1];
+
+    $data = [
+      'completion_test_label' => $label,
+      'created' => '2026-03-04',
+      'taken_by' => 'nurse',
+      'completion' => [
+        'expected' => ['vitals', 'nutrition'],
+        'completed' => ['vitals'],
+      ],
+    ];
+
+    $node = (object) [
+      'type' => $bundle,
+      'title' => $label,
+      'status' => NODE_PUBLISHED,
+      'field_shards' => [LANGUAGE_NONE => [['target_id' => $health_center]]],
+      'field_reports_data' => [LANGUAGE_NONE => [['value' => json_encode($data)]]],
+    ];
+
+    if ($bundle == 'attendance') {
+      if (isset($options['session'])) {
+        $session = $options['session'];
+      }
+      else {
+        $session = $this->createSession($this->createClinic($health_center));
+      }
+      $node->field_session = [LANGUAGE_NONE => [['target_id' => $session]]];
+      $node->field_person = [LANGUAGE_NONE => [['target_id' => $this->createCompletionPerson()]]];
+      $node->field_attended = [LANGUAGE_NONE => [['value' => 1]]];
+      $node->field_date_measured = [LANGUAGE_NONE => [['value' => '2026-03-04 00:00:00']]];
+    }
+    else {
+      if (isset($options['participant'])) {
+        $participant = $options['participant'];
+      }
+      else {
+        $participant = $this->createIndividualParticipant($this->createCompletionPerson(), strtotime('2026-03-04'), $participant_type)->nid;
+      }
+      $node->field_individual_participant = [LANGUAGE_NONE => [['target_id' => $participant]]];
+      $node->field_scheduled_date = [
+        LANGUAGE_NONE => [
+          [
+            'value' => '2026-03-04',
+            'value2' => '2026-03-04',
+          ],
+        ],
+      ];
+    }
+
+    if (isset($options['deleted'])) {
+      $node->field_deleted = $options['deleted'] === 'none'
+        ? []
+        : [LANGUAGE_NONE => [['value' => (int) $options['deleted']]]];
+    }
+
+    node_save($node);
+
+    return $node->nid;
+  }
+
+  /**
+   * Mark a node deleted, or not, and save it, as the admin does.
+   *
+   * @param int $nid
+   *   The node ID.
+   * @param bool|null $deleted
+   *   TRUE marks it deleted, FALSE undoes that, and NULL clears the value.
+   */
+  protected function setCompletionDeleted($nid, $deleted) {
+    $node = node_load($nid, NULL, TRUE);
+    $wrapper = entity_metadata_wrapper('node', $node);
+    $wrapper->field_deleted->set($deleted);
+    $wrapper->save();
+  }
+
+  /**
+   * The stored "deleted" value of a node: TRUE, FALSE, or NULL for none.
+   */
+  protected function storedDeletedValue($nid) {
+    $value = db_select('field_data_field_deleted', 'fd')
+      ->fields('fd', ['field_deleted_value'])
+      ->condition('fd.entity_type', 'node')
+      ->condition('fd.entity_id', $nid)
+      ->execute()
+      ->fetchField();
+
+    return $value === FALSE ? NULL : (bool) $value;
+  }
+
+  /**
+   * Read the whole Completion report, page by page, as the admin page does.
+   *
+   * The page asks again from the last node ID of each answer while anything
+   * remains. A page that answers "something remains" without moving on would
+   * keep the page asking forever; that is recorded as a failure.
+   *
+   * @param int|null $health_center
+   *   The health center, or NULL for all of them.
+   * @param string $prefix
+   *   Only rows whose label starts with it are kept, leaving out content of
+   *   other checks.
+   * @param int $batch
+   *   The number of nodes per page.
+   *
+   * @return array
+   *   One entry per row: its list, its label and its data, as an array.
+   */
+  protected function completionReportRows($health_center, $prefix, $batch = 50) {
+    $rows = [];
+    $base = 0;
+    for ($request = 0; $request < 200; $request++) {
+      $result = hedley_reports_generate_completion_data_for_restful($base, $batch, $health_center);
+      foreach ((array) $result['batch'] as $bucket => $list) {
+        foreach ($list as $row) {
+          $row = json_decode(json_encode($row), TRUE);
+          if (isset($row['completion_test_label']) && strpos($row['completion_test_label'], $prefix) === 0) {
+            $rows[] = [
+              'bucket' => $bucket,
+              'label' => $row['completion_test_label'],
+              'row' => $row,
+            ];
+          }
+        }
+      }
+
+      if ($result['total_remaining'] == 0) {
+        return $rows;
+      }
+
+      if ($result['last'] <= $base) {
+        $this->fail("The Completion report answers that {$result['total_remaining']} rows remain, but does not move on from node $base.");
+        return $rows;
+      }
+      $base = $result['last'];
+    }
+
+    $this->fail('The Completion report kept answering that rows remain.');
+    return $rows;
+  }
+
+  /**
+   * The labels of the Completion report's rows, sorted, by list.
+   *
+   * A label appears once per row, so an encounter counted twice shows twice.
+   * Lists with no row of the check are left out.
+   */
+  protected function completionReportLabels($health_center, $prefix, $batch = 50) {
+    $labels = [];
+    foreach ($this->completionReportRows($health_center, $prefix, $batch) as $entry) {
+      $labels[$entry['bucket']][] = $entry['label'];
+    }
+    foreach ($labels as $bucket => $list) {
+      sort($list);
+      $labels[$bucket] = $list;
+    }
+    ksort($labels);
+
+    return $labels;
+  }
+
+  /**
+   * An encounter marked deleted is not counted in the Completion report.
+   *
+   * Two nutrition encounters of one child are both counted. Then one of them
+   * is marked deleted in the admin: the report, for its health center and for
+   * all health centers, counts only the other one.
+   *
+   * A health center whose only encounter is marked deleted answers what a
+   * health center with no data does: one empty list per encounter type.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkCompletionLeavesOutEncounterMarkedDeleted() {
+    $health_center = $this->createHealthCenter();
+    $prefix = $this->randomName() . '-';
+    $participant = $this->createIndividualParticipant($this->createCompletionPerson(), strtotime('2026-03-04'), 'nutrition')->nid;
+    $this->createCompletionEncounter('nutrition_encounter', $health_center, "{$prefix}kept", ['participant' => $participant]);
+    $deleted = $this->createCompletionEncounter('nutrition_encounter', $health_center, "{$prefix}deleted", ['participant' => $participant]);
+
+    $this->assertEqual($this->completionReportLabels($health_center, $prefix), [
+      'nutrition_individual' => ["{$prefix}deleted", "{$prefix}kept"],
+    ], 'Before either is marked deleted, both encounters are counted.');
+
+    $this->setCompletionDeleted($deleted, TRUE);
+    $this->assertIdentical($this->storedDeletedValue($deleted), TRUE, 'The encounter is stored as deleted.');
+
+    $expected = ['nutrition_individual' => ["{$prefix}kept"]];
+    $this->assertEqual($this->completionReportLabels($health_center, $prefix), $expected, 'An encounter marked deleted is not counted in the Completion report of its health center.');
+    $this->assertEqual($this->completionReportLabels(NULL, $prefix), $expected, 'An encounter marked deleted is not counted in the Completion report of all health centers.');
+
+    // A health center whose only encounter is marked deleted.
+    $emptied = $this->createHealthCenter();
+    $only = $this->createCompletionEncounter('prenatal_encounter', $emptied, "{$prefix}only");
+    $this->setCompletionDeleted($only, TRUE);
+    $result = hedley_reports_generate_completion_data_for_restful(0, 50, $emptied);
+    $batch = (array) $result['batch'];
+    ksort($batch);
+    $expected_batch = [];
+    foreach ($this->completionBundles() as $bundle_info) {
+      $expected_batch[$bundle_info[0]] = [];
+    }
+    ksort($expected_batch);
+    $this->assertIdentical($batch, $expected_batch, 'A health center whose only encounter is marked deleted answers one empty list per encounter type.');
+    $this->assertEqual($result['total_remaining'], 0, 'A health center whose only encounter is marked deleted has nothing remaining.');
+  }
+
+  /**
+   * After a patient merge, only the remaining patient's encounters count.
+   *
+   * The original and the duplicate each have a nutrition and an acute illness
+   * participation, with one encounter each. The merge moves one of the
+   * duplicate's encounters onto the original's participation, then marks the
+   * duplicate deleted; that marks the duplicate's participations deleted and,
+   * through them, the encounters still on them.
+   *
+   * The report counts the original's encounters, including the one moved to
+   * it, and none of the duplicate's deleted ones.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkCompletionAfterPatientMergeCountsOnlyRemainingPatient() {
+    $health_center = $this->createHealthCenter();
+    $prefix = $this->randomName() . '-';
+    $original = $this->createCompletionPerson();
+    $duplicate = $this->createCompletionPerson();
+    $date = strtotime('2026-03-04');
+
+    $original_nutrition = $this->createIndividualParticipant($original, $date, 'nutrition')->nid;
+    $original_illness = $this->createIndividualParticipant($original, $date, 'acute-illness')->nid;
+    $duplicate_nutrition = $this->createIndividualParticipant($duplicate, $date, 'nutrition')->nid;
+    $duplicate_illness = $this->createIndividualParticipant($duplicate, $date, 'acute-illness')->nid;
+
+    $this->createCompletionEncounter('nutrition_encounter', $health_center, "{$prefix}original-nutrition", ['participant' => $original_nutrition]);
+    $this->createCompletionEncounter('acute_illness_encounter', $health_center, "{$prefix}original-illness", ['participant' => $original_illness]);
+    $duplicate_encounters = [
+      $this->createCompletionEncounter('nutrition_encounter', $health_center, "{$prefix}duplicate-nutrition", ['participant' => $duplicate_nutrition]),
+      $this->createCompletionEncounter('acute_illness_encounter', $health_center, "{$prefix}duplicate-illness", ['participant' => $duplicate_illness]),
+    ];
+    $moved = $this->createCompletionEncounter('nutrition_encounter', $health_center, "{$prefix}moved-to-original", ['participant' => $duplicate_nutrition]);
+
+    // The merge: one encounter moves to the original, then the duplicate is
+    // marked deleted.
+    $wrapper = entity_metadata_wrapper('node', node_load($moved, NULL, TRUE));
+    $wrapper->field_individual_participant->set($original_nutrition);
+    $wrapper->save();
+    $this->setCompletionDeleted($duplicate, TRUE);
+
+    foreach ($duplicate_encounters as $nid) {
+      $this->assertIdentical($this->storedDeletedValue($nid), TRUE, "The duplicate's encounter $nid is stored as deleted after the merge.");
+    }
+    $this->assertNotIdentical($this->storedDeletedValue($moved), TRUE, 'The encounter moved to the original is not stored as deleted.');
+
+    $this->assertEqual($this->completionReportLabels($health_center, $prefix), [
+      'acute_illness' => ["{$prefix}original-illness"],
+      'nutrition_individual' => ["{$prefix}moved-to-original", "{$prefix}original-nutrition"],
+    ], "After a patient merge, the duplicate's deleted encounters are not counted; the remaining patient's encounters are.");
+  }
+
+  /**
+   * Encounters that are not marked deleted are counted as today.
+   *
+   * Three shapes mean "not deleted": the field's default, an explicit "no",
+   * and no stored value at all (content that predates the field). Each is
+   * counted once, and its row is the stored data, unchanged.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkCompletionCountsEncountersNotMarkedDeleted() {
+    $health_center = $this->createHealthCenter();
+    $prefix = $this->randomName() . '-';
+    $default = $this->createCompletionEncounter('well_child_encounter', $health_center, "{$prefix}default");
+    $no = $this->createCompletionEncounter('well_child_encounter', $health_center, "{$prefix}no", ['deleted' => FALSE]);
+    $none = $this->createCompletionEncounter('well_child_encounter', $health_center, "{$prefix}none", ['deleted' => 'none']);
+    $attendance = $this->createCompletionEncounter('attendance', $health_center, "{$prefix}attendance-none", ['deleted' => 'none']);
+
+    $this->assertNotIdentical($this->storedDeletedValue($default), TRUE, 'The encounter left at the default is not stored as deleted.');
+    $this->assertIdentical($this->storedDeletedValue($no), FALSE, 'The encounter stored as not deleted holds "no".');
+    $this->assertIdentical($this->storedDeletedValue($none), NULL, 'The encounter with no stored value holds none.');
+    $this->assertIdentical($this->storedDeletedValue($attendance), NULL, 'The attendance with no stored value holds none.');
+
+    $this->assertEqual($this->completionReportLabels($health_center, $prefix), [
+      'nutrition_group' => ["{$prefix}attendance-none"],
+      'well_child' => ["{$prefix}default", "{$prefix}no", "{$prefix}none"],
+    ], 'Encounters that are not marked deleted are counted, once each: at the default, stored as "no", or with no stored value.');
+
+    $nids = [
+      "{$prefix}attendance-none" => $attendance,
+      "{$prefix}default" => $default,
+      "{$prefix}no" => $no,
+      "{$prefix}none" => $none,
+    ];
+    foreach ($this->completionReportRows($health_center, $prefix) as $entry) {
+      $node = node_load($nids[$entry['label']], NULL, TRUE);
+      $stored = json_decode($node->field_reports_data[LANGUAGE_NONE][0]['value'], TRUE);
+      $this->assertEqual($entry['row'], $stored, "The row of {$entry['label']} is the encounter's stored data, unchanged.");
+    }
+  }
+
+  /**
+   * Encounters marked deleted are left out for every type in the report.
+   *
+   * For each individual encounter type, and for the attendance of a group
+   * encounter, one encounter is marked deleted and one is not: each list
+   * holds only the one not marked deleted.
+   *
+   * Marking a group encounter (session) deleted marks its attendances deleted
+   * too, and those are not counted either.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkCompletionLeavesOutDeletedEncountersOfEveryType() {
+    $health_center = $this->createHealthCenter();
+    $prefix = $this->randomName() . '-';
+    foreach (array_keys($this->completionBundles()) as $bundle) {
+      $this->createCompletionEncounter($bundle, $health_center, "{$prefix}{$bundle}-kept");
+      $deleted = $this->createCompletionEncounter($bundle, $health_center, "{$prefix}{$bundle}-deleted");
+      $this->setCompletionDeleted($deleted, TRUE);
+    }
+
+    $labels = $this->completionReportLabels($health_center, $prefix);
+    foreach ($this->completionBundles() as $bundle => $bundle_info) {
+      $bucket = $bundle_info[0];
+      $this->assertEqual(isset($labels[$bucket]) ? $labels[$bucket] : [], ["{$prefix}{$bundle}-kept"], "A $bundle marked deleted is not counted in the Completion report; the one not marked deleted is.");
+    }
+
+    // A group encounter marked deleted, with the attendance of one mother.
+    $group_health_center = $this->createHealthCenter();
+    $clinic = $this->createClinic($group_health_center);
+    $kept_session = $this->createSession($clinic);
+    $deleted_session = $this->createSession($clinic);
+    $this->createCompletionEncounter('attendance', $group_health_center, "{$prefix}session-kept", ['session' => $kept_session]);
+    $attendance = $this->createCompletionEncounter('attendance', $group_health_center, "{$prefix}session-deleted", ['session' => $deleted_session]);
+    $this->setCompletionDeleted($deleted_session, TRUE);
+    $this->assertIdentical($this->storedDeletedValue($attendance), TRUE, 'Marking the group encounter deleted marks its attendance deleted.');
+
+    $this->assertEqual($this->completionReportLabels($group_health_center, $prefix), [
+      'nutrition_group' => ["{$prefix}session-kept"],
+    ], 'The attendance of a group encounter marked deleted is not counted.');
+  }
+
+  /**
+   * An encounter whose deletion is undone is counted again.
+   *
+   * Three prenatal encounters are marked deleted. The deletion of one is
+   * undone by storing "no", and of another by clearing the value; both are
+   * counted again. The third stays deleted and stays out.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkCompletionCountsEncounterWhoseDeletionIsUndone() {
+    $health_center = $this->createHealthCenter();
+    $prefix = $this->randomName() . '-';
+    $participant = $this->createIndividualParticipant($this->createCompletionPerson(), strtotime('2026-03-04'), 'antenatal')->nid;
+    $undone = $this->createCompletionEncounter('prenatal_encounter', $health_center, "{$prefix}undone", ['participant' => $participant]);
+    $cleared = $this->createCompletionEncounter('prenatal_encounter', $health_center, "{$prefix}cleared", ['participant' => $participant]);
+    $still = $this->createCompletionEncounter('prenatal_encounter', $health_center, "{$prefix}still-deleted", ['participant' => $participant]);
+    foreach ([$undone, $cleared, $still] as $nid) {
+      $this->setCompletionDeleted($nid, TRUE);
+    }
+
+    $this->setCompletionDeleted($undone, FALSE);
+    $this->setCompletionDeleted($cleared, NULL);
+    $this->assertIdentical($this->storedDeletedValue($undone), FALSE, 'The undone encounter holds "no".');
+    $this->assertIdentical($this->storedDeletedValue($cleared), NULL, 'The cleared encounter holds no value.');
+
+    $labels = $this->completionReportLabels($health_center, $prefix);
+    $counted = isset($labels['prenatal']) ? $labels['prenatal'] : [];
+    $this->assertEqual(array_values(array_intersect($counted, ["{$prefix}cleared", "{$prefix}undone"])), ["{$prefix}cleared", "{$prefix}undone"], 'An encounter whose deletion is undone is counted again, once: undone by storing "no", or by clearing the value.');
+    $this->assertFalse(in_array("{$prefix}still-deleted", $counted), 'An encounter whose deletion is not undone stays out of the Completion report.');
+  }
+
+  /**
+   * Reading the report page by page leaves out deleted encounters.
+   *
+   * The admin page reads the report a page at a time. Encounters marked
+   * deleted come first, between and last, some pages hold only deleted ones,
+   * and types are mixed. Whatever the page size, the page reads every
+   * encounter not marked deleted once, none marked deleted, and stops.
+   *
+   * Called from testReportsDataAccess() to share its install.
+   */
+  protected function checkCompletionPagingLeavesOutDeletedEncounters() {
+    $health_center = $this->createHealthCenter();
+    $prefix = $this->randomName() . '-';
+    $sequence = [
+      ['nutrition_encounter', TRUE],
+      ['nutrition_encounter', TRUE],
+      ['prenatal_encounter', FALSE],
+      ['attendance', TRUE],
+      ['attendance', TRUE],
+      ['attendance', TRUE],
+      ['attendance', FALSE],
+      ['ncd_encounter', TRUE],
+      ['prenatal_encounter', FALSE],
+      ['hiv_encounter', TRUE],
+      ['hiv_encounter', TRUE],
+    ];
+    $bundles = $this->completionBundles();
+    $expected = [];
+    foreach ($sequence as $index => $item) {
+      list($bundle, $deleted) = $item;
+      $label = sprintf('%s%02d-%s', $prefix, $index, $deleted ? 'deleted' : 'kept');
+      $nid = $this->createCompletionEncounter($bundle, $health_center, $label);
+      if ($deleted) {
+        $this->setCompletionDeleted($nid, TRUE);
+      }
+      else {
+        $expected[$bundles[$bundle][0]][] = $label;
+      }
+    }
+    ksort($expected);
+
+    foreach ([1, 2, 3, 50] as $batch) {
+      $this->assertEqual($this->completionReportLabels($health_center, $prefix, $batch), $expected, "Read $batch at a time, the Completion report counts each encounter not marked deleted once, and none marked deleted.");
     }
   }
 
