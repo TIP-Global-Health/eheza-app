@@ -710,6 +710,7 @@ B-709	3	READY	LOW			104	Prenatal lab history: today's visit is not kept loaded w
 B-710	3	READY	MED-LOW		2731	104	Malnutrition assessment: an edited group-session weight moves to the day it was edited, so it is compared as the wrong v
 B-711	3	READY	LOW			105	Nutrition assessment (individual Nutrition encounter and Well Child, CHW): when "unable to take" on Weight or Height is 
 B-712	4	READY	LOW			105	Dashboard › Child Wellness › Immunization donut: for a past month it counts children born after that month, and each of 
+B-713	4	READY	LOW			106	Login: the health centre / village picker shows no button when the login screen stands in for another page, so the nurse
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
