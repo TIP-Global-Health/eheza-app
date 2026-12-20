@@ -2,18 +2,21 @@ module Pages.PatientRecord.Utils exposing (familyPlanningEntries)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
 import Backend.Measurement.Model exposing (FamilyPlanningSign)
 import Backend.Model exposing (ModelIndexedDb)
+import Backend.NutritionEncounter.Utils exposing (getNCDEncountersForParticipant)
+import Backend.Utils exposing (resolveIndividualParticipantsForPerson)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
-import Maybe.Extra
 import Pages.Prenatal.Encounter.Utils exposing (getPrenatalEncountersForParticipantDesc)
 import RemoteData
 import Utils.NominalDate exposing (sortTuplesByDateDesc)
 
 
 {-| The rows of the adult Family Planning pane: the date each method was
-recorded, and the methods, newest first.
+recorded at a group session, an antenatal or an NCD encounter, and the methods,
+newest first.
 -}
 familyPlanningEntries : PersonId -> List IndividualEncounterParticipantId -> ModelIndexedDb -> List ( NominalDate, EverySet FamilyPlanningSign )
 familyPlanningEntries personId prenatalParticipantsIds db =
@@ -26,24 +29,28 @@ familyPlanningEntries personId prenatalParticipantsIds db =
                 |> List.map prepareEntryData
 
         prenatalFamilyPlannings =
-            List.map
+            List.concatMap (getPrenatalEncountersForParticipantDesc db >> List.map Tuple.first)
+                prenatalParticipantsIds
+                |> encounterFamilyPlannings db.prenatalMeasurements
+
+        ncdFamilyPlannings =
+            resolveIndividualParticipantsForPerson personId NCDEncounter db
+                |> List.concatMap (getNCDEncountersForParticipant db >> List.map Tuple.first)
+                |> encounterFamilyPlannings db.ncdMeasurements
+
+        encounterFamilyPlannings measurementsByEncounter =
+            List.filterMap
                 (\encounterId ->
-                    Dict.get encounterId db.prenatalMeasurements
+                    Dict.get encounterId measurementsByEncounter
                         |> Maybe.andThen RemoteData.toMaybe
-                        |> Maybe.map .familyPlanning
+                        |> Maybe.andThen .familyPlanning
                 )
-                prenatalEncountersIds
-                |> Maybe.Extra.values
-                |> Maybe.Extra.values
-                |> List.map (Tuple.second >> prepareEntryData)
+                >> List.map (Tuple.second >> prepareEntryData)
 
         prepareEntryData familyPlanning =
             ( familyPlanning.dateMeasured, familyPlanning.value )
-
-        prenatalEncountersIds =
-            List.concatMap (getPrenatalEncountersForParticipantDesc db >> List.map Tuple.first)
-                prenatalParticipantsIds
     in
     groupFamilyPlannings
         ++ prenatalFamilyPlannings
+        ++ ncdFamilyPlannings
         |> List.sortWith sortTuplesByDateDesc
