@@ -1,6 +1,10 @@
 module TestFixtures exposing
-    ( NutritionAssessmentVisit
+    ( ChildWeight
+    , NutritionAssessmentVisit
     , RewritesOutcome
+    , WeightPlace(..)
+    , childWeight
+    , dbWithChildWeights
     , emptyAcuteIllnessMeasurements
     , emptyNutritionAssessmentVisit
     , emptyNutritionMeasurements
@@ -12,6 +16,7 @@ module TestFixtures exposing
     , followUpRecordId
     , followUpRewritten
     , labsEntry
+    , linearWeightForAgeZScores
     , outsideCareMembers
     , rewritesOutcome
     , sameListMembers
@@ -36,7 +41,9 @@ module TestFixtures exposing
 {-| Fixtures shared by the unit-test modules (the `*/Test.elm` files).
 -}
 
-import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType)
+import AssocList as Dict
+import Backend.Entities exposing (PersonId)
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType(..))
 import Backend.Measurement.Model
     exposing
         ( AcuteIllnessMeasurements
@@ -57,21 +64,29 @@ import Backend.Measurement.Model
         , TuberculosisMeasurements
         , UrineDipstickTestValue
         , VitalsValue
+        , WeightInKg(..)
         , WellChildMeasurements
+        , emptyChildMeasurementList
         )
 import Backend.Measurement.Utils exposing (nutritionAssessmentToString, nutritionSignToString)
+import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
+import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..), emptyNutritionEncounter)
 import Backend.Person.Model exposing (Person)
+import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
 import Date
 import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (Html, div)
+import RemoteData
 import Restful.Endpoint exposing (EntityUuid, fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..), SyncInfoStatus(..))
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, containing, tag, text)
 import Time
+import Utils.AllDict as AllDict
+import ZScore.Model exposing (Days(..), Kilograms(..), Months(..))
 
 
 {-| An adult person. Everything except birthDate/gender is defaulted/empty.
@@ -570,3 +585,174 @@ sameOutsideCare first second =
         && same (.signs >> Just)
         && same .diagnoses
         && same .medications
+
+
+{-| Where one of a child's weights was taken.
+-}
+type WeightPlace
+    = GroupSessionWeight
+    | NutritionEncounterWeight
+    | WellChildEncounterWeight
+
+
+{-| One weight in a child's history. `visit` names the encounter, or the
+group session, it was taken at, and must be unique. `visitDate` is the day of
+that visit (the encounter's start date), and `savedOn` the day the weight was
+saved: the same day, unless the weight was edited later.
+-}
+type alias ChildWeight =
+    { place : WeightPlace
+    , visit : String
+    , visitDate : NominalDate
+    , savedOn : NominalDate
+    , kilograms : Float
+    }
+
+
+{-| A weight saved on the day of its visit.
+-}
+childWeight : WeightPlace -> String -> NominalDate -> Float -> ChildWeight
+childWeight place visit visitDate kilograms =
+    { place = place
+    , visit = visit
+    , visitDate = visitDate
+    , savedOn = visitDate
+    , kilograms = kilograms
+    }
+
+
+{-| A `ModelIndexedDb` holding the child, with one Nutrition participant and
+one Well Child participant, and every weight in `weights` stored the way the
+app stores it: individual weights on their own encounter (named by `visit`),
+group weights in the child's group measurements.
+-}
+dbWithChildWeights : PersonId -> Person -> List ChildWeight -> ModelIndexedDb
+dbWithChildWeights childId child weights =
+    let
+        nutritionParticipantId =
+            toEntityUuid "nutrition-participant"
+
+        wellChildParticipantId =
+            toEntityUuid "well-child-participant"
+
+        participantStartDate =
+            Maybe.withDefault (Date.fromCalendarDate 2000 Time.Jan 1) child.birthDate
+
+        participant encounterType =
+            let
+                emptyParticipant =
+                    testParticipant participantStartDate encounterType
+            in
+            { emptyParticipant | person = childId }
+
+        participants =
+            [ ( nutritionParticipantId, participant NutritionEncounter )
+            , ( wellChildParticipantId, participant WellChildEncounter )
+            ]
+
+        weightsAt place =
+            List.filter (.place >> (==) place) weights
+
+        nutritionWeights =
+            weightsAt NutritionEncounterWeight
+
+        wellChildWeights =
+            weightsAt WellChildEncounterWeight
+
+        groupWeights =
+            weightsAt GroupSessionWeight
+
+        nutritionEncounters =
+            List.map
+                (\weight ->
+                    ( toEntityUuid weight.visit
+                    , emptyNutritionEncounter nutritionParticipantId weight.visitDate NutritionEncounterNurse Nothing
+                    )
+                )
+                nutritionWeights
+
+        wellChildEncounters =
+            List.map
+                (\weight ->
+                    ( toEntityUuid weight.visit
+                    , emptyWellChildEncounter wellChildParticipantId weight.visitDate PediatricCare Nothing
+                    )
+                )
+                wellChildWeights
+
+        measurementsOf weightsList withWeight =
+            weightsList
+                |> List.map
+                    (\weight ->
+                        ( toEntityUuid weight.visit
+                        , RemoteData.Success (withWeight (childWeightMeasurement childId weight))
+                        )
+                    )
+                |> Dict.fromList
+
+        successes =
+            List.map (Tuple.mapSecond RemoteData.Success) >> Dict.fromList
+    in
+    { emptyModelIndexedDb
+        | people = Dict.singleton childId (RemoteData.Success child)
+        , individualParticipantsByPerson = Dict.singleton childId (RemoteData.Success (Dict.fromList participants))
+        , individualParticipants = successes participants
+        , nutritionEncounters = successes nutritionEncounters
+        , nutritionEncountersByParticipant =
+            Dict.singleton nutritionParticipantId (RemoteData.Success (Dict.fromList nutritionEncounters))
+        , nutritionMeasurements =
+            measurementsOf nutritionWeights (\weight -> { emptyNutritionMeasurements | weight = Just weight })
+        , wellChildEncounters = successes wellChildEncounters
+        , wellChildEncountersByParticipant =
+            Dict.singleton wellChildParticipantId (RemoteData.Success (Dict.fromList wellChildEncounters))
+        , wellChildMeasurements =
+            measurementsOf wellChildWeights (\weight -> { emptyWellChildMeasurements | weight = Just weight })
+        , childMeasurements =
+            Dict.singleton childId
+                (RemoteData.Success
+                    { emptyChildMeasurementList
+                        | weights =
+                            groupWeights
+                                |> List.map (childWeightMeasurement childId)
+                                |> Dict.fromList
+                    }
+                )
+    }
+
+
+childWeightMeasurement : PersonId -> ChildWeight -> ( EntityUuid id, Measurement (EntityUuid encounter) WeightInKg )
+childWeightMeasurement childId weight =
+    ( toEntityUuid ("weight-" ++ weight.visit)
+    , { dateMeasured = weight.savedOn
+      , nurse = Nothing
+      , healthCenter = Nothing
+      , participantId = childId
+      , deleted = False
+      , encounterId = Just (toEntityUuid weight.visit)
+      , value = WeightInKg weight.kilograms
+      }
+    )
+
+
+{-| Weight-for-age tables in which the z-score is the weight in kg minus 10,
+at every age and for both genders: 7.5 kg is moderate underweight (-2.5),
+8.5 kg is normal (-1.5) and 6.5 kg is severe underweight (-3.5).
+-}
+linearWeightForAgeZScores : ZScore.Model.Model
+linearWeightForAgeZScores =
+    let
+        entry =
+            { l = 1, m = Kilograms 10, s = 0.1 }
+
+        table =
+            { byDay = AllDict.empty (\(Days days) -> days)
+            , byMonth =
+                List.range 0 240
+                    |> List.map (\months -> ( Months months, entry ))
+                    |> AllDict.fromList (\(Months months) -> months)
+            }
+
+        emptyModel =
+            ZScore.Model.emptyModel
+    in
+    { emptyModel | weightForAge = RemoteData.Success { male = table, female = table } }

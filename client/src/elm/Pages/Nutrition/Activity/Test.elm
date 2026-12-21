@@ -24,7 +24,8 @@ import Gizra.NominalDate exposing (NominalDate)
 import Measurement.Model exposing (RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyWeightForm)
 import Pages.Nutrition.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.Nutrition.Activity.Update exposing (update)
-import Pages.Nutrition.Activity.Utils exposing (nutritionAssessmentRewrites)
+import Pages.Nutrition.Activity.Utils exposing (generateNutritionAssessment, nutritionAssessmentRewrites)
+import Pages.Nutrition.Encounter.Utils exposing (generateAssembledData)
 import Pages.Page exposing (Page(..), UserPage(..))
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
@@ -32,10 +33,14 @@ import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
 import TestFixtures
     exposing
-        ( emptyNutritionAssessmentVisit
+        ( WeightPlace(..)
+        , childWeight
+        , dbWithChildWeights
+        , emptyNutritionAssessmentVisit
         , emptyNutritionMeasurements
         , followUpRecordId
         , followUpRewritten
+        , linearWeightForAgeZScores
         , rewritesOutcome
         , signsRecordId
         , signsRewritten
@@ -56,6 +61,7 @@ all =
         [ measurementOutOfRangeTests
         , notTakenAfterReloadTests
         , nutritionAssessmentRewritesTests
+        , olderEncounterAssessmentTests
         ]
 
 
@@ -944,4 +950,68 @@ nutritionAssessmentRewritesTests =
                 in
                 rewrites after
                     |> Expect.equal Nothing
+        ]
+
+
+{-| The assessment of a Nutrition encounter that started on an earlier day,
+whose weight is saved again today (June 1 2020). The encounter started on
+April 1. Its assessment is made as of April 1: it is compared with the visits
+before April 1, never with the May 1 visit that came after it, and the child's
+age is the age on April 1.
+
+With `linearWeightForAgeZScores` the z-score is the weight minus 10: 7.5 kg is
+moderate underweight, 8.5 kg normal.
+
+-}
+olderEncounterAssessmentTests : Test
+olderEncounterAssessmentTests =
+    let
+        today =
+            Date.fromCalendarDate 2020 Jun 1
+
+        april1 =
+            Date.fromCalendarDate 2020 Apr 1
+
+        editedEncounter =
+            "encounter-april-1"
+
+        -- The weight of the April 1 encounter, saved again today.
+        editedWeight kilograms =
+            let
+                weight =
+                    childWeight NutritionEncounterWeight editedEncounter april1 kilograms
+            in
+            { weight | savedOn = today }
+
+        assessEditedEncounter child kilograms otherWeights =
+            let
+                db =
+                    dbWithChildWeights childId child (editedWeight kilograms :: otherWeights)
+            in
+            generateAssembledData (toEntityUuid editedEncounter) db
+                |> RemoteData.toMaybe
+                |> Maybe.map (generateNutritionAssessment linearWeightForAgeZScores db)
+    in
+    describe "A weight edited on an older Nutrition encounter"
+        [ -- A 12-month-old: March 1 was moderate, May 1 normal.
+          test "A weight edited on an older Nutrition encounter is compared with the visits before that encounter" <|
+            \_ ->
+                assessEditedEncounter (testChild (Date.fromCalendarDate 2019 Jun 1))
+                    7.5
+                    [ childWeight NutritionEncounterWeight "encounter-march-1" (Date.fromCalendarDate 2020 Mar 1) 7.5
+                    , childWeight NutritionEncounterWeight "encounter-may-1" (Date.fromCalendarDate 2020 May 1) 8.5
+                    ]
+                    |> Maybe.map (List.member AssesmentUnderweightModerate)
+                    |> Expect.equal (Just True)
+        , -- Born November 1 2019: 5 months old on April 1, 7 months old
+          -- today. Under 6 months a moderate weight alone is moderate
+          -- underweight; from 6 months it needs a moderate earlier visit,
+          -- and there is none.
+          test "A weight edited on an older Nutrition encounter is assessed with the child's age taken on that encounter's day" <|
+            \_ ->
+                assessEditedEncounter (testChild (Date.fromCalendarDate 2019 Nov 1))
+                    7.5
+                    []
+                    |> Maybe.map (List.member AssesmentUnderweightModerate)
+                    |> Expect.equal (Just True)
         ]

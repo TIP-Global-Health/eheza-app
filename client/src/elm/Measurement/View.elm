@@ -126,7 +126,7 @@ viewChild language currentDate site isChw ( childId, child ) activity measuremen
             viewContributingFactors language (mapMeasurementData .contributingFactors measurements) model.contributingFactorsForm
 
         FollowUp ->
-            viewFollowUp language currentDate zscores childId (mapMeasurementData .followUp measurements) session.offlineSession db model.followUpForm
+            viewFollowUp language zscores childId (mapMeasurementData .followUp measurements) session.offlineSession db model.followUpForm
 
         Activity.Model.HealthEducation ->
             viewHealthEducation language (mapMeasurementData .healthEducation measurements) model.healthEducationForm
@@ -835,7 +835,6 @@ contributingFactorsFormInputsAndTasks language setContributingFactorsSignMsg for
 
 viewFollowUp :
     Language
-    -> NominalDate
     -> ZScore.Model.Model
     -> PersonId
     -> MeasurementData (Maybe ( FollowUpId, FollowUp ))
@@ -843,7 +842,7 @@ viewFollowUp :
     -> ModelIndexedDb
     -> NutritionFollowUpForm
     -> Html MsgChild
-viewFollowUp language currentDate zscores childId measurement offlineSession db form =
+viewFollowUp language zscores childId measurement offlineSession db form =
     let
         existingId =
             Maybe.map Tuple.first measurement.current
@@ -852,7 +851,7 @@ viewFollowUp language currentDate zscores childId measurement offlineSession db 
             getMeasurementValueFunc measurement.current
 
         assesment =
-            generateNutritionAssessment currentDate zscores childId db offlineSession
+            generateNutritionAssessment zscores childId db offlineSession
                 |> nutritionAssessmentForBackend
 
         form_ =

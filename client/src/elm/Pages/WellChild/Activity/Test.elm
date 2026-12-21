@@ -45,6 +45,7 @@ import Pages.WellChild.Activity.Utils
         , generateASAPImmunisationDate
         , generateNextDateForImmunisationVisit
         , generateNextVisitDates
+        , generateNutritionAssessment
         , immunisationTasksCompletedFromTotal
         , nextVisitFormWithDefault
         , pregnancySummaryFormWithDefault
@@ -56,6 +57,7 @@ import Pages.WellChild.Activity.Utils
         , resolvePreviousMaybeValue
         , toPregnancySummaryValueWithDefault
         )
+import Pages.WellChild.Encounter.Utils
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..))
@@ -64,13 +66,17 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, text)
 import TestFixtures
     exposing
-        ( emptyNutritionAssessmentVisit
+        ( WeightPlace(..)
+        , childWeight
+        , dbWithChildWeights
+        , emptyNutritionAssessmentVisit
         , emptyWellChildMeasurements
         , expectDoseInHistory
         , expectSaveEnabled
         , expectYesAnswerSends
         , followUpRecordId
         , followUpRewritten
+        , linearWeightForAgeZScores
         , rewritesOutcome
         , signsRecordId
         , signsRewritten
@@ -110,6 +116,7 @@ all =
         , doseFallingDueTodayTests
         , nextVisitAfterCorrectionTests
         , nutritionAssessmentRewritesTests
+        , wellChildAssessedAsTodayTests
         ]
 
 
@@ -2674,4 +2681,43 @@ nutritionAssessmentRewritesTests =
             \_ ->
                 rewrites { edemaFirstSaved | weight = Nothing }
                     |> Expect.equal Nothing
+        ]
+
+
+{-| A Well Child encounter's nutrition assessment is made as of today, also
+for an encounter that started on an earlier day. Today is June 1 2020; the
+encounter started on April 1. The child, born November 1 2019, was 5 months
+old on April 1 and is 7 months old today.
+
+With `linearWeightForAgeZScores` the z-score is the weight minus 10: 7.5 kg is
+moderate underweight. Under 6 months a moderate weight alone is moderate
+underweight. From 6 months it needs a moderate earlier visit, and a Well
+Child encounter does not compare with earlier visits.
+
+-}
+wellChildAssessedAsTodayTests : Test
+wellChildAssessedAsTodayTests =
+    describe "Well Child encounters are assessed as today"
+        [ test "Well Child encounters are assessed as today: the child's age is taken today for an encounter started on an earlier day" <|
+            \_ ->
+                let
+                    childId =
+                        toEntityUuid "child"
+
+                    encounter =
+                        "well-child-encounter"
+
+                    -- The Well Child encounter of April 1, weighing 7.5 kg.
+                    db =
+                        dbWithChildWeights childId
+                            (testChild (Date.fromCalendarDate 2019 Time.Nov 1))
+                            [ childWeight WellChildEncounterWeight encounter (Date.fromCalendarDate 2020 Time.Apr 1) 7.5 ]
+                in
+                Pages.WellChild.Encounter.Utils.generateAssembledData SiteRwanda (toEntityUuid encounter) db
+                    |> RemoteData.toMaybe
+                    |> Maybe.map
+                        (generateNutritionAssessment (Date.fromCalendarDate 2020 Time.Jun 1) linearWeightForAgeZScores db
+                            >> List.member AssesmentUnderweightModerate
+                        )
+                    |> Expect.equal (Just False)
         ]
