@@ -782,6 +782,10 @@ flag simply does not appear.
 - The step is asked only while the child has no NCDA from any host (Child Scorecard, Nutrition, Well Child, group). Marking
   the saved NCDA node `field_deleted` 1 and syncing asks it again, so one fixture child serves several hosts.
 - Nutrition NCDA (nurse at the health centre) opens behind a "proceed?" modal and has no Nutrition Assessment step.
+- NCDA at the health centre (Nutrition, Well Child, group) does not ask FBF or "is Ongera being consumed"; Child Scorecard asks all five
+  Yes/No pairs. A follow-up shows only under main Yes. Server nodes `child_scoreboard_ncda`, `nutrition_ncda`, `well_child_ncda`, `group_ncda`, field `field_ncda_signs`.
+- Group NCDA has no step tray: Save moves step by step and the last step saves. Reopen it from the child's Completed tab, where it stays on screen after saving.
+- Head circumference is stored in `well_child_head_circumference`: `field_head_circumference` (0 when not taken) and `field_measurement_notes` (`not-taken` / `none`).
 - An activity with several tabs stays under To Do until every tab is saved.
 - Well Child Nutrition Assessment: Height / MUAC / Nutrition / Weight tabs, each with its own
   Save; the Rwanda ranges are printed above the inputs (height 25–250 cm, MUAC 5–99 cm,
@@ -848,6 +852,7 @@ flag simply does not appear.
   one `.entry` per illness with a diagnosis — "<diagnosis> / ONGOING|RESOLVED / DD/MM/YYYY" — or
   "No matches found". An illness without a diagnosis is not listed. An entry's forward icon opens the progress report of the illness's
   latest encounter, never an earlier one.
+- A child's record has a Child Scorecard tab: `.table-row` rows with `.activity` and `.months` groups (pregnancy 1-9 | 0-5 | 6-24); cells are `span.green` v or `span.red` x.
 - A child's record opens the Standard Pediatric Report; its Active Diagnosis lists the illness as `.entry.diagnosis` ("Simple Cold and CoughOngoing15/12/2026"), whose `.icon-forward` opens the same report.
 - Acute Illness report Physical Exam pane: `.pane.physical-exam` table, `th` classes `date`, `body-temperature`, `respiratory-rate`, `muac`; marks are `span.alert red|orange`; a "Not taken" cell has no class.
   Since #2714 each row is judged by the age at its visit, and the MUAC column shows while any visit was under 5 (an older visit's cell empty). Develop judged every row by today's age.

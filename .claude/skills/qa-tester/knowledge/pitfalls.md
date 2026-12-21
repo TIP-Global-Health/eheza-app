@@ -1782,3 +1782,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a develop control "report shows only zeros" failed on a Demographics report that was all zeros (PR #2739).
 - **Wrong conclusion:** develop still shows figures for an empty range.
 - **Rule:** row labels hold digits ("0 - 1M", "2Y - 5Y"). Count only lines that are a bare number or percentage.
+
+## Matching a scorecard row's whole text for "v"
+
+- **Symptom:** a check that every Child Scorecard row has no "v" failed, while each cell read x (PR #2742, test 11).
+- **Wrong conclusion:** the PR still ticks the rows.
+- **Rule:** row labels hold the letter ("Provide", "VUP"). Read the cells only: `span.green` / `span.red` inside `.months`.
+
+## Reading a develop commit in the version label as the PR head
+
+- **Symptom:** with the PR overlaid, the label read `29e0255c0`, a short hash that looked like the PR's (PR #2742).
+- **Wrong conclusion:** the browser runs the PR's build, or a wrong one.
+- **Rule:** the label names `develop`'s commit at the last pull. Check the build by a name the PR adds in the loaded `Main.js`.
+
+## A group form's Save pressed after its last step
+
+- **Symptom:** one reopened group NCDA save left four identical revisions on the server (PR #2742, test 5).
+- **Wrong conclusion:** the app saves the form several times.
+- **Rule:** reopened from the child's Completed tab, the group form stays on screen after its last step saves, so a script looping on Save saves again. Stop at the last step.
