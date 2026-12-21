@@ -1,9 +1,10 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue, PrenatalMeasurements)
 import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, weightValueFunc)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
+import Backend.PrenatalEncounter.Utils exposing (lmpToEDDDate)
 import Date
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffDays)
@@ -45,6 +46,22 @@ gestationalAgeCountedTo currentDate participant =
 
     else
         participant.dateConcluded
+
+
+{-| The report's due date decides whether the pregnancy expired. The stored one
+can differ: saving Pregnancy Dating after an ultrasound overwrites it.
+-}
+gestationalAgeCountedToOnReport : NominalDate -> AssembledData -> Maybe NominalDate
+gestationalAgeCountedToOnReport currentDate assembled =
+    let
+        participant =
+            assembled.participant
+    in
+    gestationalAgeCountedTo currentDate
+        { participant
+            | eddDate =
+                Maybe.Extra.or (Maybe.map lmpToEDDDate assembled.globalLmpDate) participant.eddDate
+        }
 
 
 {-| The medicines the progress report lists as treatment for a saved Outside

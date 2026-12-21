@@ -96,7 +96,7 @@ import Pages.Prenatal.ProgressReport.Svg
         , viewWeightGainForEGA
         , viewWeightGainForEGAHealthyStart
         )
-import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
 import Pages.Prenatal.Utils
@@ -598,7 +598,7 @@ viewHeaderPane language currentDate globalLmpValue assembled =
         ega =
             Maybe.map2 (\lmpDate countedTo -> generateEGAWeeksDaysLabel language <| diffDays lmpDate countedTo)
                 assembled.globalLmpDate
-                (gestationalAgeCountedTo currentDate assembled.participant)
+                (gestationalAgeCountedToOnReport currentDate assembled)
                 |> Maybe.withDefault "----"
 
         obstetricHistoryValue =
@@ -1506,7 +1506,7 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
                                     (\lmpDate ->
                                         let
                                             gestationalAgeDate =
-                                                gestationalAgeCountedTo currentDate assembled.participant
+                                                gestationalAgeCountedToOnReport currentDate assembled
                                                     |> Maybe.withDefault currentDate
 
                                             currentWeek =

@@ -1462,6 +1462,20 @@ finishedPregnancyTest =
                     gestationalAgeCountedTo (pregnancyDay 1895) { pregnancyWithoutOutcome | eddDate = Nothing }
                         |> Expect.equal Nothing
             ]
+        , describe "The due date shown on the report decides whether the pregnancy expired."
+            -- The report shows a due date on day 280. The one stored on the
+            -- pregnancy differs, as Pregnancy Dating was saved after an ultrasound.
+            [ test "shown due date four weeks past, stored one over three months past: the header shows 44 Weeks, 0 Days" <|
+                \_ ->
+                    reportOf Cephalic { pregnancyWithoutOutcome | eddDate = Just (pregnancyDay 210) }
+                        |> headerOn 308
+                        |> headerShows "ega" "44 Weeks, 0 Days"
+            , test "shown due date over three months past, stored one three weeks past: the header shows ----" <|
+                \_ ->
+                    reportOf Cephalic { pregnancyWithoutOutcome | eddDate = Just (pregnancyDay 350) }
+                        |> headerOn 373
+                        |> headerShows "ega" "----"
+            ]
         , describe "An ongoing pregnancy still counts up to today."
             [ test "opened at 35 weeks and 5 days: the header shows 35 Weeks, 5 Days" <|
                 \_ ->
