@@ -1077,6 +1077,12 @@ flag simply does not appear.
   (`individual.nutrition`); well-child ones are `date|…|`. Expected report counts can be worked out from these.
 - Other reports need a start and end date before they render (`h.reports.setDateRange`). Download CSV fires a
   Playwright `download` event (`page.waitForEvent('download')`).
+  The end date's calendar starts at the start date: earlier days, the previous month's tail included, are `td.date-selector--disabled`.
+  Each tap in a calendar sets the date at once; only its SAVE closes it, and the report is not drawn while it is open.
+  At a health-centre scope an incomplete range shows only the note "The selected scope may contain a large number of patients…".
+  Locally the report data stopped at November 2026 (2026-12-21): December ranges read zeros until `generate-data-for-all.php` runs.
+- Village scope opens directly at `/admin/reports/statistical-queries/demographics/Amajyaruguru/Gakenke/Coko/Mbirima/Akanduga`; its Nutrition report
+  is computed on the page, while the Nyange Health Center scope's reads "prepared overnight, and is not ready yet" until large datasets are built.
 - Admin pages lay out 960 px+ wide: at the driver's 820 px the right columns of the 12-month tables are cut off.
   `page.setViewportSize({ width: 1280, height: 1000 })` shows them, in the video too.
 - A server-only PR (module, compiled `hedley_general/js/elm-main.js`, `elm.css`) is live once the files are

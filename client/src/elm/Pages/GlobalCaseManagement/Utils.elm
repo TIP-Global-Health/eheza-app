@@ -21,6 +21,8 @@ import Backend.Utils exposing (hivManagementEnabled, resolveIndividualParticipan
 import Date exposing (Unit(..))
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffDays)
+import List.Extra
+import Maybe.Extra
 import Measurement.Utils exposing (allVaccineTypesByGender)
 import Pages.AcuteIllness.Participant.Utils exposing (isAcuteIllnessActive)
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, CaseManagementFilter(..), EncounterStartedToday(..), FollowUpDueOption(..), FollowUpPatients, HIVFollowUpItem, ImmunizationFollowUpItem, NutritionFollowUpItem, PrenatalFollowUpItem, TuberculosisFollowUpItem)
@@ -313,8 +315,7 @@ filterFollowUpsOfChasedChildren : NominalDate -> Site -> ModelIndexedDb -> Dict 
 filterFollowUpsOfChasedChildren currentDate site db =
     Dict.filter
         (\personId _ ->
-            Dict.get personId db.people
-                |> Maybe.andThen RemoteData.toMaybe
+            findLoadedPerson db personId
                 |> Maybe.map (expectImmunizationFollowUp currentDate site)
                 |> Maybe.withDefault True
         )
@@ -558,12 +559,26 @@ fillPersonName keyToPersonIdFunc db =
     Dict.toList
         >> List.filterMap
             (\( k, v ) ->
-                Dict.get (keyToPersonIdFunc k) db.people
-                    |> Maybe.andThen RemoteData.toMaybe
+                findLoadedPerson db (keyToPersonIdFunc k)
                     |> Maybe.map (\person -> ( k, { v | personName = person.name } ))
             )
         >> List.sortBy (Tuple.second >> .personName)
         >> Dict.fromList
+
+
+{-| The person's own record, or else their entry in a loaded village's
+residents, which stays loaded while Case Management asks for it.
+-}
+findLoadedPerson : ModelIndexedDb -> PersonId -> Maybe Person
+findLoadedPerson db personId =
+    Dict.get personId db.people
+        |> Maybe.andThen RemoteData.toMaybe
+        |> Maybe.Extra.orElseLazy
+            (\_ ->
+                Dict.values db.peopleInVillage
+                    |> List.filterMap RemoteData.toMaybe
+                    |> List.Extra.findMap (Dict.get personId)
+            )
 
 
 generateAcuteIllnessEncounters : FollowUpMeasurements -> EverySet AcuteIllnessEncounterId
