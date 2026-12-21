@@ -16,3 +16,4 @@ and how many of its findings the re-test confirmed.
 | #2732 | 2026-12-20 | approved | none (re-test report; notes only: Syphilis, Hepatitis B and blood group could be named under "not covered"; row 11's starting session set up off video; row 12 opens with a leftover overlay) | — |
 | #2739 | 2026-12-21 | approved | none (notes only: test 4's month change moves the selection from 15 Dec to 15 Nov before 10 is tapped; tests 1–2 open on a leftover frame) | — |
 | #2742 | 2026-12-21 | incomplete | 1. No row checks the admin aggregated NCDA scoreboard (`hedley_ncda.module` reads the five follow-up signs), which the issue names as the second place the wrong answer shows; the report lists it as not covered, with no recorded decision to leave it out | |
+| #2740 | 2026-12-21 | approved | none (notes only: postpartum route not run; icon boundary, same-day outcome and CHW view rest on unit tests; develop runs unrecorded) | — |
