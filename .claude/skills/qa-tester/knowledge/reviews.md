@@ -17,3 +17,4 @@ and how many of its findings the re-test confirmed.
 | #2739 | 2026-12-21 | approved | none (notes only: test 4's month change moves the selection from 15 Dec to 15 Nov before 10 is tapped; tests 1–2 open on a leftover frame) | — |
 | #2742 | 2026-12-21 | incomplete | 1. No row checks the admin aggregated NCDA scoreboard (`hedley_ncda.module` reads the five follow-up signs), which the issue names as the second place the wrong answer shows; the report lists it as not covered, with no recorded decision to leave it out | |
 | #2740 | 2026-12-21 | approved | none (notes only: postpartum route not run; icon boundary, same-day outcome and CHW view rest on unit tests; develop runs unrecorded) | — |
+| #2741 | 2026-12-21 | incomplete | 1. Rows 7 and 8 ("nothing more after three doses") dated dose 3 only 20 days before the test day, so dose 4 was not yet due and the empty form (0/0) cannot tell three doses from four; row 8 is the only check of a dose on day 14 | |
