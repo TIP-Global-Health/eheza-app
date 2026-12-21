@@ -1,4 +1,4 @@
-module Pages.Utils exposing (calculatePercentage, dateSelectorDefault, generateReportsHeaderImage, launchDate, viewBackendData, viewCustomLabel, viewCustomSelectListInput, viewGeoLocationSelectListInput, viewLoadDataButton, viewMenuActionButton, viewSelectListInput, viewYearSelector, wrapSelectListInput)
+module Pages.Utils exposing (calculatePercentage, dateSelectorDefault, generateReportsHeaderImage, launchDate, limitDateForStartDate, viewBackendData, viewCustomLabel, viewCustomSelectListInput, viewGeoLocationSelectListInput, viewLoadDataButton, viewMenuActionButton, viewSelectListInput, viewYearSelector, wrapSelectListInput)
 
 import App.Types exposing (Language)
 import Backend.Entities exposing (toEntityId)
@@ -34,6 +34,18 @@ already picked, or the selector's default when nothing was picked yet.
 dateSelectorDefault : Maybe NominalDate -> Maybe (DateSelectorConfig msg) -> Maybe NominalDate
 dateSelectorDefault selectedDate state =
     Maybe.Extra.or selectedDate (Maybe.andThen .dateDefault state)
+
+
+{-| The report's end date, cleared when it is before the start date.
+-}
+limitDateForStartDate : Maybe NominalDate -> Maybe NominalDate -> Maybe NominalDate
+limitDateForStartDate startDate limitDate =
+    Maybe.Extra.filter
+        (\limit ->
+            Maybe.map (\start -> Date.compare start limit /= GT) startDate
+                |> Maybe.withDefault True
+        )
+        limitDate
 
 
 viewBackendData : Maybe (Result Json.Decode.Error a) -> (a -> Html msg) -> Html msg
