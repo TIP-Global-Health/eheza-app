@@ -3252,6 +3252,9 @@ function hedley_reports_generate_completion_data_for_restful($from_nid, $batch, 
       ->condition('n.status', NODE_PUBLISHED)
       ->condition('n.nid', $from_nid, '>')
       ->isNotNull('fr.field_reports_data_value');
+    // An encounter marked deleted keeps its stored report data, so it is
+    // left out here.
+    hedley_general_apply_exclude_deleted($q);
     if (!empty($health_center)) {
       $alias = $q->innerJoin('field_data_field_shards', 'fs',
         "%alias.entity_id = n.nid AND %alias.entity_type = 'node' AND %alias.deleted = 0");

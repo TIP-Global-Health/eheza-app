@@ -42,8 +42,8 @@ import Translate.Model exposing (Language(..))
 import ZScore.Model
 
 
-generateNutritionAssessment : NominalDate -> ZScore.Model.Model -> ModelIndexedDb -> AssembledData -> List NutritionAssessment
-generateNutritionAssessment currentDate zscores db assembled =
+generateNutritionAssessment : ZScore.Model.Model -> ModelIndexedDb -> AssembledData -> List NutritionAssessment
+generateNutritionAssessment zscores db assembled =
     let
         measurements =
             assembled.measurements
@@ -63,7 +63,9 @@ generateNutritionAssessment currentDate zscores db assembled =
                 )
                 measurements.weight
     in
-    Backend.NutritionEncounter.Utils.generateNutritionAssessment currentDate zscores assembled.participant.person muacValue nutritionValue weightValue True db
+    -- Assessed as of the encounter's day, so an older encounter is not compared
+    -- with visits that came after it.
+    Backend.NutritionEncounter.Utils.generateNutritionAssessment assembled.encounter.startDate zscores assembled.participant.person muacValue nutritionValue weightValue True db
 
 
 expectActivity : NominalDate -> ZScore.Model.Model -> EverySet SiteFeature -> Bool -> AssembledData -> ModelIndexedDb -> NutritionActivity -> Bool
@@ -82,7 +84,7 @@ expectActivity currentDate zscores features isChw assembled db activity =
         NextSteps ->
             if mandatoryActivitiesCompleted currentDate zscores features isChw assembled db then
                 -- Any assesment require sending to HC.
-                generateNutritionAssessment currentDate zscores db assembled
+                generateNutritionAssessment zscores db assembled
                     |> List.isEmpty
                     |> not
 
@@ -150,7 +152,7 @@ nutritionAssessmentRewrites currentDate zscores features isChw db assembled =
                 (Dict.get assembled.id db.nutritionEncounterRequests
                     |> Maybe.Extra.unwrap False (.saveFollowUp >> RemoteData.isLoading)
                 )
-                (generateNutritionAssessment currentDate zscores db assembled)
+                (generateNutritionAssessment zscores db assembled)
                 assembled.measurements.nutrition
                 assembled.measurements.followUp
 

@@ -105,8 +105,11 @@ flag simply does not appear.
 - A CHW's participant search, and the CHW's Participant Directory, list only people living in the chosen village. A nurse's registration
   puts a woman in Birambo, so a woman both roles must open is registered by the CHW: Akanduga
   belongs to Nyange, where the nurse finds her.
-- Group sessions: a CHW opens straight onto Attendance; a nurse goes Clinical → Group
+- Group sessions: a CHW goes Clinical → Group Encounter to "Begin a new encounter" (`#group-encounter-types/`,
+  `div.page-encounter-types`). Its `button.encounter-type` "Child Nutrition" opens today's session's Attendance (`div.page-attendance`,
+  `#session/<uuid>/…`), creating the session when the village's group (Akanduga CHW group, clinic nid 141) has none today. A nurse goes Clinical → Group
   Encounter → programme → group.
+- A "no session today" fixture: set `field_deleted` 1 (with `node_save`) on the group's `session` nodes dated today, then sync and reload.
 - Education Session (CHW): every tap on Clinical → Group Encounter → Health Education creates a new session; leaving by the back arrows leaves it open.
   After the topics, Attendance lists the village's adults (`.participants-list .item .content .header`) behind "Display all participants" or the name
   filter (`input[placeholder="Enter participant name here"]`, "No matches found"). Server: `education_session`, `field_participating_patients`.
@@ -144,7 +147,7 @@ flag simply does not appear.
   so "rows added by this save" is `where('localId').above(<last before>)`, which a sync that deletes rows cannot fool.
   Service-worker save failures land in `dbErrors` (`Dropped <method> <type> <uuid>: …`).
 - IndexedDB `sync` stores: `nodes` (general data only, ~36 rows), `shards` (authority data:
-  persons, relationships, measurements), `nodeChanges` / `shardChanges` (queued uploads),
+  persons, relationships, measurements, and group `session` rows with `clinic` and `scheduled_date.value`), `nodeChanges` / `shardChanges` (queued uploads),
   `authorityPhotoUploadChanges` (`{localId, photo, fileId}`, `fileId` null until the file
   uploads), `deferredPhotos`, `syncMetadata`, `statistics`.
 - The upload is a main-thread XHR to `/api/sync`, so `page.on('request')` in the driver sees
@@ -166,7 +169,7 @@ flag simply does not appear.
 - A cycle's last request is the statistics GET (`stats_cache_hash=`); acting just after it lands between two cycles.
 - **Holding a device answer** (`/sw/…`, which `route` cannot see): in the page, mark the request in `XMLHttpRequest.prototype.open` by its URL, and wrap every
   `load` listener in `addEventListener` so that a marked request's callback is queued until released. Elm adds the listener before `open`, so decide at the event.
-  The page then stays in its loading state; a reload removes the hook.
+  The page then stays in its loading state. Installed with `addInitScript` and gated on a localStorage counter, the hook survives a reload, so the first answer after it can be held.
 - Group photo pages (a child's page, the bulk Photo page): sync is held there. Opened while sync is idle, nothing is sent during the visit;
   leaving does not start a cycle, the next idle tick does (photos first). Opened while a download or photo upload is in flight, develop re-sent that stage's request about 20 times a second;
   since #2621 the request in flight finishes, its reply is saved, and nothing more goes out until the nurse leaves, when the stage requests again.
@@ -828,6 +831,8 @@ flag simply does not appear.
 - A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter.
 - `ul.links-head` (attendance, participants, activities icons) is on the Attendance, Participants and Activities pages only, not on a child's or mother's page: press `.link-back` first.
 - Attendance row: `.item` with the mother's name; `.icon-checked-in` (checked in, tap to check out) or `.link-check-in` (not checked in). The mother leaves Participants when checked out.
+- Fail one device read in the page: an init script that wraps `XMLHttpRequest.prototype.addEventListener` and, for a matching URL
+  (`/sw/nodes/session?clinic=`), calls the request's `error` listeners in place of its `load` one, gated by a localStorage counter.
 - Hold or fail a group save without the server: wrap `XMLHttpRequest.prototype.send` in the page for POST/PATCH `/sw/nodes/<type>` (those go through the service worker, so `page.route` misses them); `client/e2e/group-session-save-button.spec.ts` has `installSaveControls`.
 - Registering a mother and child for a group session (`createMotherOnAttendancePage` + `addChildToMother`) takes about 15 s and reloads the page.
 - The child-data load for one child requests `/sw/nodes/pregnancy-by-newborn/<child uuid>` (`context.on('request')` sees it).
@@ -846,6 +851,12 @@ flag simply does not appear.
 - A child's record opens the Standard Pediatric Report; its Active Diagnosis lists the illness as `.entry.diagnosis` ("Simple Cold and CoughOngoing15/12/2026"), whose `.icon-forward` opens the same report.
 - Acute Illness report Physical Exam pane: `.pane.physical-exam` table, `th` classes `date`, `body-temperature`, `respiratory-rate`, `muac`; marks are `span.alert red|orange`; a "Not taken" cell has no class.
   Since #2714 each row is judged by the age at its visit, and the MUAC column shows while any visit was under 5 (an older visit's cell empty). Develop judged every row by today's age.
+- An adult's filters are `div.ui.segment.filters button`: Acute Illness / Antenatal Care / Family Planning (women only) / Group Education / Demographics. The selected pane is the second `.pane` on the page.
+- Family Planning pane (`.pane.family-planning`): `.entry.family-planning` rows with `.date` and `.signs` (methods joined in the record's own order, not tap order), newest first.
+  Sources: group session mother Family Planning, antenatal (first nurse or postpartum visit) and, since #2729, NCD visits (asked of women aged 13–49). Develop leaves NCD out.
+- Opening an adult's record after a reload asks the device for `individual_participant`, `mother-measurements`, `education_session`, `relationship`, `person`, and prenatal encounters and measurements;
+  since #2729 also `ncd_encounter` once and `ncd-measurements` per NCD visit. A demo woman without visits: 7 requests.
+- Visits on several days for one woman, no backdating: the every-call `qaDateOffset` clock (The QA driver); an NCD or antenatal visit left open on an earlier tablet day does not block a new one, and each record carries its tablet day.
 
 ## Case Management
 
@@ -856,7 +867,9 @@ flag simply does not appear.
   `#prenatal-recurrent-activity/<uuid>/laboratory`: Partner HIV / HIV / Syphilis - RPR /
   Hepatitis B / Malaria / Blood Group / Urine Dipstick / Hemoglobin / Random Blood Sugar.
 - Pane filter buttons are `div.ui.segment.filters button`; an entry's tap target is
-  `div.icon-forward`.
+  `div.icon-forward`. Entries are `.follow-up-entry`; the list does not move with the mouse wheel, so use `scrollIntoViewIfNeeded()`.
+- CHW panes and the Dashboard's Case Management cards and Malaria "Currently in Care" name each patient from loaded person data. A
+  patient's own page is reached from the Participant Directory (`#person/<uuid>/directory`); leaving it starts that record's five-minute release.
 - **Nurse after the lab technician**: once every ordered test is answered, the nurse's ANC Labs entry opens a
   "LAB RESULTS" page (`div.page-report.clinical`: patient info, a results table, REVIEW & ACCEPT), not the diagnoses
   (`openLabsResultsReviewFromCaseManagement`). "Review & Accept" opens the recurrent encounter; its Reports tab has the diagnoses.

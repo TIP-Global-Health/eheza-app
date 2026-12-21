@@ -1704,3 +1704,63 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a `sleep 150` and a 34 × 5 s loop each passed the Bash call's default 120 s and moved to the background (PR #2724 re-test).
 - **Wrong conclusion:** none; but each cost a background task.
 - **Rule:** the same pit as "A foreground wait on a background chain". Set the call's `timeout` and keep each wait under it (`sleep 110` with `timeout: 118000`).
+
+## Expecting a list of methods in the order they were ticked
+
+- **Symptom:** test 1's first take failed: "IUD, Condoms" expected, the pane read "Condoms, IUD" (PR #2729).
+- **Wrong conclusion:** the pane shows the wrong methods.
+- **Rule:** a multi-choice record is a set; the pane joins it in the set's own order, not the tap order. Compare the methods sorted, or read the order from develop first.
+
+## `require` in a driver command body
+
+- **Symptom:** a hold reader failed at its last line with "require is not defined"; its return value was lost, though its logs and video were kept (PR #2729, develop control).
+- **Wrong conclusion:** the reading failed and must be run again.
+- **Rule:** the body runs as an ES module function: use `(await import('node:fs'))`, as with `node:child_process`. Log each reading as it is made, so a failure at the end loses nothing.
+
+## A video that runs ahead of its moments on a still screen
+
+- **Symptom:** frames at the logged second showed the next screen, 2–3 s later: the main menu instead of the Laboratory tabs, a Case Management list scrolled back to the top (PR #2732).
+- **Wrong conclusion:** the check passed on a screen the video never shows, or holding 3 s after a check is enough.
+- **Rule:** keep something moving while recording: a 100 ms ticker in a corner kept the video within 0.1 s of the moments. Add it again after every reload. Read the frame at every listed moment, and leave out moments whose frame does not match.
+
+## The page clock left moved on after a row
+
+- **Symptom:** three group rows ran with the app clock 6.5 min ahead, left from the five-minute row before them (PR #2732).
+- **Wrong conclusion:** none here, as the day stayed the same; near midnight it would change "today".
+- **Rule:** `localStorage.qaDateOffset` outlives the row. Set it back to 0 at the end of every row that moves it.
+
+## Showing a patient absent from a Case Management pane
+
+- **Symptom:** the develop control's "not listed" frames showed only the top of the list; the mouse wheel did not move it (PR #2732).
+- **Wrong conclusion:** a frame of the pane proves the absence.
+- **Rule:** scroll the last `.follow-up-entry` into view with `scrollIntoViewIfNeeded()`, hold, then check. Say in the label that the list is at its last entry.
+
+## Expecting the CHW acute-illness chain to end on the encounter page
+
+- **Symptom:** the check "diagnosis is Uncomplicated Malaria" failed at the end of a preparation (PR #2732).
+- **Wrong conclusion:** the diagnosis was wrong.
+- **Rule:** the CHW chain ends on the progress report, which names it "Malaria Without Complications". Read the diagnosis from the server or the progress report.
+
+## Writing an expected count from a guess (met again)
+
+- **Symptom:** a hold row's first PR take checked "today's Laboratory lists the same tests as before" and failed; today's Laboratory shows only History until the earlier result is entered. The second take checked "no past diagnosis" against `(empty)`, and the server stores `none` (PR #2732, row 13).
+- **Wrong conclusion:** none; the run stopped on its own checks, but each take spent a fixture.
+- **Rule:** in a hold row, log the values and compare them with `develop`; check only the steps that reach a screen. A value the app stores is read first, never written from a guess.
+
+## A stamp left on the page by a failed command
+
+- **Symptom:** a failed command's on-screen stamp stayed on the page. The next helper's Save click was refused ("`#qa-stamp` intercepts pointer events"), and a retry toggled its danger sign off. A later video opened with the old stamp (PR #2732).
+- **Wrong conclusion:** the helper or the form is broken.
+- **Rule:** a fixed `div` outlives the command that drew it. Remove `#qa-stamp` at the top of every body, and read the form before retrying a helper that clicked part of it.
+
+## A recorded body run without its `ARG`
+
+- **Symptom:** a recorded row's stamps read "undefined build" (PR #2732, row 12's first take).
+- **Wrong conclusion:** none; the video had to be recorded again under a new name.
+- **Rule:** a body that stamps `ARG.build` needs `ARG` set on the command line. Look at one frame of each new video before posting it.
+
+## Listing a new branch as "not covered" because the run did not reach it
+
+- **Symptom:** the report review sent PR #2732 back. The diff's new "sessions still loading" outcome had no row, only a "not covered" line, and five non-test files had two hold rows.
+- **Wrong conclusion:** a branch the fixtures never hit can be declared a gap.
+- **Rule:** each outcome a diff adds gets a boundary row; hold its answer back to reach a loading state. Count hold rows against the non-test files before running the plan.
