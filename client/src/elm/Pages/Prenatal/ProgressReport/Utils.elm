@@ -1,5 +1,6 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue, PrenatalMeasurements)
 import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, weightValueFunc)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
@@ -31,6 +32,13 @@ thumbnailDimensions =
     { width = 120
     , height = 120
     }
+
+
+{-| The day up to which the report counts the pregnancy's gestational age.
+-}
+gestationalAgeCountedTo : NominalDate -> IndividualEncounterParticipant -> Maybe NominalDate
+gestationalAgeCountedTo currentDate _ =
+    Just currentDate
 
 
 {-| The medicines the progress report lists as treatment for a saved Outside
