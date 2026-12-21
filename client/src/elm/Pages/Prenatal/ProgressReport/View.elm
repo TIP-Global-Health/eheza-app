@@ -1498,10 +1498,6 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
                 dueDateInfo =
                     if trimester == ThirdTrimester then
                         let
-                            gestationalAgeDate =
-                                gestationalAgeCountedTo currentDate assembled.participant
-                                    |> Maybe.withDefault currentDate
-
                             -- At 36 weeks and after and if Cephalic condition is present, the head of the icon
                             -- should face upwards, with no Cephalic condition, it should face downward.
                             -- Before 36 weeks the heads should face upward.
@@ -1509,6 +1505,10 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
                                 Maybe.map
                                     (\lmpDate ->
                                         let
+                                            gestationalAgeDate =
+                                                gestationalAgeCountedTo currentDate assembled.participant
+                                                    |> Maybe.withDefault currentDate
+
                                             currentWeek =
                                                 diffDays lmpDate gestationalAgeDate // 7
                                         in
