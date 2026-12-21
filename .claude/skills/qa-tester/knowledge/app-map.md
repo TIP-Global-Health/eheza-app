@@ -196,6 +196,7 @@ flag simply does not appear.
 - Participant search: type in `input.search-input`; each result is `.item.participant-view`.
   The mode is the `.search-by` radio pair (Name / National ID); switching clears the box. The count is
   `.results-summary` ("There is 1 participant that matches your search."), the results `.participants-list .item`.
+  In the Participant Directory (`#persons/directory`) `.participants-list .item` matched nothing (PR #2740): pick the row as `.item.participant-view` with the name.
   Results land about a second after the last key (debounce plus the device query). National ID matches the start of the ID.
 - Search results and Participant Directory rows open through their `span.action-icon.forward`;
   the row itself is not clickable. The edit pencil (`span.action-icon.edit`) is on the person
@@ -574,6 +575,8 @@ flag simply does not appear.
   visit on one day and reopen it later. Subsequent Antenatal reopens an open nurse visit from any earlier day.
 - Progress report panes: chronic hypertension and diabetes are under `.medical-diagnosis`; gestational hypertension
   ("Pregnancy-induced hypertension"), gestational diabetes and preeclampsia under `.obstetric-diagnosis`.
+- Progress report header: `.header-pane .edd .value` and `.ega .value`; Patient Progress baby icon `img[src="assets/images/icon-baby-due-date.png"]`, class `rotate` = drawn head down, beside `.due-date-label`.
+  Since #2740 the header EGA counts to the conclusion date of a pregnancy with an outcome, and reads "----" once the report's due date is 92+ days past; develop counts to today.
 - An ended visit's progress report: Participant Directory → `span.patient-record` → `.pane.progress-reports` button
   Antenatal Care → `.entry.antenatal .icon-forward` (one row per pregnancy). It writes nothing. Opened by a CHW, the report leaves out the
   pregnancy's last encounter, so its Medication History shows only earlier nurse visits.
@@ -861,6 +864,9 @@ flag simply does not appear.
   Sources: group session mother Family Planning, antenatal (first nurse or postpartum visit) and, since #2729, NCD visits (asked of women aged 13–49). Develop leaves NCD out.
 - Opening an adult's record after a reload asks the device for `individual_participant`, `mother-measurements`, `education_session`, `relationship`, `person`, and prenatal encounters and measurements;
   since #2729 also `ncd_encounter` once and `ncd-measurements` per NCD visit. A demo woman without visits: 7 requests.
+- Antenatal pane (`.pane.antenatal .entry.antenatal`) reads "<pregnancy start> OPEN|CONCLUDED <conclusion or --/--/---->". Start and status come from the pregnancy's STORED due date
+  (`isPregnancyActive`), not the report's LMP. An ended-pregnancy fixture: visit on a page clock N days back (Dating, exam), `backdatePrenatalEncounter(name, N)`, sync, clock later, Record Pregnancy Outcome
+  with `h.common.setDate(page, date, '.form-input.date')` (the picker reaches 3 months back; the LMP picker 12 months) — the helper only concludes today.
 - Visits on several days for one woman, no backdating: the every-call `qaDateOffset` clock (The QA driver); an NCD or antenatal visit left open on an earlier tablet day does not block a new one, and each record carries its tablet day.
 
 ## Case Management

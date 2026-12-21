@@ -1800,3 +1800,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** one reopened group NCDA save left four identical revisions on the server (PR #2742, test 5).
 - **Wrong conclusion:** the app saves the form several times.
 - **Rule:** reopened from the child's Completed tab, the group form stays on screen after its last step saves, so a script looping on Save saves again. Stop at the last step.
+
+## Writing an EGA label from a guess
+
+- **Symptom:** test 3's first recording stopped on its own check: expected "37 Weeks, 1 Day", the report read "37 Weeks, 1 day" (PR #2740, re-recorded on a new woman).
+- **Wrong conclusion:** none; but the recorded visit was spent.
+- **Rule:** the EGA label writes one day as "1 day" and other counts as "N Days" ("53 Weeks, 0 Days"). Take an expected label from an unrecorded reading, not from memory.
