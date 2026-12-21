@@ -1,7 +1,10 @@
 module Measurement.Test exposing (all)
 
+import Activity.Model
+import App.Model
 import AssocList as Dict
 import Backend.ChildScoreboardEncounter.Model exposing (emptyChildScoreboardEncounter)
+import Backend.Clinic.Model exposing (ClinicType(..))
 import Backend.Entities exposing (IndividualEncounterParticipantId, PersonId)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..), emptyIndividualEncounterParticipant)
 import Backend.Measurement.Model
@@ -21,6 +24,7 @@ import Backend.Measurement.Model
         , MedicalCondition(..)
         , MuacInCm(..)
         , NCDASign(..)
+        , NCDAValue
         , NutritionAssessment(..)
         , NutritionFeedingSign(..)
         , NutritionSupplementType(..)
@@ -32,6 +36,7 @@ import Backend.Measurement.Model
         , ReasonForNonReferral(..)
         , ReasonForNotProvidingHealthEducation(..)
         , ReasonForNotTaking(..)
+        , ReceiveOption(..)
         , ReferralFacility(..)
         , SendToHCSign(..)
         , SendToHCValue
@@ -46,17 +51,22 @@ import Backend.Measurement.Model
         , WeightInGrm(..)
         , WeightInKg(..)
         , WellChildVaccineType(..)
+        , emptyChildMeasurements
         )
 import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
+import Backend.NutritionEncounter.Model
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Backend.PrenatalEncounter.Utils exposing (lmpToEDDDate)
+import Backend.Session.Model exposing (EditableSession)
+import Backend.WellChildEncounter.Model
 import Date exposing (Date, Unit(..))
 import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (Html, div)
 import Html.Attributes
+import LocalData exposing (LocalData(..))
 import Measurement.Model exposing (ModelChild, MsgChild(..), NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), OutMsgChild(..), OutsideCareForm, OutsideCareStep(..), RangedMeasurement(..), emptyCreatinineResultForm, emptyHIVTestForm, emptyHIVTestUniversalForm, emptyHealthEducationForm, emptyHeightForm, emptyHepatitisBTestForm, emptyLiverFunctionResultForm, emptyMalariaResultForm, emptyMalariaTestForm, emptyModelChild, emptyNCDAData, emptyNCDAForm, emptyNutritionFeedingForm, emptyOngoingTreatmentReviewForm, emptyOutsideCareForm, emptyPartnerHIVResultForm, emptyPartnerHIVTestForm, emptyPregnancyTestForm, emptyRandomBloodSugarTestUniversalForm, emptySendToHCForm)
 import Measurement.Update exposing (updateChild)
 import Measurement.Utils
@@ -118,7 +128,7 @@ import Measurement.Utils
         , toSendToHCValueWithDefault
         , treatmentReviewInputsAndTasks
         )
-import Measurement.View exposing (healthEducationFormInputsAndTasks, nutritionFeedingInputsAndTasks, sendToFacilityInputsAndTasks, viewColorAlertIndication, viewNCDAContent)
+import Measurement.View exposing (healthEducationFormInputsAndTasks, nutritionFeedingInputsAndTasks, sendToFacilityInputsAndTasks, viewChild, viewColorAlertIndication, viewNCDAContent)
 import Pages.ChildScoreboard.Activity.Model as ChildScoreboardActivity
 import Pages.ChildScoreboard.Activity.Update as ChildScoreboardActivityUpdate
 import Pages.NCD.Activity.Utils
@@ -135,10 +145,11 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event exposing (Event)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, classes, containing, selected, tag, text)
-import TestFixtures exposing (sameListMembers, sameOutsideCare, testChild, testParticipant)
+import TestFixtures exposing (sameListMembers, sameOutsideCare, testChild, testParticipant, wrapMeasurement)
 import Time exposing (Month(..))
 import Translate
 import Translate.Model exposing (Language(..))
+import ZScore.Model
 
 
 viewChildFormsTest : Test
@@ -1310,6 +1321,7 @@ all =
         , updateChildOutOfRangePopupTest
         , ncdaMeasurementsOutOfRangeTest
         , ncdaTreatmentAnswerSavedTest
+        , ncdaFollowUpAnswersTest
         , showNCDAMeasurementOutOfRangeTest
         , birthWeightOutsideConstraintsTest
         , bornUnderweightByBirthWeightTest
@@ -2791,6 +2803,473 @@ ncdaAncVisitsNotOnRecordTest =
         , ncdaAncVisitsNotOnRecordHostTest nutritionHost
         , ncdaAncVisitsNotOnRecordHostTest wellChildHost
         ]
+
+
+
+-- NCDA QUESTIONS WITH A FOLLOW-UP
+
+
+{-| An NCDA question asked only when another one is answered "Yes": the two
+signs that are saved, the step both are asked on, and how the page's form holds
+the answers.
+
+`answerMain` is what the page does when the main question is answered: it sets
+the answer, and leaves the follow-up question unanswered on the form.
+
+-}
+type alias NCDAFollowUpPair =
+    { name : String
+    , main : NCDASign
+    , followUp : NCDASign
+    , step : NCDAStep
+    , mainAnswer : NCDAForm -> Maybe Bool
+    , answerMain : Bool -> NCDAForm -> NCDAForm
+    , answerFollowUp : Bool -> NCDAForm -> NCDAForm
+    }
+
+
+supplementsPair : NCDAFollowUpPair
+supplementsPair =
+    { name = "supplements in pregnancy"
+    , main = SupplementsDuringPregnancy
+    , followUp = TakenSupplementsPerGuidance
+    , step = NCDAStepAntenatalCare
+    , mainAnswer = .supplementsDuringPregnancy
+    , answerMain = \value form -> { form | supplementsDuringPregnancy = Just value, takenSupplementsPerGuidance = Nothing }
+    , answerFollowUp = \value form -> { form | takenSupplementsPerGuidance = Just value }
+    }
+
+
+ongeraPair : NCDAFollowUpPair
+ongeraPair =
+    { name = "Ongera"
+    , main = OngeraMNP
+    , followUp = TakingOngeraMNP
+    , step = NCDAStepUniversalInterventions
+    , mainAnswer = .ongeraMNP
+    , answerMain = \value form -> { form | ongeraMNP = Just value, takingOngeraMNP = Nothing }
+    , answerFollowUp = \value form -> { form | takingOngeraMNP = Just value }
+    }
+
+
+fbfPair : NCDAFollowUpPair
+fbfPair =
+    { name = "FBF"
+    , main = ChildReceivesFBF
+    , followUp = ChildTakingFBF
+    , step = NCDAStepTargetedInterventions
+    , mainAnswer = .childReceivesFBF
+    , answerMain = \value form -> { form | childReceivesFBF = Just value, childTakingFBF = Nothing }
+    , answerFollowUp = \value form -> { form | childTakingFBF = Just value }
+    }
+
+
+cashTransferPair : NCDAFollowUpPair
+cashTransferPair =
+    { name = "cash transfer"
+    , main = BeneficiaryCashTransfer
+    , followUp = ReceivingCashTransfer
+    , step = NCDAStepTargetedInterventions
+    , mainAnswer = .beneficiaryCashTransfer
+    , answerMain = \value form -> { form | beneficiaryCashTransfer = Just value, receivingCashTransfer = Nothing }
+    , answerFollowUp = \value form -> { form | receivingCashTransfer = Just value }
+    }
+
+
+disabilitySupportPair : NCDAFollowUpPair
+disabilitySupportPair =
+    { name = "disability support"
+    , main = ChildWithDisability
+    , followUp = ReceivingSupport
+    , step = NCDAStepTargetedInterventions
+    , mainAnswer = .childWithDisability
+    , answerMain = \value form -> { form | childWithDisability = Just value, receivingSupport = Nothing }
+    , answerFollowUp = \value form -> { form | receivingSupport = Just value }
+    }
+
+
+ncdaFollowUpPairs : List NCDAFollowUpPair
+ncdaFollowUpPairs =
+    [ supplementsPair, ongeraPair, fbfPair, cashTransferPair, disabilitySupportPair ]
+
+
+{-| An NCDA saved with the given signs, and with values in the other fields, so
+that a save which loses any of them is noticed.
+-}
+ncdaSavedWith : List NCDASign -> NCDAValue
+ncdaSavedWith signs =
+    { signs = EverySet.fromList signs
+    , birthWeight = Just (WeightInGrm 3000)
+    , ancVisitsDates = EverySet.singleton (ancPickedDate 3)
+    , receivesVitaminA = Just OptionReceive
+    , stuntingLevel = Just LevelGreen
+    , weight = Just (WeightInKg 6)
+    , muac = Just (MuacInCm 13.5)
+    }
+
+
+{-| Both questions of every pair answered "Yes", and a sign that belongs to no
+pair.
+-}
+ncdaAllPairsYes : List NCDASign
+ncdaAllPairsYes =
+    HasCleanWater :: List.concatMap (\pair -> [ pair.main, pair.followUp ]) ncdaFollowUpPairs
+
+
+{-| The record is the one given, with exactly these signs, in any order.
+-}
+expectNCDASaved : List NCDASign -> Maybe NCDAValue -> Expect.Expectation
+expectNCDASaved signs saved =
+    case saved of
+        Nothing ->
+            Expect.fail "nothing was saved"
+
+        Just value ->
+            Expect.all
+                [ \_ ->
+                    if sameListMembers signs (EverySet.toList value.signs) then
+                        Expect.pass
+
+                    else
+                        -- Shows both lists in the failure.
+                        EverySet.toList value.signs |> Expect.equal signs
+                , \_ ->
+                    { value | signs = EverySet.empty }
+                        |> Expect.equal (ncdaSavedWith [])
+                ]
+                ()
+
+
+{-| What is saved for a question and its follow-up. The page's form starts
+empty on a reopened questionnaire, and holds only what is answered since.
+
+The scorecard ticks a row when the follow-up sign is among the saved signs, so
+a follow-up sign that is not saved gives no tick.
+
+-}
+ncdaFollowUpAnswerSavedTest : NCDAFollowUpPair -> Test
+ncdaFollowUpAnswerSavedTest pair =
+    let
+        resavedAfter savedSigns changes =
+            List.foldl (<|) emptyNCDAForm changes
+                |> toNCDAValueWithDefault (Just (ncdaSavedWith savedSigns))
+
+        -- A questionnaire never saved, with every question answered "No" and
+        -- the rest as in `ncdaSavedWith`, before the given changes.
+        firstSaveAfter changes =
+            List.foldl (<|) (ncdaFormWithDefault emptyNCDAForm (Just (ncdaSavedWith []))) changes
+                |> toNCDAValueWithDefault Nothing
+
+        withoutPair =
+            List.filter (\sign -> sign /= pair.main && sign /= pair.followUp) ncdaAllPairsYes
+    in
+    describe pair.name
+        [ describe "When a main NCDA question is changed from Yes to No and saved, its follow-up answer is no longer saved as Yes"
+            [ test "neither the main answer nor the follow-up is saved, and every other answer is kept" <|
+                \_ ->
+                    resavedAfter ncdaAllPairsYes [ pair.answerMain False ]
+                        |> expectNCDASaved withoutPair
+            , test "when these were the only signs saved, the record is saved with no signs" <|
+                \_ ->
+                    resavedAfter [ pair.main, pair.followUp ] [ pair.answerMain False ]
+                        |> expectNCDASaved [ NoNCDASigns ]
+            , test "changed to No, back to Yes, and to No again" <|
+                \_ ->
+                    resavedAfter ncdaAllPairsYes [ pair.answerMain False, pair.answerMain True, pair.answerMain False ]
+                        |> expectNCDASaved withoutPair
+            , test "the follow-up was saved as No: it is still not saved as Yes" <|
+                \_ ->
+                    resavedAfter [ HasCleanWater, pair.main ] [ pair.answerMain False ]
+                        |> expectNCDASaved [ HasCleanWater ]
+            , test "on a questionnaire never saved: Yes to both, then No to the main question" <|
+                \_ ->
+                    firstSaveAfter [ pair.answerMain True, pair.answerFollowUp True, pair.answerMain False ]
+                        |> expectNCDASaved [ NoNCDASigns ]
+            ]
+        , describe "When both are answered Yes, both are saved"
+            [ test "on a questionnaire never saved" <|
+                \_ ->
+                    firstSaveAfter [ pair.answerMain True, pair.answerFollowUp True ]
+                        |> expectNCDASaved [ pair.main, pair.followUp ]
+            , test "on a reopened questionnaire saved with No to the main question" <|
+                \_ ->
+                    resavedAfter [ HasCleanWater ] [ pair.answerMain True, pair.answerFollowUp True ]
+                        |> expectNCDASaved [ HasCleanWater, pair.main, pair.followUp ]
+            , test "on a reopened questionnaire, after the main answer was changed to No and back" <|
+                \_ ->
+                    resavedAfter ncdaAllPairsYes [ pair.answerMain False, pair.answerMain True, pair.answerFollowUp True ]
+                        |> expectNCDASaved ncdaAllPairsYes
+            , test "Yes to the main question and No to the follow-up saves the main answer alone" <|
+                \_ ->
+                    resavedAfter [ HasCleanWater, pair.main, pair.followUp ] [ pair.answerFollowUp False ]
+                        |> expectNCDASaved [ HasCleanWater, pair.main ]
+            ]
+        , describe "Saving a reopened form without changes keeps both"
+            [ test "both saved as Yes are saved again" <|
+                \_ ->
+                    resavedAfter [ pair.main, pair.followUp ] []
+                        |> expectNCDASaved [ pair.main, pair.followUp ]
+            , test "a change to a question outside the pair keeps both" <|
+                \_ ->
+                    resavedAfter [ HasCleanWater, pair.main, pair.followUp ] [ \form -> { form | hasCleanWater = Just False } ]
+                        |> expectNCDASaved [ pair.main, pair.followUp ]
+            ]
+        ]
+
+
+{-| A place the questionnaire appears, with the pairs it asks about, and what
+it stores when a questionnaire saved earlier is saved again.
+-}
+type alias NCDAResaveHost msg model =
+    { host : NCDAHost msg model
+    , pairs : List NCDAFollowUpPair
+    , resave : NCDAValue -> model -> Result String NCDAValue
+    }
+
+
+{-| Every pair is asked about only when the questionnaire is filled by a CHW:
+at a health centre the FBF questions are left out.
+-}
+filledByCHW : NCDAHost msg model -> NCDAHost msg model
+filledByCHW host =
+    let
+        config =
+            host.config
+    in
+    { host | config = { config | atHealthCenter = False } }
+
+
+ncdaValueSent : (App.Model.Msg -> Maybe NCDAValue) -> ( model, Cmd msg, List App.Model.Msg ) -> Result String NCDAValue
+ncdaValueSent toValue ( _, _, appMsgs ) =
+    List.filterMap toValue appMsgs
+        |> List.head
+        |> Result.fromMaybe "the page saved nothing"
+
+
+childScoreboardResave : NCDAResaveHost ChildScoreboardActivity.Msg ChildScoreboardActivity.Model
+childScoreboardResave =
+    { host = childScoreboardHost
+    , pairs = ncdaFollowUpPairs
+    , resave =
+        \saved model ->
+            ChildScoreboardActivityUpdate.update ancQuestionnaireDate
+                SiteRwanda
+                (toEntityUuid "encounter")
+                emptyModelIndexedDb
+                (ChildScoreboardActivity.SaveNCDA ancChildId (wrapMeasurement ancQuestionnaireDate saved))
+                model
+                |> ncdaValueSent
+                    (\msg ->
+                        case msg of
+                            App.Model.MsgIndexedDb (Backend.Model.MsgChildScoreboardEncounter _ (Backend.ChildScoreboardEncounter.Model.SaveNCDA _ _ value)) ->
+                                Just value
+
+                            _ ->
+                                Nothing
+                    )
+    }
+
+
+nutritionResave : NCDAResaveHost NutritionActivity.Msg NutritionActivity.Model
+nutritionResave =
+    { host = filledByCHW nutritionHost
+    , pairs = ncdaFollowUpPairs
+    , resave =
+        \saved model ->
+            NutritionActivityUpdate.update SiteRwanda
+                (toEntityUuid "encounter")
+                emptyModelIndexedDb
+                (NutritionActivity.SaveNCDA ancChildId (wrapMeasurement ancQuestionnaireDate saved))
+                model
+                |> ncdaValueSent
+                    (\msg ->
+                        case msg of
+                            App.Model.MsgIndexedDb (Backend.Model.MsgNutritionEncounter _ (Backend.NutritionEncounter.Model.SaveNCDA _ _ value)) ->
+                                Just value
+
+                            _ ->
+                                Nothing
+                    )
+    }
+
+
+wellChildResave : NCDAResaveHost WellChildActivity.Msg WellChildActivity.Model
+wellChildResave =
+    { host = filledByCHW wellChildHost
+    , pairs = ncdaFollowUpPairs
+    , resave =
+        \saved model ->
+            WellChildActivityUpdate.update ancQuestionnaireDate
+                SiteRwanda
+                (toEntityUuid "encounter")
+                emptyModelIndexedDb
+                (WellChildActivity.SaveNCDA ancChildId (wrapMeasurement ancQuestionnaireDate saved))
+                model
+                |> ncdaValueSent
+                    (\msg ->
+                        case msg of
+                            App.Model.MsgIndexedDb (Backend.Model.MsgWellChildEncounter _ (Backend.WellChildEncounter.Model.SaveNCDA _ _ value)) ->
+                                Just value
+
+                            _ ->
+                                Nothing
+                    )
+    }
+
+
+{-| A group session is always at a health centre, so it does not ask about FBF.
+What it stores is worked out by its view and sent by the Save button of the last
+step, so the page is rendered and the button is pressed.
+-}
+groupSessionResave : NCDAResaveHost MsgChild ModelChild
+groupSessionResave =
+    { host = groupSessionHost
+    , pairs = List.filter (\pair -> pair.main /= ChildReceivesFBF) ncdaFollowUpPairs
+    , resave =
+        \saved model ->
+            let
+                form =
+                    model.ncdaData.form
+
+                sent =
+                    viewChild English
+                        ancQuestionnaireDate
+                        SiteRwanda
+                        False
+                        ( ancChildId, testChild ancChildBirthDate )
+                        Activity.Model.NCDA
+                        { previous = emptyChildMeasurements
+                        , current = { emptyChildMeasurements | ncda = wrapMeasurement ancQuestionnaireDate saved }
+                        , update = NotAsked
+                        }
+                        ZScore.Model.emptyModel
+                        openGroupSession
+                        ancPregnancyDb
+                        (withNCDAForm { form | step = Just NCDAStepInfrastructureEnvironment } model)
+                        { height = Nothing, muac = Nothing, weight = Nothing, headCircumference = Nothing }
+                        |> Query.fromHtml
+                        |> Query.find [ class "actions" ]
+                        |> Query.findAll [ tag "button" ]
+                        -- The first button is Back.
+                        |> Query.index -1
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+            in
+            case sent of
+                Ok (SendOutMsgChild (SaveNCDA _ value)) ->
+                    Ok value
+
+                Ok _ ->
+                    Err "the page saved nothing"
+
+                Err reason ->
+                    Err reason
+    }
+
+
+openGroupSession : EditableSession
+openGroupSession =
+    { offlineSession =
+        { session =
+            { startDate = ancQuestionnaireDate
+            , endDate = Nothing
+            , clinicId = toEntityUuid "clinic"
+            , clinicType = Pmtct
+            , deleted = False
+            }
+        , allParticipantForms = Dict.empty
+        , everyCounselingSchedule = Dict.empty
+        , participants = { byId = Dict.empty, byChildId = Dict.empty, byMotherId = Dict.empty }
+        , mothers = Dict.empty
+        , children = Dict.singleton ancChildId (testChild ancChildBirthDate)
+        , measurements = NotNeeded
+        }
+    , saveRequests = Backend.Session.Model.emptyModel
+    , checkedIn = NotNeeded
+    , summaryByParticipant = NotNeeded
+    , summaryByActivity = NotNeeded
+    }
+
+
+{-| The criteria played through one place the questionnaire appears. The saved
+questionnaire is reopened on the step that asks the main question, "No" is
+tapped there as the page renders it, and the questionnaire is saved.
+
+The main question is found by what its "No" does to the form, since the
+questions on a step differ between a health centre and a CHW.
+
+-}
+ncdaFollowUpAnswerHostTest : NCDAResaveHost msg model -> Test
+ncdaFollowUpAnswerHostTest { host, pairs, resave } =
+    let
+        saved =
+            ncdaSavedWith ncdaAllPairsYes
+
+        reopenedOn step =
+            host.start { emptyNCDAForm | step = Just step }
+
+        tapNoOnMain pair =
+            let
+                model =
+                    reopenedOn pair.step
+
+                rendered =
+                    ncdaFormWithDefault (host.form model) (Just saved)
+                        |> renderNCDA host.config ancPregnancyDb
+            in
+            List.range 0 9
+                |> List.filterMap
+                    (\index ->
+                        rendered
+                            |> Query.findAll [ class "yes-no" ]
+                            |> Query.index index
+                            |> Query.findAll [ tag "label" ]
+                            |> Query.index 1
+                            |> Event.simulate Event.click
+                            |> Event.toResult
+                            |> Result.toMaybe
+                            |> Maybe.map (\msg -> host.update msg model)
+                    )
+                |> List.filter (host.form >> pair.mainAnswer >> (==) (Just False))
+                |> List.head
+                |> Result.fromMaybe "the main question is not on its step"
+
+        expectSigns signs result =
+            case result of
+                Err reason ->
+                    Expect.fail reason
+
+                Ok value ->
+                    expectNCDASaved signs (Just value)
+    in
+    describe ("This works the same in " ++ host.name)
+        (test "saving a reopened form without changes keeps both answers of every pair"
+            (\_ ->
+                resave saved (reopenedOn NCDAStepTargetedInterventions)
+                    |> expectSigns ncdaAllPairsYes
+            )
+            :: List.map
+                (\pair ->
+                    test (pair.name ++ ": No tapped on the main question and saved, the follow-up is no longer saved as Yes") <|
+                        \_ ->
+                            tapNoOnMain pair
+                                |> Result.andThen (resave saved)
+                                |> expectSigns (List.filter (\sign -> sign /= pair.main && sign /= pair.followUp) ncdaAllPairsYes)
+                )
+                pairs
+        )
+
+
+ncdaFollowUpAnswersTest : Test
+ncdaFollowUpAnswersTest =
+    describe "NCDA questions with a follow-up"
+        (List.map ncdaFollowUpAnswerSavedTest ncdaFollowUpPairs
+            ++ [ ncdaFollowUpAnswerHostTest childScoreboardResave
+               , ncdaFollowUpAnswerHostTest groupSessionResave
+               , ncdaFollowUpAnswerHostTest nutritionResave
+               , ncdaFollowUpAnswerHostTest wellChildResave
+               ]
+        )
 
 
 
