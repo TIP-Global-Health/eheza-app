@@ -1414,21 +1414,21 @@ vaccineDoseToComparable dose =
             5
 
 
-{-| Whether the OPV birth dose counts while the form is open. History holds
-earlier visits' doses; progress adds those saved at this visit.
+{-| Whether the child had the OPV birth dose. On an edited form, a dose saved at
+this visit may have been deleted, so only earlier visits and the form count.
 -}
 initialOpvAdministeredOnVaccinationForm : NominalDate -> VaccinationProgressDict -> VaccinationProgressDict -> VaccinationForm msg -> Bool
-initialOpvAdministeredOnVaccinationForm birthDate _ vaccinationProgress form =
+initialOpvAdministeredOnVaccinationForm birthDate vaccinationHistory vaccinationProgress form =
     let
-        initialOpvAdministeredByForm =
-            wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm birthDate form
-    in
-    if form.administeredDosesDirty then
-        initialOpvAdministeredByForm
+        savedDoses =
+            if form.administeredDosesDirty then
+                vaccinationHistory
 
-    else
-        initialOpvAdministeredByForm
-            || wasInitialOpvAdministeredByVaccinationProgress (Just birthDate) vaccinationProgress
+            else
+                vaccinationProgress
+    in
+    wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm birthDate form
+        || wasInitialOpvAdministeredByVaccinationProgress (Just birthDate) savedDoses
 
 
 wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm : NominalDate -> VaccinationForm msg -> Bool
