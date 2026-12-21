@@ -331,8 +331,8 @@ fetch model =
                 Pages.Prenatal.RecurrentActivity.Fetch.fetch encounterId model.indexedDb
                     |> List.map MsgIndexedDb
 
-            UserPage (PrenatalLabsHistoryPage _ labEncounterId _) ->
-                Pages.Prenatal.RecurrentActivity.Fetch.fetch labEncounterId model.indexedDb
+            UserPage (PrenatalLabsHistoryPage originEncounterId labEncounterId _) ->
+                Pages.Prenatal.RecurrentActivity.Fetch.fetchForLabsHistory originEncounterId labEncounterId model.indexedDb
                     |> List.map MsgIndexedDb
 
             UserPage IndividualEncounterTypesPage ->
@@ -340,7 +340,7 @@ fetch model =
                     |> List.map MsgIndexedDb
 
             UserPage GroupEncounterTypesPage ->
-                Pages.GroupEncounterTypes.Fetch.fetch
+                Pages.GroupEncounterTypes.Fetch.fetch model.villageId model.indexedDb
                     |> List.map MsgIndexedDb
 
             UserPage FamilyEncounterTypesPage ->
