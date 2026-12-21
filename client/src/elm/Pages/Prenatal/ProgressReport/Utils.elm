@@ -14,6 +14,7 @@ import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
 import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveBookingWeightWithDate, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
 import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
+import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
 import Pages.Prenatal.Utils
     exposing
@@ -34,11 +35,16 @@ thumbnailDimensions =
     }
 
 
-{-| The day up to which the report counts the pregnancy's gestational age.
+{-| The day up to which the report counts the pregnancy's gestational age: today,
+or the day the pregnancy ended. Nothing when it expired and that day is not known.
 -}
 gestationalAgeCountedTo : NominalDate -> IndividualEncounterParticipant -> Maybe NominalDate
-gestationalAgeCountedTo currentDate _ =
-    Just currentDate
+gestationalAgeCountedTo currentDate participant =
+    if isPregnancyActive currentDate participant then
+        Just currentDate
+
+    else
+        participant.dateConcluded
 
 
 {-| The medicines the progress report lists as treatment for a saved Outside
