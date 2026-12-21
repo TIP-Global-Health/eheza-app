@@ -1812,3 +1812,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a loop ran the unrecorded "open the participant page" step for child E, then for child B, and only then recorded E's earlier visit. The doses meant for E went to B, under a stamp naming E (PR #2741).
 - **Wrong conclusion:** the stamp and the arguments name the child the recording shows.
 - **Rule:** run each fixture's pre-step and its recorded body back to back, never two pre-steps in a row. Read the device record by name after each preparation, and delete a video whose stamp names the wrong child.
+
+## A reader the issue names, left under "not covered" (met again)
+
+- **Symptom:** the report listed the admin aggregated NCDA scoreboard as not covered, though the issue's Impact names it; the review sent the PR back (PR #2742).
+- **Wrong conclusion:** a declared gap is an allowed gap.
+- **Rule:** the same pit as "Listing a new branch as not covered". Every reader the issue names gets a row; "not covered" is only for paths nobody named.
+
+## A ticker lost on `page.goto` inside a recording
+
+- **Symptom:** test 12's develop-control stamp was listed at 0:34; the frame there showed the empty menu, the stamp being on screen near 0:30 only (PR #2742).
+- **Wrong conclusion:** the stamp never showed, or the moment's second is right.
+- **Rule:** the same pit as "A video that runs ahead of its moments". `page.goto` drops the ticker too: add it again after every navigation, and read each listed moment's frame.

@@ -1117,6 +1117,9 @@ flag simply does not appear.
   `/admin/reports/aggregated-ncda` (Province, District, … ; a district is enough). Its data is empty until
   `ddev drush scr profiles/hedley/modules/custom/hedley_ncda/scripts/generate-data-for-all.php` runs (~20 s, 338 children on 2026-12-03).
   The province option reads "Umujyi wa kigali". The year arrows are `.year-selector svg` (first = previous year), the year `.year-selector .label`.
+  Locally the `hedley_ncda_calculate_ncda_data` queue is never worked (454 items waiting on 2026-12-21), so a child's scoreboard figures are stale after a tablet save until that function runs.
+  For a one-child scope, move the child's five address fields to an empty village (Mataba, Rubona under Gasabo › Jali › Nyabuliba held only PR #2742 fixtures on 2026-12-21).
+  A moved child leaves the CHW's search: move it back to Akanduga and pair a new device before reopening its forms.
   One child: `hedley_ncda_calculate_aggregated_data_for_person(node_load($nid, NULL, TRUE))`. Its `edd_date` is the pregnancy's (`field_newborn`)
   `field_expected_date_concluded`, else the birth date; a CHW postpartum-only pregnancy has no EDD. "Iron during pregnancy" is
   `ncda.pane1.row2`, true only for "taken it as per guidance" Yes.
