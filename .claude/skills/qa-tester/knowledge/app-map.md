@@ -747,8 +747,8 @@ flag simply does not appear.
   lists hold only the allowed range, from one interval after the latest dose to yesterday. Days
   outside it are `td.date-selector--disabled`. Each saved date returns to the form, which asks
   again while another dose is due. Answer No to stop. A CHW Well Child visit asks only about earlier
-  doses; the nurse's also asks about today. OPV dose 1 within 14 days of birth makes OPV four doses,
-  so record a first dose later than that for three.
+  doses; the nurse's also asks about today. OPV dose 1 less than 14 days after birth (day 13) makes OPV four doses;
+  day 14 or later gives three.
   Since #2741 a birth dose from an earlier visit, in either program, keeps four doses once the form is edited (a date saved, a Delete, or "today?" Yes/No).
   Develop then expected three: after doses 2 and 3 it asked nothing more, and a "today? No" on dose 4 emptied the form, 0/0, Save on.
 - Birth dose at an earlier visit, no drush (~25 s, ~85 s with Child Scorecard's NCDA): register aged 4 months, `qaDateOffset` −1 day, open only the OPV tab, enter dose 1, save; offset back to 0.
@@ -759,7 +759,7 @@ flag simply does not appear.
   form `.ui.form.vaccination`; history rows `.history-entry` (`.dose`, `.date`, `.delete` only on this visit's latest
   dose). The date field `.form-input.date` opens the calendar; its SAVE, then `.update.actions` Save, record the dose.
   "Will receive today? Yes" hides the "prior to today?" question. A tab with nothing left to ask reads "0/0 Tasks
-  Completed" with Save on. Prenatal Tetanus dose 1's range starts at the mother's birth date: pick the year and month first.
+  Completed" with Save on, also while the next dose is not yet due: to show "no more doses", date the last one over 4 weeks back. Prenatal Tetanus dose 1's range starts at the mother's birth date: pick the year and month first.
 - A child exactly 70 days old (born 10 weeks ago) gets DTP, PCV 13 and Rotarix dose 2 due today once dose 1 is dated
   on day 42; a CHW sees a Well Child Visit at that age (not the newborn exam). `completeNCDA` works for such a
   Child Scorecard child, which is then offered Vaccination History alone.

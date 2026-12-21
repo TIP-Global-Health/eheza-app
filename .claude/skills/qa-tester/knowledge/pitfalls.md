@@ -1824,3 +1824,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** test 12's develop-control stamp was listed at 0:34; the frame there showed the empty menu, the stamp being on screen near 0:30 only (PR #2742).
 - **Wrong conclusion:** the stamp never showed, or the moment's second is right.
 - **Rule:** the same pit as "A video that runs ahead of its moments". `page.goto` drops the ticker too: add it again after every navigation, and read each listed moment's frame.
+
+## A "no more doses" check while the next dose is not yet due
+
+- **Symptom:** rows 7 and 8 showed 0/0 with Save on after dose 3, read as "three doses expected"; dose 3 was 20 days old, so dose 4 was not due yet (PR #2741, review finding).
+- **Wrong conclusion:** an empty immunisation tab proves no further dose is expected. It also reads 0/0 while the next dose waits for its interval.
+- **Rule:** date the last dose more than one interval (OPV: 4 weeks) before the test day, and pair the row with a twin whose extra dose the form does ask.
+
+## Evidence below the fold of a recorded form (met a fifth time)
+
+- **Symptom:** the moment "after a reload the saved birth dose is listed" landed at 0:29 on a frame showing only the header and 3/3; the history came into view at 0:31 (PR #2741 re-test).
+- **Wrong conclusion:** a passing check's second shows what it read.
+- **Rule:** the same pit. Scroll to the read part before the check, so its logged second shows it; otherwise word the moment by what that frame shows.
