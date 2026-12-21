@@ -46,6 +46,8 @@ import Pages.WellChild.Activity.Utils
         , generateNextDateForImmunisationVisit
         , generateNextVisitDates
         , generateNutritionAssessment
+        , headCircumferenceFormAndTasks
+        , headCircumferenceFormWithDefault
         , immunisationTasksCompletedFromTotal
         , nextVisitFormWithDefault
         , pregnancySummaryFormWithDefault
@@ -55,6 +57,7 @@ import Pages.WellChild.Activity.Utils
         , resolveNextDateForECDVisit
         , resolveNextDateForMedicationVisitUnderSixMonths
         , resolvePreviousMaybeValue
+        , toHeadCircumferenceValueWithDefault
         , toPregnancySummaryValueWithDefault
         )
 import Pages.WellChild.Encounter.Utils
@@ -113,6 +116,7 @@ all =
         , dtpStandaloneSaveTests
         , resolvePreviousMaybeValueTests
         , previousHeadCircumferenceTests
+        , headCircumferenceNotTakenTests
         , doseFallingDueTodayTests
         , nextVisitAfterCorrectionTests
         , nutritionAssessmentRewritesTests
@@ -197,6 +201,133 @@ previousHeadCircumferenceTests =
             \_ ->
                 previousHeadCircumference [ ( 1, 0, [ NoteNotTaken ] ) ]
                     |> Expect.equal Nothing
+        ]
+
+
+{-| Taps on the head circumference "not taken" box, on the page of a visit
+where the measurement was saved earlier, or not saved yet. "Not taken" is
+stored as 0 cm with a note.
+-}
+headCircumferenceNotTakenTests : Test
+headCircumferenceNotTakenTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Dec 21
+
+        encounterId =
+            toEntityUuid "encounter"
+
+        savedNotTaken =
+            Just { headCircumference = HeadCircumferenceInCm 0, notes = EverySet.singleton NoteNotTaken }
+
+        savedTaken =
+            Just { headCircumference = HeadCircumferenceInCm 44, notes = EverySet.singleton NoMeasurementNotes }
+
+        dbWith saved =
+            { emptyModelIndexedDb
+                | wellChildMeasurements =
+                    Dict.singleton encounterId
+                        (Success { emptyWellChildMeasurements | headCircumference = Maybe.andThen (wrapMeasurement today) saved })
+            }
+
+        -- The page's own form after the given messages, from a fresh page.
+        formAfter saved msgs =
+            List.foldl
+                (\msg model ->
+                    let
+                        ( updated, _, _ ) =
+                            update today SiteRwanda encounterId (dbWith saved) msg model
+                    in
+                    updated
+                )
+                emptyModel
+                msgs
+                |> .nutritionAssessmentData
+                |> .headCircumferenceForm
+
+        shownAfter saved msgs =
+            headCircumferenceFormWithDefault (formAfter saved msgs) saved
+
+        -- Whether the box is ticked, and the value the form holds.
+        stateAfter saved msgs =
+            shownAfter saved msgs
+                |> (\form -> ( form.measurementNotTaken == Just True, form.headCircumference ))
+
+        storedAfter saved msgs =
+            toHeadCircumferenceValueWithDefault saved (formAfter saved msgs)
+
+        renderedAfter saved msgs =
+            shownAfter saved msgs
+                |> headCircumferenceFormAndTasks English Nothing Nothing
+                |> Tuple.first
+                |> div []
+                |> Query.fromHtml
+
+        inputs =
+            Query.findAll [ class "form-input", class "head-circumference" ]
+    in
+    describe "the head circumference \"not taken\" box"
+        [ describe "On a reopened Well Child head circumference saved as \"not taken\", the first tap on the box clears it and a value can be entered"
+            [ test "the box is ticked and there is no input before the first tap" <|
+                \_ ->
+                    Expect.all
+                        [ \_ -> stateAfter savedNotTaken [] |> Expect.equal ( True, Just 0 )
+                        , \_ -> renderedAfter savedNotTaken [] |> inputs |> Query.count (Expect.equal 0)
+                        ]
+                        ()
+            , test "the first tap clears the box and leaves no value" <|
+                \_ ->
+                    stateAfter savedNotTaken [ ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal ( False, Nothing )
+            , test "the first tap brings the input on screen" <|
+                \_ ->
+                    renderedAfter savedNotTaken [ ToggleHeadCircumferenceNotTaken ]
+                        |> inputs
+                        |> Query.count (Expect.equal 1)
+            , test "after the first tap there is nothing to save until a value is entered" <|
+                \_ ->
+                    storedAfter savedNotTaken [ ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal Nothing
+            , test "a value entered after the first tap is saved as taken" <|
+                \_ ->
+                    storedAfter savedNotTaken [ ToggleHeadCircumferenceNotTaken, SetHeadCircumference "45.5" ]
+                        |> Expect.equal (Just { headCircumference = HeadCircumferenceInCm 45.5, notes = EverySet.singleton NoMeasurementNotes })
+            , test "a second tap ticks the box again" <|
+                \_ ->
+                    stateAfter savedNotTaken [ ToggleHeadCircumferenceNotTaken, ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal ( True, Just 0 )
+            , test "saved again without a tap, it is still \"not taken\"" <|
+                \_ ->
+                    storedAfter savedNotTaken []
+                        |> Expect.equal savedNotTaken
+            ]
+        , describe "saved with a value"
+            [ test "the first tap ticks the box, and \"not taken\" is saved" <|
+                \_ ->
+                    Expect.all
+                        [ \_ -> stateAfter savedTaken [ ToggleHeadCircumferenceNotTaken ] |> Expect.equal ( True, Just 0 )
+                        , \_ -> storedAfter savedTaken [ ToggleHeadCircumferenceNotTaken ] |> Expect.equal savedNotTaken
+                        ]
+                        ()
+            , test "the second tap clears the box, and the old value does not come back" <|
+                \_ ->
+                    stateAfter savedTaken [ ToggleHeadCircumferenceNotTaken, ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal ( False, Nothing )
+            ]
+        , describe "not saved yet"
+            [ test "the first tap ticks the box" <|
+                \_ ->
+                    stateAfter Nothing [ ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal ( True, Just 0 )
+            , test "the second tap clears it" <|
+                \_ ->
+                    stateAfter Nothing [ ToggleHeadCircumferenceNotTaken, ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal ( False, Nothing )
+            , test "a tap after a value was typed ticks the box" <|
+                \_ ->
+                    stateAfter Nothing [ SetHeadCircumference "45", ToggleHeadCircumferenceNotTaken ]
+                        |> Expect.equal ( True, Just 0 )
+            ]
         ]
 
 
