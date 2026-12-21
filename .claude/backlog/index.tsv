@@ -243,7 +243,7 @@ B-242	2	IMPLEMENTED	HIGH	2153	2154	25	Dashboard ANC: the "Current Pregnancies" f
 B-243	3	IMPLEMENTED	MED-HIGH			25	Dashboard nutrition: individual Nutrition encounters send weight-for-age under the stunting key, so the "# of Stunting" 
 B-244	2	IMPLEMENTED		2151	2152	25	✅ IMPLEMENTED 2026-08-26 (issue #2151, PR #2152, branch `b244-person-edit-wipes-photo`, base develop @99093f9e4, commit 
 B-245	3	IMPLEMENTED	MED-HIGH	2258	2259	25	Statistical Queries: 15 prenatal diagnoses are missing from the report mapping, so encounters carrying only those are co
-B-246	3	READY	MED			25	Completion report: its query filters on publication status instead of the soft-delete flag, so encounters an administrat
+B-246	3	IMPLEMENTED	MED	2726	2730	25	Completion report: its query filters on publication status instead of the soft-delete flag, so encounters an administrat
 B-247	3	IMPLEMENTED	MED-HIGH			25	Nutrition report: the Elm half throws away edema on well-child encounters, so the same child is SAM at district scope an
 B-248	4	IMPLEMENTED	MED	2608	2612	25	Stats simpletest: three scenarios — including the B-032 and B-033 soft-delete regression tests — have exited early witho
 B-249	3	IMPLEMENTED	MED	2676	2680	25	Dashboard family planning: the donut buckets each record by the date it was uploaded, not the date it was measured
@@ -327,7 +327,7 @@ B-326	4	READY	LOW			29	Sync shards: a measurement is sharded by the person's hea
 B-327	4	READY	LOW			29	Device pairing: once a device is paired there is no way back to the pairing form, so when its access token expires (cont
 B-328	4	READY	LOW			29	Role gating: `viewUserPage` authorises by location only, so a lab technician or CHW reaches every nurse page through the
 B-329	3	IMPLEMENTED	MED-LOW	2464	2465	29	Group session NCDA: the activity page never fetches the child's individual data, so the "behind on vaccinations" sign ca
-B-330	4	READY	LOW			29	Group "Begin new encounter" page: its fetch is empty, so after a reload at that URL the Group Assessment button is dead,
+B-330	4	IMPLEMENTED	LOW	2725	2732	29	Group "Begin new encounter" page: its fetch is empty, so after a reload at that URL the Group Assessment button is dead,
 B-331	3	IMPLEMENTED	MED	2439	2440	29	Backend error reporting: the Sentry SDK that `logs_glitchtip` needs is not in the deployed vendor tree, so every backend
 B-332	4	READY	LOW			29	Backend error reporting: the GlitchTip event buffer is a `drupal_static`, and the stats/report/village builders call bar
 B-333	3	READY	MED-LOW			29	Admin lists: the "E-ledger viewer" role, which the ledger scopes to the user's own health centres, can open every health
@@ -415,7 +415,7 @@ B-414	4	IMPLEMENTED	LOW	2314	2315	34	`admin/content` offers two bulk operations 
 B-415	4	CLOSED	LOW			34	The admin menu's "Create PMTCT Participation" link 404s: the exported path misspells the content type
 B-416	4	READY	LOW			34	`allowed_values` drift both ways: five values the app writes today are undeclared, and three prenatal fields still decla
 B-417	4	READY	LOW			34	Two config-as-code gaps: an unexported taxonomy component, and the two custom permissions that `drush fra` cannot restor
-B-418	3	READY	MED-LOW			35	Patient Record: the adult Family Planning pane leaves out every method recorded in an NCD encounter
+B-418	3	IMPLEMENTED	MED-LOW	2728	2729	35	Patient Record: the adult Family Planning pane leaves out every method recorded in an NCD encounter
 B-419	4	READY	LOW			35	Photo download: a failed IndexedDB read of deferred photos never answers Elm, so photo downloads stop until reload
 B-420	4	IMPLEMENTED	LOW	2299	2301	35	Stock management (Somali): history months show in English although Somali month names exist
 B-421	1	IMPLEMENTED	MED	2274	2275	35	NCD pregnancy test: changing a test to "not performed" keeps its hidden result, so pregnancy status for hypertension tre
@@ -523,7 +523,7 @@ B-522	3	IMPLEMENTED	MED-LOW			47	Sync download: a soft-deleted duplicate measure
 B-523	4	READY	LOW			47	Sync download: `HealthCenterRevision` ignores `deleted`, so a health centre soft-deleted on the server is re-inserted in
 B-524	4	READY	LOW			47	Prenatal participant and encounter: a device's whole-copy PATCH sends `null` for fields it did not change, so a second w
 B-525	1	IMPLEMENTED	MED	2456	2457	47	Acute Illness CHW first visit: the encounter is classified as "subsequent" and shown the LATER encounter's diagnosis whe
-B-526	3	READY	MED-LOW			47	Nutrition (individual) malnutrition assessment: the weight-based rules read the child's whole weight history assuming th
+B-526	3	IMPLEMENTED	MED-LOW	2727	2731	47	Nutrition (individual) malnutrition assessment: the weight-based rules read the child's whole weight history assuming th
 B-527	4	READY	LOW			47	Tuberculosis and HIV: "initial encounter" means "no other encounter has fetched measurements", so an empty same-day dupl
 B-528	4	READY	LOW			48	Case Management and Stock Management caches: a downloaded follow-up, FBF or stock update from ANOTHER health centre is f
 B-529	4	READY	LOW			48	Revision fold misses a derived cache, ×3: (a) a positive HIV test or the first real HIV follow-up does not update the Ca
@@ -703,10 +703,10 @@ B-702	4	READY	LOW			B-425	Prenatal Completion report: Speciality Care is never e
 B-703	3	IMPLEMENTED	MED	2717	2720	0	Rwanda cron: the cleanup of the field cache reads the whole 9 GB table, so the hourly cron never finishes and web reques
 B-704	4	IMPLEMENTED	LOW	2718	2719	0	Rollbar error reporting: the app ships rollbar.js 2.26.2, which has a published security flaw fixed in 2.26.5
 B-705	4	READY	LOW		2723	B-287	NCD labs: the Case Management entry can stay listed until it expires, with nothing left to do, after a same-day correcti
-B-706	3	READY	MED			B-463	Case Management (CHW): a patient drops off every pane five minutes after their own page was last opened, though their fo
+B-706	3	IMPLEMENTED	MED	2725	2732	B-463	Case Management (CHW): a patient drops off every pane five minutes after their own page was last opened, though their fo
 B-707	4	READY	LOW			101	CHW Dashboard: the "Acute Illness" Case Management card counts suspected-Tuberculosis follow-ups, which the Case Managem
-B-708	3	READY	MED-LOW			104	Malnutrition assessment (individual Nutrition encounter and group session): a second weight dated the same day in the ot
-B-709	3	READY	LOW			104	Prenatal lab history: today's visit is not kept loaded while an earlier visit's result is entered, so the diagnosis that
+B-708	3	IMPLEMENTED	MED-LOW	2727	2731	104	Malnutrition assessment (individual Nutrition encounter and group session): a second weight dated the same day in the ot
+B-709	3	IMPLEMENTED	LOW	2725	2732	104	Prenatal lab history: today's visit is not kept loaded while an earlier visit's result is entered, so the diagnosis that
 B-710	3	READY	MED-LOW		2731	104	Malnutrition assessment: an edited group-session weight moves to the day it was edited, so it is compared as the wrong v
 B-711	3	READY	LOW			105	Nutrition assessment (individual Nutrition encounter and Well Child, CHW): when "unable to take" on Weight or Height is 
 B-712	4	READY	LOW			105	Dashboard › Child Wellness › Immunization donut: for a past month it counts children born after that month, and each of 
