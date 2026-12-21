@@ -749,6 +749,12 @@ flag simply does not appear.
   again while another dose is due. Answer No to stop. A CHW Well Child visit asks only about earlier
   doses; the nurse's also asks about today. OPV dose 1 within 14 days of birth makes OPV four doses,
   so record a first dose later than that for three.
+  Since #2741 a birth dose from an earlier visit, in either program, keeps four doses once the form is edited (a date saved, a Delete, or "today?" Yes/No).
+  Develop then expected three: after doses 2 and 3 it asked nothing more, and a "today? No" on dose 4 emptied the form, 0/0, Save on.
+- Birth dose at an earlier visit, no drush (~25 s, ~85 s with Child Scorecard's NCDA): register aged 4 months, `qaDateOffset` −1 day, open only the OPV tab, enter dose 1, save; offset back to 0.
+  A second-day Child Scorecard visit's `completeNCDA` waits for the Antenatal step, asked only while the child has no NCDA: mark the earlier `child_scoreboard_ncda` `field_deleted` 1 and sync.
+- OPV records on the server: `well_child_opv_immunisation` and `child_scoreboard_opv_iz`, with `field_administered_doses` (`dose-1` …), `field_administration_dates`
+  and `field_administration_note` (`administered-today`, `administered-previously`, `lack-of-stock`); a declined dose with no earlier one saved stores no doses.
 - Immunisation form controls: tab `#tasks-bar .link-section:has(.icon-<bcg|opv|dtp|pcv13|rotarix|tetanus>-vaccine)`;
   form `.ui.form.vaccination`; history rows `.history-entry` (`.dose`, `.date`, `.delete` only on this visit's latest
   dose). The date field `.form-input.date` opens the calendar; its SAVE, then `.update.actions` Save, record the dose.

@@ -1806,3 +1806,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** test 3's first recording stopped on its own check: expected "37 Weeks, 1 Day", the report read "37 Weeks, 1 day" (PR #2740, re-recorded on a new woman).
 - **Wrong conclusion:** none; but the recorded visit was spent.
 - **Rule:** the EGA label writes one day as "1 day" and other counts as "N Days" ("53 Weeks, 0 Days"). Take an expected label from an unrecorded reading, not from memory.
+
+## Two fixtures' setup steps chained before the first one's recording
+
+- **Symptom:** a loop ran the unrecorded "open the participant page" step for child E, then for child B, and only then recorded E's earlier visit. The doses meant for E went to B, under a stamp naming E (PR #2741).
+- **Wrong conclusion:** the stamp and the arguments name the child the recording shows.
+- **Rule:** run each fixture's pre-step and its recorded body back to back, never two pre-steps in a row. Read the device record by name after each preparation, and delete a video whose stamp names the wrong child.
