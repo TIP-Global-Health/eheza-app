@@ -1764,3 +1764,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the report review sent PR #2732 back. The diff's new "sessions still loading" outcome had no row, only a "not covered" line, and five non-test files had two hold rows.
 - **Wrong conclusion:** a branch the fixtures never hit can be declared a gap.
 - **Rule:** each outcome a diff adds gets a boundary row; hold its answer back to reach a loading state. Count hold rows against the non-test files before running the plan.
+
+## Picking a calendar day by its number when the month opens with disabled days
+
+- **Symptom:** an end date of 30/11/2026 never took: three tries read 21/11/2026 (PR #2739).
+- **Wrong conclusion:** the calendar or the PR drops the pick.
+- **Rule:** the end-date calendar greys the days before the start date as `td.date-selector--disabled`, and those include the previous month's last week. Exclude `.date-selector--disabled` as well as `.date-selector--dimmed`, then read the input back.
+
+## Expecting admin report figures for days the report data does not reach (met again)
+
+- **Symptom:** the PR's report for 01/12–21/12/2026 showed only zeros, and the row's "shows figures" check failed (PR #2739).
+- **Wrong conclusion:** the PR breaks the report after the end date is picked again.
+- **Rule:** the same pit as "Writing an expected count from a guess". Completion and Statistical Queries read precomputed data, so recent days can be empty. Set the range directly first and see which months have figures.
+
+## Counting the numbers in a report's text to tell an empty report
+
+- **Symptom:** a develop control "report shows only zeros" failed on a Demographics report that was all zeros (PR #2739).
+- **Wrong conclusion:** develop still shows figures for an empty range.
+- **Rule:** row labels hold digits ("0 - 1M", "2Y - 5Y"). Count only lines that are a bare number or percentage.
