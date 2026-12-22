@@ -539,7 +539,7 @@ type MsgIndexedDb
     | PostFamilyEncounterParticipant FamilyEncounterParticipant
     | PostFamilyNutritionEncounter FamilyNutritionEncounter
       -- Messages which handle responses to mutating data
-    | HandlePostedPerson (Maybe PersonId) Initiator (WebData PersonId)
+    | HandlePostedPerson (Maybe PersonId) Initiator (WebData ( PersonId, Person ))
     | HandlePatchedPerson PatchPersonInitator PersonId (WebData Person)
     | HandlePostedRelationship PersonId Initiator (WebData MyRelationship)
     | HandlePostedPmtctParticipant PersonId Initiator (WebData ( PmtctParticipantId, PmtctParticipant ))

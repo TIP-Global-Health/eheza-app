@@ -4324,7 +4324,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                 in
                 ( { model | postPerson = Loading }
                 , sw.post personEndpoint personWithCoordinates
-                    |> toCmd (RemoteData.fromResult >> RemoteData.map Tuple.first >> HandlePostedPerson relation initiator)
+                    |> toCmd (RemoteData.fromResult >> HandlePostedPerson relation initiator)
                 , []
                 )
 
@@ -4338,7 +4338,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                     -- showing the new person.
                     RemoteData.toMaybe data
                         |> Maybe.map
-                            (\personId ->
+                            (\( personId, _ ) ->
                                 let
                                     resetFormMsg =
                                         Pages.Person.Model.ResetCreateForm
@@ -4481,8 +4481,15 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                         )
                             )
                         |> Maybe.withDefault ( [], [] )
+
+                -- The new person is kept in memory, for the messages that follow:
+                -- enrolment in a group takes its dates from the child's birth date.
+                people =
+                    RemoteData.toMaybe data
+                        |> Maybe.map (\( personId, person ) -> Dict.insert personId (Success person) model.people)
+                        |> Maybe.withDefault model.people
             in
-            ( { model | postPerson = data }
+            ( { model | people = people, postPerson = RemoteData.map Tuple.first data }
             , Cmd.none
             , rollbarOnFailure ++ appMsgs
             )

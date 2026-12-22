@@ -7,6 +7,7 @@ import {
   completeChwPostpartumVisit,
   createAdultFemaleAndStartEncounter,
   endPrenatalEncounter,
+  queryChildGroupEnrolments,
   queryPregnancyNewborn,
 } from './helpers/prenatal';
 
@@ -111,5 +112,44 @@ test.describe('CHW: Postpartum visit, Enrol newborn', () => {
     const linked = queryPregnancyNewborn(motherName, newbornName!);
     expect(linked.newborn, 'the pregnancy links the baby as its newborn').toBe(newbornName);
     expect(linked.peopleNamedAsNewborn, 'the baby is registered once').toBe(1);
+  });
+});
+
+test.describe('CHW: Postpartum visit, village group enrolment of the newborn', () => {
+  test.describe.configure({ timeout: 300000 });
+
+  if (process.env.RECORD) {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(installCursorScript());
+    });
+  }
+
+  // Login as CHW Jojo (PIN 2345), select Akanduga village.
+  test.beforeEach(async ({ page }) => {
+    resetDevice();
+    await setupDevice(page, '2345', 'Akanduga');
+  });
+
+  // Scenario: CHW postpartum visit after a live birth. The baby is registered
+  // with Enrol newborn, which also adds it to the village group.
+  // Checks: after sync, the baby has one group enrolment, which starts on the
+  // birth date and ends 26 months later. The pregnancy still links the baby.
+  test('A newborn joins the village group from the birth date, and graduates 26 months later', async ({ page }) => {
+    const { fullName: motherName } = await createAdultFemaleAndStartEncounter(page, {
+      isChw: true,
+      encounterType: 'postpartum',
+    });
+
+    const newbornName = await completeChwPostpartumVisit(page);
+    expect(newbornName).not.toBeNull();
+    await endPrenatalEncounter(page);
+    await syncAndWait(page);
+
+    const { birthDate, graduationDate, enrolments } = queryChildGroupEnrolments(newbornName!);
+    expect(birthDate).not.toBeNull();
+    expect(enrolments).toEqual([{ start: birthDate, end: graduationDate }]);
+
+    const linked = queryPregnancyNewborn(motherName, newbornName!);
+    expect(linked.newborn, 'the pregnancy links the baby as its newborn').toBe(newbornName);
   });
 });
