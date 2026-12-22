@@ -3,6 +3,7 @@ module Pages.Reports.Test exposing (all)
 import App.Types exposing (Language(..), Site(..), SiteFeature(..))
 import AssocList as Dict exposing (Dict)
 import Backend.Components.Model exposing (PersonId)
+import Backend.Model exposing (emptyModelBackend)
 import Backend.Reports.Model
     exposing
         ( AcuteIllnessDiagnosis(..)
@@ -28,7 +29,8 @@ import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
-import Pages.Reports.Model exposing (NutritionMetrics, NutritionReportData, PregnancyTrimester(..), emptyNutritionMetrics)
+import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), emptyModel, emptyNutritionMetrics)
+import Pages.Reports.Update exposing (update)
 import Pages.Reports.Utils
     exposing
         ( calculateNutritionReportData
@@ -2094,6 +2096,48 @@ postnatalCareFirstVisitTest =
         ]
 
 
+{-| The start date is picked in a calendar that sends every day tapped and stays
+open until Save, which closes it. The end date was chosen as March 31.
+-}
+startDateTest : Test
+startDateTest =
+    let
+        endDate =
+            Date.fromCalendarDate 2026 Mar 31
+
+        endDateAfter msgs =
+            List.foldl (\msg model -> (update allTime emptyModelBackend msg model).model)
+                { emptyModel | startDate = Just (Date.fromCalendarDate 2026 Mar 1), limitDate = Just endDate }
+                msgs
+                |> .limitDate
+
+        saved =
+            SetStartDateSelectorState Nothing
+    in
+    describe "changing the start date of a Statistical Queries report"
+        [ test "a start date after the end date clears the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Apr 1), saved ]
+                    |> Expect.equal Nothing
+        , test "a start date on the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate endDate, saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a start date before the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Feb 1), saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a later day tapped and then corrected before Save keeps the end date" <|
+            \_ ->
+                endDateAfter
+                    [ SetStartDate (Date.fromCalendarDate 2026 Apr 1)
+                    , SetStartDate (Date.fromCalendarDate 2026 Mar 15)
+                    , saved
+                    ]
+                    |> Expect.equal (Just endDate)
+        ]
+
+
 all : Test
 all =
     describe "Pages.Reports"
@@ -2107,14 +2151,15 @@ all =
         , demographicsEncountersTest
         , demographicsPatientsTest
         , incidenceTest
-        , peripartumTest
         , periodWindowsTest
+        , peripartumTest
         , postnatalCareChildScoreboardTest
         , postnatalCareFirstVisitTest
         , postnatalCareLaterEntryTest
         , postnatalCareRangeTest
         , postnatalCareTest
         , prevalenceTest
+        , startDateTest
         , trimesterTest
         , underSixGateTest
         ]

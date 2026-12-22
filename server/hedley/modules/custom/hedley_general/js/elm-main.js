@@ -5536,6 +5536,61 @@ var $author$project$Pages$Reports$Utils$reportTypeFromString = function (reportT
 			return $elm$core$Maybe$Nothing;
 	}
 };
+var $elm$core$Maybe$map = F2(
+	function (f, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return $elm$core$Maybe$Just(
+				f(value));
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$Basics$neq = _Utils_notEqual;
+var $elm_community$maybe_extra$Maybe$Extra$filter = F2(
+	function (f, m) {
+		var _v0 = A2($elm$core$Maybe$map, f, m);
+		if ((_v0.$ === 'Just') && _v0.a) {
+			return m;
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$Basics$compare = _Utils_compare;
+var $justinmimbs$date$Date$compare = F2(
+	function (_v0, _v1) {
+		var a = _v0.a;
+		var b = _v1.a;
+		return A2($elm$core$Basics$compare, a, b);
+	});
+var $elm$core$Maybe$withDefault = F2(
+	function (_default, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return value;
+		} else {
+			return _default;
+		}
+	});
+var $author$project$Pages$Utils$limitDateForStartDate = F2(
+	function (startDate, limitDate) {
+		return A2(
+			$elm_community$maybe_extra$Maybe$Extra$filter,
+			function (limit) {
+				return A2(
+					$elm$core$Maybe$withDefault,
+					true,
+					A2(
+						$elm$core$Maybe$map,
+						function (start) {
+							return !_Utils_eq(
+								A2($justinmimbs$date$Date$compare, start, limit),
+								$elm$core$Basics$GT);
+						},
+						startDate));
+			},
+			limitDate);
+	});
 var $elm$core$Basics$always = F2(
 	function (a, _v0) {
 		return a;
@@ -5670,16 +5725,6 @@ var $pzp1997$assoc_list$AssocList$get = F2(
 			}
 		}
 	});
-var $elm$core$Maybe$map = F2(
-	function (f, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return $elm$core$Maybe$Just(
-				f(value));
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
 var $justinmimbs$date$Date$RD = function (a) {
 	return {$: 'RD', a: a};
 };
@@ -5754,7 +5799,6 @@ var $justinmimbs$date$Date$toOrdinalDate = function (_v0) {
 		ordinalDay: rd - $justinmimbs$date$Date$daysBeforeYear(y)
 	};
 };
-var $elm$core$Basics$neq = _Utils_notEqual;
 var $justinmimbs$date$Date$isLeapYear = function (y) {
 	return ((!A2($elm$core$Basics$modBy, 4, y)) && (!(!A2($elm$core$Basics$modBy, 100, y)))) || (!A2($elm$core$Basics$modBy, 400, y));
 };
@@ -5956,15 +6000,6 @@ var $justinmimbs$date$Date$month = A2(
 		return $.month;
 	});
 var $justinmimbs$date$Date$monthNumber = A2($elm$core$Basics$composeR, $justinmimbs$date$Date$month, $justinmimbs$date$Date$monthToNumber);
-var $elm$core$Maybe$withDefault = F2(
-	function (_default, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return value;
-		} else {
-			return _default;
-		}
-	});
 var $elm$core$Basics$clamp = F3(
 	function (low, high, number) {
 		return (_Utils_cmp(number, low) < 0) ? low : ((_Utils_cmp(number, high) > 0) ? high : number);
@@ -6390,12 +6425,14 @@ var $author$project$Pages$Reports$Update$update = F4(
 					_List_Nil);
 			case 'SetStartDateSelectorState':
 				var state = msg.a;
+				var startDate = A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state);
 				return A4(
 					$author$project$App$Model$PagesReturn,
 					_Utils_update(
 						model,
 						{
-							startDate: A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state),
+							limitDate: A2($author$project$Pages$Utils$limitDateForStartDate, startDate, model.limitDate),
+							startDate: startDate,
 							startDateSelectorPopupState: state
 						}),
 					$elm$core$Platform$Cmd$none,
@@ -6548,12 +6585,14 @@ var $author$project$Pages$Completion$Update$update = F2(
 					_List_Nil);
 			case 'SetStartDateSelectorState':
 				var state = msg.a;
+				var startDate = A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state);
 				return A4(
 					$author$project$App$Model$PagesReturn,
 					_Utils_update(
 						model,
 						{
-							startDate: A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state),
+							limitDate: A2($author$project$Pages$Utils$limitDateForStartDate, startDate, model.limitDate),
+							startDate: startDate,
 							startDateSelectorPopupState: state
 						}),
 					$elm$core$Platform$Cmd$none,
@@ -6767,7 +6806,6 @@ var $elm$core$Maybe$isJust = function (maybe) {
 		return false;
 	}
 };
-var $elm$core$Basics$compare = _Utils_compare;
 var $elm$core$Dict$get = F2(
 	function (targetKey, dict) {
 		get:
@@ -11310,12 +11348,6 @@ var $Gizra$elm_all_set$EverySet$toList = function (_v0) {
 	var d = _v0.a;
 	return $pzp1997$assoc_list$AssocList$keys(d);
 };
-var $justinmimbs$date$Date$compare = F2(
-	function (_v0, _v1) {
-		var a = _v0.a;
-		var b = _v1.a;
-		return A2($elm$core$Basics$compare, a, b);
-	});
 var $elm$core$List$sortWith = _List_sortWith;
 var $author$project$Backend$Scoreboard$Model$VaccineDoseFifth = {$: 'VaccineDoseFifth'};
 var $author$project$Backend$Scoreboard$Model$VaccineDoseFirst = {$: 'VaccineDoseFirst'};
