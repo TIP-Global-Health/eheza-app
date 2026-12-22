@@ -726,6 +726,8 @@ B-725	4	READY	LOW			114	Prenatal Wait task: "Patient has labs pending" is shown 
 B-726	1	READY	MED			114	Prenatal postpartum nurse visit: depression or suicide risk at a health centre with no mental-health specialist gets no 
 B-727	3	READY				115	Prenatal Laboratory: an HIV or partner HIV test sent to the lab whose result is never entered is not offered again for t
 B-728	4	READY	LOW			116	Stock Management, Correct Entry: a reason ticked for a subtraction stays on the form, unseen, after the type is switched
+B-729	4	READY	LOW			117	Family Nutrition, "add a child" search page: Back goes to the PIN-code page, not to the mother's page
+B-730	4	READY	LOW			117	Family Nutrition MUAC form: "No previous measurement on record" is shown for a mother or child who was measured at an ea
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
