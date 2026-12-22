@@ -1,11 +1,13 @@
 module Pages.Prenatal.ProgressReport.Test exposing (all)
 
 import AssocList
-import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), PregnancyOutcome(..), allPregnancyOutcome)
 import Backend.Measurement.Model
     exposing
         ( AdministrationNote(..)
+        , CSectionScar(..)
         , DangerSign(..)
+        , FetalPresentation(..)
         , HeightInCm(..)
         , MedicationDistributionSign(..)
         , MedicationNonAdministrationSign(..)
@@ -28,17 +30,18 @@ import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html
+import Html.Attributes
 import Measurement.Utils exposing (reinforceAdherenceQuestion)
 import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification(..))
 import Pages.Prenatal.Activity.Utils exposing (weightGainStandardsByPrePregnancyClassificationHealthyStart)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
-import Pages.Prenatal.ProgressReport.Utils exposing (generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, weightGainChartClassification, weightGainChartData)
-import Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
+import Pages.Prenatal.ProgressReport.Utils exposing (generateAllNurseEncountersData, gestationalAgeCountedTo, outsideCareMedicationsForReport, resolveMedicationHistoryDate, weightGainChartClassification, weightGainChartData)
+import Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, viewHeaderPane, viewPatientProgressPane, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (text)
+import Test.Html.Selector exposing (attribute, class, exactText, text)
 import TestFixtures
 import Time exposing (Month(..))
 import Translate exposing (translate)
@@ -100,6 +103,7 @@ all =
         , outsideCareGivenNoMedicineTest
         , weightGainChartTest
         , weightGainChartDataTest
+        , finishedPregnancyTest
         ]
 
 
@@ -1214,4 +1218,311 @@ weightGainChartDataTest =
                         |> chartWithoutHealthyStart
                         |> Expect.equal Nothing
             ]
+        ]
+
+
+
+-- The gestational age and the baby icon on the report of a pregnancy that may
+-- be over. One pregnancy throughout: LMP on 1 January 2025, so due on 8 October
+-- 2025 (day 280). Days are counted from the LMP, and the report is opened on a
+-- given day. The day the outcome was entered (`endDate`) is always later than
+-- the day the pregnancy ended (`dateConcluded`) unless a test says otherwise.
+
+
+pregnancyDay : Int -> NominalDate
+pregnancyDay days =
+    Date.add Date.Days days (Date.fromCalendarDate 2025 Jan 1)
+
+
+{-| No outcome recorded, registered at 10 weeks, with the due date recorded.
+-}
+pregnancyWithoutOutcome : IndividualEncounterParticipant
+pregnancyWithoutOutcome =
+    let
+        participant =
+            TestFixtures.testParticipant (pregnancyDay 70) AntenatalEncounter
+    in
+    { participant | eddDate = Just (pregnancyDay 280) }
+
+
+pregnancyWithOutcome : PregnancyOutcome -> { ended : Int, entered : Int } -> IndividualEncounterParticipant
+pregnancyWithOutcome outcome { ended, entered } =
+    { pregnancyWithoutOutcome
+        | dateConcluded = Just (pregnancyDay ended)
+        , endDate = Just (pregnancyDay entered)
+        , outcome = Just (Pregnancy outcome)
+    }
+
+
+{-| The report of the given pregnancy. Its last nurse visit was at 32 weeks (day
+224), and the visit before it at 30 weeks found the baby lying as given.
+-}
+reportOf : FetalPresentation -> IndividualEncounterParticipant -> AssembledData
+reportOf presentation participant =
+    let
+        base =
+            todaysVisit [ visitOn (pregnancyDay 210) [ babyLying presentation ] ] []
+    in
+    { base
+        | encounter = emptyPrenatalEncounter (toEntityUuid "pregnancy") (pregnancyDay 224) NurseEncounter Nothing
+        , participant = participant
+        , globalLmpDate = Just (pregnancyDay 0)
+    }
+
+
+babyLying : FetalPresentation -> Record
+babyLying presentation date measurements =
+    { measurements
+        | obstetricalExam =
+            TestFixtures.wrapMeasurement date
+                { fundalPalpable = True
+                , fundalHeight = Nothing
+                , fetalPresentation = presentation
+                , fetalMovement = True
+                , fetalHeartRate = 140
+                , cSectionScar = NoScar
+                }
+    }
+
+
+headerOn : Int -> AssembledData -> Query.Single Pages.Prenatal.ProgressReport.Model.Msg
+headerOn openedOn =
+    viewHeaderPane English (pregnancyDay openedOn) Nothing >> Query.fromHtml
+
+
+headerShows : String -> String -> Query.Single msg -> Expect.Expectation
+headerShows line value =
+    Query.find [ class line ]
+        >> Query.find [ class "value" ]
+        >> Query.has [ exactText value ]
+
+
+progressPaneOn : Int -> Bool -> AssembledData -> Query.Single Pages.Prenatal.ProgressReport.Model.Msg
+progressPaneOn openedOn isChw =
+    viewPatientProgressPane English (pregnancyDay openedOn) ZScore.Model.emptyModel EverySet.empty isChw Nothing
+        >> Query.fromHtml
+
+
+babyIcon : Query.Single msg -> Query.Single msg
+babyIcon =
+    Query.find [ attribute (Html.Attributes.src "assets/images/icon-baby-due-date.png") ]
+
+
+headDown : Query.Single msg -> Expect.Expectation
+headDown =
+    babyIcon >> Query.has [ class "rotate" ]
+
+
+headUp : Query.Single msg -> Expect.Expectation
+headUp =
+    babyIcon >> Query.hasNot [ class "rotate" ]
+
+
+finishedPregnancyTest : Test
+finishedPregnancyTest =
+    let
+        -- Ended at 39 weeks and 2 days, entered 10 days later.
+        endedAtTerm =
+            pregnancyWithOutcome OutcomeLiveAtTerm { ended = 275, entered = 285 }
+
+        -- Ended at 30 weeks and 3 days, entered at 40 weeks.
+        endedEarly =
+            pregnancyWithOutcome OutcomeLivePreTerm { ended = 213, entered = 280 }
+
+        shownPregnancies =
+            [ ( "ongoing", 250, pregnancyWithoutOutcome )
+            , ( "ended at term", 700, endedAtTerm )
+            , ( "ended before term", 700, endedEarly )
+            , ( "expired with no recorded outcome", 700, pregnancyWithoutOutcome )
+            ]
+    in
+    describe "Progress report of a pregnancy that may be over"
+        [ describe "For a pregnancy with a recorded outcome, the header shows the gestational age on the day the pregnancy ended."
+            [ test "ended at 39 weeks and 2 days, opened over a year later: the header shows 39 Weeks, 2 Days" <|
+                \_ ->
+                    reportOf Cephalic endedAtTerm
+                        |> headerOn 700
+                        |> headerShows "ega" "39 Weeks, 2 Days"
+            , test "opened on the day the outcome was entered, 10 days after the pregnancy ended: the header shows the day it ended" <|
+                \_ ->
+                    reportOf Cephalic endedAtTerm
+                        |> headerOn 285
+                        |> headerShows "ega" "39 Weeks, 2 Days"
+            , test "opened on the day the pregnancy ended, the outcome entered that day: the header shows that day" <|
+                \_ ->
+                    pregnancyWithOutcome OutcomeLiveAtTerm { ended = 275, entered = 275 }
+                        |> reportOf Cephalic
+                        |> headerOn 275
+                        |> headerShows "ega" "39 Weeks, 2 Days"
+            , -- Ended at 41 weeks and 3 days.
+              test "ended after the due date: the header shows the weeks past 40" <|
+                \_ ->
+                    pregnancyWithOutcome OutcomeLiveAtTerm { ended = 290, entered = 295 }
+                        |> reportOf Cephalic
+                        |> headerOn 700
+                        |> headerShows "ega" "41 Weeks, 3 Days"
+            , test "the day counted to is the day the pregnancy ended, whichever day the report is opened" <|
+                \_ ->
+                    List.map (\openedOn -> gestationalAgeCountedTo (pregnancyDay openedOn) endedAtTerm) [ 285, 371, 373, 700, 2000 ]
+                        |> Expect.equal (List.repeat 5 (Just (pregnancyDay 275)))
+            , test "the same for every pregnancy outcome" <|
+                \_ ->
+                    allPregnancyOutcome
+                        |> List.map
+                            (\outcome ->
+                                pregnancyWithOutcome outcome { ended = 100, entered = 120 }
+                                    |> gestationalAgeCountedTo (pregnancyDay 700)
+                            )
+                        |> Expect.equal (List.map (always (Just (pregnancyDay 100))) allPregnancyOutcome)
+            , -- The outcome was learnt about long after the pregnancy had
+              -- already passed three months over its due date.
+              test "outcome entered more than three months past the due date: still the day the pregnancy ended" <|
+                \_ ->
+                    pregnancyWithOutcome OutcomeLiveAtTerm { ended = 275, entered = 600 }
+                        |> gestationalAgeCountedTo (pregnancyDay 700)
+                        |> Expect.equal (Just (pregnancyDay 275))
+            , test "due date never recorded on the pregnancy: still the day the pregnancy ended" <|
+                \_ ->
+                    gestationalAgeCountedTo (pregnancyDay 700) { endedAtTerm | eddDate = Nothing }
+                        |> Expect.equal (Just (pregnancyDay 275))
+            , -- What to show instead is not stated, so this only rules out
+              -- that the count goes on after the outcome was entered.
+              test "outcome recorded without the day the pregnancy ended: it does not count up to today" <|
+                \_ ->
+                    gestationalAgeCountedTo (pregnancyDay 700) { endedAtTerm | dateConcluded = Nothing }
+                        |> Expect.notEqual (Just (pregnancyDay 700))
+            , test "LMP not known: the header shows ----" <|
+                \_ ->
+                    reportOf Cephalic endedAtTerm
+                        |> (\assembled -> { assembled | globalLmpDate = Nothing })
+                        |> headerOn 700
+                        |> headerShows "ega" "----"
+            ]
+        , describe "The baby icon is drawn as it was on that day."
+            -- The head is drawn down from 36 weeks (day 252) on, unless the
+            -- last obstetrical exam found the baby cephalic.
+            [ test "breech, ended at 30 weeks and 3 days: head up" <|
+                \_ ->
+                    reportOf FetalBreech endedEarly
+                        |> progressPaneOn 700 False
+                        |> headUp
+            , test "breech, ended at 30 weeks and 3 days, opened by a CHW: head up" <|
+                \_ ->
+                    reportOf FetalBreech endedEarly
+                        |> progressPaneOn 700 True
+                        |> headUp
+            , test "breech, ended at 30 weeks and 3 days, opened on the day the outcome was entered, at 40 weeks: head up" <|
+                \_ ->
+                    reportOf FetalBreech endedEarly
+                        |> progressPaneOn 280 False
+                        |> headUp
+            , test "breech, ended on the last day before 36 weeks: head up" <|
+                \_ ->
+                    pregnancyWithOutcome OutcomeLivePreTerm { ended = 251, entered = 260 }
+                        |> reportOf FetalBreech
+                        |> progressPaneOn 700 False
+                        |> headUp
+            , test "breech, ended at 36 weeks: head down" <|
+                \_ ->
+                    pregnancyWithOutcome OutcomeLivePreTerm { ended = 252, entered = 260 }
+                        |> reportOf FetalBreech
+                        |> progressPaneOn 700 False
+                        |> headDown
+            , test "cephalic, ended at 39 weeks and 2 days: head up" <|
+                \_ ->
+                    reportOf Cephalic endedAtTerm
+                        |> progressPaneOn 700 False
+                        |> headUp
+            , test "no obstetrical exam, ended at 30 weeks and 3 days: head up" <|
+                \_ ->
+                    reportOf FetalBreech endedEarly
+                        |> (\assembled -> { assembled | nursePreviousEncountersData = [] })
+                        |> progressPaneOn 700 False
+                        |> headUp
+            ]
+        , describe "For a pregnancy that expired with no recorded outcome (more than three months past the due date), the header shows \"----\" for gestational age."
+            -- Three months past the due date is 8 January 2026, day 372.
+            [ test "opened over a year past the due date: the header shows ----" <|
+                \_ ->
+                    reportOf Cephalic pregnancyWithoutOutcome
+                        |> headerOn 700
+                        |> headerShows "ega" "----"
+            , test "opened three months and a day past the due date: the header shows ----" <|
+                \_ ->
+                    reportOf Cephalic pregnancyWithoutOutcome
+                        |> headerOn 373
+                        |> headerShows "ega" "----"
+            , test "an end date but no outcome: the header shows ----" <|
+                \_ ->
+                    reportOf Cephalic { pregnancyWithoutOutcome | endDate = Just (pregnancyDay 275) }
+                        |> headerOn 700
+                        |> headerShows "ega" "----"
+            , test "due date never recorded, registered five years ago: the day counted to is not known" <|
+                \_ ->
+                    gestationalAgeCountedTo (pregnancyDay 1895) { pregnancyWithoutOutcome | eddDate = Nothing }
+                        |> Expect.equal Nothing
+            ]
+        , describe "The due date shown on the report decides whether the pregnancy expired."
+            -- The report shows a due date on day 280. The one stored on the
+            -- pregnancy differs, as Pregnancy Dating was saved after an ultrasound.
+            [ test "shown due date four weeks past, stored one over three months past: the header shows 44 Weeks, 0 Days" <|
+                \_ ->
+                    reportOf Cephalic { pregnancyWithoutOutcome | eddDate = Just (pregnancyDay 210) }
+                        |> headerOn 308
+                        |> headerShows "ega" "44 Weeks, 0 Days"
+            , test "shown due date over three months past, stored one three weeks past: the header shows ----" <|
+                \_ ->
+                    reportOf Cephalic { pregnancyWithoutOutcome | eddDate = Just (pregnancyDay 350) }
+                        |> headerOn 373
+                        |> headerShows "ega" "----"
+            ]
+        , describe "An ongoing pregnancy still counts up to today."
+            [ test "opened at 35 weeks and 5 days: the header shows 35 Weeks, 5 Days" <|
+                \_ ->
+                    reportOf Cephalic pregnancyWithoutOutcome
+                        |> headerOn 250
+                        |> headerShows "ega" "35 Weeks, 5 Days"
+            , test "overdue by a day less than three months: the header shows 53 Weeks, 0 Days" <|
+                \_ ->
+                    reportOf Cephalic pregnancyWithoutOutcome
+                        |> headerOn 371
+                        |> headerShows "ega" "53 Weeks, 0 Days"
+            , test "due date never recorded: it counts up to today" <|
+                \_ ->
+                    gestationalAgeCountedTo (pregnancyDay 250) { pregnancyWithoutOutcome | eddDate = Nothing }
+                        |> Expect.equal (Just (pregnancyDay 250))
+            , test "breech, on the last day before 36 weeks: the baby icon is head up" <|
+                \_ ->
+                    reportOf FetalBreech pregnancyWithoutOutcome
+                        |> progressPaneOn 251 False
+                        |> headUp
+            , test "breech, at 36 weeks: the baby icon is head down" <|
+                \_ ->
+                    reportOf FetalBreech pregnancyWithoutOutcome
+                        |> progressPaneOn 252 False
+                        |> headDown
+            , test "cephalic, at 36 weeks: the baby icon is head up" <|
+                \_ ->
+                    reportOf Cephalic pregnancyWithoutOutcome
+                        |> progressPaneOn 252 False
+                        |> headUp
+            ]
+        , describe "The due date is shown as before in all cases."
+            (List.concatMap
+                (\( name, openedOn, participant ) ->
+                    [ test (name ++ ": the header shows 08/10/2025") <|
+                        \_ ->
+                            reportOf Cephalic participant
+                                |> headerOn openedOn
+                                |> headerShows "edd" "08/10/2025"
+                    , test (name ++ ": Patient Progress shows 8 October by the baby icon") <|
+                        \_ ->
+                            reportOf Cephalic participant
+                                |> progressPaneOn openedOn False
+                                |> Query.find [ class "due-date-label" ]
+                                |> Query.has [ exactText "8 October" ]
+                    ]
+                )
+                shownPregnancies
+            )
         ]

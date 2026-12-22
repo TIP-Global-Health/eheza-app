@@ -1,8 +1,10 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue, PrenatalMeasurements)
 import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, weightValueFunc)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
+import Backend.PrenatalEncounter.Utils exposing (lmpToEDDDate)
 import Date
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffDays)
@@ -13,6 +15,7 @@ import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
 import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveBookingWeightWithDate, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
 import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
+import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
 import Pages.Prenatal.Utils
     exposing
@@ -31,6 +34,34 @@ thumbnailDimensions =
     { width = 120
     , height = 120
     }
+
+
+{-| The day up to which the report counts the pregnancy's gestational age: today,
+or the day the pregnancy ended. Nothing when it expired and that day is not known.
+-}
+gestationalAgeCountedTo : NominalDate -> IndividualEncounterParticipant -> Maybe NominalDate
+gestationalAgeCountedTo currentDate participant =
+    if isPregnancyActive currentDate participant then
+        Just currentDate
+
+    else
+        participant.dateConcluded
+
+
+{-| The report's due date decides whether the pregnancy expired. The stored one
+can differ: saving Pregnancy Dating after an ultrasound overwrites it.
+-}
+gestationalAgeCountedToOnReport : NominalDate -> AssembledData -> Maybe NominalDate
+gestationalAgeCountedToOnReport currentDate assembled =
+    let
+        participant =
+            assembled.participant
+    in
+    gestationalAgeCountedTo currentDate
+        { participant
+            | eddDate =
+                Maybe.Extra.or (Maybe.map lmpToEDDDate assembled.globalLmpDate) participant.eddDate
+        }
 
 
 {-| The medicines the progress report lists as treatment for a saved Outside

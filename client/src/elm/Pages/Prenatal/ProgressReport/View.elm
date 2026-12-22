@@ -1,4 +1,4 @@
-module Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, view, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
+module Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, view, viewHeaderPane, viewPatientProgressPane, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
 
 import AssocList as Dict
 import Backend.Entities exposing (..)
@@ -85,7 +85,7 @@ import Pages.Prenatal.Activity.Utils
         , weightGainStandardsByPrePregnancyClassificationHealthyStart
         , weightGainStandardsPerPrePregnancyClassification
         )
-import Pages.Prenatal.Encounter.Utils exposing (calculateBmi, generateAssembledData, generateEDDandEGA, generateEGAWeeksDaysLabel, generateGravida, generateMedicalDiagnosisAlertData, generateObstetricalDiagnosisAlertData, generatePara, getAllActivities, getFirstNurseEncounterMeasurements, getObstetricHistoryStep2, resolveGlobalLmpValue)
+import Pages.Prenatal.Encounter.Utils exposing (calculateBmi, generateAssembledData, generateEGAWeeksDaysLabel, generateGravida, generateMedicalDiagnosisAlertData, generateObstetricalDiagnosisAlertData, generatePara, getAllActivities, getFirstNurseEncounterMeasurements, getObstetricHistoryStep2, resolveGlobalLmpValue)
 import Pages.Prenatal.Encounter.View exposing (viewActionButton)
 import Pages.Prenatal.Model exposing (AssembledData)
 import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), Model, Msg(..), medicalDiagnoses, obstetricalDiagnoses)
@@ -96,7 +96,7 @@ import Pages.Prenatal.ProgressReport.Svg
         , viewWeightGainForEGA
         , viewWeightGainForEGAHealthyStart
         )
-import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
 import Pages.Prenatal.Utils
@@ -591,9 +591,15 @@ viewHeaderPane language currentDate globalLmpValue assembled =
         mother =
             assembled.person
 
-        ( edd, ega ) =
-            assembled.globalLmpDate
-                |> generateEDDandEGA language currentDate ( "--/--/----", "----" )
+        edd =
+            Maybe.map (lmpToEDDDate >> formatDDMMYYYY) assembled.globalLmpDate
+                |> Maybe.withDefault "--/--/----"
+
+        ega =
+            Maybe.map2 (\lmpDate countedTo -> generateEGAWeeksDaysLabel language <| diffDays lmpDate countedTo)
+                assembled.globalLmpDate
+                (gestationalAgeCountedToOnReport currentDate assembled)
+                |> Maybe.withDefault "----"
 
         obstetricHistoryValue =
             assembled.globalObstetricHistory
@@ -1499,8 +1505,12 @@ viewPatientProgressPane language currentDate zscores features isChw globalLmpVal
                                 Maybe.map
                                     (\lmpDate ->
                                         let
+                                            gestationalAgeDate =
+                                                gestationalAgeCountedToOnReport currentDate assembled
+                                                    |> Maybe.withDefault currentDate
+
                                             currentWeek =
-                                                diffDays lmpDate currentDate // 7
+                                                diffDays lmpDate gestationalAgeDate // 7
                                         in
                                         if currentWeek < 36 then
                                             False
