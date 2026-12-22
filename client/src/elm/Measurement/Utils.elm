@@ -2716,11 +2716,16 @@ toPartnerHIVTestValue saved form =
         (\executionNote ->
             let
                 hivSigns =
-                    hivSignsFromAnswers saved
-                        form.testResult
-                        [ ( PartnerTakingARV, form.partnerTakingARV )
-                        , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
-                        ]
+                    -- The questions are not asked when the test is not performed.
+                    if testNotPerformedByWhyNotAtExecutionNote executionNote then
+                        Nothing
+
+                    else
+                        hivSignsFromAnswers saved
+                            form.testResult
+                            [ ( PartnerTakingARV, form.partnerTakingARV )
+                            , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
+                            ]
             in
             { executionNote = executionNote
             , executionDate = form.executionDate
@@ -6938,7 +6943,8 @@ testResultUpdateHIVTest testResult form =
 
 
 {-| The answer to "Will this test be performed today" on the partner's HIV
-test, with the execution note and date that follow from it.
+test, with the execution note and date that follow from it. Either answer
+withdraws the result, and the answers about the partner's ARVs with it.
 -}
 testPerformedUpdatePartnerHIVTest : ( Maybe TestExecutionNote, Maybe NominalDate ) -> Bool -> PartnerHIVTestForm -> PartnerHIVTestForm
 testPerformedUpdatePartnerHIVTest ( executionNote, executionDate ) value form =
@@ -6950,9 +6956,9 @@ testPerformedUpdatePartnerHIVTest ( executionNote, executionDate ) value form =
         , executionNoteDirty = True
         , executionDate = executionDate
         , executionDateDirty = True
-        , testResult = Nothing
         , testResultDirty = True
     }
+        |> testResultUpdatePartnerHIVTest Nothing
 
 
 {-| Sets the partner's HIV test result. The questions about the partner's ARVs

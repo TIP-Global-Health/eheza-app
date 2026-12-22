@@ -341,24 +341,11 @@ encodePrenatalHIVTest =
 
 encodeHIVTestValue : String -> HIVTestValue -> List ( String, Value )
 encodeHIVTestValue type_ value =
-    let
-        -- No signs stay no signs, rather than becoming "None".
-        hivSigns =
-            Maybe.map
-                (\signs ->
-                    if EverySet.isEmpty signs then
-                        EverySet.singleton NoPrenatalHIVSign
-
-                    else
-                        signs
-                )
-                value.hivSigns
-    in
     ( "test_execution_note", encodeTestExecutionNote value.executionNote )
         :: encodeNullable "execution_date" value.executionDate Gizra.NominalDate.encodeYYYYMMDD
         ++ encodeEverySetNullable "test_prerequisites" value.testPrerequisites encodeTestPrerequisite
         ++ encodeNullable "test_result" value.testResult encodeTestResult
-        ++ encodeEverySetNullable "hiv_signs" hivSigns encodePrenatalHIVSign
+        ++ encodeHIVSigns value.hivSigns
         ++ [ ( "type", string type_ ) ]
 
 
@@ -388,6 +375,25 @@ encodeViralLoadStatus value =
                 "undetectable"
 
 
+{-| No signs stay no signs, rather than becoming "None".
+-}
+encodeHIVSigns : Maybe (EverySet PrenatalHIVSign) -> List ( String, Value )
+encodeHIVSigns maybeSigns =
+    let
+        hivSigns =
+            Maybe.map
+                (\signs ->
+                    if EverySet.isEmpty signs then
+                        EverySet.singleton NoPrenatalHIVSign
+
+                    else
+                        signs
+                )
+                maybeSigns
+    in
+    encodeEverySetNullable "hiv_signs" hivSigns encodePrenatalHIVSign
+
+
 encodePrenatalHIVSign : PrenatalHIVSign -> Value
 encodePrenatalHIVSign =
     prenatalHIVSignToString >> string
@@ -400,26 +406,12 @@ encodePrenatalPartnerHIVTest =
 
 encodePartnerHIVTestValue : PartnerHIVTestValue -> List ( String, Value )
 encodePartnerHIVTestValue value =
-    let
-        hivSigns =
-            Maybe.map
-                (\signs ->
-                    if EverySet.isEmpty signs then
-                        EverySet.singleton NoPrenatalHIVSign
-
-                    else
-                        signs
-                )
-                value.hivSigns
-                |> Maybe.withDefault (EverySet.singleton NoPrenatalHIVSign)
-    in
     ( "test_execution_note", encodeTestExecutionNote value.executionNote )
         :: encodeNullable "execution_date" value.executionDate Gizra.NominalDate.encodeYYYYMMDD
         ++ encodeEverySetNullable "test_prerequisites" value.testPrerequisites encodeTestPrerequisite
         ++ encodeNullable "test_result" value.testResult encodeTestResult
-        ++ [ ( "hiv_signs", encodeEverySet encodePrenatalHIVSign hivSigns )
-           , ( "type", string "prenatal_partner_hiv_test" )
-           ]
+        ++ encodeHIVSigns value.hivSigns
+        ++ [ ( "type", string "prenatal_partner_hiv_test" ) ]
 
 
 encodePrenatalMalariaTest : PrenatalMalariaTest -> List ( String, Value )
