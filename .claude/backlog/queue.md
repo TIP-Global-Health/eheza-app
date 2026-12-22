@@ -105,3 +105,5 @@ R16 verification note: all 2026-07-12 additions entered CONFIRMED (or PROVEN for
 ➕ **2026-11-18 (side-findings, B-593 → B-608):** **B-608** (tier 1) diabetes from lab history diagnosed again at the next visit ✅ **IMPLEMENTED 2026-11-18, issue #2550, PR #2551**; from its review: **B-612** (tier 4, dashboard ignores reported diabetes), **B-613** (tier 4, no health education for reported diabetes, product question).
 
 ⭐ **Tier 4 picks 2026-11-11 (user: "Find 2 t4 items worth tackling" → "Implement both").** **B-234** ✅ IMPLEMENTED, issue #2512, PR #2515 · **B-561** ✅ IMPLEMENTED, issue #2513, PR #2514 · side-finding **B-589** (tier 4, product question).
+
+➕ **2026-12-22 (side-finding, B-485 → B-733):** **B-733** (tier 4, display choice is the user's) prenatal visit pages keep counting EGA to today after the pregnancy outcome is saved.

@@ -730,6 +730,7 @@ B-729	4	READY	LOW			117	Family Nutrition, "add a child" search page: Back goes t
 B-730	4	READY	LOW			117	Family Nutrition MUAC form: "No previous measurement on record" is shown for a mother or child who was measured at an ea
 B-731	3	READY	LOW			117	Prenatal (CHW) › Enrol newborn: the baby's village-group enrolment is saved starting "28 days ago" with no graduation da
 B-732	4	READY	LOW			117	Sync incidents: the incident details a device sends are stored and replayed as sent, so a 4-byte character (emoji, "bold
+B-733	4	READY	LOW		2740		Prenatal visit pages (Postpartum visit above all): after the pregnancy outcome is saved, the EGA at the top of the page 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
