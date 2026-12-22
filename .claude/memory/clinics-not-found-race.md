@@ -21,3 +21,5 @@ ClinicsPage always shows "Not Found" on first visit after sync completes. Page r
 **How to apply:** When writing E2E tests that navigate to pages reading from IndexedDB right after sync, always add a reload retry loop (3s timeout, 5 attempts).
 
 **Key files:** `app.js:605-650`, `nodes.js:20-68,828-866`, `Backend/Fetch.elm:50-51,521-522`, `SyncManager/Update.elm:458-467`
+
+**2026-12-22 (B-731, CI log):** the login screen's only `/sw/nodes/clinic` request after pairing got an empty 404 "Not Found"; the same request 15 s later, from the test itself, got 200. Consequence beyond ClinicsPage: Enrol newborn (CHW) finds no village group and saves **no enrolment**, silently. Live since 2025: 2 of 648 CHW newborns have no group (Rwanda 1 of 350, Burundi 1 of 298). E2E: call `reloadAndSignIn` after `setupDevice`.
