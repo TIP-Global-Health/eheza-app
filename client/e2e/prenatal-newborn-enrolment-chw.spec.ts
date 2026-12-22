@@ -16,6 +16,18 @@ import {
 const FORM_OPEN_MS = 6 * 60 * 1000;
 
 /**
+ * The YYYY-MM-DD date some months later, as the app counts it: past the end of
+ * a shorter month, it is that month's last day.
+ */
+function addMonths(date: string, months: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
  * Reload the app on the newborn registration form and get back to it. A
  * reload may ask for the PIN (and the village) again; the form's URL is kept
  * and reopened after signing in. Reloads again on the "Not Found" race.
@@ -145,9 +157,9 @@ test.describe('CHW: Postpartum visit, village group enrolment of the newborn', (
     await endPrenatalEncounter(page);
     await syncAndWait(page);
 
-    const { birthDate, graduationDate, enrolments } = queryChildGroupEnrolments(newbornName!);
+    const { birthDate, enrolments } = queryChildGroupEnrolments(newbornName!);
     expect(birthDate).not.toBeNull();
-    expect(enrolments).toEqual([{ start: birthDate, end: graduationDate }]);
+    expect(enrolments).toEqual([{ start: birthDate, end: addMonths(birthDate!, 26) }]);
 
     const linked = queryPregnancyNewborn(motherName, newbornName!);
     expect(linked.newborn, 'the pregnancy links the baby as its newborn').toBe(newbornName);

@@ -2388,12 +2388,10 @@ export function queryPregnancyNewborn(
 /**
  * Birth date and village group enrolments (`pmtct_participant`) of a child,
  * found by name. Dates are YYYY-MM-DD, null when not set. Retries until an
- * enrolment appears, to tolerate sync eventual-consistency. Graduation is
- * counted by the server's own rule, for comparison.
+ * enrolment appears, to tolerate sync eventual-consistency.
  */
 export function queryChildGroupEnrolments(childName: string): {
   birthDate: string | null;
-  graduationDate: string | null;
   enrolments: { start: string | null; end: string | null }[];
 } {
   const { drushCmd, cwd } = drushEnv();
@@ -2422,13 +2420,12 @@ export function queryChildGroupEnrolments(childName: string): {
     }
     echo json_encode([
       'birthDate' => date('Y-m-d', \\$birth),
-      'graduationDate' => date('Y-m-d', strtotime('+26 month', \\$birth)),
       'enrolments' => \\$enrolments,
     ]);
   `;
 
   let last: ReturnType<typeof queryChildGroupEnrolments> = {
-    birthDate: null, graduationDate: null, enrolments: [],
+    birthDate: null, enrolments: [],
   };
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
