@@ -720,6 +720,7 @@ B-719	4	READY	LOW			111	HIV Diagnostics: saving the form again for a patient rec
 B-720	4	READY	LOW			111	NCD progress report, Patient Progress charts: a blood glucose above 450 mg/dL or an HbA1c above 14 % is left off its cha
 B-721	4	READY	LOW			112	Prenatal Laboratory, Partner HIV test: changing a saved positive test to "will not be performed today" keeps the partner
 B-722	4	READY	LOW			112	CHW Antenatal participant page, "one pregnancy episode is open" popup: "No - document pregnancy outcome" does nothing wh
+B-723	4	READY	LOW			113	Prenatal diagnosis: malaria with a haemoglobin under 7 and a sign of anemia complications is filed as "Malaria with seve
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
