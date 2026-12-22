@@ -22,3 +22,4 @@ and how many of its findings the re-test confirmed.
 | #2741 | 2026-12-21 | approved | none (re-test report; notes only: proof-1 server records and develop side of row 7 rest on the report) | — |
 | #2750 | 2026-12-22 | approved | none (notes only: Case Management reload has no video, as the report says; the CHW five-minute wait rests on a unit test the report does not name) | — |
 | #2751 | 2026-12-22 | approved | none (notes only: row 5 video ends before its last Health Education check, which test 10 shows; the re-pairing video does not open the records of tests 2, 6, 7 and 9; the report does not explain the `Decoder.elm` change) | — |
+| #2752 | 2026-12-22 | approved | none (notes only: develop side of rows 3–5 and 7–10, the server records and the error channel rest on the report) | — |
