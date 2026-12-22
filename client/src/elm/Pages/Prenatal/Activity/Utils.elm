@@ -388,10 +388,15 @@ blood pressure recheck, or both.
 -}
 resolveWaitReasons : LabsResultsValue -> { labsResults : Bool, vitalsRecheck : Bool }
 resolveWaitReasons value =
+    let
+        pendingTests =
+            EverySet.diff value.performedTests value.completedTests
+    in
     { labsResults =
-        EverySet.toList value.performedTests
-            |> List.any ((/=) TestVitalsRecheck)
-    , vitalsRecheck = EverySet.member TestVitalsRecheck value.performedTests
+        EverySet.remove TestVitalsRecheck pendingTests
+            |> EverySet.isEmpty
+            |> not
+    , vitalsRecheck = EverySet.member TestVitalsRecheck pendingTests
     }
 
 
