@@ -7,8 +7,7 @@ import Maybe.Extra exposing (isNothing)
 import Pages.Page exposing (Page(..))
 
 
-{-| Whether the login screen is what the user sees: the login form, or the
-choice of a location that follows it. It stands in for a user page until the
+{-| Whether the login screen is shown. It stands in for a user page until the
 user is logged in with a location assigned to them.
 -}
 loginScreenShown : Page -> Maybe Nurse -> ( Maybe HealthCenterId, Maybe VillageId ) -> Bool
