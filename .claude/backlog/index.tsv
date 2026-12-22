@@ -723,6 +723,7 @@ B-722	4	READY	LOW			112	CHW Antenatal participant page, "one pregnancy episode i
 B-723	4	READY	LOW			113	Prenatal diagnosis: malaria with a haemoglobin under 7 and a sign of anemia complications is filed as "Malaria with seve
 B-724	4	READY	LOW			114	Prenatal Medication Distribution: when the hypertension ladder says "hospitalise", the form still demands a hypertension
 B-725	4	READY	LOW			114	Prenatal Wait task: "Patient has labs pending" is shown when every lab result is already entered and only the two-hour b
+B-726	1	READY	MED			114	Prenatal postpartum nurse visit: depression or suicide risk at a health centre with no mental-health specialist gets no 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
