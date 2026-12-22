@@ -710,7 +710,7 @@ B-709	3	IMPLEMENTED	LOW	2725	2732	104	Prenatal lab history: today's visit is not
 B-710	3	READY	MED-LOW		2731	104	Malnutrition assessment: an edited group-session weight moves to the day it was edited, so it is compared as the wrong v
 B-711	3	READY	LOW			105	Nutrition assessment (individual Nutrition encounter and Well Child, CHW): when "unable to take" on Weight or Height is 
 B-712	4	READY	LOW			105	Dashboard › Child Wellness › Immunization donut: for a past month it counts children born after that month, and each of 
-B-713	4	READY	LOW			106	Login: the health centre / village picker shows no button when the login screen stands in for another page, so the nurse
+B-713	4	IMPLEMENTED	LOW	2746	2750	106	Login: the health centre / village picker shows no button when the login screen stands in for another page, so the nurse
 B-714	4	READY	LOW			107	Group session: the session can be assembled before its people have loaded and is then kept, so the group shows no mother
 B-715	4	READY	LOW			108	Dashboard FBF Statistics: a child who graduates on the 1st of a month is counted under "Completed Program" in two months
 B-716	3	IMPLEMENTED	MED-LOW	2735	2741	108	Immunisation form (Well Child, Child Scoreboard): after one OPV dose is entered, a birth dose recorded at an earlier enc
@@ -718,17 +718,17 @@ B-717	3	READY	LOW			110	Acute Illness Next Steps (first visit): after a correcti
 B-718	3	READY				111	HIV and Tuberculosis: a first visit left without Diagnostics makes every later visit a follow-up, so the diagnosis quest
 B-719	4	READY	LOW			111	HIV Diagnostics: saving the form again for a patient recorded positive asks "The patient does not have an HIV diagnosis.
 B-720	4	READY	LOW			111	NCD progress report, Patient Progress charts: a blood glucose above 450 mg/dL or an HbA1c above 14 % is left off its cha
-B-721	4	READY	LOW			112	Prenatal Laboratory, Partner HIV test: changing a saved positive test to "will not be performed today" keeps the partner
+B-721	4	IMPLEMENTED	LOW	2747	2751	112	Prenatal Laboratory, Partner HIV test: changing a saved positive test to "will not be performed today" keeps the partner
 B-722	4	READY	LOW			112	CHW Antenatal participant page, "one pregnancy episode is open" popup: "No - document pregnancy outcome" does nothing wh
 B-723	4	READY	LOW			113	Prenatal diagnosis: malaria with a haemoglobin under 7 and a sign of anemia complications is filed as "Malaria with seve
 B-724	4	READY	LOW			114	Prenatal Medication Distribution: when the hypertension ladder says "hospitalise", the form still demands a hypertension
-B-725	4	READY	LOW			114	Prenatal Wait task: "Patient has labs pending" is shown when every lab result is already entered and only the two-hour b
+B-725	4	IMPLEMENTED	LOW	2748	2752	114	Prenatal Wait task: "Patient has labs pending" is shown when every lab result is already entered and only the two-hour b
 B-726	1	READY	MED			114	Prenatal postpartum nurse visit: depression or suicide risk at a health centre with no mental-health specialist gets no 
 B-727	3	READY				115	Prenatal Laboratory: an HIV or partner HIV test sent to the lab whose result is never entered is not offered again for t
 B-728	4	READY	LOW			116	Stock Management, Correct Entry: a reason ticked for a subtraction stays on the form, unseen, after the type is switched
 B-729	4	READY	LOW			117	Family Nutrition, "add a child" search page: Back goes to the PIN-code page, not to the mother's page
 B-730	4	READY	LOW			117	Family Nutrition MUAC form: "No previous measurement on record" is shown for a mother or child who was measured at an ea
-B-731	3	READY	LOW			117	Prenatal (CHW) › Enrol newborn: the baby's village-group enrolment is saved starting "28 days ago" with no graduation da
+B-731	3	IMPLEMENTED	LOW	2745	2749	117	Prenatal (CHW) › Enrol newborn: the baby's village-group enrolment is saved starting "28 days ago" with no graduation da
 B-732	4	READY	LOW			117	Sync incidents: the incident details a device sends are stored and replayed as sent, so a 4-byte character (emoji, "bold
 B-733	4	READY	LOW				Prenatal visit pages (Postpartum visit above all): after the pregnancy outcome is saved, the EGA at the top of the page 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
