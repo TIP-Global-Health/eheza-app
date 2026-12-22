@@ -1872,3 +1872,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a check expected both HIV questions and failed on develop (PR #2751).
 - **Wrong conclusion:** the questions depend only on the partner.
 - **Rule:** they need the woman's own Negative result. Keep it on the fixture when the partner is the subject.
+
+## Starting a chain after a failed pairing
+
+- **Symptom:** `qa.freshDevice()` failed with "page.reload: net::ERR_ABORTED" after a build switch; the chain was started anyway and stopped on Device Status, waiting for the main menu (PR #2752).
+- **Wrong conclusion:** the build check that followed passed, so the tablet was ready.
+- **Rule:** the same pit as "Pairing a fresh tablet right after gulp has rebuilt". Run `stop`, `start --fresh` and `freshDevice` again, and read the session ("Maya at Nyange Health Center") before any chain.
+
+## Expecting the visit page after the last Next Steps save (no Wait)
+
+- **Symptom:** a reader waited 10 s for the visit page after saving Next ANC Visit on a visit with nothing awaited (PR #2752, develop).
+- **Wrong conclusion:** the save hung.
+- **Rule:** with no Wait step, the last Next Steps save opens the progress report. Press its back arrow to return to the visit, then reopen Next Steps from Completed.

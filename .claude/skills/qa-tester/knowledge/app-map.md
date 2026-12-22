@@ -518,6 +518,10 @@ flag simply does not appear.
 - With labs sent to the lab, Next Steps ends on Wait → Pause Encounter, which ENDS the visit (`scheduled_date.value2` = that day)
   and lands on `#pincode` drawing the main menu. A later day's results go in through Case Management › ANC Labs.
   Wait shows only once it is the last open Next Steps task, so it is missing from the tab list until Next ANC Visit is saved.
+  Its form is `.ui.form.wait`: `.icon-labs` "Patient has labs pending…", `.icon-vitals` "Patient needs to return in 2 hours…". Since #2752 each shows only while that thing is awaited
+  (performed minus completed tests of `prenatal_labs_results`); develop showed both for anything performed.
+- One open visit gives every Wait state (20 w, full chain without Mental Health, 145/95, all labs No; ~75 s unrecorded, 150 s recorded): change a lab tab from No to performed (point of care, or Lab),
+  enter its result or do the recheck through ANC Labs while the visit stays open, then reopen Next Steps. Hemoglobin 12, Malaria Negative and a 120/80 recheck bring no other task.
 - BP 165/100 at 19 w 5 d gives `chronic-hypertension-immediate` + `high-risk-of-preeclampsia-initial`; at 36 w 5 d
   `gestational-hypertension-immediate`. Next Steps then has Medication Distribution, which `completeNextSteps` fills.
 - Severe preeclampsia fixture: `completeExamination(page, { vitals: { sys: '165', dia: '115' } })`, then reopen Examination from Completed →
