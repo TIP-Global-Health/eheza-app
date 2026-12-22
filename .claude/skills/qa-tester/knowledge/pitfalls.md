@@ -1836,3 +1836,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the moment "after a reload the saved birth dose is listed" landed at 0:29 on a frame showing only the header and 3/3; the history came into view at 0:31 (PR #2741 re-test).
 - **Wrong conclusion:** a passing check's second shows what it read.
 - **Rule:** the same pit. Scroll to the read part before the check, so its logged second shows it; otherwise word the moment by what that frame shows.
+
+## Choosing a hold page from a backlog note
+
+- **Symptom:** the person page was planned as a page where develop already lists the health centers, as the backlog item said; develop listed none (PR #2750).
+- **Wrong conclusion:** the backlog item's "not affected" list is a develop reading.
+- **Rule:** the same pit as "Calling a row fix before develop has shown the defect", the other way round. Run the develop side before naming a hold row; Clinical was the page that held.
+
+## A restore value read from a field table without its revision
+
+- **Symptom:** a nurse's health centers read 4, 5, 4 in SQL and were restored as three values; the third was a stray row of an old revision (PR #2750, corrected).
+- **Wrong conclusion:** the query shows the field's value.
+- **Rule:** select `revision_id` and `delta` too, or read the value with `node_load`, before a fixture edit that must be undone.
+
+## A `qa.mark` straight after the wait it names
+
+- **Symptom:** "signed out, login form" was logged at 0:06, where the frame still showed the main menu (PR #2750).
+- **Wrong conclusion:** the marked second shows the marked screen.
+- **Rule:** hold about a second before `qa.mark`, as before a check, and read every listed moment's frame before posting, not after.

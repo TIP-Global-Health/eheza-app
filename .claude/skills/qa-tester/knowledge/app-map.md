@@ -13,7 +13,8 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   branch that tree is on.
 - `span.version` (top right) reads `Version: <short hash>`. Clicking it (`div.version-env`)
   opens the service-worker page, where a new build is applied: after gulp rebuilds, CHECK FOR
-  UPDATES, then ACTIVATE NEW VERSION OF THE APP, then reload. Each browser profile keeps
+  UPDATES, then ACTIVATE NEW VERSION OF THE APP, then reload. When the update is already found, the page
+  shows only ACTIVATE. Each browser profile keeps
   its own service-worker cache, so two browsers can show two builds at the same time —
   always read the version in the browser doing the run.
 - `EHEZA_SITE` (rwanda / burundi) is set in `.ddev/config.local.yaml`.
@@ -92,6 +93,11 @@ flag simply does not appear.
   For two villages of one centre, add 163 to Jojo's `field_villages` (wrapper save, sync), then set back to 140, 165.
 - On the device a nurse is a `nodes` row with `type: 'nurse'`, `label`, `vid`,
   `health_centers` and `villages` (uuids). The location picker lists `p.select-location ~ button.ui.primary.button`.
+- **Login form in place of another page** ("You must sign in before you can access the … Page"): open a page, back to the main page, Sign Out, then `page.goBack()` until
+  the text shows. A reload keeps it. Since #2750 its list has buttons on every page; develop lists none after a reload or five minutes, except on Clinical.
+- Unassigning the selected location puts the list in place of the open page about 5 s after the server edit (`syncSpeed` idle 3000), with no Back button needed.
+  Set `field_health_centers` / `field_villages` with `node_load`, `$node->revision = TRUE`, `node_save`. Maya's own list is 4, 5: `field_data_field_health_centers`
+  also shows a stray row with revision 190, so read the row's `revision_id` before restoring.
 - Switching account keeps the device paired: `qa.signIn(pin, location)` goes to the main
   menu, signs out, enters the PIN and picks the location — about a second.
 - Individual encounters offered — nurse: Acute Illness, Antenatal Care, Child Nutrition,
@@ -204,7 +210,7 @@ flag simply does not appear.
 - Participant Directory: main menu `.icon-task-participant-directory` → `#persons/directory`, `input.search-input`. The Relationship page
   (`#relationship/<id1>/<id2>/<origin>`) has `label.relationship-selection` radios; `qa.state().choices` shows the chosen one as `(x)`.
   `page.goBack()` reaches a page through the URL, not through the in-app entry. The tablets have no Back button (user, closing B-544),
-  so a row built on `page.goBack()` tests no real path: open pages through the in-app arrow and buttons.
+  so a row built on `page.goBack()` tests no real path: open pages through the in-app arrow and buttons, unless the issue's own steps name Back (#2746).
 - Relationship page controls: Save `.save-buttons button.ui.button.primary.fluid` (`loading disabled` while a save is on its way), Cancel beside it,
   the failed-save banner `.ui.warning.message` ("Error contacting backend"), back arrow `.link-back` → the first person's page. The save
   result is held per first person in memory only, so a reload clears it. A successful save goes to the first person's page even when the
