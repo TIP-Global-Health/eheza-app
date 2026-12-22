@@ -9377,6 +9377,15 @@ toNCDAValue form =
             else
                 Nothing
 
+        -- A follow-up question is asked only when its main answer is Yes. An
+        -- earlier answer to it comes back from the saved record, but is not saved.
+        followUpAnswer mainAnswer answer =
+            if mainAnswer == Just True then
+                answer
+
+            else
+                Nothing
+
         signs =
             [ ifNullableTrue AppropriateComplementaryFeeding form.appropriateComplementaryFeeding
             , ifNullableTrue BornWithBirthDefect form.bornWithBirthDefect
@@ -9392,19 +9401,19 @@ toNCDAValue form =
             , ifNullableTrue BeneficiaryCashTransfer form.beneficiaryCashTransfer
             , ifNullableTrue ChildGotDiarrhea form.childGotDiarrhea
             , ifNullableTrue ChildReceivesFBF form.childReceivesFBF
-            , ifNullableTrue ChildTakingFBF form.childTakingFBF
+            , ifNullableTrue ChildTakingFBF (followUpAnswer form.childReceivesFBF form.childTakingFBF)
             , ifNullableTrue ChildReceivesDewormer form.childReceivesDewormer
             , ifNullableTrue ChildReceivesECD form.childReceivesECD
             , ifNullableTrue ChildWithDisability form.childWithDisability
             , ifNullableTrue OngeraMNP form.ongeraMNP
             , ifNullableTrue InsecticideTreatedBednets form.insecticideTreatedBednets
             , ifNullableTrue ChildBehindOnVaccination form.childBehindOnVaccination
-            , ifNullableTrue ReceivingCashTransfer form.receivingCashTransfer
-            , ifNullableTrue ReceivingSupport form.receivingSupport
+            , ifNullableTrue ReceivingCashTransfer (followUpAnswer form.beneficiaryCashTransfer form.receivingCashTransfer)
+            , ifNullableTrue ReceivingSupport (followUpAnswer form.childWithDisability form.receivingSupport)
             , ifNullableTrue SupplementsDuringPregnancy form.supplementsDuringPregnancy
-            , ifNullableTrue TakenSupplementsPerGuidance form.takenSupplementsPerGuidance
+            , ifNullableTrue TakenSupplementsPerGuidance (followUpAnswer form.supplementsDuringPregnancy form.takenSupplementsPerGuidance)
             , ifNullableTrue TreatedForAcuteMalnutrition treatedForAcuteMalnutrition
-            , ifNullableTrue TakingOngeraMNP form.takingOngeraMNP
+            , ifNullableTrue TakingOngeraMNP (followUpAnswer form.ongeraMNP form.takingOngeraMNP)
             , ifNullableTrue MealsAtRecommendedTimes form.mealsAtRecommendedTimes
             , ifNullableTrue ShowsEdemaSigns form.showsEdemaSigns
             ]
