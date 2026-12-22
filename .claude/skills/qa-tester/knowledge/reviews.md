@@ -21,3 +21,4 @@ and how many of its findings the re-test confirmed.
 | #2742 | 2026-12-21 | incomplete (2nd; QA Blocked) | 1. Test 13 video stops at the server record (0:38.8) before the admin scoreboard, so "Rubona reads 0 in the five rows after the PR save" has no frame behind it | |
 | #2741 | 2026-12-21 | approved | none (re-test report; notes only: proof-1 server records and develop side of row 7 rest on the report) | — |
 | #2750 | 2026-12-22 | approved | none (notes only: Case Management reload has no video, as the report says; the CHW five-minute wait rests on a unit test the report does not name) | — |
+| #2751 | 2026-12-22 | approved | none (notes only: row 5 video ends before its last Health Education check, which test 10 shows; the re-pairing video does not open the records of tests 2, 6, 7 and 9; the report does not explain the `Decoder.elm` change) | — |
