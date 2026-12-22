@@ -1854,3 +1854,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** "signed out, login form" was logged at 0:06, where the frame still showed the main menu (PR #2750).
 - **Wrong conclusion:** the marked second shows the marked screen.
 - **Rule:** hold about a second before `qa.mark`, as before a check, and read every listed moment's frame before posting, not after.
+
+## Pressing back after the last lab tab is saved
+
+- **Symptom:** `.icon-back` after a saved lab correction landed on the participant page (PR #2751).
+- **Wrong conclusion:** a save always stays on Laboratory.
+- **Rule:** with every lab tab complete, Save returns to the visit by itself. Press back only while `div.page-activity.prenatal` shows.
+
+## Evidence below the fold of a recorded form (met a sixth time)
+
+- **Symptom:** reopened lab forms were checked at the top of the page, so the result was off screen; two tests were recorded again (PR #2751).
+- **Wrong conclusion:** a passing check means the video shows it.
+- **Rule:** scroll the form before every check on a reopened form, as part of the shared reader function.
+
+## Expecting Health Education after the woman's own HIV test is withdrawn
+
+- **Symptom:** a check expected both HIV questions and failed on develop (PR #2751).
+- **Wrong conclusion:** the questions depend only on the partner.
+- **Rule:** they need the woman's own Negative result. Keep it on the fixture when the partner is the subject.

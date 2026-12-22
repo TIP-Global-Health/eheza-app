@@ -465,6 +465,9 @@ flag simply does not appear.
   `.icon-back`, then `completeLaboratoryNurse(page)` answers the rest No (~30 s with registration).
 - Partner HIV result forms (Lab Results, labs history, visit point of care): `.form-input.yes-no.partner-taking-arv`, then `partner-surpressed-viral-load` after Yes; both sit below the 1024 px fold.
   A result entered through labs history stores `partner-hiv-recurrent` on the earlier visit the test belongs to.
+- Since #2751 a partner HIV test not performed stores `field_hiv_signs` empty (before: `none`, or the stale ARV answers). A Negative one, one sent to the lab, and the woman's own test still store `none`.
+- Next Steps → Health Education, HIV questions: `.form-input.yes-no.safer-sex-hiv` and `.partner-testing`. They need the woman's own HIV result; without one, or with nothing else to teach, the section or the whole tab is absent.
+- A partner Positive from Lab Results with the woman Negative opens the discordant partner popup, and Next Steps there has Medication Distribution (TDF + 3TC) only.
 - Prenatal HIV PCR is offered only at a visit after one where HIV was found positive (or known
   positive). Its question "Are there less than 20 copies/mm3?" is `.form-input.yes-no.hiv-level-undetectable`;
   No shows the input `.form-input.measurement.hiv-viral-load`. Partner HIV, HIV and HIV PCR tabs share
