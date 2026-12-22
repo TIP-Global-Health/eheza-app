@@ -6943,8 +6943,7 @@ testResultUpdateHIVTest testResult form =
 
 
 {-| The answer to "Will this test be performed today" on the partner's HIV
-test, with the execution note and date that follow from it. Either answer
-withdraws the result, and the answers about the partner's ARVs with it.
+test. It withdraws the result, and the answers about the partner's ARVs.
 -}
 testPerformedUpdatePartnerHIVTest : ( Maybe TestExecutionNote, Maybe NominalDate ) -> Bool -> PartnerHIVTestForm -> PartnerHIVTestForm
 testPerformedUpdatePartnerHIVTest ( executionNote, executionDate ) value form =
