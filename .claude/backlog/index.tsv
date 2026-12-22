@@ -276,11 +276,11 @@ B-275	4	READY	LOW			26	Acute Illness subsequent visit: a positive-and-pregnant m
 B-276	4	IMPLEMENTED	LOW	2307	2308	26	Acute Illness malaria RDT edit: changing a saved non-positive result to Positive pre-answers "Currently pregnant?" as No
 B-277	3	IMPLEMENTED	MED			26	Well Child immunisation (Burundi): the DTP-booster Save handler reads the DTP primary-series form, so what the nurse ent
 B-278	4	IMPLEMENTED	LOW	2356	2357	26	Well Child head circumference: correcting a reading that triggered the macro/microcephaly popup leaves the warning on th
-B-279	4	READY	LOW			26	Well Child head circumference "not taken" checkbox toggles the raw form, so after a reload the first click on a saved no
+B-279	4	IMPLEMENTED	LOW	2736	2742	26	Well Child head circumference "not taken" checkbox toggles the raw form, so after a reload the first click on a saved no
 B-280	3	IMPLEMENTED	MED-LOW	2184	2185	26	Acute Illness subsequent visit: a diagnosis once written to the encounter is never corrected, even when the RDT or dange
 B-281	4	IMPLEMENTED	LOW	2524	2525	26	Shared Yes/No-with-reason forms: flipping the answer back to Yes persists the stale "why not" reason alongside it, in th
 B-282	4	READY	LOW			26	Acute Illness participant page: with two illnesses started today, whether "New illness" is disabled, opens the existing 
-B-283	4	READY	LOW			26	NCDA questionnaire (Child Scoreboard, Nutrition, Well Child): after a reload, switching a parent question to "No" keeps 
+B-283	4	IMPLEMENTED	LOW	2736	2742	26	NCDA questionnaire (Child Scoreboard, Nutrition, Well Child): after a reload, switching a parent question to "No" keeps 
 B-284	4	READY	LOW			26	TB and HIV "not diagnosed": the participant is closed but the encounter is never ended, so every screening that finds no
 B-285	3	IMPLEMENTED	MED-LOW			26	TB/HIV follow-up medication task: the "still taking the prescribed medications?" question shows Kirundi text to every us
 B-286	1	IMPLEMENTED	MED	2215	2216	26	NCD hypertension staging compares against the encounter's OWN just-written stage: a Stage-3 patient with one low reading
@@ -482,7 +482,7 @@ B-481	4	IMPLEMENTED		2495	2498	26	Well Child progress report: a normal head circ
 B-482	4	IMPLEMENTED	LOW	2366	2367	42	Case Management Prenatal Labs: an entry whose last lab test is withdrawn stays listed for 35 days with nothing to record
 B-483	3	IMPLEMENTED	MED	2390	2391	42	Statistical Queries › Nutrition report: the under-six gate is evaluated at generation time, so every historical column l
 B-484	4	IMPLEMENTED	LOW	2703	2706	42	Dashboard › Beneficiaries table, "Last month": the 0–5 / 6–8 / 9–11 / 12+ month bands are cut at the child's age TODAY w
-B-485	4	READY	LOW			42	Antenatal clinical progress report of a CONCLUDED pregnancy (opened from the Patient Record): the header EGA keeps count
+B-485	4	IMPLEMENTED	LOW	2737	2740	42	Antenatal clinical progress report of a CONCLUDED pregnancy (opened from the Patient Record): the header EGA keeps count
 B-486	3	IMPLEMENTED	MED-LOW	2362	2363	42	Antenatal progress report › CHW Activity pane: a CHW postpartum visit never gets the "Danger Signs Present" chip, becaus
 B-487	4	CLOSED	LOW			42	Acute Illness progress report: the treatment review's "feeling better after taking the medication?" answer is asked and 
 B-488	4	READY	LOW			42	Person registration GPS: a create or edit person page reached by reload or app start never asks for a GPS reading, so th
@@ -697,7 +697,7 @@ B-696	4	READY	LOW			91	Dashboard statistics: the family-planning donut counts re
 B-697	3	READY	LOW			94	Prenatal Treatment Review: saving one tab also stores a half-answered other tab, and its unanswered questions come back 
 B-698	4	IMPLEMENTED	LOW	2693	2696	94	Group session Next Steps page: the disabled Save keeps its click handler, so an untouched Send to HC form can be saved f
 B-699	4	READY				95	Statistical Queries › Postnatal Care: "a dose recorded at both programmes counts once" has no test
-B-700	4	READY	LOW			96	Admin reports (Completion, Statistical Queries): the start date can be moved past the limit date, and the report then sh
+B-700	4	IMPLEMENTED	LOW	2738	2739	96	Admin reports (Completion, Statistical Queries): the start date can be moved past the limit date, and the report then sh
 B-701	4	READY	LOW		2708	0	Follow-ups: the resolution date is the day the visit reached the server, not the day of the visit, so a past month on th
 B-702	4	READY	LOW			B-425	Prenatal Completion report: Speciality Care is never expected at a nurse's postpartum visit for a diagnosis made in preg
 B-703	3	IMPLEMENTED	MED	2717	2720	0	Rwanda cron: the cleanup of the field cache reads the whole 9 GB table, so the hourly cron never finishes and web reques
@@ -713,7 +713,7 @@ B-712	4	READY	LOW			105	Dashboard › Child Wellness › Immunization donut: for
 B-713	4	READY	LOW			106	Login: the health centre / village picker shows no button when the login screen stands in for another page, so the nurse
 B-714	4	READY	LOW			107	Group session: the session can be assembled before its people have loaded and is then kept, so the group shows no mother
 B-715	4	READY	LOW			108	Dashboard FBF Statistics: a child who graduates on the 1st of a month is counted under "Completed Program" in two months
-B-716	3	READY	MED-LOW			108	Immunisation form (Well Child, Child Scoreboard): after one OPV dose is entered, a birth dose recorded at an earlier enc
+B-716	3	IMPLEMENTED	MED-LOW	2735	2741	108	Immunisation form (Well Child, Child Scoreboard): after one OPV dose is entered, a birth dose recorded at an earlier enc
 B-717	3	READY	LOW			110	Acute Illness Next Steps (first visit): after a correction changes the diagnosis to one treated with another medicine, M
 B-718	3	READY				111	HIV and Tuberculosis: a first visit left without Diagnostics makes every later visit a follow-up, so the diagnosis quest
 B-719	4	READY	LOW			111	HIV Diagnostics: saving the form again for a patient recorded positive asks "The patient does not have an HIV diagnosis.
