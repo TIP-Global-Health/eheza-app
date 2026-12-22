@@ -721,6 +721,8 @@ B-720	4	READY	LOW			111	NCD progress report, Patient Progress charts: a blood gl
 B-721	4	READY	LOW			112	Prenatal Laboratory, Partner HIV test: changing a saved positive test to "will not be performed today" keeps the partner
 B-722	4	READY	LOW			112	CHW Antenatal participant page, "one pregnancy episode is open" popup: "No - document pregnancy outcome" does nothing wh
 B-723	4	READY	LOW			113	Prenatal diagnosis: malaria with a haemoglobin under 7 and a sign of anemia complications is filed as "Malaria with seve
+B-724	4	READY	LOW			114	Prenatal Medication Distribution: when the hypertension ladder says "hospitalise", the form still demands a hypertension
+B-725	4	READY	LOW			114	Prenatal Wait task: "Patient has labs pending" is shown when every lab result is already entered and only the two-hour b
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
