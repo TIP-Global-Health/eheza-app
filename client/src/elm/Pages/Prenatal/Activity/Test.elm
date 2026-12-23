@@ -84,7 +84,7 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (div)
 import Measurement.Model exposing (RangedMeasurement(..), emptyHIVPCRResultForm, emptyOutsideCareForm, emptyPartnerHIVTestForm, emptyVaccinationForm)
-import Measurement.Utils exposing (knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, outsideCareFormWithDefault, partnerHIVTestFormWithDefault, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault)
+import Measurement.Utils exposing (emptyContentAndTasksForPerformedLaboratoryUniversalTestConfig, emptyContentAndTasksLaboratoryUniversalTestInitialConfig, hivTestUniversalFormWithDefault, knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, outsideCareFormWithDefault, partnerHIVTestFormWithDefault, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, testPerformedUpdatePartnerHIVTest, testResultUpdatePartnerHIVTest, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVTestValueUniversalWithDefault, toHepatitisBTestValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVTestValueWithDefault, toVaccinationValueWithDefault, vaccinationFormWithDefault, viewHIVTestUniversalForm, viewPartnerHIVTestForm)
 import Pages.Prenatal.Activity.Model exposing (Msg(..), UltrasoundForm, emptyModel)
 import Pages.Prenatal.Activity.Types exposing (GWGClassification(..), ImmunisationTask(..), MedicationTask(..), NextStepsTask(..), PrePregnancyClassification(..), WarningPopupType(..))
 import Pages.Prenatal.Activity.Update exposing (update)
@@ -99,8 +99,9 @@ import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (class, text)
+import Test.Html.Selector exposing (class, tag, text)
 import TestFixtures
 import Time
 import Translate
@@ -3492,6 +3493,7 @@ all =
         , historyBeforeEncounterTest
         , repeatedTapOnSavedTest
         , labTechPendingSignsTest
+        , withdrawnPartnerHIVTestTest
         , diagnosisKnownAnyOfTest
         , obstetricHistoryFirstPregnancyTest
         , nextVisitTaskTest
@@ -3785,6 +3787,358 @@ labTechPendingSignsTest =
                     |> partnerHIVTestFormWithDefault emptyPartnerHIVTestForm
                     |> .partnerTakingARV
                     |> Expect.equal Nothing
+        ]
+
+
+{-| A saved partner HIV test is reopened and changed to "will not be performed
+today". Nothing about the withdrawn result may stay on the record, since HIV
+health education leaves out partner testing when the record says the partner is
+on ARVs with a suppressed viral load.
+
+The nurse's taps go through the Laboratory activity's own `update`, on a page
+holding the saved measurements. A Save resolves the form with the saved value,
+and a reopened page starts from an empty form.
+
+-}
+withdrawnPartnerHIVTestTest : Test
+withdrawnPartnerHIVTestTest =
+    let
+        encounterId =
+            toEntityUuid "encounter"
+
+        -- The saved partner tests.
+        partnerPositive hivSigns =
+            { executionNote = TestNoteRunToday
+            , executionDate = Just dummyDate
+            , testPrerequisites = immediateResultPrerequisites
+            , testResult = Just TestPositive
+            , hivSigns = hivSigns
+            }
+
+        onARVsSuppressed =
+            partnerPositive (Just (EverySet.fromList [ PartnerTakingARV, PartnerSurpressedViralLoad ]))
+
+        onARVsNotSuppressed =
+            partnerPositive (Just (EverySet.singleton PartnerTakingARV))
+
+        notOnARVs =
+            partnerPositive (Just (EverySet.singleton NoPrenatalHIVSign))
+
+        pendingAfterLabTech =
+            { onARVsSuppressed
+                | executionNote = TestNoteRunConfirmedByLabTech
+                , testPrerequisites = deferredResultPrerequisites
+                , hivSigns = Just (EverySet.singleton PrenatalHIVSignPendingInput)
+            }
+
+        savedWithoutSigns =
+            partnerPositive Nothing
+
+        -- The page.
+        womanNegative =
+            withHIVTestNegative TestNoteRunToday immediateResultPrerequisites emptyPrenatalMeasurements
+
+        withPartner value measurements =
+            { measurements | partnerHIVTest = wrapMeasurement value }
+
+        dataAfter measurements taps =
+            let
+                db =
+                    { emptyModelIndexedDb
+                        | prenatalMeasurements = Dict.singleton encounterId (RemoteData.Success measurements)
+                    }
+            in
+            List.foldl
+                (\msg model ->
+                    update dummyDate SiteRwanda encounterId db msg model
+                        |> (\( updated, _, _ ) -> updated)
+                )
+                emptyModel
+                taps
+                |> .laboratoryData
+
+        partnerFormAfter saved taps =
+            partnerHIVTestFormWithDefault
+                (dataAfter (withPartner saved womanNegative) taps).partnerHIVTestForm
+                (Just saved)
+
+        partnerSavedAfter saved taps =
+            toPartnerHIVTestValueWithDefault
+                (Just saved)
+                (dataAfter (withPartner saved womanNegative) taps).partnerHIVTestForm
+
+        -- The nurse's taps.
+        willBePerformed =
+            SetPartnerHIVTestFormBoolInput
+                (\value ->
+                    testPerformedUpdatePartnerHIVTest
+                        (if value then
+                            ( Just TestNoteRunToday, Just dummyDate )
+
+                         else
+                            ( Nothing, Nothing )
+                        )
+                        value
+                )
+
+        withdraw reason =
+            [ willBePerformed False, SetPartnerHIVTestExecutionNote reason ]
+
+        immediateResult =
+            SetPartnerHIVTestFormBoolInput
+                (\value form ->
+                    testResultUpdatePartnerHIVTest Nothing
+                        { form | immediateResult = Just value, testResultDirty = True }
+                )
+
+        performedPositive =
+            [ willBePerformed True, immediateResult True, SetPartnerHIVTestResult "positive" ]
+
+        answerTakingARV =
+            SetPartnerHIVTestFormBoolInput
+                (\value form ->
+                    { form
+                        | partnerTakingARV = Just value
+                        , partnerTakingARVDirty = True
+                        , partnerSurpressedViralLoad = Nothing
+                        , partnerSurpressedViralLoadDirty = True
+                    }
+                )
+
+        -- What the nurse sees, and what is on the record.
+        answers form =
+            ( form.partnerTakingARV, form.partnerSurpressedViralLoad )
+
+        readBack value =
+            partnerHIVTestFormWithDefault emptyPartnerHIVTestForm (Just value)
+
+        signsHeld value =
+            Maybe.map
+                (\signs ->
+                    List.filter (\sign -> EverySet.member sign signs)
+                        [ PartnerSurpressedViralLoad, PartnerTakingARV, PrenatalHIVSignPendingInput ]
+                )
+                value.hivSigns
+                |> Maybe.withDefault []
+
+        initialConfig =
+            let
+                config =
+                    emptyContentAndTasksLaboratoryUniversalTestInitialConfig NoOp
+            in
+            { config
+                | setHIVTestFormBoolInputMsg = SetHIVTestFormBoolInput
+                , setPartnerHIVTestFormBoolInputMsg = SetPartnerHIVTestFormBoolInput
+            }
+
+        performedConfig =
+            emptyContentAndTasksForPerformedLaboratoryUniversalTestConfig NoOp
+
+        drawPartnerForm form =
+            let
+                ( html, _, _ ) =
+                    viewPartnerHIVTestForm English dummyDate initialConfig performedConfig form
+            in
+            div [] [ html ]
+
+        drawWomanForm form =
+            let
+                ( html, _, _ ) =
+                    viewHIVTestUniversalForm English dummyDate initialConfig performedConfig TestIndeterminate form
+            in
+            div [] [ html ]
+
+        -- No, on the drawn "Will this test be performed today" question.
+        tapWillNotBePerformed html =
+            Query.fromHtml html
+                |> Query.find [ class "test-performed" ]
+                |> Query.findAll [ tag "label" ]
+                |> Query.index 1
+                |> Event.simulate Event.click
+                |> Event.toResult
+
+        askedWithNoAnswer inputClass form =
+            drawPartnerForm form
+                |> Query.fromHtml
+                |> Query.find [ class inputClass ]
+                |> Query.hasNot [ class "checked" ]
+
+        educationInputs phase measurements =
+            healthEducationFormInputsAndTasksForNurse English
+                phase
+                (\_ _ -> ())
+                (testAssembled measurements)
+                emptyHealthEducationForm
+                |> Tuple.first
+                |> div []
+                |> Query.fromHtml
+
+        asksSaferSexAndPartnerTesting =
+            Expect.all
+                [ Query.has [ class "safer-sex-hiv" ]
+                , Query.has [ class "partner-testing" ]
+                ]
+
+        asksSaferSexOnly =
+            Expect.all
+                [ Query.has [ class "safer-sex-hiv" ]
+                , Query.hasNot [ class "partner-testing" ]
+                ]
+
+        expectSaved expectation =
+            Maybe.map expectation
+                >> Maybe.withDefault (Expect.fail "Nothing was saved")
+
+        withdrawnTests ( label, saved ) =
+            describe ("saved as positive, " ++ label)
+                [ test "the result is removed" <|
+                    \_ ->
+                        partnerSavedAfter saved (withdraw TestNoteNotPresent)
+                            |> Maybe.map (\value -> ( value.executionNote, value.testResult ))
+                            |> Expect.equal (Just ( TestNoteNotPresent, Nothing ))
+                , test "no ARV or viral load sign is left on the record" <|
+                    \_ ->
+                        partnerSavedAfter saved (withdraw TestNoteNotPresent)
+                            |> Maybe.map signsHeld
+                            |> Expect.equal (Just [])
+                , test "both questions read back as not answered, rather than as No" <|
+                    \_ ->
+                        partnerSavedAfter saved (withdraw TestNoteNotPresent)
+                            |> Maybe.map (readBack >> answers)
+                            |> Expect.equal (Just ( Nothing, Nothing ))
+                , test "health education asks about both safer sex and partner testing" <|
+                    \_ ->
+                        partnerSavedAfter saved (withdraw TestNoteNotPresent)
+                            |> expectSaved
+                                (\value ->
+                                    withPartner value womanNegative
+                                        |> educationInputs PrenatalEncounterPhaseInitial
+                                        |> asksSaferSexAndPartnerTesting
+                                )
+                ]
+    in
+    describe "a saved partner HIV test changed to \"will not be performed today\""
+        [ describe "changing it removes the result and both answers about the partner's ARVs and viral load" <|
+            List.map withdrawnTests
+                [ ( "on ARVs with a suppressed viral load", onARVsSuppressed )
+                , ( "on ARVs, viral load not suppressed", onARVsNotSuppressed )
+                , ( "not on ARVs", notOnARVs )
+                , ( "entered by a lab technician, questions pending", pendingAfterLabTech )
+                , ( "without signs", savedWithoutSigns )
+                ]
+        , test "the answers are removed whichever reason is given" <|
+            \_ ->
+                [ TestNoteBrokenEquipment
+                , TestNoteLackOfOtherSupplies
+                , TestNoteLackOfReagents
+                , TestNoteNoEquipment
+                , TestNoteNotIndicated
+                , TestNoteNotPresent
+                ]
+                    |> List.filter
+                        (\reason ->
+                            (partnerSavedAfter onARVsSuppressed (withdraw reason)
+                                |> Maybe.map signsHeld
+                            )
+                                /= Just []
+                        )
+                    |> Expect.equal []
+        , test "the No tapped on the drawn form clears both answers" <|
+            \_ ->
+                case tapWillNotBePerformed (drawPartnerForm (partnerFormAfter onARVsSuppressed [])) of
+                    Err error ->
+                        Expect.fail error
+
+                    Ok msg ->
+                        partnerFormAfter onARVsSuppressed [ msg ]
+                            |> (\form -> ( form.testPerformed, form.testResult, answers form ))
+                            |> Expect.equal ( Just False, Nothing, ( Nothing, Nothing ) )
+        , test "HIV test sent to the lab: Lab Results health education asks about both safer sex and partner testing" <|
+            \_ ->
+                partnerSavedAfter onARVsSuppressed (withdraw TestNoteNotPresent)
+                    |> expectSaved
+                        (\value ->
+                            emptyPrenatalMeasurements
+                                |> withHIVTestNegative TestNoteRunConfirmedByLabTech deferredResultPrerequisites
+                                |> withPartner value
+                                |> educationInputs PrenatalEncounterPhaseRecurrent
+                                |> asksSaferSexAndPartnerTesting
+                        )
+        , describe "changed back to performed and positive, the questions are asked again with no answer selected"
+            [ test "changed back before saving: ARVs" <|
+                \_ ->
+                    partnerFormAfter onARVsSuppressed (withdraw TestNoteNotPresent ++ performedPositive)
+                        |> askedWithNoAnswer "partner-taking-arv"
+            , test "changed back before saving: viral load, after Yes to ARVs" <|
+                \_ ->
+                    partnerFormAfter onARVsSuppressed
+                        (withdraw TestNoteNotPresent ++ performedPositive ++ [ answerTakingARV True ])
+                        |> askedWithNoAnswer "partner-surpressed-viral-load"
+            , test "changed back as soon as it was withdrawn, no answer is carried over" <|
+                \_ ->
+                    partnerFormAfter onARVsSuppressed [ willBePerformed False, willBePerformed True ]
+                        |> answers
+                        |> Expect.equal ( Nothing, Nothing )
+            , test "withdrawn and saved, then reopened: ARVs" <|
+                \_ ->
+                    partnerSavedAfter onARVsSuppressed (withdraw TestNoteNotPresent)
+                        |> expectSaved
+                            (\value ->
+                                partnerFormAfter value performedPositive
+                                    |> askedWithNoAnswer "partner-taking-arv"
+                            )
+            , test "withdrawn and saved, then reopened: viral load, after Yes to ARVs" <|
+                \_ ->
+                    partnerSavedAfter onARVsSuppressed (withdraw TestNoteNotPresent)
+                        |> expectSaved
+                            (\value ->
+                                partnerFormAfter value (performedPositive ++ [ answerTakingARV True ])
+                                    |> askedWithNoAnswer "partner-surpressed-viral-load"
+                            )
+            ]
+        , describe "a partner test that stays positive, on ARVs with a suppressed viral load"
+            [ test "saved again unchanged, keeps its result and answers" <|
+                \_ ->
+                    partnerSavedAfter onARVsSuppressed []
+                        |> Maybe.map (readBack >> (\form -> ( form.testResult, answers form )))
+                        |> Expect.equal (Just ( Just TestPositive, ( Just True, Just True ) ))
+            , test "health education asks about safer sex only" <|
+                \_ ->
+                    partnerSavedAfter onARVsSuppressed []
+                        |> expectSaved
+                            (\value ->
+                                withPartner value womanNegative
+                                    |> educationInputs PrenatalEncounterPhaseInitial
+                                    |> asksSaferSexOnly
+                            )
+            ]
+        , describe "the woman's own HIV test behaves as today"
+            [ test "changed to \"will not be performed today\", its result and signs are removed" <|
+                \_ ->
+                    let
+                        saved =
+                            hivTestValueWith TestNegative
+                                |> (\value ->
+                                        { value | hivSigns = Just (EverySet.fromList [ PartnerHIVPositive, PartnerTakingARV, PartnerSurpressedViralLoad ]) }
+                                   )
+
+                        measurements =
+                            { emptyPrenatalMeasurements | hivTest = wrapMeasurement saved }
+                    in
+                    case tapWillNotBePerformed (drawWomanForm (hivTestUniversalFormWithDefault (dataAfter measurements []).hivTestForm (Just saved))) of
+                        Err error ->
+                            Expect.fail error
+
+                        Ok msg ->
+                            (dataAfter measurements [ msg, SetHIVTestExecutionNote TestNoteNotIndicated ]).hivTestForm
+                                |> toHIVTestValueUniversalWithDefault (Just saved)
+                                |> Maybe.map (\value -> ( value.executionNote, value.testResult, signsHeld value ))
+                                |> Expect.equal (Just ( TestNoteNotIndicated, Nothing, [] ))
+            , test "withdrawing the partner's test leaves her form untouched" <|
+                \_ ->
+                    (dataAfter (withPartner onARVsSuppressed womanNegative) (withdraw TestNoteNotPresent)).hivTestForm
+                        |> Expect.equal emptyModel.laboratoryData.hivTestForm
+            ]
         ]
 
 
