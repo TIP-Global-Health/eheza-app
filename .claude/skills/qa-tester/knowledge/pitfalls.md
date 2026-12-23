@@ -1908,3 +1908,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a develop control stopped on its last check, "the HIV record is open": the reader printed nothing, not `-`, for a date field holding an empty value (PR #2758).
 - **Wrong conclusion:** the record was closed, or the save failed.
 - **Rule:** the same pit as "Writing an expected count from a guess". Run a new server reader once on an open and on a closed record before a chain checks its output.
+
+## A mother's child reads "Not Found" on a freshly paired tablet
+
+- **Symptom:** the first PR-side run on a mother with a child stopped: Family Members showed "The server indicated the following error: Not Found". Develop had passed on a tablet that registered the family itself (PR #2759).
+- **Wrong conclusion:** the PR broke the mother's page, or the child did not download.
+- **Rule:** the person page needs the group list, whose request fails with 404 during pairing and is not repeated (B-731). Reload the app after `qa.freshDevice()`, before any row that opens a relative.

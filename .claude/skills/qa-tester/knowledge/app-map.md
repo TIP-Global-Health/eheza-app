@@ -340,6 +340,9 @@ flag simply does not appear.
   "Add Parent or Caregiver" (child), opened by `div.add-participant-icon-wrapper`. It leads to
   `#relations/<uuid>/<origin>`, headed "ADD FAMILY MEMBER FOR <NAME>". That search shows only the other age group
   and leaves out people already related. Result names: `.participants-list .item .details .ui.header`.
+- The people search by origin: `#relations/<uuid>/<origin>` with a person, `#persons/<origin>` without; origins `directory`, `family-nutrition`,
+  `session-<uuid>`, `prenatal-next-steps-<date>-<encounter uuid>`. No button opens `#persons/family-nutrition` or the newborn-enrolment search: use the address.
+- In Family Nutrition the mother's page has Continue (`.register-actions button`) → `#family-nutrition-participant/<uuid>/participants-page`; its Back returns to her page.
 - A child linked to a mother on the server: `h.familyNutrition.addChildViaDrush(motherFullName, …)`. It stores
   mode of delivery `svd`, which jams sync (pitfalls); set `svd-no-episiotomy` before the next sync.
 - WhatsApp report (flag `report_to_whatsapp`): "Send via WhatsApp" on a progress report → consent
