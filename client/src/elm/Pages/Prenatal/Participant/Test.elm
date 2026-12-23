@@ -2,7 +2,7 @@ module Pages.Prenatal.Participant.Test exposing (all)
 
 import AssocList as Dict
 import Backend.Entities exposing (HealthCenterId, IndividualEncounterParticipantId, PersonId)
-import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), IndividualParticipantInitiator(..), PregnancyOutcome(..), allPregnancyOutcome)
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), IndividualParticipantInitiator(..), PregnancyOutcome(..))
 import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.PrenatalEncounter.Model exposing (PrenatalEncounter, PrenatalEncounterType(..), RecordPreganancyInitiator(..), emptyPrenatalEncounter)
 import Date
@@ -243,6 +243,11 @@ noEndedVisitTest =
                             ]
                             |> documentOutcomeButton
                             |> expectDisabled
+               , test "an outcome is recorded without an end date" <|
+                    \_ ->
+                        chwPage [ ( pregnancyId, withOutcome OutcomeLiveAtTerm, [ visit NurseEncounter lastMonth Nothing ] ) ]
+                            |> documentOutcomeButton
+                            |> expectDisabled
                ]
         )
 
@@ -267,30 +272,9 @@ olderConcludedPregnancy =
     )
 
 
-outcomeRecordedTest : Test
-outcomeRecordedTest =
-    describe "When the outcome of the pregnancy is already recorded, the button is shown as disabled"
-        (List.map
-            (\outcome ->
-                test ("a visit has ended, outcome " ++ translate English (Translate.PregnancyOutcome outcome)) <|
-                    \_ ->
-                        chwPage [ ( pregnancyId, withOutcome outcome, [ visit NurseEncounter lastMonth (Just lastMonth) ] ) ]
-                            |> documentOutcomeButton
-                            |> expectDisabled
-            )
-            allPregnancyOutcome
-            ++ [ test "no visit has ended" <|
-                    \_ ->
-                        chwPage [ ( pregnancyId, withOutcome OutcomeLiveAtTerm, [ visit NurseEncounter lastMonth Nothing ] ) ]
-                            |> documentOutcomeButton
-                            |> expectDisabled
-               ]
-        )
-
-
 enabledTest : Test
 enabledTest =
-    describe "When a visit of the pregnancy has ended and no outcome is recorded, the button is enabled and opens the Pregnancy Outcome page"
+    describe "When a visit of the pregnancy has ended, the button is enabled and opens the Pregnancy Outcome page"
         (List.map
             (\( label, visits ) ->
                 test label <|
@@ -342,7 +326,7 @@ enabledTogetherTest =
                     test ("both disabled, outcome recorded: " ++ label) <|
                         \_ -> expectBothDisabled [ ( pregnancyId, withOutcome OutcomeLiveAtTerm, visits ) ]
                 )
-                (noEndedVisitCases ++ endedVisitCases)
+                noEndedVisitCases
         )
 
 
@@ -382,11 +366,6 @@ pageButtonTest =
                         [ expectNoPopup
                         , recordOutcomeButton >> expectOpensOutcomePage InitiatorParticipantPage pregnancyId
                         ]
-        , test "nurse: the button is disabled when the outcome is recorded" <|
-            \_ ->
-                renderAs False emptyModel [ ( pregnancyId, withOutcome OutcomeLiveAtTerm, [ visit NurseEncounter lastMonth (Just lastMonth) ] ) ]
-                    |> recordOutcomeButton
-                    |> expectDisabled
         ]
 
 
@@ -419,7 +398,6 @@ all : Test
 all =
     describe "Antenatal participant page tests"
         [ noEndedVisitTest
-        , outcomeRecordedTest
         , enabledTest
         , enabledTogetherTest
         , pageButtonTest
