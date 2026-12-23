@@ -4120,7 +4120,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
             , rollbarOnFailure ++ appMsgs
             )
 
-        PostRelationship personId myRelationship addGroup initiator ->
+        PostRelationship personId myRelationship newChildBirthDate addGroup initiator ->
             if isPostInFlight personId model.postRelationship then
                 ( model, Cmd.none, [] )
 
@@ -4144,11 +4144,14 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                                 CaregiverFor ->
                                                     CaregiverActivities
 
+                                        -- A child registered just now is not loaded yet,
+                                        -- so its birth date is passed along.
                                         childBirthDate =
                                             Dict.get normalized.relatedTo model.people
                                                 |> Maybe.withDefault NotAsked
                                                 |> RemoteData.toMaybe
                                                 |> Maybe.andThen .birthDate
+                                                |> Maybe.Extra.or newChildBirthDate
 
                                         -- The start date determines when we start expecting this pair
                                         -- to be attending a group encounter. We'll look to see if we
@@ -4324,7 +4327,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                 in
                 ( { model | postPerson = Loading }
                 , sw.post personEndpoint personWithCoordinates
-                    |> toCmd (RemoteData.fromResult >> RemoteData.map Tuple.first >> HandlePostedPerson relation initiator)
+                    |> toCmd (RemoteData.fromResult >> HandlePostedPerson relation initiator)
                 , []
                 )
 
@@ -4338,7 +4341,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                     -- showing the new person.
                     RemoteData.toMaybe data
                         |> Maybe.map
-                            (\personId ->
+                            (\( personId, person ) ->
                                 let
                                     resetFormMsg =
                                         Pages.Person.Model.ResetCreateForm
@@ -4443,7 +4446,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                                                                 myRelationship =
                                                                     MyRelationship personId MyChild
                                                             in
-                                                            [ PostRelationship motherId myRelationship villageGroupId initiator ]
+                                                            [ PostRelationship motherId myRelationship person.birthDate villageGroupId initiator ]
                                                         )
                                                     |> Maybe.withDefault []
                                         in
@@ -4482,7 +4485,7 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                             )
                         |> Maybe.withDefault ( [], [] )
             in
-            ( { model | postPerson = data }
+            ( { model | postPerson = RemoteData.map Tuple.first data }
             , Cmd.none
             , rollbarOnFailure ++ appMsgs
             )
