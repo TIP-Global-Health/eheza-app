@@ -8,6 +8,7 @@ module TestFixtures exposing
     , childWeight
     , dbWithChildWeights
     , emptyAcuteIllnessMeasurements
+    , emptyHIVMeasurements
     , emptyNutritionAssessmentVisit
     , emptyNutritionMeasurements
     , emptyTuberculosisMeasurements
@@ -55,6 +56,7 @@ import Backend.Measurement.Model
         , FollowUpOption(..)
         , Gender(..)
         , GlucoseValue
+        , HIVMeasurements
         , LaboratoryTest
         , LabsResultsValue
         , Measurement
@@ -437,6 +439,18 @@ emptyAcuteIllnessMeasurements =
     , coreExam = Nothing
     , covidTesting = Nothing
     , contactsTracing = Nothing
+    }
+
+
+emptyHIVMeasurements : HIVMeasurements
+emptyHIVMeasurements =
+    { diagnostics = Nothing
+    , followUp = Nothing
+    , healthEducation = Nothing
+    , medication = Nothing
+    , referral = Nothing
+    , symptomReview = Nothing
+    , treatmentReview = Nothing
     }
 
 
