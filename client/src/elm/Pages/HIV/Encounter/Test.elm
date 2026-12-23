@@ -6,6 +6,7 @@ import Backend.HIVActivity.Model exposing (HIVActivity(..))
 import Backend.HIVEncounter.Model exposing (emptyHIVEncounter)
 import Backend.IndividualEncounterParticipant.Model exposing (HIVOutcome(..), IndividualEncounterType(..))
 import Backend.Measurement.Model exposing (HIVDiagnosisSign(..), HIVDiagnosticsValue, HIVMeasurements, HIVPrescribedMedication(..), HIVSymptom(..))
+import Backend.Measurement.Utils exposing (getMeasurementValueFunc)
 import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Date
 import EverySet
@@ -14,7 +15,7 @@ import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (div)
 import Pages.HIV.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.HIV.Activity.Update exposing (update)
-import Pages.HIV.Activity.Utils exposing (expectActivity, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, setResultPositive)
+import Pages.HIV.Activity.Utils exposing (expectActivity, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, setResultPositive, toPrescribedMedicationValueWithDefault)
 import Pages.HIV.Encounter.Model exposing (AssembledData)
 import Pages.HIV.Encounter.Utils exposing (generateAssembledData)
 import Pages.Page exposing (Page(..))
@@ -125,6 +126,22 @@ medicationQuestionTests =
                 asksWhichAreTaken
                     (prescribedMedicationFormWithDefault emptyForm (Just (EverySet.singleton HIVMedicationsNotChanged)))
                     [ earlier withMedication, current withMedicationNotChanged ]
+        , test "a medicine picked at a first visit where Medication was saved as not changed is the one saved" <|
+            \_ ->
+                let
+                    visits =
+                        [ earlier withMedication, current withMedicationNotChanged ]
+                in
+                onCurrentVisit visits
+                    (\assembled ->
+                        let
+                            ( picked, _, _ ) =
+                                update currentDate assembled.id (dbWith visits) (SetPrescribedMedication HIVMedicationDolutegravir) emptyModel
+                        in
+                        picked.medicationData.prescribedMedicationForm
+                            |> toPrescribedMedicationValueWithDefault (getMeasurementValueFunc assembled.measurements.medication)
+                            |> Expect.equal (Just (EverySet.singleton HIVMedicationDolutegravir))
+                    )
         , test "a follow-up visit asks whether the medicines changed" <|
             \_ ->
                 questionsAndTasks emptyForm

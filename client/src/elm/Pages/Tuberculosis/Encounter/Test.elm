@@ -4,6 +4,7 @@ import App.Model
 import AssocList as Dict
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..), TuberculosisOutcome(..))
 import Backend.Measurement.Model exposing (TuberculosisDiagnosis(..), TuberculosisDiagnosticsValue, TuberculosisMeasurements, TuberculosisPrescribedMedication(..), TuberculosisSymptom(..))
+import Backend.Measurement.Utils exposing (getMeasurementValueFunc)
 import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.TuberculosisActivity.Model exposing (TuberculosisActivity(..))
 import Backend.TuberculosisEncounter.Model exposing (emptyTuberculosisEncounter)
@@ -15,7 +16,7 @@ import Html exposing (div)
 import Pages.Page exposing (Page(..))
 import Pages.Tuberculosis.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.Tuberculosis.Activity.Update exposing (update)
-import Pages.Tuberculosis.Activity.Utils exposing (expectActivity, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks)
+import Pages.Tuberculosis.Activity.Utils exposing (expectActivity, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, toPrescribedMedicationValueWithDefault)
 import Pages.Tuberculosis.Encounter.Model exposing (AssembledData)
 import Pages.Tuberculosis.Encounter.Utils exposing (generateAssembledData)
 import RemoteData exposing (RemoteData(..))
@@ -125,6 +126,22 @@ medicationQuestionTests =
                 asksWhichAreTaken
                     (prescribedMedicationFormWithDefault emptyForm (Just (EverySet.singleton TuberculosisMedicationsNotChanged)))
                     [ earlier withMedication, current withMedicationNotChanged ]
+        , test "a medicine picked at a first visit where Medication was saved as not changed is the one saved" <|
+            \_ ->
+                let
+                    visits =
+                        [ earlier withMedication, current withMedicationNotChanged ]
+                in
+                onCurrentVisit visits
+                    (\assembled ->
+                        let
+                            ( picked, _, _ ) =
+                                update assembled.id (dbWith visits) (SetPrescribedMedication MedicationRHZE) emptyModel
+                        in
+                        picked.medicationData.prescribedMedicationForm
+                            |> toPrescribedMedicationValueWithDefault (getMeasurementValueFunc assembled.measurements.medication)
+                            |> Expect.equal (Just (EverySet.singleton MedicationRHZE))
+                    )
         , test "a follow-up visit asks whether the medicines changed" <|
             \_ ->
                 questionsAndTasks emptyForm
