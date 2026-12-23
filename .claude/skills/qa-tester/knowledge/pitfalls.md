@@ -1896,3 +1896,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a check passed on a ticked HIV medicine that was below the edge of the video, so the recording had to be made again (PR #2757).
 - **Wrong conclusion:** a passed check means that its frame shows the value.
 - **Rule:** scroll the value into view before the check. The HIV medicine list is longer than the screen; look at the frame before restoring `develop`.
+
+## Shell functions that share the names of their arguments
+
+- **Symptom:** the first PR chain stopped after registration with "missing |": a wrapper kept `v` and `n`, and the function it called overwrote both, so the video name and the body files were shifted (PR #2758).
+- **Wrong conclusion:** a body file is missing.
+- **Rule:** bash variables are global. Declare `local` in every function of a chain script, before the first recorded row.
+
+## A server value checked with its "empty" mark written from a guess
+
+- **Symptom:** a develop control stopped on its last check, "the HIV record is open": the reader printed nothing, not `-`, for a date field holding an empty value (PR #2758).
+- **Wrong conclusion:** the record was closed, or the save failed.
+- **Rule:** the same pit as "Writing an expected count from a guess". Run a new server reader once on an open and on a closed record before a chain checks its output.

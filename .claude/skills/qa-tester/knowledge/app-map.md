@@ -871,6 +871,9 @@ flag simply does not appear.
   Next Steps appears once those are saved. A Tuberculosis visit then opens the progress report; HIV has none.
 - Prescribed Medication asks "What are the medications being taken?" at a first visit. A follow-up asks "Is the patient still taking the medications listed above?" (`medications-changed`); No opens the list.
 - "Not diagnosed": HIV needs both questions answered No, Tuberculosis one. Continue in the dialog closes the record: outcome `hiv-not-dignosed` or `not-dignosed` (spelled so).
+- HIV Diagnostics controls: `result-positive`, `run-hiv-test`, then a `select` with the result; the date is `.form-input.date`, Estimated `input.checkbox`. With a positive antenatal or NCD test it asks only `result-date-correct`, and No opens the date.
+- A CHW-registered woman of Akanduga gets that test from the nurse at Nyange: HIV tab of either Laboratory, saved alone, visit left open. The HIV visit shows it at once on the same tablet.
+- After "not diagnosed" Continue, no in-app way leads back to that visit: the HIV Encounter button starts a new record. Only browser Back reopens it.
 - **An empty same-day duplicate visit**: clone the encounter node with a new `field_uuid` by drush after the first one has uploaded, then sync. The participant page keeps opening the same one of the two.
 
 ## Patient Record
