@@ -382,14 +382,14 @@ toDiagnosticsValue positiveResultRecorded form =
             form.resultPositive
 
 
-{-| Whether saving Diagnostics asks to close the encounter first, since
-the patient has no HIV diagnosis.
+{-| Saving Diagnostics closes the participant when the patient has no HIV
+diagnosis, so the page asks first.
 -}
 endEncounterDialogRequired : Bool -> DiagnosticsForm -> Bool
 endEncounterDialogRequired positiveResultRecorded form =
-    (form.runHIVTest == Just False)
-        || (form.testResult == Just TestNegative)
-        || (form.testResult == Just TestIndeterminate)
+    not positiveResultRecorded
+        && (form.resultPositive == Just False)
+        && not (form.runHIVTest == Just True && form.testResult == Just TestPositive)
 
 
 toPrescribedMedicationValueWithDefault : Maybe HIVMedicationValue -> PrescribedMedicationForm -> Maybe HIVMedicationValue
