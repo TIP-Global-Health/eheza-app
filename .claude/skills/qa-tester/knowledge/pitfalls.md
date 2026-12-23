@@ -1884,3 +1884,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a reader waited 10 s for the visit page after saving Next ANC Visit on a visit with nothing awaited (PR #2752, develop).
 - **Wrong conclusion:** the save hung.
 - **Rule:** with no Wait step, the last Next Steps save opens the progress report. Press its back arrow to return to the visit, then reopen Next Steps from Completed.
+
+## Setting a report's date range to the last day of a month
+
+- **Symptom:** the Completion report's end date read 24/06/2025 or 23/06/2025 after `setCompletionDateRange` was given 30/06/2025, on every try (PR #2757).
+- **Wrong conclusion:** the report refuses that date, or the range is close enough.
+- **Rule:** read both dates back after setting them. Pick a day in the middle of a month (10/07/2025 worked on the second try) and repeat until they match.
+
+## Scrolling a form for a check that reads the page
+
+- **Symptom:** a check passed on a ticked HIV medicine that was below the edge of the video, so the recording had to be made again (PR #2757).
+- **Wrong conclusion:** a passed check means that its frame shows the value.
+- **Rule:** scroll the value into view before the check. The HIV medicine list is longer than the screen; look at the frame before restoring `develop`.

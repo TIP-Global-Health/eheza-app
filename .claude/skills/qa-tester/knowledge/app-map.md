@@ -867,6 +867,12 @@ flag simply does not appear.
 - A TB first visit's Medication activity ends with a Treatment Review tab (`.icon-treatment-review`), so no follow-up visit is needed to reach it. The participant page's
   Tuberculosis Encounter button reopens the open visit.
 
+- **HIV and Tuberculosis visits** (CHW): `h.hiv` and `h.tuberculosis` reach them. A first visit has Diagnostics and Medication; a follow-up has Medication and Symptom Review.
+  Next Steps appears once those are saved. A Tuberculosis visit then opens the progress report; HIV has none.
+- Prescribed Medication asks "What are the medications being taken?" at a first visit. A follow-up asks "Is the patient still taking the medications listed above?" (`medications-changed`); No opens the list.
+- "Not diagnosed": HIV needs both questions answered No, Tuberculosis one. Continue in the dialog closes the record: outcome `hiv-not-dignosed` or `not-dignosed` (spelled so).
+- **An empty same-day duplicate visit**: clone the encounter node with a new `field_uuid` by drush after the first one has uploaded, then sync. The participant page keeps opening the same one of the two.
+
 ## Patient Record
 
 - Opened from Participant Directory: search, then the row's `span.patient-record` icon (beside
@@ -1145,6 +1151,8 @@ flag simply does not appear.
 - **Completion report**: `/admin/reports/completion/health-center/4` (`h.reports.navigateToCompletionReportPage`, then type, Taken By, dates).
   It sums each encounter's stored `field_reports_data` (`expected|completed` codes; the mapping is in `hedley_reports_generate_completion_data_for_prenatal`).
   Rebuild one pregnancy with that function (`node_load($participant)`, `FALSE`). A narrow date range then shows only the run's fixtures.
+  For a whole type: `ddev drush scr profiles/hedley/modules/custom/hedley_reports/scripts/completion-generate-<type>-data.php`.
+  HIV and Tuberculosis visits hold no completion data locally until that runs. A visit where nothing expected was completed is left out of the report.
 - **Historical Child** (`/admin/measurement-historical-child`): group-session child measurements with child and parent names. Filters `#edit-title` (child),
   `#edit-title-1` (mother); the date range opens on 1 Apr–31 Dec 2025, so set both years (`#edit-field-date-measured-value-min-year`) before Apply.
   Export CSV (`a.use-ajax`) queues `export_view`: run `ddev drush advancedqueue-process-queue export_view --timeout=6`, then read the newest
