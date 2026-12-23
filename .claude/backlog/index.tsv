@@ -731,6 +731,7 @@ B-730	4	READY	LOW			117	Family Nutrition MUAC form: "No previous measurement on 
 B-731	3	IMPLEMENTED	LOW	2745	2749	117	Prenatal (CHW) › Enrol newborn: the baby's village-group enrolment is saved starting "28 days ago" with no graduation da
 B-732	4	READY	LOW			117	Sync incidents: the incident details a device sends are stored and replayed as sent, so a 4-byte character (emoji, "bold
 B-733	4	READY	LOW				Prenatal visit pages (Postpartum visit above all): after the pregnancy outcome is saved, the EGA at the top of the page 
+B-734	3	READY	LOW				Newly paired tablet: the group list fails once and is never read again, so family members show "Not Found" and a CHW's n
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers

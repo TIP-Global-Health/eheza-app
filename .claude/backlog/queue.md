@@ -107,3 +107,5 @@ R16 verification note: all 2026-07-12 additions entered CONFIRMED (or PROVEN for
 ⭐ **Tier 4 picks 2026-11-11 (user: "Find 2 t4 items worth tackling" → "Implement both").** **B-234** ✅ IMPLEMENTED, issue #2512, PR #2515 · **B-561** ✅ IMPLEMENTED, issue #2513, PR #2514 · side-finding **B-589** (tier 4, product question).
 
 ➕ **2026-12-22 (side-finding, B-485 → B-733):** **B-733** (tier 4, display choice is the user's) prenatal visit pages keep counting EGA to today after the pregnancy outcome is saved.
+
+➕ **2026-12-23 (side-finding, B-729 QA → B-734):** ⏰ **B-734** (tier 3, user; batch of 2026-12-24) the group list fails on a newly paired tablet and is never read again: "Not Found" for family members, CHW newborns without a village group.
