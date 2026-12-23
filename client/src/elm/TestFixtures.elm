@@ -19,6 +19,7 @@ module TestFixtures exposing
     , followUpRewritten
     , labsEntry
     , linearWeightForAgeZScores
+    , nurseWith
     , outsideCareMembers
     , rewritesOutcome
     , sameListMembers
@@ -73,6 +74,7 @@ import Backend.Measurement.Model
         )
 import Backend.Measurement.Utils exposing (nutritionAssessmentToString, nutritionSignToString)
 import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
+import Backend.Nurse.Model exposing (Nurse, Role)
 import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..), emptyNutritionEncounter)
 import Backend.Person.Model exposing (Person)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
@@ -154,6 +156,30 @@ testParticipant startDate encounterType =
     , newborn = Nothing
     , deleted = False
     , shard = Nothing
+    }
+
+
+{-| A minimal nurse carrying the given health-center and village assignments and
+roles; the resilience fields are irrelevant to which location the nurse may use.
+-}
+nurseWith : List String -> List String -> List Role -> Nurse
+nurseWith healthCenterIds villageIds roles =
+    { name = "Test Nurse"
+    , healthCenters = EverySet.fromList (List.map toEntityUuid healthCenterIds)
+    , villages = EverySet.fromList (List.map toEntityUuid villageIds)
+    , roles = EverySet.fromList roles
+    , email = Nothing
+    , pinCode = "1234"
+    , resilienceProgramEnabled = False
+    , resilienceProgramStartDate = Nothing
+    , resilienceRole = Nothing
+    , resilienceBirthDate = Nothing
+    , resilienceGender = Nothing
+    , resilienceEducationLevel = Nothing
+    , resilienceUbudehe = Nothing
+    , resilienceMaritalStatus = Nothing
+    , resilienceNextReminder = Nothing
+    , resilienceMessages = Dict.empty
     }
 
 

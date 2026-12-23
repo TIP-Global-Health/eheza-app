@@ -53,6 +53,7 @@ import Pages.PatientRecord.Fetch
 import Pages.People.Fetch
 import Pages.Person.Fetch
 import Pages.PinCode.Fetch
+import Pages.PinCode.Utils exposing (loginScreenShown)
 import Pages.Prenatal.Activity.Fetch
 import Pages.Prenatal.DemographicsReport.Fetch
 import Pages.Prenatal.Encounter.Fetch
@@ -99,6 +100,13 @@ fetch model =
         -- Do not fetch anything, until service worker is active.
         []
 
+    else if
+        loginScreenShown model.activePage
+            (Maybe.map (.nurse >> Tuple.second) (getLoggedInModel model))
+            ( model.healthCenterId, model.villageId )
+    then
+        List.map MsgIndexedDb Pages.PinCode.Fetch.fetch
+
     else
         let
             currentDate =
@@ -109,10 +117,8 @@ fetch model =
                 List.map MsgIndexedDb Pages.Device.Fetch.fetch
 
             PinCodePage ->
-                getLoggedInData model
-                    |> Maybe.map (Tuple.second >> .nurse >> Tuple.first)
-                    |> Pages.PinCode.Fetch.fetch
-                    |> List.map MsgIndexedDb
+                -- Always the login screen, for which we fetch above.
+                []
 
             PageNotFound _ ->
                 []
