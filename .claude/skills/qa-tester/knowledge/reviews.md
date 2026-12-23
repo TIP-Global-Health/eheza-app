@@ -25,3 +25,4 @@ and how many of its findings the re-test confirmed.
 | #2752 | 2026-12-22 | approved | none (notes only: develop side of rows 3–5 and 7–10, the server records and the error channel rest on the report) | — |
 | #2757 | 2026-12-23 | approved | none (notes only: develop side of the comparisons, the server queries, row 19 and the empty same-day visit of rows 9 and 10 rest on the report) | — |
 | #2758 | 2026-12-23 | approved | none (notes only: row 4 reopens Diagnostics with the browser Back button; develop side, server queries, builds and error channel rest on the report) | — |
+| #2759 | 2026-12-23 | approved | none (notes only: develop side of rows 3 and 6–8 and the error channel rest on the report; the "Not Found" child after pairing is reported without naming a backlog item) | — |
