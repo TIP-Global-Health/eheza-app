@@ -17,6 +17,7 @@ import Backend.Measurement.Model
         , FetalPresentation(..)
         , HeightInCm(..)
         , LaboratoryTest(..)
+        , LabsResultsReviewState(..)
         , NonReferralSign(..)
         , ObstetricalExamValue
         , PhaseRecorded
@@ -45,7 +46,7 @@ import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Model as Initial
 import Pages.Prenatal.Activity.Types exposing (NextStepsTask(..))
 import Pages.Prenatal.Activity.Update as ActivityUpdate
-import Pages.Prenatal.Activity.Utils exposing (generatePrenatalDiagnosesForNurse, resolveNextStepsTasks)
+import Pages.Prenatal.Activity.Utils exposing (generatePrenatalDiagnosesForNurse, resolveNextStepsTasks, resolveWaitReasons)
 import Pages.Prenatal.Encounter.Utils exposing (generateObstetricalDiagnosisAlertData)
 import Pages.Prenatal.Model exposing (AssembledData, PrenatalEncounterPhase(..), PreviousEncounterData, ReferralForm, emptyReferralForm)
 import Pages.Prenatal.Participant.Model exposing (ChwVisitButtons, NurseVisitButtons)
@@ -1978,6 +1979,238 @@ prenatalPhaseOnPageTest =
         ]
 
 
+
+-- WHAT THE WAIT STEP SAYS THE PATIENT WAITS FOR
+--
+-- The labs results record lists the tests performed at the visit, and those of
+-- them already completed. A lab test is completed once its result is entered,
+-- and the scheduled blood pressure recheck (`TestVitalsRecheck`) once it is
+-- done. Only what is performed and not completed is still awaited, and each
+-- message on Wait is about something still awaited.
+
+
+{-| The messages on Wait, for a record with the given performed tests, and the
+given completed ones.
+-}
+waitMessages : List LaboratoryTest -> List LaboratoryTest -> { labsResults : Bool, vitalsRecheck : Bool }
+waitMessages performed completed =
+    resolveWaitReasons (TestFixtures.labsEntry currentDate performed completed)
+
+
+onlyLabsMessage : { labsResults : Bool, vitalsRecheck : Bool }
+onlyLabsMessage =
+    { labsResults = True, vitalsRecheck = False }
+
+
+onlyRecheckMessage : { labsResults : Bool, vitalsRecheck : Bool }
+onlyRecheckMessage =
+    { labsResults = False, vitalsRecheck = True }
+
+
+bothMessages : { labsResults : Bool, vitalsRecheck : Bool }
+bothMessages =
+    { labsResults = True, vitalsRecheck = True }
+
+
+noMessage : { labsResults : Bool, vitalsRecheck : Bool }
+noMessage =
+    { labsResults = False, vitalsRecheck = False }
+
+
+{-| Every test with a result to enter, which is all but the recheck.
+-}
+allLabTests : List LaboratoryTest
+allLabTests =
+    [ TestBloodGpRs
+    , TestCreatinine
+    , TestHIV
+    , TestHIVPCR
+    , TestHemoglobin
+    , TestHepatitisB
+    , TestLipidPanel
+    , TestLiverFunction
+    , TestMalaria
+    , TestPartnerHIV
+    , TestRandomBloodSugar
+    , TestSyphilis
+    , TestUrineDipstick
+    ]
+
+
+{-| Expects the same messages for every lab test, naming the tests that differ.
+-}
+expectForEveryLabTest : { labsResults : Bool, vitalsRecheck : Bool } -> (LaboratoryTest -> { labsResults : Bool, vitalsRecheck : Bool }) -> Expect.Expectation
+expectForEveryLabTest expected messagesFor =
+    allLabTests
+        |> List.filter (\labTest -> messagesFor labTest /= expected)
+        |> Expect.equal []
+
+
+waitReasonsTest : Test
+waitReasonsTest =
+    describe "Wait messages"
+        [ describe "When only the blood pressure recheck is awaited, Wait shows the recheck message and no message about labs"
+            [ test "one lab test was performed, and its result is entered" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestVitalsRecheck ] [ TestHemoglobin ]
+                        |> Expect.equal onlyRecheckMessage
+            , test "several lab tests were performed, and all results are entered" <|
+                \_ ->
+                    waitMessages [ TestVitalsRecheck, TestHemoglobin, TestMalaria, TestSyphilis ] [ TestSyphilis, TestHemoglobin, TestMalaria ]
+                        |> Expect.equal onlyRecheckMessage
+            , test "whichever lab test was performed and has its result entered" <|
+                \_ ->
+                    expectForEveryLabTest onlyRecheckMessage
+                        (\labTest -> waitMessages [ labTest, TestVitalsRecheck ] [ labTest ])
+            , test "no lab test was performed" <|
+                \_ ->
+                    waitMessages [ TestVitalsRecheck ] []
+                        |> Expect.equal onlyRecheckMessage
+
+            -- The nurse saved Wait, and a result asks for review: neither
+            -- makes an entered result awaited again.
+            , test "the patient was notified, and the entered results await review" <|
+                \_ ->
+                    let
+                        entry =
+                            TestFixtures.labsEntry currentDate [ TestHemoglobin, TestVitalsRecheck ] [ TestHemoglobin ]
+                    in
+                    resolveWaitReasons
+                        { entry
+                            | patientNotified = True
+                            , reviewState = Just LabsResultsReviewRequested
+                            , testsWithFollowUp = Just (EverySet.singleton TestHemoglobin)
+                        }
+                        |> Expect.equal onlyRecheckMessage
+            ]
+        , describe "When only lab results are awaited, Wait shows the labs message and no recheck message"
+            [ test "one result is awaited, and no recheck was scheduled" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin ] []
+                        |> Expect.equal onlyLabsMessage
+            , test "whichever lab test is awaited" <|
+                \_ ->
+                    expectForEveryLabTest onlyLabsMessage
+                        (\labTest -> waitMessages [ labTest ] [])
+            ]
+        , describe "When both are awaited, both messages are shown"
+            [ test "one result and the recheck are awaited" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestVitalsRecheck ] []
+                        |> Expect.equal bothMessages
+            , test "whichever lab test is awaited with the recheck" <|
+                \_ ->
+                    expectForEveryLabTest bothMessages
+                        (\labTest -> waitMessages [ labTest, TestVitalsRecheck ] [])
+            ]
+        , describe "When some lab results are entered and at least one is still awaited, the labs message is shown"
+            [ test "one of two results is entered, and no recheck was scheduled" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestMalaria ] [ TestHemoglobin ]
+                        |> Expect.equal onlyLabsMessage
+            , test "one of two results is entered, and the recheck is awaited" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestMalaria, TestVitalsRecheck ] [ TestMalaria ]
+                        |> Expect.equal bothMessages
+            , test "all results but one are entered, whichever one it is" <|
+                \_ ->
+                    expectForEveryLabTest onlyLabsMessage
+                        (\labTest -> waitMessages allLabTests (List.filter ((/=) labTest) allLabTests))
+            ]
+        , describe "When the recheck is already done and a lab result is still awaited, the recheck message is not shown"
+            [ test "the only lab result is awaited" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestVitalsRecheck ] [ TestVitalsRecheck ]
+                        |> Expect.equal onlyLabsMessage
+            , test "one of two lab results is entered as well" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestMalaria, TestVitalsRecheck ] [ TestHemoglobin, TestVitalsRecheck ]
+                        |> Expect.equal onlyLabsMessage
+            ]
+        , describe "When nothing is awaited, there is neither message"
+            [ test "nothing was performed" <|
+                \_ ->
+                    waitMessages [] []
+                        |> Expect.equal noMessage
+            , test "the only lab result is entered" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin ] [ TestHemoglobin ]
+                        |> Expect.equal noMessage
+            , test "the lab result is entered, and the recheck is done" <|
+                \_ ->
+                    waitMessages [ TestHemoglobin, TestVitalsRecheck ] [ TestHemoglobin, TestVitalsRecheck ]
+                        |> Expect.equal noMessage
+            ]
+        ]
+
+
+waitStepAppearsTest : Test
+waitStepAppearsTest =
+    let
+        measurementsWith performed completed =
+            { borderlineReading
+                | labsResults = TestFixtures.wrapMeasurement currentDate (TestFixtures.labsEntry currentDate performed completed)
+            }
+
+        shownAtFirstVisit performed completed =
+            measurementsWith performed completed
+                |> antenatalVisit []
+                |> waitTaskShown
+    in
+    describe "When the Wait step appears does not change"
+        [ test "it appears while the recheck, a lab result, or both are awaited" <|
+            \_ ->
+                [ shownAtFirstVisit [ TestVitalsRecheck ] []
+                , shownAtFirstVisit [ TestHemoglobin, TestVitalsRecheck ] [ TestHemoglobin ]
+                , shownAtFirstVisit [ TestHemoglobin ] []
+                , shownAtFirstVisit [ TestHemoglobin, TestVitalsRecheck ] []
+                , shownAtFirstVisit [ TestHemoglobin, TestMalaria ] [ TestHemoglobin ]
+                , shownAtFirstVisit [ TestHemoglobin, TestVitalsRecheck ] [ TestVitalsRecheck ]
+                ]
+                    |> Expect.equal (List.repeat 6 True)
+        , test "it appears at a later visit while only the recheck is awaited" <|
+            \_ ->
+                measurementsWith [ TestHemoglobin, TestVitalsRecheck ] [ TestHemoglobin ]
+                    |> antenatalVisit oneUneventfulEarlierVisit
+                    |> waitTaskShown
+                    |> Expect.equal True
+        , test "it does not appear once every result is entered and the recheck is done" <|
+            \_ ->
+                [ shownAtFirstVisit [ TestHemoglobin ] [ TestHemoglobin ]
+                , shownAtFirstVisit [ TestVitalsRecheck ] [ TestVitalsRecheck ]
+                , shownAtFirstVisit [ TestHemoglobin, TestVitalsRecheck ] [ TestHemoglobin, TestVitalsRecheck ]
+                ]
+                    |> Expect.equal (List.repeat 3 False)
+        , test "it does not appear when nothing was performed, with or without a labs results record" <|
+            \_ ->
+                [ shownAtFirstVisit [] []
+                , waitTaskShown (antenatalVisit [] borderlineReading)
+                ]
+                    |> Expect.equal [ False, False ]
+        , test "it does not appear at a postpartum visit, or at a CHW visit" <|
+            \_ ->
+                [ postpartumVisit [] (measurementsWith [ TestHemoglobin, TestVitalsRecheck ] [])
+                , nurseVisit ChwFirstEncounter (24 * 7) [] (measurementsWith [ TestHemoglobin, TestVitalsRecheck ] [])
+                ]
+                    |> List.map waitTaskShown
+                    |> Expect.equal [ False, False ]
+
+        -- Severe preeclampsia sends the patient to hospital, so she does not wait.
+        , test "it does not appear when the patient is referred to hospital" <|
+            \_ ->
+                let
+                    visit =
+                        antenatalVisit [] (measurementsWith [ TestHemoglobin, TestVitalsRecheck ] [])
+
+                    encounter =
+                        visit.encounter
+                in
+                { visit | encounter = { encounter | diagnoses = EverySet.singleton DiagnosisSeverePreeclampsiaInitialPhase } }
+                    |> waitTaskShown
+                    |> Expect.equal False
+        ]
+
+
 all : Test
 all =
     describe "Prenatal tests"
@@ -1990,6 +2223,8 @@ all =
         , resolveNurseVisitButtonsTest
         , resolveShownPregnancyTest
         , vitalsRecheckTest
+        , waitReasonsTest
+        , waitStepAppearsTest
         , changedYesNoReferralTest
         , changedSendToHealthCenterTest
         ]
