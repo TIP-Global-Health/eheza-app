@@ -1914,18 +1914,24 @@ generatePatientsWithHIV dateLastDayOfSelectedMonth =
 
 
 {-| How many children are on track with their vaccines at the selected month,
-and how many are behind.
+and how many are behind. Children born after that month are not counted.
 -}
 countImmunizationStatuses : Site -> NominalDate -> List SPVDataItem -> List ChildScoreboardDataItem -> { onTrack : Int, behind : Int }
 countImmunizationStatuses site dateLastDayOfSelectedMonth spvDataItems childScoreboardDataItems =
     let
-        spvDataDict =
-            List.map (\item -> ( item.identifier, item )) spvDataItems
+        bornByReferenceDate item =
+            withinOrBeforeSelectedMonth dateLastDayOfSelectedMonth item.birthDate
+
+        toDict items =
+            List.filter bornByReferenceDate items
+                |> List.map (\item -> ( item.identifier, item ))
                 |> Dict.fromList
 
+        spvDataDict =
+            toDict spvDataItems
+
         childScoreboardDict =
-            List.map (\item -> ( item.identifier, item )) childScoreboardDataItems
-                |> Dict.fromList
+            toDict childScoreboardDataItems
 
         allIdentifiers =
             Dict.keys spvDataDict
