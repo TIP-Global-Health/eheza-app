@@ -102,7 +102,10 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *      whenever the statistics are calculated.
    *  13. The same holds for group and individual nutrition measurements, in
    *      the case management figures calculated today.
-   *  14. Persons marked deleted are left out of case management, the Nutrition
+   *  14. A child is counted as completing the program in one month only: the
+   *      month of the graduation date, or the month before when that date is
+   *      the 1st.
+   *  15. Persons marked deleted are left out of case management, the Nutrition
    *      pages, beneficiaries, session attendance and the patients details.
    */
   public function testStatsCalculations() {
@@ -332,7 +335,11 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
     // 13. The same holds for group and individual nutrition measurements.
     $this->assertCaseManagementMonthOfGroupAndIndividualMeasurements();
 
-    // 14. Persons marked deleted are left out of the other dashboard figures.
+    // 14. A child completes the program in one month only, and is not expected
+    // at sessions of a month that starts on the graduation date.
+    $this->assertProgramCompletedInOneMonth();
+
+    // 15. Persons marked deleted are left out of the other dashboard figures.
     // Last, as it is the longest scenario.
     $this->assertDeletedPersonsLeftOut();
   }
@@ -1185,6 +1192,147 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
   }
 
   /**
+   * A child completes the program in one month only.
+   *
+   * The session attendance figures cover this month, last month and the one
+   * before. One FBF group holds a session in each of them, which nobody
+   * attends unless said otherwise: on the 15th of the two past months, and on
+   * the 1st of this month, the only day of it that has always arrived.
+   *
+   * All children joined the group a year before the earliest of the three
+   * months, so only the graduation date decides where each is listed:
+   *
+   *   - The 1st of each of the three months. The program is completed in the
+   *     month before, and the child is not expected at the sessions of the
+   *     month that starts that day. For the earliest month, the month before
+   *     is not covered, so that child is not listed at all.
+   *   - The 1st of this month again, by a child who was weighed at last
+   *     month's session, and so did not miss it.
+   *   - The 2nd, the 15th and the last day of a past month.
+   *   - Today, unless today is the 1st, which is covered above. It is the only
+   *     other day of this month that has always arrived.
+   *
+   * Whether a child is expected at a session held later in the month they
+   * graduate in is not looked at here.
+   */
+  protected function assertProgramCompletedInOneMonth() {
+    $this->resetHealthCenter();
+
+    $now = time();
+    $this_month = date('Y-m-01', $now);
+    $last_month = date('Y-m-01', strtotime("$this_month -1 month"));
+    $two_months_ago = date('Y-m-01', strtotime("$this_month -2 months"));
+    $joined = strtotime("$two_months_ago -1 year");
+
+    // The 'missed' months are listed only for the children whose graduation
+    // date is the 1st.
+    $cases = [
+      'the 1st of this month' => [
+        'graduates' => $this_month,
+        'completed' => [$last_month],
+        'missed' => [$two_months_ago, $last_month],
+      ],
+      'the 1st of this month, after attending last month' => [
+        'graduates' => $this_month,
+        'attended_last_month' => TRUE,
+        'completed' => [$last_month],
+        'missed' => [$two_months_ago],
+      ],
+      'the 1st of last month' => [
+        'graduates' => $last_month,
+        'completed' => [$two_months_ago],
+        'missed' => [$two_months_ago],
+      ],
+      'the 1st of the earliest month covered' => [
+        'graduates' => $two_months_ago,
+        'completed' => [],
+        'missed' => [],
+      ],
+      'the 2nd of last month' => [
+        'graduates' => date('Y-m-02', strtotime($last_month)),
+        'completed' => [$last_month],
+      ],
+      'the 15th of last month' => [
+        'graduates' => date('Y-m-15', strtotime($last_month)),
+        'completed' => [$last_month],
+      ],
+      'the last day of last month' => [
+        'graduates' => date('Y-m-t', strtotime($last_month)),
+        'completed' => [$last_month],
+      ],
+      'the last day of two months ago' => [
+        'graduates' => date('Y-m-t', strtotime($two_months_ago)),
+        'completed' => [$two_months_ago],
+      ],
+    ];
+    if (date('j', $now) != 1) {
+      $cases['today, which is not the 1st'] = [
+        'graduates' => date('Y-m-d', $now),
+        'completed' => [$this_month],
+      ];
+    }
+
+    $this->createSession($this->clinicId, strtotime(date('Y-m-15', strtotime($two_months_ago))));
+    $last_month_session_date = strtotime(date('Y-m-15', strtotime($last_month)));
+    $last_month_session = $this->createSession($this->clinicId, $last_month_session_date);
+    $this->createSession($this->clinicId, strtotime($this_month));
+
+    $mother = $this->createMother($this->clinicId);
+    foreach ($cases as $label => $case) {
+      $birth_date = date('Y-m-d', strtotime($case['graduates'] . ' -26 months'));
+      $child = $this->createChild($mother, $this->healthCenterId, strtotime($birth_date));
+      $participation = $this->createPMTCT($child, $mother, $this->clinicId);
+
+      $wrapper = entity_metadata_wrapper('node', $participation);
+      $wrapper->created->set($joined);
+      $wrapper->field_expected->set([
+        'value' => $birth_date,
+        'value2' => $case['graduates'],
+      ]);
+      $wrapper->save();
+
+      if (!empty($case['attended_last_month'])) {
+        $this->createWeight('weight', $last_month_session, $child, 12, $last_month_session_date);
+      }
+
+      $cases[$label]['child'] = $child;
+
+      // The scenario proves nothing unless both dates are stored as given.
+      $this->assertEqual([$birth_date, $case['graduates']], $this->participationDates($participation), "Scenario: the child graduating on $label has that graduation date stored.");
+      $this->assertEqual($joined, node_load($participation, NULL, TRUE)->created, "Scenario: the child graduating on $label joined before all three months.");
+    }
+
+    $stats = $this->calculateDashboardPersonStats();
+    $months_listed = function ($figure, $child) use ($stats) {
+      $months = array_column($this->personRows($stats[$figure], $child), 'expected_date');
+      sort($months);
+
+      return $months;
+    };
+
+    foreach ($cases as $label => $case) {
+      $completed = $months_listed('completed_program', $case['child']);
+      $found = ' Listed under: ' . (implode(', ', $completed) ?: 'none') . '.';
+
+      if (!isset($case['missed'])) {
+        $this->assertEqual($case['completed'], $completed, "A child who graduates on $label is under \"Completed Program\" of that month only.$found");
+        continue;
+      }
+
+      $this->assertEqual($case['completed'], $completed, "A child who graduates on $label is under \"Completed Program\" of the month before, and of no other month.$found");
+
+      $missed = $months_listed('missed_session', $case['child']);
+      $found = ' Listed under: ' . (implode(', ', $missed) ?: 'none') . '.';
+      $this->assertFalse(in_array($case['graduates'], $missed), "A child who graduates on $label is not under \"Missed Sessions\" of the month that starts on the graduation date.$found");
+
+      // Months before the graduation date: a session nobody recorded the child
+      // at is still missed, and one they were weighed at is not.
+      $missed_before = array_values(array_diff($missed, [$case['graduates']]));
+      $this->assertEqual($case['missed'], $missed_before, "A child who graduates on $label is under \"Missed Sessions\" of exactly the months before it whose session they missed.$found");
+    }
+  }
+
+  /**
    * Persons marked deleted are left out of the dashboard statistics.
    *
    * One FBF group, three children:
@@ -1198,11 +1346,12 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
    *
    * The session attendance figures only look at periods the participation
    * was already running in, and the participation counts as joined when it is
-   * created, which is now. So only the current month is looked at. All three
-   * graduate on its first day, and a session is held that day which none of
-   * them attends: each is listed as missing this month's session and as
-   * completing the program this month. Both dates come from the month the
-   * function computes, so this holds on any day, the 1st included.
+   * created, which is now. So only the current month is looked at. A session
+   * is held on its first day which none of them attends, and all three
+   * graduate on its second day, as a child graduating on the 1st belongs to
+   * the month before: each is listed as missing this month's session and as
+   * completing the program this month. The current month is looked at up to
+   * the start of tomorrow, so this holds on any day, the 1st included.
    *
    * The statistics are calculated once with everyone live, then again after
    * the two deletions, and the second result is compared with the first.
@@ -1249,8 +1398,9 @@ class HedleyStatsCalculation extends HedleyWebTestBase {
       $deleted_child => $mother,
       $motherless_child => $deleted_mother,
     ];
+    $graduates_on = strtotime(date('Y-m-02', $this_month['start']));
     foreach ($mothers_of_children as $child_id => $mother_id) {
-      $this->createPMTCT($child_id, $mother_id, $this->clinicId, $this_month['start']);
+      $this->createPMTCT($child_id, $mother_id, $this->clinicId, $graduates_on);
     }
 
     $measured_on = strtotime('-40 days');
