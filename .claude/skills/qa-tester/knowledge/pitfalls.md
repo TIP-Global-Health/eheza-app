@@ -1944,3 +1944,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a later visit still asked "Has patient previously performed HBA1C test and got results?", and the row stopped (PR #2768).
 - **Wrong conclusion:** the PR changed the form.
 - **Rule:** the question is skipped only when an earlier test was under 6 months old at its own visit. Older ones are stored as `to-be-done-at-hospital` (B-474), and are also absent from Lab Results.
+
+## A first download in several parts, left under "not covered"
+
+- **Symptom:** the review sent the report back: the reset the PR adds to runs after every part of the general download, and no row split it (PR #2767).
+- **Wrong conclusion:** naming the case under "not covered" is enough.
+- **Rule:** the same pit as "Listing a new branch as 'not covered' because the run did not reach it". When the changed code runs once per downloaded part, add a row that splits the download in the browser (app-map, Device, sync and local data), and check which download carries the records.
+
+## A recorded pairing run in one foreground call (met again)
+
+- **Symptom:** a recorded pairing plus two walks through the groups took over 115 s; `timeout` killed the call and the video was lost (PR #2767 re-test).
+- **Wrong conclusion:** the app hung on the PR's build.
+- **Rule:** the same pit as "A foreground wait over two minutes". A recorded pairing of Nyange alone takes 40 to 70 s: start the runner with `run_in_background` and wait in capped loops.

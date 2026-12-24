@@ -194,6 +194,9 @@ flag simply does not appear.
 - **"Not Found" after a fresh pairing** (Family Members, Groups page, Relationship page; for a CHW a dead Child Nutrition tap): the group list is requested on the pairing
   screen, answered 404, and on develop not requested again until a reload. PR #2767 requests it again after the first general download. `qa.freshDevice()` itself does not reload
   the app after pairing; `reloadAndSignIn` and, on an error, `addChild` do.
+- **Splitting a first download into parts**: in `page.context().route(/\/api\/sync/)`, `route.fetch()` a download GET, sort `data.batch` by `vid`, keep the first N, leave `revision_count`,
+  and `route.fulfill({ response, json })`. The app asks again from the last `vid` it got. Nyange's own first download already comes in 33 parts of 500: Akanduga's group in part 1, Nyange I in the last.
+- On a new tablet the group list is read about 10 s before any group arrives; groups are then added to the loaded list as they download (`ClinicRevision`), with no second request (PR #2767, on develop too once the list has loaded).
 - Groups (`clinic`) are in `shards`, downloaded with their health centre; villages, health centres and nurses are in `nodes`. A new revision of either: `$node->revision = TRUE`, `node_save`.
 - A nurse linking a child into FBF or PMTCT makes the server add an enrolment in the mother's village CHW group too.
 
