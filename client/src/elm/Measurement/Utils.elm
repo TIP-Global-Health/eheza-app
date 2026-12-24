@@ -203,6 +203,9 @@ getInputConstraintsHeadCircumference =
     }
 
 
+{-| Percent. Normal is 4 to 6. The top is above what a laboratory reports, and
+refuses a blood sugar reading, such as 90 mg/dL.
+-}
 getInputConstraintsHbA1c : FloatInputConstraints
 getInputConstraintsHbA1c =
     { minVal = 2
@@ -461,20 +464,32 @@ the warning that names the reading.
 -}
 bloodGlucoseSaveMsgs : Bool -> Maybe Float -> msg -> (List RangedMeasurement -> msg) -> List msg
 bloodGlucoseSaveMsgs inputShown sugarCount saveMsg warnMsg =
-    case bloodGlucoseOutOfRange inputShown sugarCount of
-        [] ->
-            [ saveMsg ]
-
-        measurements ->
-            [ warnMsg measurements ]
+    saveMsgsConsideringRange (bloodGlucoseOutOfRange inputShown sugarCount) saveMsg warnMsg
 
 
 {-| What a Save press produces for an HbA1c result: the save itself, or the
 warning that names the result.
 -}
 hba1cSaveMsgs : Maybe Float -> msg -> (List RangedMeasurement -> msg) -> List msg
-hba1cSaveMsgs _ saveMsg _ =
-    [ saveMsg ]
+hba1cSaveMsgs result saveMsg warnMsg =
+    let
+        outOfRangeResult =
+            Maybe.map (outOfRangeAsEntered getInputConstraintsHbA1c MeasurementHbA1c) result
+                |> Maybe.withDefault []
+    in
+    saveMsgsConsideringRange outOfRangeResult saveMsg warnMsg
+
+
+{-| The save, when no measurement is out of range. Otherwise, the warning that
+names those that are.
+-}
+saveMsgsConsideringRange : List RangedMeasurement -> msg -> (List RangedMeasurement -> msg) -> List msg
+saveMsgsConsideringRange measurements saveMsg warnMsg =
+    if List.isEmpty measurements then
+        [ saveMsg ]
+
+    else
+        [ warnMsg measurements ]
 
 
 {-| The measurement, when what a form holds for it is outside the range it can

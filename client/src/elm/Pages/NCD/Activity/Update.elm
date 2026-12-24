@@ -1785,6 +1785,23 @@ update currentDate id db msg model =
             , []
             )
 
+        PreSaveHbA1cTest personId saved nextTask ->
+            let
+                form =
+                    getMeasurementValueFunc saved
+                        |> Measurement.Utils.hba1cTestFormWithDefault model.laboratoryData.hba1cTestForm
+
+                extraMsgs =
+                    Measurement.Utils.hba1cSaveMsgs form.hba1cResult
+                        (SaveHbA1cTest personId saved nextTask)
+                        SetMeasurementOutOfRangePopupState
+            in
+            ( model
+            , Cmd.none
+            , []
+            )
+                |> sequenceExtra (update currentDate id db) extraMsgs
+
         SaveHbA1cTest personId saved nextTask ->
             ( model
             , Cmd.none

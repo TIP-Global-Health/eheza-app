@@ -5,6 +5,7 @@ import {
   backdateEncounter,
   clickSubTaskTab,
   expectGlucoseRangeRefusesMillimoles,
+  expectHbA1cRangeRefusesBloodSugar,
   fillMeasurement,
   GLUCOSE_IN_RANGE,
   isGlucoseInput,
@@ -15,6 +16,7 @@ import {
   saveSubTask,
   selectCheckbox,
   selectCheckboxInForm,
+  setDate,
   WAIT,
 } from './common';
 
@@ -356,12 +358,14 @@ export async function completeLaboratory(
   options?: {
     performTests?: boolean;
     checkGlucoseRange?: boolean;
+    checkHbA1cRange?: boolean;
     readOnTheSpot?: boolean;
     glucose?: string;
   },
 ) {
   const performTests = options?.performTests ?? false;
   const checkGlucoseRange = options?.checkGlucoseRange ?? false;
+  const checkHbA1cRange = options?.checkHbA1cRange ?? false;
   // Checking the range needs the reading on screen, so it reads the blood sugar
   // on the spot as well.
   const readOnTheSpot = options?.readOnTheSpot ?? checkGlucoseRange;
@@ -409,11 +413,21 @@ export async function completeLaboratory(
       await page.waitForTimeout(WAIT.elmRerender);
     }
 
-    // 2. "Got results previously?" (HBA1C) → No
+    // 2. "Got results previously?" (HBA1C) → No, or Yes with a date and a
+    // result, when its range is checked.
     const gotResults = page.locator('.form-input.yes-no.got-results-previously');
     if (await gotResults.isVisible().catch(() => false)) {
-      await forceClick(gotResults.locator('label', { hasText: 'No' }));
+      await forceClick(
+        gotResults.locator('label', { hasText: checkHbA1cRange ? 'Yes' : 'No' }),
+      );
       await page.waitForTimeout(WAIT.elmRerender);
+
+      if (checkHbA1cRange) {
+        const twoWeeksAgo = new Date();
+        twoWeeksAgo.setUTCDate(twoWeeksAgo.getUTCDate() - 14);
+        await setDate(page, twoWeeksAgo, '.form-input.date');
+        await expectHbA1cRangeRefusesBloodSugar(page);
+      }
     }
 
     // 3. "Were you able to perform the test?" → Yes (perform) or No (skip)

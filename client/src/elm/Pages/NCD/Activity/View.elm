@@ -940,7 +940,7 @@ viewLaboratoryContent language currentDate assembled data =
                                     SaveLipidPanelTest personId measurements.lipidPanelTest nextTask
 
                                 TaskHbA1cTest ->
-                                    SaveHbA1cTest personId measurements.hba1cTest nextTask
+                                    PreSaveHbA1cTest personId measurements.hba1cTest nextTask
 
                                 -- Others do not participate at NCD.
                                 _ ->
