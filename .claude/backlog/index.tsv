@@ -709,15 +709,15 @@ B-708	3	IMPLEMENTED	MED-LOW	2727	2731	104	Malnutrition assessment (individual Nu
 B-709	3	IMPLEMENTED	LOW	2725	2732	104	Prenatal lab history: today's visit is not kept loaded while an earlier visit's result is entered, so the diagnosis that
 B-710	3	READY	MED-LOW		2731	104	Malnutrition assessment: an edited group-session weight moves to the day it was edited, so it is compared as the wrong v
 B-711	3	READY	LOW			105	Nutrition assessment (individual Nutrition encounter and Well Child, CHW): when "unable to take" on Weight or Height is 
-B-712	4	READY	LOW			105	Dashboard › Child Wellness › Immunization donut: for a past month it counts children born after that month, and each of 
+B-712	4	IMPLEMENTED	LOW	2762	2765	105	Dashboard › Child Wellness › Immunization donut: for a past month it counts children born after that month, and each of 
 B-713	4	IMPLEMENTED	LOW	2746	2750	106	Login: the health centre / village picker shows no button when the login screen stands in for another page, so the nurse
 B-714	4	READY	LOW			107	Group session: the session can be assembled before its people have loaded and is then kept, so the group shows no mother
-B-715	4	READY	LOW			108	Dashboard FBF Statistics: a child who graduates on the 1st of a month is counted under "Completed Program" in two months
+B-715	4	IMPLEMENTED	LOW	2763	2766	108	Dashboard FBF Statistics: a child who graduates on the 1st of a month is counted under "Completed Program" in two months
 B-716	3	IMPLEMENTED	MED-LOW	2735	2741	108	Immunisation form (Well Child, Child Scoreboard): after one OPV dose is entered, a birth dose recorded at an earlier enc
 B-717	3	READY	LOW			110	Acute Illness Next Steps (first visit): after a correction changes the diagnosis to one treated with another medicine, M
 B-718	3	IMPLEMENTED		2753	2757	111	HIV and Tuberculosis: a first visit left without Diagnostics makes every later visit a follow-up, so the diagnosis quest
 B-719	4	IMPLEMENTED	LOW	2754	2758	111	HIV Diagnostics: saving the form again for a patient recorded positive asks "The patient does not have an HIV diagnosis.
-B-720	4	READY	LOW			111	NCD progress report, Patient Progress charts: a blood glucose above 450 mg/dL or an HbA1c above 14 % is left off its cha
+B-720	4	IMPLEMENTED	LOW	2764	2768	111	NCD progress report, Patient Progress charts: a blood glucose above 450 mg/dL or an HbA1c above 14 % is left off its cha
 B-721	4	IMPLEMENTED	LOW	2747	2751	112	Prenatal Laboratory, Partner HIV test: changing a saved positive test to "will not be performed today" keeps the partner
 B-722	4	IMPLEMENTED	LOW	2755	2760	112	CHW Antenatal participant page, "one pregnancy episode is open" popup: "No - document pregnancy outcome" does nothing wh
 B-723	4	READY	LOW			113	Prenatal diagnosis: malaria with a haemoglobin under 7 and a sign of anemia complications is filed as "Malaria with seve
@@ -731,7 +731,7 @@ B-730	4	READY	LOW			117	Family Nutrition MUAC form: "No previous measurement on 
 B-731	3	IMPLEMENTED	LOW	2745	2749	117	Prenatal (CHW) › Enrol newborn: the baby's village-group enrolment is saved starting "28 days ago" with no graduation da
 B-732	4	READY	LOW			117	Sync incidents: the incident details a device sends are stored and replayed as sent, so a 4-byte character (emoji, "bold
 B-733	4	READY	LOW				Prenatal visit pages (Postpartum visit above all): after the pregnancy outcome is saved, the EGA at the top of the page 
-B-734	3	READY	LOW				Newly paired tablet: the group list fails once and is never read again, so family members show "Not Found" and a CHW's n
+B-734	3	IMPLEMENTED	LOW	2761	2767		Newly paired tablet: the group list fails once and is never read again, so family members show "Not Found" and a CHW's n
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
