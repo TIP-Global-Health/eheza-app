@@ -22,30 +22,10 @@ export async function navigateToNurseGroupSession(
   await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
   await click(page.locator('button.group-assessment'), page);
 
-  // ClinicsPage may show "Not Found" if clinics data hasn't loaded yet.
-  // Retry with page reload.
   const programBtn = page.locator('button.ui.fluid.primary.button', {
     hasText: program,
   });
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const programVisible = await programBtn
-      .waitFor({ timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
-
-    if (programVisible) break;
-
-    if (attempt === 4) {
-      throw new Error(
-        `Program type "${program}" button not found on ClinicsPage after retries.`,
-      );
-    }
-
-    await page.reload();
-    await page.waitForTimeout(WAIT.sectionTransition);
-  }
-
+  await programBtn.waitFor({ timeout: 30000 });
   await click(programBtn, page);
 
   // Select specific group (e.g., "Nyange I")
@@ -70,60 +50,20 @@ export async function navigateToChwGroupSession(page: Page) {
   await click(page.locator('.icon-task-clinical'), page);
   await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
 
-  // The GroupEncounterTypesPage fetch doesn't load clinics data.
-  // Navigate to ClinicsPage first to trigger FetchClinics, then go back.
+  // Clinical → Group Assessment → Child Nutrition
   await click(page.locator('button.group-assessment'), page);
+  await page.locator('div.page-encounter-types').waitFor({ timeout: 10000 });
 
-  // CHW goes to GroupEncounterTypesPage, but we need clinics loaded.
-  // Navigate back to Clinical and briefly visit ClinicsPage via the
-  // nurse path (which triggers FetchClinics), then return.
-  // Check if we're on GroupEncounterTypesPage.
-  const onEncounterTypes = await page
-    .locator('div.page-encounter-types')
-    .waitFor({ timeout: 10000 })
-    .then(() => true)
-    .catch(() => false);
-
-  if (onEncounterTypes) {
-    // Go back to Clinical page.
-    await click(page.locator('.link-back'), page);
-    await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
-  }
-
-  // Try clicking Group Assessment again — with retry/reload to ensure
-  // village clinic data is available.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await click(page.locator('button.group-assessment'), page);
-    await page
-      .locator('div.page-encounter-types')
-      .waitFor({ timeout: 10000 });
-
-    await click(
-      page.locator('button.encounter-type', { hasText: 'Child Nutrition' }),
-      page,
-    );
-
-    const attendanceVisible = await page
-      .locator('div.page-attendance')
-      .waitFor({ timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
-
-    if (attendanceVisible) return;
-
-    if (attempt === 4) {
-      throw new Error(
-        'AttendancePage not reached after clicking Child Nutrition. Village clinic data may not be synced.',
-      );
+  // A tap does nothing until the group's sessions have loaded.
+  const attendancePage = page.locator('div.page-attendance');
+  await expect(async () => {
+    if (!(await attendancePage.isVisible())) {
+      await page
+        .locator('button.encounter-type', { hasText: 'Child Nutrition' })
+        .click({ timeout: 2000 });
     }
-
-    // Go back and reload to trigger data fetch.
-    await click(page.locator('.link-back'), page);
-    await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
-    await page.reload();
-    await page.waitForTimeout(WAIT.sectionTransition);
-    await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
-  }
+    await attendancePage.waitFor({ timeout: 5000 });
+  }).toPass({ timeout: 40000 });
 }
 
 /**
