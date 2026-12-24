@@ -254,6 +254,7 @@ type RangedMeasurement
     | MeasurementBirthWeight
     | MeasurementBloodGlucose
     | MeasurementFundalHeight
+    | MeasurementHbA1c
     | MeasurementHeadCircumference
     | MeasurementHeight
     | MeasurementMuac

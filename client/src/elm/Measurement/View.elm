@@ -3728,6 +3728,9 @@ measurementOutOfRangeClass measurement =
         MeasurementFundalHeight ->
             "fundal-height-out-of-range"
 
+        MeasurementHbA1c ->
+            "hba1c-out-of-range"
+
         MeasurementHeadCircumference ->
             "head-circumference-out-of-range"
 

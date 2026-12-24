@@ -12304,6 +12304,13 @@ translationSet trans =
                     , somali = Nothing
                     }
 
+                Measurement.Model.MeasurementHbA1c ->
+                    { english = "HBA1C is recorded in percent. It is not a blood sugar reading."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
                 Measurement.Model.MeasurementHeadCircumference ->
                     { english = "Head circumference is recorded in centimetres."
                     , kinyarwanda = Nothing
