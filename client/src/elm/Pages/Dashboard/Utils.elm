@@ -1,4 +1,4 @@
-module Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeFromString, filterProgramTypeToString, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generatePatientsWithHIV, generateTotalBeneficiariesMonthlyDuringPastYear, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
+module Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countAcuteIllnessAssessments, countAcuteIllnessCasesByPossibleDiagnosises, countAcuteIllnessCasesByTreatmentApproach, countAcuteIllnessDiagnosedCases, countChildrenSeenForSelectedMonth, countComplicatedGISentToHC, countComplicatedMalariaSentToHC, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countDeliveriesAtLocationForSelectedMonth, countDiagnosedWithCovidCallsTo114, countDiagnosedWithCovidManagedAtHome, countDiagnosedWithCovidSentToHC, countDiagnosedWithGI, countDiagnosedWithMalaria, countHospitalReferralsForSelectedMonth, countImmunizationStatuses, countNewbornForSelectedMonth, countNewlyIdentifieHypertensionCasesForSelectedMonth, countNewlyIdentifiedDiabetesCasesForSelectedMonth, countNewlyIdentifiedPregananciesForSelectedMonth, countPregnanciesDueWithin4MonthsForSelectedMonth, countPregnanciesWith4VisitsOrMoreForSelectedMonth, countResolvedGICasesForSelectedMonth, countResolvedMalariaCasesForSelectedMonth, countTotalNumberOfPatientsWithDiabetes, countTotalNumberOfPatientsWithGestationalDiabetes, countTotalNumberOfPatientsWithHypertension, countUncomplicatedGIManagedByChw, countUncomplicatedMalariaAndPregnantSentToHC, countUncomplicatedMalariaManagedByChw, countUncomplicatedMalariaSentToHC, dataItemMergeDuplicates, filterNewlyDiagnosesCasesForSelectedMonth, filterNewlyDiagnosesMalnutritionForSelectedMonth, filterProgramTypeFromString, filterProgramTypeToString, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generatePatientsWithHIV, generateTotalBeneficiariesMonthlyDuringPastYear, generateVaccinationProgressDict, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getEncountersForSelectedMonth, getFollowUpsTotals, isAcuteIllnessNurseEncounter, isSPVNurseEncounter, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus, resolvePreviousMonth, resolveStatsDate, withinOrAfterSelectedMonth, withinOrBeforeSelectedMonth, withinSelectedMonth)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
@@ -10,6 +10,7 @@ import Backend.Dashboard.Model
         , CaseManagement
         , CaseNutrition
         , CaseNutritionTotal
+        , ChildScoreboardDataItem
         , ChildScoreboardEncounterDataItem
         , ChildrenBeneficiariesStats
         , DashboardStats
@@ -66,7 +67,7 @@ import Gizra.NominalDate exposing (NominalDate, toLastDayOfMonth)
 import List.Extra
 import Maybe.Extra exposing (isJust)
 import Measurement.Model exposing (VaccinationProgressDict)
-import Measurement.Utils exposing (allVaccineTypes)
+import Measurement.Utils exposing (allVaccineTypes, generateFutureVaccinationsData)
 import Pages.Dashboard.Model exposing (ECDStatus(..), FilterPeriod(..), FilterProgramType(..), MalnorishedNutritionData, Model)
 import Pages.GlobalCaseManagement.Utils
     exposing
@@ -1910,6 +1911,112 @@ generatePatientsWithHIV dateLastDayOfSelectedMonth =
             >> not
         )
         >> List.map .identifier
+
+
+{-| How many children are on track with their vaccines at the selected month,
+and how many are behind.
+-}
+countImmunizationStatuses : Site -> NominalDate -> List SPVDataItem -> List ChildScoreboardDataItem -> { onTrack : Int, behind : Int }
+countImmunizationStatuses site dateLastDayOfSelectedMonth spvDataItems childScoreboardDataItems =
+    let
+        spvDataDict =
+            List.map (\item -> ( item.identifier, item )) spvDataItems
+                |> Dict.fromList
+
+        childScoreboardDict =
+            List.map (\item -> ( item.identifier, item )) childScoreboardDataItems
+                |> Dict.fromList
+
+        allIdentifiers =
+            Dict.keys spvDataDict
+                ++ Dict.keys childScoreboardDict
+                |> EverySet.fromList
+
+        immunizationDataItems =
+            EverySet.foldl
+                (\identifier accum ->
+                    let
+                        spvItem =
+                            Dict.get identifier spvDataDict
+
+                        childScoreboardItem =
+                            Dict.get identifier childScoreboardDict
+                    in
+                    case ( spvItem, childScoreboardItem ) of
+                        ( Just spv, Just childScoreboard ) ->
+                            { birthDate = Just spv.birthDate
+                            , gender = spv.gender
+                            , vaccinationProgress = generateVaccinationProgressDict site spv.gender spv.encounters childScoreboard.encounters
+                            }
+                                :: accum
+
+                        ( Just spv, Nothing ) ->
+                            { birthDate = Just spv.birthDate
+                            , gender = spv.gender
+                            , vaccinationProgress = generateVaccinationProgressDict site spv.gender spv.encounters []
+                            }
+                                :: accum
+
+                        ( Nothing, Just childScoreboard ) ->
+                            { birthDate = Just childScoreboard.birthDate
+                            , gender = childScoreboard.gender
+                            , vaccinationProgress = generateVaccinationProgressDict site childScoreboard.gender [] childScoreboard.encounters
+                            }
+                                :: accum
+
+                        ( Nothing, Nothing ) ->
+                            -- We never get here.
+                            accum
+                )
+                []
+                allIdentifiers
+
+        isImmunizationOnTrack item =
+            let
+                -- Filter out vaccinations that were performed
+                -- after the reference date.
+                vaccinationProgressOnReferrenceDate =
+                    Dict.map
+                        (\_ dosesDict ->
+                            Dict.filter
+                                (\_ administeredDate ->
+                                    withinOrBeforeSelectedMonth dateLastDayOfSelectedMonth administeredDate
+                                )
+                                dosesDict
+                        )
+                        item.vaccinationProgress
+
+                futureVaccinations =
+                    generateFutureVaccinationsData dateLastDayOfSelectedMonth site item.birthDate item.gender False vaccinationProgressOnReferrenceDate
+
+                closestDateForVaccination =
+                    List.filterMap (Tuple.second >> Maybe.map Tuple.second) futureVaccinations
+                        |> List.sortWith Date.compare
+                        |> List.head
+            in
+            Maybe.map
+                (\closestDate ->
+                    -- Closest date when vaccine is required is after last
+                    -- day of selected month / current date, if current month
+                    -- is selected.
+                    Date.compare closestDate dateLastDayOfSelectedMonth == GT
+                )
+                closestDateForVaccination
+                |> Maybe.withDefault
+                    -- This indicates that there're no future vaccinations to be
+                    -- done, and therefore, patient is on track.
+                    True
+
+        immunizationOnTrack =
+            List.filter isImmunizationOnTrack immunizationDataItems
+                |> List.length
+
+        immunizationBehind =
+            List.length immunizationDataItems - immunizationOnTrack
+    in
+    { onTrack = immunizationOnTrack
+    , behind = immunizationBehind
+    }
 
 
 generateVaccinationProgressDict : Site -> Gender -> List SPVEncounterDataItem -> List ChildScoreboardEncounterDataItem -> VaccinationProgressDict
