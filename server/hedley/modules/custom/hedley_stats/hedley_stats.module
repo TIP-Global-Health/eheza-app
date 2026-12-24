@@ -2884,8 +2884,9 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
 
       foreach ($periods as $period) {
         $start_timestamp = strtotime($periods_ranges[$period]['start']);
-        // Participant has graduated before period has started.
-        if ($participant_graduate_date < $start_timestamp) {
+        // Participant has graduated by the day the period starts. A graduation
+        // on that day belongs to the previous month.
+        if ($participant_graduate_date <= $start_timestamp) {
           continue;
         }
 
