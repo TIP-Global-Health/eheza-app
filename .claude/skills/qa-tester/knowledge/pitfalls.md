@@ -1914,3 +1914,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the first PR-side run on a mother with a child stopped: Family Members showed "The server indicated the following error: Not Found". Develop had passed on a tablet that registered the family itself (PR #2759).
 - **Wrong conclusion:** the PR broke the mother's page, or the child did not download.
 - **Rule:** the person page needs the group list, whose request fails with 404 during pairing and is not repeated (B-731). Reload the app after `qa.freshDevice()`, before any row that opens a relative.
+
+## A page counter that counts the load before pairing
+
+- **Symptom:** "the app was not reloaded" failed with 2 loads; the second load came before the pairing code was entered, while the service worker was installing (PR #2767).
+- **Wrong conclusion:** something reloaded the app after pairing.
+- **Rule:** count reloads from the tap that sends the pairing code, kept in `sessionStorage`. Wait about 6 s after `start --fresh` before `freshDevice()`; two pairings started at once failed with "net::ERR_ABORTED" or "Execution context was destroyed".
+
+## Looking for groups among the general data
+
+- **Symptom:** a wait for a changed group in `dbSync.nodes` never ended, and the command was cut off with no reply (PR #2767).
+- **Wrong conclusion:** the group did not download.
+- **Rule:** groups (`clinic`) are health centre data, in `shards`. The same pit as "Reading the wrong IndexedDB store": print the row once before waiting on it.
+
+## Two enrolments for one child linked by a nurse
+
+- **Symptom:** a child linked into Nyange I had a second enrolment, in the village's CHW group, created in the same second (PR #2767).
+- **Wrong conclusion:** the tablet saved the group twice.
+- **Rule:** the server adds it (`hedley_chw_process_new_participation`), for any group but CHW and ACHI. List each enrolment's group, not only the count.

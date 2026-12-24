@@ -191,9 +191,11 @@ flag simply does not appear.
   so nothing syncs until the idle tick (10 min by default), even after leaving the page.
 - A server edit of a measurement (`entity_metadata_wrapper` save) reached an open encounter page
   about 7 s later with that sync speed.
-- **Relationships load slowly after a fresh pairing.** A person page can show "Family
-  Members: … Not Found" through several reloads before it starts working. It is a loading
-  delay, not `clinics-not-found-bug.md`.
+- **"Not Found" after a fresh pairing** (Family Members, Groups page, Relationship page; for a CHW a dead Child Nutrition tap): the group list is requested on the pairing
+  screen, answered 404, and on develop not requested again until a reload. PR #2767 requests it again after the first general download. `qa.freshDevice()` itself does not reload
+  the app after pairing; `reloadAndSignIn` and, on an error, `addChild` do.
+- Groups (`clinic`) are in `shards`, downloaded with their health centre; villages, health centres and nurses are in `nodes`. A new revision of either: `$node->revision = TRUE`, `node_save`.
+- A nurse linking a child into FBF or PMTCT makes the server add an enrolment in the mother's village CHW group too.
 
 ## Controls
 
