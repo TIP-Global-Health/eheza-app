@@ -5,7 +5,7 @@ import Backend.AcuteIllnessEncounter.Model exposing (emptyAcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
 import Backend.Dashboard.Decoder exposing (decodeDashboardStatsRaw, decodePrenatalDataItem)
 import Backend.Dashboard.Encoder exposing (encodeDashboardStatsRaw)
-import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, ChildrenBeneficiariesStats, DashboardStats, DashboardStatsRaw, NutritionStatus(..), NutritionValue, ParticipantStats, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, ProgramType(..), SPVDataItem, SPVEncounterDataItem, TotalBeneficiaries, emptyTotalBeneficiaries)
+import Backend.Dashboard.Model exposing (CaseManagement, CaseNutrition, ChildScoreboardDataItem, ChildScoreboardEncounterDataItem, ChildrenBeneficiariesStats, DashboardStats, DashboardStatsRaw, NutritionStatus(..), NutritionValue, ParticipantStats, PersonIdentifier, PrenatalDataItem, PrenatalEncounterDataItem, ProgramType(..), SPVDataItem, SPVEncounterDataItem, TotalBeneficiaries, emptyTotalBeneficiaries)
 import Backend.Entities exposing (AcuteIllnessEncounterId, IndividualEncounterParticipantId, PersonId, PrenatalEncounterId, VillageId)
 import Backend.HomeVisitEncounter.Model exposing (emptyHomeVisitEncounter)
 import Backend.IndividualEncounterParticipant.Model exposing (DeliveryLocation(..), IndividualEncounterParticipantOutcome(..), IndividualEncounterType(..), PregnancyOutcome(..), emptyIndividualEncounterParticipant)
@@ -21,9 +21,10 @@ import Json.Decode
 import Json.Encode
 import Pages.Dashboard.Fetch exposing (fetch)
 import Pages.Dashboard.Model exposing (ECDStatus(..), FilterGender(..), FilterPeriod(..), FilterProgramType(..), MalnorishedNutritionData, emptyModel)
-import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, dataItemMergeDuplicates, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generateTotalBeneficiariesMonthlyDuringPastYear, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
+import Pages.Dashboard.Utils exposing (caseManagementMergeDuplicates, countChildrenSeenForSelectedMonth, countCurrentlyPregnantForSelectedMonth, countCurrentlyPregnantWithDangerSignsForSelectedMonth, countHospitalReferralsForSelectedMonth, countImmunizationStatuses, dataItemMergeDuplicates, filterStatsWithinPeriod, generateAssembledData, generateBeneficiariesTableFigures, generateTotalBeneficiariesMonthlyDuringPastYear, getAcuteIllnessFollowUpsBreakdownByDiagnosis, getFollowUpsTotals, previousThreeMonthsNewestFirst, resolveDayAfterSelectedDate, resolveECDStatus)
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
+import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
 import TestFixtures exposing (testPerson)
 import Time
@@ -296,6 +297,233 @@ countChildrenSeenForSelectedMonthTest =
                 in
                 count [ childSeenAt 1 [ { nurseEncounter | encounterType = NewbornExam } ] ]
                     |> Expect.equal 0
+        ]
+
+
+{-| The doses due at birth: BCG and the first OPV. With both given on `date`,
+nothing is due until the age of 6 weeks.
+-}
+withBirthDosesOn : NominalDate -> SPVEncounterDataItem
+withBirthDosesOn date =
+    let
+        encounter =
+            spvEncounterOn date []
+    in
+    { encounter
+        | bcgImminizationDates = EverySet.singleton date
+        , opvImminizationDates = EverySet.singleton date
+    }
+
+
+scoreboardEncounterOn : NominalDate -> ChildScoreboardEncounterDataItem
+scoreboardEncounterOn startDate =
+    { startDate = startDate
+    , bcgImminizationDates = EverySet.empty
+    , opvImminizationDates = EverySet.empty
+    , dtpImminizationDates = EverySet.empty
+    , dtpStandaloneImminizationDates = EverySet.empty
+    , pcv13ImminizationDates = EverySet.empty
+    , rotarixImminizationDates = EverySet.empty
+    , ipvImminizationDates = EverySet.empty
+    , mrImminizationDates = EverySet.empty
+    }
+
+
+scoreboardBirthDosesOn : NominalDate -> ChildScoreboardEncounterDataItem
+scoreboardBirthDosesOn date =
+    let
+        encounter =
+            scoreboardEncounterOn date
+    in
+    { encounter
+        | bcgImminizationDates = EverySet.singleton date
+        , opvImminizationDates = EverySet.singleton date
+    }
+
+
+wellChildBornOn : NominalDate -> PersonIdentifier -> List SPVEncounterDataItem -> SPVDataItem
+wellChildBornOn birthDate identifier encounters =
+    { identifier = identifier
+    , created = birthDate
+    , birthDate = birthDate
+    , gender = Female
+    , encounters = encounters
+    }
+
+
+scoreboardChildBornOn : NominalDate -> PersonIdentifier -> List ChildScoreboardEncounterDataItem -> ChildScoreboardDataItem
+scoreboardChildBornOn birthDate identifier encounters =
+    { identifier = identifier
+    , created = birthDate
+    , birthDate = birthDate
+    , gender = Female
+    , encounters = encounters
+    }
+
+
+{-| The past month selected throughout is June 2026, whose last day is the 30th.
+-}
+countImmunizationStatusesTest : Test
+countImmunizationStatusesTest =
+    let
+        lastDayOfJune =
+            Date.fromCalendarDate 2026 Time.Jun 30
+
+        firstDayOfJuly =
+            Date.fromCalendarDate 2026 Time.Jul 1
+
+        inSeptember =
+            Date.fromCalendarDate 2026 Time.Sep 10
+
+        inJune =
+            Date.fromCalendarDate 2026 Time.Jun 10
+
+        countAt =
+            countImmunizationStatuses SiteRwanda
+
+        countForJune =
+            countAt lastDayOfJune
+
+        nobody =
+            { onTrack = 0, behind = 0 }
+
+        oneOnTrack =
+            { onTrack = 1, behind = 0 }
+
+        oneBehind =
+            { onTrack = 0, behind = 1 }
+    in
+    describe "countImmunizationStatuses"
+        [ test "for a past month, only children born on or before the last day of that month are counted" <|
+            \_ ->
+                -- 1 and 2 were born by the end of June; 3 to 6 were not.
+                countForJune
+                    [ wellChildBornOn inJune 1 [ withBirthDosesOn inJune ]
+                    , wellChildBornOn inJune 2 []
+                    , wellChildBornOn firstDayOfJuly 3 [ withBirthDosesOn firstDayOfJuly ]
+                    , wellChildBornOn inSeptember 4 []
+                    ]
+                    [ scoreboardChildBornOn firstDayOfJuly 5 []
+                    , scoreboardChildBornOn inSeptember 6 [ scoreboardBirthDosesOn inSeptember ]
+                    ]
+                    |> Expect.equal { onTrack = 1, behind = 1 }
+        , test "a child born on the last day of the selected month is counted" <|
+            \_ ->
+                countForJune [ wellChildBornOn lastDayOfJune 1 [ withBirthDosesOn lastDayOfJune ] ] []
+                    |> Expect.equal oneOnTrack
+        , test "a child born on the last day of the selected month without birth doses is counted as behind" <|
+            \_ ->
+                countForJune [ wellChildBornOn lastDayOfJune 1 [] ] []
+                    |> Expect.equal oneBehind
+        , test "a child known only from the scoreboard, born on the last day of the selected month, is counted" <|
+            \_ ->
+                countForJune [] [ scoreboardChildBornOn lastDayOfJune 1 [ scoreboardBirthDosesOn lastDayOfJune ] ]
+                    |> Expect.equal oneOnTrack
+        , test "a child born on the day after the selected month is not counted" <|
+            \_ ->
+                countForJune [ wellChildBornOn firstDayOfJuly 1 [ withBirthDosesOn firstDayOfJuly ] ] []
+                    |> Expect.equal nobody
+        , test "a child born on the first day of the next year is not counted for December" <|
+            \_ ->
+                countAt (Date.fromCalendarDate 2025 Time.Dec 31)
+                    [ wellChildBornOn (Date.fromCalendarDate 2026 Time.Jan 1) 1 [] ]
+                    []
+                    |> Expect.equal nobody
+        , test "a child born later is in neither On Track nor Behind, without any encounter" <|
+            \_ ->
+                countForJune [ wellChildBornOn inSeptember 1 [] ] []
+                    |> Expect.equal nobody
+        , test "a child born later is in neither On Track nor Behind, when vaccinated since" <|
+            \_ ->
+                countForJune [ wellChildBornOn inSeptember 1 [ withBirthDosesOn inSeptember ] ] []
+                    |> Expect.equal nobody
+        , test "a child born later and known only from the scoreboard is in neither On Track nor Behind" <|
+            \_ ->
+                countForJune [] [ scoreboardChildBornOn inSeptember 1 [ scoreboardBirthDosesOn inSeptember ] ]
+                    |> Expect.equal nobody
+        , test "a child born later and present in both lists is in neither On Track nor Behind" <|
+            \_ ->
+                countForJune
+                    [ wellChildBornOn inSeptember 1 [ withBirthDosesOn inSeptember ] ]
+                    [ scoreboardChildBornOn inSeptember 1 [ scoreboardEncounterOn inSeptember ] ]
+                    |> Expect.equal nobody
+        , test "a boy born later is in neither On Track nor Behind" <|
+            \_ ->
+                -- Boys have no HPV vaccine, so their schedule differs.
+                let
+                    child =
+                        wellChildBornOn inSeptember 1 []
+                in
+                countForJune [ { child | gender = Male } ] []
+                    |> Expect.equal nobody
+        , test "a child born later is in neither On Track nor Behind at the Burundi site" <|
+            \_ ->
+                countImmunizationStatuses SiteBurundi lastDayOfJune [ wellChildBornOn inSeptember 1 [] ] []
+                    |> Expect.equal nobody
+        , test "a child born by then with every due dose is On Track" <|
+            \_ ->
+                countForJune [ wellChildBornOn inJune 1 [ withBirthDosesOn inJune ] ] []
+                    |> Expect.equal oneOnTrack
+        , test "a child born by then with a due dose missing is Behind" <|
+            \_ ->
+                countForJune [ wellChildBornOn inJune 1 [] ] []
+                    |> Expect.equal oneBehind
+        , test "a child born by then whose due doses were given only after the month is Behind" <|
+            \_ ->
+                countForJune [ wellChildBornOn inJune 1 [ withBirthDosesOn firstDayOfJuly ] ] []
+                    |> Expect.equal oneBehind
+        , test "a child born by then and present in both lists counts once, with the doses of both" <|
+            \_ ->
+                -- The well-child item carries no doses; the scoreboard has them.
+                countForJune
+                    [ wellChildBornOn inJune 1 [] ]
+                    [ scoreboardChildBornOn inJune 1 [ scoreboardBirthDosesOn inJune ] ]
+                    |> Expect.equal oneOnTrack
+        , test "children born by then are On Track or Behind at the Burundi site" <|
+            \_ ->
+                countImmunizationStatuses SiteBurundi
+                    lastDayOfJune
+                    [ wellChildBornOn inJune 1 [ withBirthDosesOn inJune ]
+                    , wellChildBornOn inJune 2 []
+                    ]
+                    []
+                    |> Expect.equal { onTrack = 1, behind = 1 }
+        , test "the current month's chart counts every child born up to today" <|
+            \_ ->
+                -- For the current month the date is today, 15 July, and not
+                -- the last day of July. 2 and 3 were born today.
+                countAt generatedOn
+                    [ wellChildBornOn inJune 1 [ withBirthDosesOn inJune ]
+                    , wellChildBornOn generatedOn 2 [ withBirthDosesOn generatedOn ]
+                    ]
+                    [ scoreboardChildBornOn generatedOn 3 [] ]
+                    |> Expect.equal { onTrack = 2, behind = 1 }
+        , test "a child left out for a past month is counted once the month of birth is selected" <|
+            \_ ->
+                let
+                    children =
+                        [ wellChildBornOn firstDayOfJuly 1 [ withBirthDosesOn firstDayOfJuly ] ]
+                in
+                ( countForJune children [], countAt (Date.fromCalendarDate 2026 Time.Jul 31) children [] )
+                    |> Expect.equal ( nobody, oneOnTrack )
+        , test "no children give an empty chart" <|
+            \_ ->
+                countForJune [] []
+                    |> Expect.equal nobody
+        , test "the ECD chart does not depend on the birth date" <|
+            \_ ->
+                -- A birth date after the visit is a data entry mistake. The ECD
+                -- chart goes by the visit alone.
+                wellChildBornOn inSeptember 1 [ spvEncounterOn inJune [ NoECDMilstoneWarning ] ]
+                    |> resolveECDStatus lastDayOfJune
+                    |> Expect.equal (Just ECDOnTrack)
+        , test "Number of Children Seen does not depend on the birth date" <|
+            \_ ->
+                [ wellChildBornOn inSeptember 1 [ spvEncounterOn inJune [] ]
+                , wellChildBornOn inJune 2 [ spvEncounterOn inJune [] ]
+                ]
+                    |> countChildrenSeenForSelectedMonth lastDayOfJune
+                    |> Expect.equal 2
         ]
 
 
@@ -2620,6 +2848,7 @@ all =
         [ caseManagementMergeDuplicatesTest
         , countChildrenSeenForSelectedMonthTest
         , countCurrentlyPregnantForSelectedMonthTest
+        , countImmunizationStatusesTest
         , resolveECDStatusTest
         , countCurrentlyPregnantWithDangerSignsForSelectedMonthTest
         , dataItemMergeDuplicatesTest
