@@ -1956,3 +1956,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a recorded pairing plus two walks through the groups took over 115 s; `timeout` killed the call and the video was lost (PR #2767 re-test).
 - **Wrong conclusion:** the app hung on the PR's build.
 - **Rule:** the same pit as "A foreground wait over two minutes". A recorded pairing of Nyange alone takes 40 to 70 s: start the runner with `run_in_background` and wait in capped loops.
+
+## A changed function's callers counted by screen, not by call
+
+- **Symptom:** the review sent the report back: `bloodGlucoseSaveMsgs` has five callers and four had a row. The fifth was in the same file as the fourth (PR #2768).
+- **Wrong conclusion:** the antenatal Lab Results row covers `RecurrentActivity/Update.elm`.
+- **Rule:** grep the callers and give each line its own row or a "not covered" line. In that file, `updateLabsHistory` serves a page of its own, reached with Update at a later visit.
+
+## An earlier antenatal visit with no end date
+
+- **Symptom:** a visit made on a page clock 14 days back left Subsequent Antenatal grey and First Antenatal open (PR #2768 re-test).
+- **Wrong conclusion:** the visit must first be completed on the tablet.
+- **Rule:** the visit is still open. Upload it, `backdatePrenatalEncounter(name, 14)` to end it, sync, reload (app-map, two-visit fixture).

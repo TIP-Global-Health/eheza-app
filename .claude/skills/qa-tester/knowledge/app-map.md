@@ -494,6 +494,8 @@ flag simply does not appear.
   Since #2551 a diabetic result at a later visit (point of care, or Lab Results the same day) adds no new diabetes and no Referral once diabetes was reported to an earlier visit.
   The same-day Lab Results route then returns to the recurrent page, whose To Do shows a greyed Malaria Prevention on every build.
 - The labs history result page is `#prenatal-labs-history/<today's visit>/<earlier visit>/<test>`; Hemoglobin's input is `.form-input.measurement.hemoglobin-count input`.
+  Light fixture (~60 s recorded): clock 14 days back, First Antenatal, `completeLaboratoryNurseForLab(page, { onlyTabs: ['Random Blood Sugar'] })`, upload, clock to 0, `backdatePrenatalEncounter(name, 14)`, sync, reload.
+  No Pregnancy Dating is needed. The result is stored on the earlier visit's record, with today as `date_measured` and today's visit as `originating_encounter`, on develop too.
   Since #2620 its Save stays on today's Laboratory; before, a finished earlier visit's progress report opened. Hemoglobin 6 stores `severe-anemia` on the earlier visit, with no prompt.
 - A first visit counts as finished only when every To Do card is saved, with Healthy Start also Ultrasound, Malaria Prevention and Photo (`openActivity(page, 'prenatal', 'photo')`,
   wait, `uploadTestPhoto`, `saveActivity`). Then any re-saved Vitals or lab tab opens its progress report. At 16 weeks the chain ran in ~100 s, 185 s recorded.
