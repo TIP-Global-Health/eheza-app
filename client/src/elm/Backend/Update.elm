@@ -3729,7 +3729,11 @@ updateIndexedDb language currentDate currentTime coordinates zscores site featur
                         _ ->
                             webData
             in
-            ( { model | healthCenters = failureToNotAsked model.healthCenters, villages = failureToNotAsked model.villages }
+            ( { model
+                | clinics = failureToNotAsked model.clinics
+                , healthCenters = failureToNotAsked model.healthCenters
+                , villages = failureToNotAsked model.villages
+              }
             , Cmd.none
             , []
             )
