@@ -3773,13 +3773,13 @@ function hedley_stats_get_range_for_period($period, $extend = FALSE) {
     case HEDLEY_STATS_PERIOD_LAST_MONTH:
       return [
         'start' => strtotime("first day of previous month"),
-        'end' => strtotime("last day of previous month") + $one_day,
+        'end' => strtotime("first day of this month"),
       ];
 
     case HEDLEY_STATS_PERIOD_TWO_MONTHS_AGO:
       return [
         'start' => strtotime("first day of -2 months"),
-        'end' => strtotime("last day of -2 months") + $one_day,
+        'end' => strtotime("first day of previous month"),
       ];
 
     case HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS:
