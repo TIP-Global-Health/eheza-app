@@ -404,6 +404,10 @@ flag simply does not appear.
   rest To Do. 165/105 or 150/95 gives the hypertension. Next Steps after the results: 250 medication; hypertension + creatinine 2 or urine protein +1 referral;
   a first 150/95 + creatinine 2 both. A later NCD visit does not offer Creatinine, Liver Function or Lipid Panel within 12 months of the last one; Urine Dipstick it does.
 - NCD Lipid Panel result: select `unit-of-measurement` first, then `total-cholesterol`, `ldl`, `hdl`, `triglycerides`.
+- NCD HBA1C tab: `got-results-previously` Yes → `.form-input.date` → `hba1c-result`; No shows the hospital referral. Save opens the first test still to do. With #2768 it accepts 2 to 20 % (popup `hba1c-out-of-range`).
+  A test 6 or more months old at its visit is stored as `to-be-done-at-hospital`, with its date and result. A later visit skips the question once an earlier test is stored as `run-previously`.
+- NCD progress report: charts are `.patient-progress .chart-section`; "See Lab Results" is `.labs .ui.primary.button` (a div), its rows `.lab-results .entry`, a test's history `.lab-results-history`.
+  One HBA1C result is recorded per visit, so a chart needs a visit per point: set `qaDateOffset` to a new day for each visit.
 - The NCD participant page's "NCD Encounter" reopens today's open visit only once the person's encounters have loaded
   (see pitfalls); right after a full load it starts a second one.
 - Acute Illness laboratory (nurse, initial encounter): the COVID rapid test is offered only

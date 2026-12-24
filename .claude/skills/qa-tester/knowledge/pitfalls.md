@@ -1932,3 +1932,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a child linked into Nyange I had a second enrolment, in the village's CHW group, created in the same second (PR #2767).
 - **Wrong conclusion:** the tablet saved the group twice.
 - **Rule:** the server adds it (`hedley_chw_process_new_participation`), for any group but CHW and ACHI. List each enrolment's group, not only the count.
+
+## Two chains of driver commands at once
+
+- **Symptom:** a chain moved to the background was still running when the next one started. One video held another scenario, and three commands answered "driver not running" (PR #2768).
+- **Wrong conclusion:** the driver had crashed.
+- **Rule:** wait for a chain's last output before starting another. The driver misses its 2 s alive check while it encodes a video, so retry `qa.sh state` before restarting it.
+
+## A later visit expected to skip the HBA1C question
+
+- **Symptom:** a later visit still asked "Has patient previously performed HBA1C test and got results?", and the row stopped (PR #2768).
+- **Wrong conclusion:** the PR changed the form.
+- **Rule:** the question is skipped only when an earlier test was under 6 months old at its own visit. Older ones are stored as `to-be-done-at-hospital` (B-474), and are also absent from Lab Results.
