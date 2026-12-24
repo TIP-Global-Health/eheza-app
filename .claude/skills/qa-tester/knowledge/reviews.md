@@ -27,3 +27,4 @@ and how many of its findings the re-test confirmed.
 | #2758 | 2026-12-23 | approved | none (notes only: row 4 reopens Diagnostics with the browser Back button; develop side, server queries, builds and error channel rest on the report) | — |
 | #2759 | 2026-12-23 | approved | none (notes only: develop side of rows 3 and 6–8 and the error channel rest on the report; the "Not Found" child after pairing is reported without naming a backlog item) | — |
 | #2767 | 2026-12-24 | incomplete | 1. No row for a first download that arrives in several parts: the group list may be read before all groups have arrived, and is not read again. | (filled in after the re-test) |
+| #2768 | 2026-12-24 | incomplete | 1. No row for the antenatal form that updates a blood sugar result still outstanding from an earlier visit (`updateLabsHistory`), the fifth caller of the reworked blood sugar check; the report does not declare it uncovered. | (filled in after the re-test) |
