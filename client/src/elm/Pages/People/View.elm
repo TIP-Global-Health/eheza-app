@@ -109,11 +109,10 @@ viewHeader initiator relation title =
                     -- from a dedicated form.
                     PinCodePage
 
-                FamilyEncounterOrigin _ ->
-                    -- For now, we do not use this page for family encounters.
-                    -- Those got their own dedicated page.
-                    -- Therefore, we default to Pincode page.
-                    PinCodePage
+                FamilyEncounterOrigin encounterType ->
+                    relation
+                        |> Maybe.map (\personId -> UserPage (PersonPage personId initiator))
+                        |> Maybe.withDefault (UserPage (FamilyEncounterParticipantsPage encounterType))
     in
     div
         [ class "ui basic segment head" ]
