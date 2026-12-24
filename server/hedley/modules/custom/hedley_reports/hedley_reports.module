@@ -7335,20 +7335,7 @@ function hedley_reports_generate_completion_data_for_hiv($participant, $exclude_
     // Now we have enough info to determine which activities were expected.
     $completed = array_keys($measurements_by_type);
 
-    $expected = ['hiv_medication'];
-    if (empty($previous_encounters_data)) {
-      $expected[] = 'hiv_diagnostics';
-
-      if (in_array('hiv_medication', $completed)) {
-        $expected[] = 'hiv_treatment_review';
-      }
-    }
-    else {
-      $expected = array_merge(
-        $expected,
-        ['hiv_symptom_review', 'hiv_treatment_review']
-      );
-    }
+    $expected = hedley_reports_hiv_expected_main_activities($previous_encounters_data, $completed);
 
     // Checking which Next Steps activities to expect.
     $mandatory_activities = [
@@ -7412,6 +7399,53 @@ function hedley_reports_generate_completion_data_for_hiv($participant, $exclude_
 
     hedley_reports_save_completion_data($encounter, $completion_data);
   }
+}
+
+/**
+ * Tells whether an earlier encounter holds a measurement of the given type.
+ *
+ * @param string $type
+ *   Measurement type, for example 'hiv_diagnostics'.
+ * @param array $previous_encounters_data
+ *   Data of the participant's earlier encounters, each with its
+ *   'measurements_by_type'.
+ *
+ * @return bool
+ *   TRUE if the measurement was taken before.
+ */
+function hedley_reports_measurement_taken_before($type, array $previous_encounters_data) {
+  foreach ($previous_encounters_data as $encounter_data) {
+    if (!empty($encounter_data['measurements_by_type'][$type])) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+/**
+ * Lists the activities expected at an HIV encounter, besides Next Steps.
+ *
+ * @param array $previous_encounters_data
+ *   Data of the participant's earlier encounters, each with its
+ *   'measurements_by_type'.
+ * @param array $completed
+ *   Types of the measurements saved at the encounter.
+ *
+ * @return array
+ *   Types of the expected measurements.
+ */
+function hedley_reports_hiv_expected_main_activities(array $previous_encounters_data, array $completed) {
+  if (hedley_reports_measurement_taken_before('hiv_diagnostics', $previous_encounters_data)) {
+    return ['hiv_medication', 'hiv_symptom_review', 'hiv_treatment_review'];
+  }
+
+  $expected = ['hiv_medication', 'hiv_diagnostics'];
+  if (in_array('hiv_medication', $completed)) {
+    $expected[] = 'hiv_treatment_review';
+  }
+
+  return $expected;
 }
 
 /**
@@ -7491,19 +7525,7 @@ function hedley_reports_generate_completion_data_for_tuberculosis($participant, 
     // Now we have enough info to determine which activities were expected.
     $completed = array_keys($measurements_by_type);
 
-    $expected = ['tuberculosis_medication'];
-    if (in_array('tuberculosis_medication', $completed)) {
-      $expected = array_merge(
-        $expected,
-        ['tuberculosis_dot', 'tuberculosis_treatment_review']
-      );
-    }
-    if (empty($previous_encounters_data)) {
-      $expected[] = 'tuberculosis_diagnostics';
-    }
-    else {
-      $expected[] = 'tuberculosis_symptom_review';
-    }
+    $expected = hedley_reports_tuberculosis_expected_main_activities($previous_encounters_data, $completed);
 
     // Checking which Next Steps activities to expect.
     $mandatory_activities = [
@@ -7567,6 +7589,30 @@ function hedley_reports_generate_completion_data_for_tuberculosis($participant, 
 
     hedley_reports_save_completion_data($encounter, $completion_data);
   }
+}
+
+/**
+ * Lists activities expected at a Tuberculosis encounter, besides Next Steps.
+ *
+ * @param array $previous_encounters_data
+ *   Data of the participant's earlier encounters, each with its
+ *   'measurements_by_type'.
+ * @param array $completed
+ *   Types of the measurements saved at the encounter.
+ *
+ * @return array
+ *   Types of the expected measurements.
+ */
+function hedley_reports_tuberculosis_expected_main_activities(array $previous_encounters_data, array $completed) {
+  $expected = ['tuberculosis_medication'];
+  if (in_array('tuberculosis_medication', $completed)) {
+    $expected[] = 'tuberculosis_dot';
+    $expected[] = 'tuberculosis_treatment_review';
+  }
+  $diagnostics_taken = hedley_reports_measurement_taken_before('tuberculosis_diagnostics', $previous_encounters_data);
+  $expected[] = $diagnostics_taken ? 'tuberculosis_symptom_review' : 'tuberculosis_diagnostics';
+
+  return $expected;
 }
 
 /**

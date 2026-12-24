@@ -263,7 +263,7 @@ update currentDate id db msg model =
 
                 updatedForm =
                     setMultiSelectInputValue .medications
-                        (\medications -> { form | medications = medications })
+                        (\medications -> { form | medicationsNotChanged = Just False, medications = medications })
                         NoHIVPrescribedMedications
                         medication
                         form
