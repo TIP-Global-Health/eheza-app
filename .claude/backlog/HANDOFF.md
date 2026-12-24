@@ -10,7 +10,7 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
-⏰ **To handle 2026-12-24** (user 2026-12-23: "schedule to be handled as part of tomorrow batch"): **B-734** is that batch's tier 3 item (group list never read again on a newly paired tablet). Pick three tier 4 items beside it. No issue yet; expected behaviour needs approval first.
+🛠 **Batch started 2026-12-24** (user: "approve B-734, B-712, B-715 and b-720 with range of 2 to 20%"): B-734 (tier 3, issue #2761), B-712 (#2762), B-715 (#2763), B-720 (#2764, now a range check on the HBA1C form instead of a chart change). The expected behaviour in all four awaits the user's approval; nothing built yet.
 
 ✅ **MERGED 2026-12-24** (batch of 2026-12-23, one tier 3 and three tier 4; user: "yes" to merging all four), merge commits, CI green: #2757 `f033002c8` (B-718 + B-527, issue #2753, Approved by QA), #2758 `8eb99aae2` (B-719, issue #2754, Approved by QA), #2759 `12f6fa835` (B-729, issue #2756, Approved by QA), #2760 `461c73527` (B-722, issue #2755, no QA). Fix and `-tests` branches deleted, worktrees released. **Post-deploy:** HIV and Tuberculosis completion data for #2757, added to release PR #2654. Issues stay open until the release sweep. No open backlog PRs.
 
