@@ -31,23 +31,26 @@ import Backend.Measurement.Model
         )
 import Backend.Measurement.Utils exposing (getCurrentReasonForNonReferral, laboratoryTestToString)
 import Backend.Model exposing (emptyModelIndexedDb)
-import Backend.NCDActivity.Model
+import Backend.NCDActivity.Model exposing (NCDActivity(..))
 import Backend.NCDEncounter.Model as NCDEncounterModel
 import Backend.NCDEncounter.Types exposing (NCDDiagnosis(..))
 import Date
 import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
+import Html exposing (Html)
 import Json.Decode
 import Json.Encode
 import Maybe.Extra
-import Measurement.Model exposing (LaboratoryTask(..), emptyOutsideCareForm, emptyRandomBloodSugarTestForm)
+import Measurement.Model exposing (LaboratoryTask(..), RangedMeasurement(..), emptyOutsideCareForm, emptyRandomBloodSugarTestForm)
 import Measurement.Utils exposing (outsideCareFormWithDefault, rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, toHIVTestValueWithDefault, toOutsideCareValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarTestValueWithDefault)
 import Pages.NCD.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.NCD.Activity.Types exposing (NextStepsTask(..))
 import Pages.NCD.Activity.Update
 import Pages.NCD.Activity.Utils exposing (activityCompleted, expectLaboratoryTask, nextStepsTaskCompleted, resolveNextStepsTasks, resolvePreviousMaybeValue)
+import Pages.NCD.Activity.View
 import Pages.NCD.Model exposing (AssembledData, NCDEncounterPhase(..), PreviousEncounterData, ReferralForm, emptyReferralForm)
+import Pages.NCD.ProgressReport.Svg exposing (viewBloodGlucoseByTime, viewBloodPressureByTime, viewHbA1cByTime)
 import Pages.NCD.RecurrentActivity.Model as RecurrentModel
 import Pages.NCD.RecurrentActivity.Types as RecurrentTypes
 import Pages.NCD.RecurrentActivity.Update as RecurrentUpdate
@@ -69,9 +72,17 @@ import Pages.NCD.Utils
         , toReferralValueWithDefaultInitialPhase
         , toReferralValueWithDefaultRecurrentPhase
         )
+import Pages.Report.Model exposing (LabResultsCurrentMode(..), LabResultsHistoryMode(..), RandomBloodSugarResult(..))
+import Pages.Report.View exposing (viewLabResultsHistoryPane, viewLabResultsPane)
+import Regex
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
+import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (class, containing, tag, text)
+import Test.Runner
 import TestFixtures exposing (outsideCareMembers, sameListMembers, sameOutsideCare, testPerson)
 import Time
 import Translate.Model exposing (Language(..))
@@ -474,12 +485,10 @@ type alias StoredEncounter =
     }
 
 
-{-| Assemble the encounter with the given id from a database holding the given
-encounters of one participant -- the way every NCD page and the assessment run
-after a save build their data.
+{-| A database holding the given encounters of one participant.
 -}
-assembledFromDb : String -> List StoredEncounter -> Maybe AssembledData
-assembledFromDb encounterId storedEncounters =
+dbWithEncounters : List StoredEncounter -> Backend.Model.ModelIndexedDb
+dbWithEncounters storedEncounters =
     let
         encounters =
             List.map
@@ -492,20 +501,26 @@ assembledFromDb encounterId storedEncounters =
                     )
                 )
                 storedEncounters
-
-        db =
-            { emptyModelIndexedDb
-                | ncdEncounters = Dict.fromList <| List.map (Tuple.mapSecond RemoteData.Success) encounters
-                , ncdEncountersByParticipant =
-                    Dict.singleton dummyEncounter.participant (RemoteData.Success <| Dict.fromList encounters)
-                , ncdMeasurements =
-                    Dict.fromList <|
-                        List.map (\stored -> ( toEntityUuid stored.id, RemoteData.Success stored.measurements )) storedEncounters
-                , individualParticipants = Dict.singleton dummyEncounter.participant (RemoteData.Success dummyParticipant)
-                , people = Dict.singleton dummyParticipant.person (RemoteData.Success testPerson)
-            }
     in
-    generateAssembledData (toEntityUuid encounterId) db
+    { emptyModelIndexedDb
+        | ncdEncounters = Dict.fromList <| List.map (Tuple.mapSecond RemoteData.Success) encounters
+        , ncdEncountersByParticipant =
+            Dict.singleton dummyEncounter.participant (RemoteData.Success <| Dict.fromList encounters)
+        , ncdMeasurements =
+            Dict.fromList <|
+                List.map (\stored -> ( toEntityUuid stored.id, RemoteData.Success stored.measurements )) storedEncounters
+        , individualParticipants = Dict.singleton dummyEncounter.participant (RemoteData.Success dummyParticipant)
+        , people = Dict.singleton dummyParticipant.person (RemoteData.Success testPerson)
+    }
+
+
+{-| Assemble the encounter with the given id from a database holding the given
+encounters of one participant -- the way every NCD page and the assessment run
+after a save build their data.
+-}
+assembledFromDb : String -> List StoredEncounter -> Maybe AssembledData
+assembledFromDb encounterId storedEncounters =
+    generateAssembledData (toEntityUuid encounterId) (dbWithEncounters storedEncounters)
         |> RemoteData.toMaybe
 
 
@@ -1012,6 +1027,11 @@ all =
         , hospitalReferralAnsweredInFirstPartTest
         , changedYesNoReferralTest
         , outsideCareReopenedPageTest
+        , hba1cPageTest
+        , hba1cChartTest
+        , hba1cLabResultsTest
+        , bloodGlucoseChartTest
+        , bloodPressureChartTest
         ]
 
 
@@ -3637,4 +3657,471 @@ outsideCareReopenedPageTest =
                 [ savedNotSeen, savedGivenMedicine ]
                     |> List.map (\saved -> sameOutsideCare saved (outsideCareStoredAfter saved []))
                     |> Expect.equal [ True, True ]
+        ]
+
+
+{-| The HBA1C form on the Laboratory page: the page is drawn, its buttons are
+pressed, and what they produce goes through the page's update. Seen here is what
+reaches the database, whichever messages the page uses to get there.
+-}
+hba1cPageTest : Test
+hba1cPageTest =
+    let
+        encounterId =
+            toEntityUuid "dummy-encounter"
+
+        testDate =
+            Date.add Date.Days -10 dummyDate
+
+        dbWith stored =
+            dbWithEncounters
+                [ { id = "dummy-encounter"
+                  , startDate = dummyDate
+                  , diagnoses = []
+                  , measurements = { emptyNCDMeasurements | hba1cTest = Maybe.andThen wrapMeasurement stored }
+                  }
+                ]
+
+        resultOf result =
+            { executionNote = TestNoteRunPreviously
+            , executionDate = Just testDate
+            , hba1cResult = Just result
+            }
+
+        notDone =
+            { executionNote = TestNoteToBeDoneAtHospital
+            , executionDate = Nothing
+            , hba1cResult = Nothing
+            }
+
+        savedValue appMsg =
+            case appMsg of
+                App.Model.MsgIndexedDb (Backend.Model.MsgNCDEncounter _ (NCDEncounterModel.SaveHbA1cTest _ _ value)) ->
+                    Just value
+
+                _ ->
+                    Nothing
+
+        -- The page after a message, with the HBA1C values saved so far.
+        send stored msg ( model, saved ) =
+            let
+                ( updated, _, appMsgs ) =
+                    Pages.NCD.Activity.Update.update dummyDate encounterId (dbWith stored) msg model
+            in
+            ( updated, saved ++ List.filterMap savedValue appMsgs )
+
+        view stored model =
+            Pages.NCD.Activity.View.view English dummyDate SiteRwanda encounterId Laboratory (dbWith stored) model
+                |> Query.fromHtml
+
+        tap stored findElement =
+            Result.andThen
+                (\page ->
+                    view stored (Tuple.first page)
+                        |> findElement
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map (\msg -> send stored msg page)
+                )
+
+        press stored label =
+            tap stored (Query.find [ tag "button", containing [ text label ] ])
+
+        answer stored label =
+            tap stored (Query.find [ class "got-results-previously" ] >> Query.find [ tag "label", containing [ text label ] ])
+
+        enter stored msg =
+            Result.map (send stored msg)
+
+        typeResult stored result =
+            enter stored (SetHbA1cTestResult result)
+
+        open stored =
+            Ok ( emptyModel, [] )
+                |> enter stored (SetActiveLaboratoryTask TaskHbA1cTest)
+
+        -- A new form, up to the result. Closing the calendar is what records
+        -- the picked date as the date of the test.
+        openNewWithDateOf date =
+            open Nothing
+                |> answer Nothing "Yes"
+                |> enter Nothing (SetHbA1cTestExecutionDate date)
+                |> enter Nothing (SetHbA1cTestDateSelectorState Nothing)
+
+        openNewWithDate =
+            openNewWithDateOf testDate
+
+        -- The form refers the patient for a new test when the last one is this
+        -- old, and still asks for its result.
+        oldTestDate =
+            Date.add Date.Months -8 dummyDate
+
+        outcome =
+            Result.map (\( model, saved ) -> ( model.measurementOutOfRangePopupState, saved ))
+
+        warned =
+            Ok ( [ MeasurementHbA1c ], [] )
+
+        savedOnly value =
+            Ok ( [], [ value ] )
+    in
+    describe "the HBA1C form on the Laboratory page"
+        [ describe "pressing Save with a result from 2 to 20 % saves it" <|
+            List.map
+                (\( entered, result ) ->
+                    test entered <|
+                        \_ ->
+                            openNewWithDate
+                                |> typeResult Nothing entered
+                                |> press Nothing "Save"
+                                |> outcome
+                                |> Expect.equal (savedOnly (resultOf result))
+                )
+                [ ( "2", 2 ), ( "7.5", 7.5 ), ( "20", 20 ) ]
+        , describe "pressing Save with a result below 2 or above 20 does not save it, and shows the message" <|
+            List.map
+                (\entered ->
+                    test entered <|
+                        \_ ->
+                            openNewWithDate
+                                |> typeResult Nothing entered
+                                |> press Nothing "Save"
+                                |> outcome
+                                |> Expect.equal warned
+                )
+                [ "0", "1.9", "20.1", "90" ]
+        , test "a result of a test older than 6 months is held to the same range" <|
+            \_ ->
+                List.map
+                    (\entered ->
+                        openNewWithDateOf oldTestDate
+                            |> typeResult Nothing entered
+                            |> press Nothing "Save"
+                            |> outcome
+                            |> Result.map (Tuple.mapSecond (List.map .hba1cResult))
+                    )
+                    [ "90", "9" ]
+                    |> Expect.equal [ Ok ( [ MeasurementHbA1c ], [] ), Ok ( [], [ Just 9 ] ) ]
+        , test "after the message is closed, the result can be corrected and saved" <|
+            \_ ->
+                openNewWithDate
+                    |> typeResult Nothing "90"
+                    |> press Nothing "Save"
+                    |> press Nothing "Close"
+                    |> typeResult Nothing "9"
+                    |> press Nothing "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly (resultOf 9))
+        , test "answering that the patient has not had the test is saved" <|
+            \_ ->
+                open Nothing
+                    |> answer Nothing "No"
+                    |> press Nothing "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly notDone)
+        , test "answering that the patient has not had the test, after a result outside the range was typed, is saved" <|
+            \_ ->
+                openNewWithDate
+                    |> typeResult Nothing "90"
+                    |> answer Nothing "No"
+                    |> press Nothing "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly notDone)
+        , test "a stored result outside the range, opened again and saved, shows the message and is not saved" <|
+            \_ ->
+                open (Just (resultOf 90))
+                    |> press (Just (resultOf 90)) "Save"
+                    |> outcome
+                    |> Expect.equal warned
+        , test "a stored result outside the range is saved once corrected" <|
+            \_ ->
+                let
+                    stored =
+                        Just (resultOf 90)
+                in
+                open stored
+                    |> press stored "Save"
+                    |> press stored "Close"
+                    |> typeResult stored "9"
+                    |> press stored "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly (resultOf 9))
+        ]
+
+
+
+-- PROGRESS REPORT CHARTS
+
+
+{-| What a chart shows, read from its markup: the readings drawn, as ( x, y )
+positions, and the numbers on its vertical axes, each with the height of the
+line it stands at. The y position grows downwards.
+-}
+type alias DrawnChart =
+    { readings : List ( Float, Float )
+    , axis : List ( Float, Float )
+    }
+
+
+{-| `Test.Html.Query` can match an attribute but not return it, so the markup is
+taken from the report of a query that never matches.
+-}
+drawnChart : Html msg -> DrawnChart
+drawnChart chart =
+    let
+        markup =
+            Query.fromHtml chart
+                |> Query.has [ tag "no-such-tag" ]
+                |> Test.Runner.getFailureReason
+                |> Maybe.map .description
+                |> Maybe.withDefault ""
+
+        numberPairs pattern =
+            Regex.fromString pattern
+                |> Maybe.map (\regex -> Regex.find regex markup)
+                |> Maybe.withDefault []
+                |> List.filterMap
+                    (\match ->
+                        case List.map (Maybe.andThen String.toFloat) match.submatches of
+                            [ Just first, Just second ] ->
+                                Just ( first, second )
+
+                            _ ->
+                                Nothing
+                    )
+    in
+    { readings = numberPairs "<circle cx=\"([^\"]+)\" cy=\"([^\"]+)\""
+
+    -- A number is written 2 below its line. The numbers of the horizontal axis
+    -- are all at 520, under the chart.
+    , axis =
+        numberPairs "matrix\\(1 0 0 1 [^ ]+ ([^)]+)\\)\">\\s*([0-9.]+)\\s*</text>"
+            |> List.filter (\( y, _ ) -> y /= 520)
+            |> List.map (\( y, number ) -> ( number, y - 2 ))
+    }
+
+
+{-| The area of the chart readings are drawn in.
+-}
+chartArea : { top : Float, bottom : Float }
+chartArea =
+    { top = 119.9, bottom = 506.7 }
+
+
+countReadings : Html msg -> Int
+countReadings =
+    drawnChart >> .readings >> List.length
+
+
+expectWithinChartArea : Html msg -> Expect.Expectation
+expectWithinChartArea chart =
+    (drawnChart chart).readings
+        |> List.filter (\( _, y ) -> y < chartArea.top - 0.01 || y > chartArea.bottom + 0.01)
+        |> Expect.equal []
+
+
+{-| Draws one reading for each number of the axis the chart accepts, and expects
+each to be level with that number.
+-}
+expectReadingsLevelWithAxis : (Float -> Bool) -> (Float -> Html msg) -> Expect.Expectation
+expectReadingsLevelWithAxis accepted viewReading =
+    let
+        numbers =
+            (drawnChart (viewReading 0)).axis
+                |> List.filter (Tuple.first >> accepted)
+
+        misplaced =
+            List.filter
+                (\( number, lineY ) ->
+                    case (drawnChart (viewReading number)).readings of
+                        [ ( _, y ) ] ->
+                            abs (y - lineY) > 0.01
+
+                        _ ->
+                            True
+                )
+                numbers
+    in
+    ( List.isEmpty numbers, misplaced )
+        |> Expect.equal ( False, [] )
+
+
+hba1cChartTest : Test
+hba1cChartTest =
+    let
+        chart =
+            viewHbA1cByTime English
+
+        heights =
+            drawnChart >> .readings >> List.map Tuple.second
+
+        allowed =
+            [ 2, 2.1, 7, 14, 14.1, 17.5, 19.9, 20 ]
+    in
+    describe "the HBA1C chart"
+        [ test "shows every result from 2 to 20 %" <|
+            \_ ->
+                chart allowed
+                    |> countReadings
+                    |> Expect.equal (List.length allowed)
+        , test "shows exactly 2 and exactly 20 when each is the only result" <|
+            \_ ->
+                List.map (List.singleton >> chart >> countReadings) [ 2, 20 ]
+                    |> Expect.equal [ 1, 1 ]
+        , test "draws every result from 2 to 20 % inside the chart" <|
+            \_ ->
+                chart allowed
+                    |> expectWithinChartArea
+        , test "draws a result level with its number on the axis" <|
+            \_ ->
+                expectReadingsLevelWithAxis (\number -> number >= 2 && number <= 20) (List.singleton >> chart)
+        , describe "does not draw a stored result outside 2 to 20 %" <|
+            List.map
+                (\result ->
+                    test (String.fromFloat result) <|
+                        \_ ->
+                            chart [ result ]
+                                |> countReadings
+                                |> Expect.equal 0
+                )
+                [ 0, 1, 1.9, 20.1, 90, 5000 ]
+        , test "draws only the results within the range when others are outside it" <|
+            \_ ->
+                -- Compared by height, so that the right ones are drawn, and not
+                -- only as many.
+                chart [ 0, 7, 90, 18, 1 ]
+                    |> heights
+                    |> Expect.equal (List.concatMap (List.singleton >> chart >> heights) [ 7, 18 ])
+        , test "draws nothing when there are no results" <|
+            \_ ->
+                chart []
+                    |> countReadings
+                    |> Expect.equal 0
+        ]
+
+
+{-| Results the chart leaves out are still in the lab results, both in the list
+of tests and in the history of this one.
+-}
+hba1cLabResultsTest : Test
+hba1cLabResultsTest =
+    let
+        noResults =
+            { hiv = []
+            , randomBloodSugar = []
+            , urineDipstick = []
+            , bloodGpRs = []
+            , hemoglobin = []
+            , hepatitisB = []
+            , hivPCR = []
+            , partnerHIV = []
+            , malaria = []
+            , syphilis = []
+            , creatinine = []
+            , liverFunction = []
+            , pregnancy = []
+            , hba1c = []
+            , lipidPanel = []
+            }
+
+        displayConfig =
+            { bloodGpRs = False
+            , hemoglobin = False
+            , hepatitisB = False
+            , hivPCR = False
+            , partnerHIV = False
+            , malaria = False
+            , syphilis = False
+            , creatinine = True
+            , liverFunction = True
+            , pregnancy = False
+            , hba1c = True
+            , lipidPanel = True
+            }
+
+        value result =
+            { executionNote = TestNoteRunPreviously
+            , executionDate = Just dummyDate
+            , hba1cResult = Just result
+            }
+    in
+    describe "a stored HBA1C result outside 2 to 20 % is still listed in the lab results"
+        [ test "in the list of tests" <|
+            \_ ->
+                viewLabResultsPane English dummyDate False LabResultsCurrentMain identity displayConfig { noResults | hba1c = [ value 90 ] }
+                    |> Query.fromHtml
+                    |> Query.has [ text "90" ]
+        , test "in the history of the test" <|
+            \_ ->
+                viewLabResultsHistoryPane English dummyDate (LabResultsHistoryHbA1c [ ( dummyDate, Just 90 ), ( dummyDate, Just 1.5 ) ])
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ text "90" ]
+                        , Query.has [ text "1.5" ]
+                        ]
+        ]
+
+
+bloodGlucoseChartTest : Test
+bloodGlucoseChartTest =
+    let
+        chart =
+            viewBloodGlucoseByTime English
+
+        readings =
+            List.concatMap (\value -> [ TestRunBeforeMeal value, TestRunAfterMeal value ]) [ 30, 120, 450, 451, 599.9, 600 ]
+    in
+    describe "the blood glucose chart"
+        [ test "shows readings up to 600 mg/dL, before and after a meal" <|
+            \_ ->
+                chart readings
+                    |> countReadings
+                    |> Expect.equal (List.length readings)
+        , test "draws readings up to 600 mg/dL inside the chart" <|
+            \_ ->
+                chart readings
+                    |> expectWithinChartArea
+        , test "draws a reading level with its number on the axis" <|
+            \_ ->
+                expectReadingsLevelWithAxis (\number -> number >= 30 && number <= 600) (TestRunBeforeMeal >> List.singleton >> chart)
+        , test "does not draw a reading above 600 mg/dL" <|
+            \_ ->
+                chart [ TestRunBeforeMeal 601, TestRunAfterMeal 1200 ]
+                    |> countReadings
+                    |> Expect.equal 0
+        ]
+
+
+{-| The chart runs from 40 to 320 mmHg, with a number at every 20 between them.
+-}
+bloodPressureChartTest : Test
+bloodPressureChartTest =
+    let
+        chart =
+            viewBloodPressureByTime English
+
+        axisNumbers =
+            List.range 1 13
+                |> List.map (\index -> toFloat (320 - 20 * index))
+    in
+    describe "the blood pressure chart is the same as before"
+        [ test "shows readings from 40 to 320, and none outside" <|
+            \_ ->
+                ( countReadings (chart [ 320, 140, 321 ] [ 40, 90, 39 ])
+                , countReadings (chart [ 321 ] [ 39 ])
+                )
+                    |> Expect.equal ( 4, 0 )
+        , test "has the same numbers on both axes" <|
+            \_ ->
+                (drawnChart (chart [] [])).axis
+                    |> List.map Tuple.first
+                    |> Expect.equal (axisNumbers ++ axisNumbers)
+        , test "draws a reading at the same height" <|
+            \_ ->
+                (drawnChart (chart [ 320, 180 ] [ 40 ])).readings
+                    |> List.map (Tuple.second >> (*) 10 >> round)
+                    |> Expect.equal [ 1199, 3133, 5067 ]
+        , test "draws a reading level with its number on the axis" <|
+            \_ ->
+                expectReadingsLevelWithAxis (always True) (\value -> chart [ value ] [])
         ]
