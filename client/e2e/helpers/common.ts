@@ -813,6 +813,28 @@ export async function expectGlucoseRangeRefusesMillimoles(page: Page): Promise<v
 
 
 /**
+ * The HbA1c field refuses a blood sugar reading, and says that it wants a
+ * percentage. Leaves a result in range behind.
+ *
+ * Call it with the HbA1c input on screen.
+ */
+export async function expectHbA1cRangeRefusesBloodSugar(page: Page): Promise<void> {
+  await expectMeasurementsOutOfRangeRefused(
+    page,
+    '.form-input.measurement.hba1c-result',
+    [
+      {
+        inputId: 'hba1c-result',
+        popupClass: 'hba1c-out-of-range',
+        bad: '90',
+        good: '6.5',
+      },
+    ],
+  );
+}
+
+
+/**
  * Click the Save button and wait for return to the encounter page.
  * @param encounterType - CSS class for the encounter page (e.g., 'ncd', 'prenatal').
  */

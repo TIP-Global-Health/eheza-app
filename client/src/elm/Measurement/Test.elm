@@ -16,6 +16,7 @@ import Backend.Measurement.Model
         , ColorAlertIndication(..)
         , CreatinineTestValue
         , HIVTestValue
+        , HbA1cTestValue
         , HealthEducationSign(..)
         , HealthEducationValue
         , HeightInCm(..)
@@ -67,7 +68,7 @@ import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (Html, div)
 import Html.Attributes
 import LocalData exposing (LocalData(..))
-import Measurement.Model exposing (ModelChild, MsgChild(..), NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), OutMsgChild(..), OutsideCareForm, OutsideCareStep(..), RangedMeasurement(..), emptyCreatinineResultForm, emptyHIVTestForm, emptyHIVTestUniversalForm, emptyHealthEducationForm, emptyHeightForm, emptyHepatitisBTestForm, emptyLiverFunctionResultForm, emptyMalariaResultForm, emptyMalariaTestForm, emptyModelChild, emptyNCDAData, emptyNCDAForm, emptyNutritionFeedingForm, emptyOngoingTreatmentReviewForm, emptyOutsideCareForm, emptyPartnerHIVResultForm, emptyPartnerHIVTestForm, emptyPregnancyTestForm, emptyRandomBloodSugarTestUniversalForm, emptySendToHCForm)
+import Measurement.Model exposing (ModelChild, MsgChild(..), NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), OutMsgChild(..), OutsideCareForm, OutsideCareStep(..), RangedMeasurement(..), emptyCreatinineResultForm, emptyHIVTestForm, emptyHIVTestUniversalForm, emptyHbA1cTestForm, emptyHealthEducationForm, emptyHeightForm, emptyHepatitisBTestForm, emptyLiverFunctionResultForm, emptyMalariaResultForm, emptyMalariaTestForm, emptyModelChild, emptyNCDAData, emptyNCDAForm, emptyNutritionFeedingForm, emptyOngoingTreatmentReviewForm, emptyOutsideCareForm, emptyPartnerHIVResultForm, emptyPartnerHIVTestForm, emptyPregnancyTestForm, emptyRandomBloodSugarTestUniversalForm, emptySendToHCForm)
 import Measurement.Update exposing (updateChild)
 import Measurement.Utils
     exposing
@@ -75,6 +76,7 @@ import Measurement.Utils
         , ancVisitDateForMonth
         , birthWeightOutsideConstraints
         , bloodGlucoseOutOfRange
+        , bloodGlucoseSaveMsgs
         , bornUnderweightByBirthWeight
         , creatinineResultFormWithDefault
         , generateIndividualNutritionAssessmentEntries
@@ -84,6 +86,8 @@ import Measurement.Utils
         , getInputConstraintsMuac
         , getInputConstraintsWeight
         , getIntervalForVaccine
+        , hba1cSaveMsgs
+        , hba1cTestFormWithDefault
         , healthEducationFormWithDefault
         , heightFormWithDefault
         , hivTestFormWithDefault
@@ -114,6 +118,7 @@ import Measurement.Utils
         , showNCDAMeasurementOutOfRange
         , toHIVTestValueUniversalWithDefault
         , toHIVTestValueWithDefault
+        , toHbA1cTestValueWithDefault
         , toHealthEducationValueWithDefault
         , toHepatitisBTestValueWithDefault
         , toMalariaResultValueWithDefault
@@ -128,7 +133,7 @@ import Measurement.Utils
         , toSendToHCValueWithDefault
         , treatmentReviewInputsAndTasks
         )
-import Measurement.View exposing (healthEducationFormInputsAndTasks, nutritionFeedingInputsAndTasks, sendToFacilityInputsAndTasks, viewChild, viewColorAlertIndication, viewNCDAContent)
+import Measurement.View exposing (healthEducationFormInputsAndTasks, measurementOutOfRangePopup, nutritionFeedingInputsAndTasks, sendToFacilityInputsAndTasks, viewChild, viewColorAlertIndication, viewNCDAContent)
 import Pages.ChildScoreboard.Activity.Model as ChildScoreboardActivity
 import Pages.ChildScoreboard.Activity.Update as ChildScoreboardActivityUpdate
 import Pages.NCD.Activity.Utils
@@ -1317,6 +1322,9 @@ all =
         , updateChildSetMuacTest
         , ncdaFormWithDefaultNotTakenTest
         , bloodGlucoseOutOfRangeTest
+        , hba1cSaveTest
+        , hba1cOutOfRangeMessageTest
+        , bloodGlucoseSaveTest
         , outOfRangeAsEnteredTest
         , updateChildOutOfRangePopupTest
         , ncdaMeasurementsOutOfRangeTest
@@ -1421,6 +1429,158 @@ bloodGlucoseOutOfRangeTest =
                 bloodGlucoseOutOfRange True Nothing
                     |> Expect.equal []
         ]
+
+
+{-| What pressing Save produced: the save, or the warning with the measurements
+it names.
+-}
+type SavePress
+    = Saved
+    | Warned (List RangedMeasurement)
+
+
+{-| An HbA1c result is a percentage, accepted from 2 to 20. The form is asked
+with the values it shows, so a result loaded from the record counts the same as
+one just typed.
+-}
+hba1cSaveTest : Test
+hba1cSaveTest =
+    let
+        pressSave result =
+            hba1cSaveMsgs result Saved Warned
+
+        warning =
+            [ Warned [ MeasurementHbA1c ] ]
+
+        saves result =
+            test (String.fromFloat result ++ " % is saved") <|
+                \_ ->
+                    pressSave (Just result)
+                        |> Expect.equal [ Saved ]
+
+        refuses result =
+            test (String.fromFloat result ++ " % is not saved, and the message is shown") <|
+                \_ ->
+                    pressSave (Just result)
+                        |> Expect.equal warning
+
+        executionDate =
+            Date.fromCalendarDate 2026 Nov 2
+
+        stored result =
+            Just
+                { executionNote = TestNoteRunPreviously
+                , executionDate = Just executionDate
+                , hba1cResult = Just result
+                }
+
+        -- The patient has not had the test, as the form records it.
+        storedNotDone : Maybe HbA1cTestValue
+        storedNotDone =
+            Just
+                { executionNote = TestNoteToBeDoneAtHospital
+                , executionDate = Nothing
+                , hba1cResult = Nothing
+                }
+
+        pressSaveOnForm saved form =
+            (hba1cTestFormWithDefault form saved).hba1cResult
+                |> pressSave
+
+        typed result =
+            { emptyHbA1cTestForm | hba1cResult = Just result, hba1cResultDirty = True }
+
+        answeredNotDone =
+            { emptyHbA1cTestForm
+                | gotResultsPreviously = Just False
+                , executionNote = Just TestNoteToBeDoneAtHospital
+                , executionNoteDirty = True
+                , executionDateDirty = True
+                , hba1cResultDirty = True
+            }
+    in
+    describe "saving the HBA1C form"
+        [ describe "a result from 2 to 20 % can be saved, including exactly 2 and exactly 20" <|
+            List.map saves [ 2, 2.1, 5.6, 14, 14.1, 19.9, 20 ]
+        , describe "a result below 2 or above 20 is not saved, and the message is shown" <|
+            List.map refuses [ 0, 1, 1.9, 1.99, 20.01, 20.1, 42, 90, 5000 ]
+        , test "after the message, the result can be corrected and saved" <|
+            \_ ->
+                ( pressSaveOnForm Nothing (typed 90), pressSaveOnForm Nothing (typed 9) )
+                    |> Expect.equal ( warning, [ Saved ] )
+        , describe "answering that the patient has not had the test can be saved"
+            [ test "on a new form" <|
+                \_ ->
+                    pressSaveOnForm Nothing answeredNotDone
+                        |> Expect.equal [ Saved ]
+            , test "on a form saved with that answer and opened again" <|
+                \_ ->
+                    pressSaveOnForm storedNotDone emptyHbA1cTestForm
+                        |> Expect.equal [ Saved ]
+            , test "in place of a stored result outside the range" <|
+                \_ ->
+                    pressSaveOnForm (stored 90) answeredNotDone
+                        |> Expect.equal [ Saved ]
+            ]
+        , describe "a result saved earlier outside the range"
+            [ test "stays as it is when its form is opened" <|
+                \_ ->
+                    toHbA1cTestValueWithDefault (stored 90) emptyHbA1cTestForm
+                        |> Expect.equal (stored 90)
+            , test "shows the message when its form is opened again and saved" <|
+                \_ ->
+                    List.map (\result -> pressSaveOnForm (stored result) emptyHbA1cTestForm) [ 0, 90 ]
+                        |> Expect.equal [ warning, warning ]
+            , test "shows the message again when corrected to another result outside the range" <|
+                \_ ->
+                    pressSaveOnForm (stored 90) (typed 80)
+                        |> Expect.equal warning
+            , test "is saved once corrected" <|
+                \_ ->
+                    pressSaveOnForm (stored 90) (typed 9)
+                        |> Expect.equal [ Saved ]
+            ]
+        , test "a result saved earlier within the range is saved again without the message" <|
+            \_ ->
+                pressSaveOnForm (stored 7.5) emptyHbA1cTestForm
+                    |> Expect.equal [ Saved ]
+        ]
+
+
+{-| The range is the same at every site, unlike the one for MUAC.
+-}
+hba1cOutOfRangeMessageTest : Test
+hba1cOutOfRangeMessageTest =
+    describe "the message shown for an HBA1C result outside the range" <|
+        List.map
+            (\( siteName, site ) ->
+                test (siteName ++ ": says that HBA1C is recorded in percent, and gives the allowed range") <|
+                    \_ ->
+                        measurementOutOfRangePopup English site [ MeasurementHbA1c ] ()
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ containing [ text "HBA1C is recorded in percent" ] ]
+                                , Query.has [ containing [ text "between 2 and 20." ] ]
+                                ]
+            )
+            [ ( "Burundi", SiteBurundi ), ( "Rwanda", SiteRwanda ) ]
+
+
+{-| The blood sugar form has a range of its own, in milligrams per decilitre,
+which the HBA1C range does not affect.
+-}
+bloodGlucoseSaveTest : Test
+bloodGlucoseSaveTest =
+    test "the range of the blood sugar form is 20 to 1200" <|
+        \_ ->
+            List.map (\sugarCount -> bloodGlucoseSaveMsgs True (Just sugarCount) Saved Warned) [ 19.9, 20, 600, 1200, 1200.1 ]
+                |> Expect.equal
+                    [ [ Warned [ MeasurementBloodGlucose ] ]
+                    , [ Saved ]
+                    , [ Saved ]
+                    , [ Saved ]
+                    , [ Warned [ MeasurementBloodGlucose ] ]
+                    ]
 
 
 {-| The group session forms hold what the nurse typed, in the unit they show:

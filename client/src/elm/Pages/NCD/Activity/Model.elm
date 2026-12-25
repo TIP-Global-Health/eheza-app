@@ -136,6 +136,7 @@ type Msg
     | SetHbA1cTestExecutionDate NominalDate
     | SetHbA1cTestDateSelectorState (Maybe (DateSelectorConfig Msg))
     | SetHbA1cTestResult String
+    | PreSaveHbA1cTest PersonId (Maybe ( NCDHbA1cTestId, NCDHbA1cTest )) (Maybe LaboratoryTask)
     | SaveHbA1cTest PersonId (Maybe ( NCDHbA1cTestId, NCDHbA1cTest )) (Maybe LaboratoryTask)
       -- NextStepsMsgs
     | SetActiveNextStepsTask NextStepsTask
