@@ -24,29 +24,7 @@ export async function navigateToEducationSession(page: Page) {
   // Clinical → Group Assessment → GroupEncounterTypesPage
   await click(page.locator('button.group-assessment'), page);
 
-  const encounterTypesPage = page.locator('div.page-encounter-types');
-
-  // CHW goes to GroupEncounterTypesPage. Retry with reload if needed
-  // (village clinic data may not be loaded yet).
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const visible = await encounterTypesPage
-      .waitFor({ timeout: 5000 })
-      .then(() => true)
-      .catch(() => false);
-
-    if (visible) break;
-
-    if (attempt === 4) {
-      throw new Error(
-        'GroupEncounterTypesPage not reached after retries.',
-      );
-    }
-
-    await page.reload();
-    await page.waitForTimeout(WAIT.sectionTransition);
-    await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
-    await click(page.locator('button.group-assessment'), page);
-  }
+  await page.locator('div.page-encounter-types').waitFor({ timeout: 30000 });
 
   // Click "Health Education" button to create session.
   const educationBtn = page.locator('button.encounter-type', {

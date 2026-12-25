@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { setupDevice, signIn } from './helpers/auth';
-import { reloadAndSignIn, syncAndWait } from './helpers/common';
+import { syncAndWait } from './helpers/common';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
 import {
@@ -140,13 +140,11 @@ test.describe('CHW: Postpartum visit, village group enrolment of the newborn', (
   test.beforeEach(async ({ page }) => {
     resetDevice();
     await setupDevice(page, '2345', 'Akanduga');
-    // Right after pairing, the app may fail to read the list of groups, and it
-    // does not ask again. Without the list the baby joins no group.
-    await reloadAndSignIn(page, '2345', 'Akanduga');
   });
 
-  // Scenario: CHW postpartum visit after a live birth. The baby is registered
-  // with Enrol newborn, which also adds it to the village group.
+  // Scenario: on a tablet that was just paired, and without a reload, a CHW
+  // postpartum visit after a live birth. The baby is registered with Enrol
+  // newborn, which also adds it to the village group.
   // Checks: after sync, the baby has one group enrolment, which starts on the
   // birth date and ends 26 months later. The pregnancy still links the baby.
   test('A newborn joins the village group from the birth date, and graduates 26 months later', async ({ page }) => {
