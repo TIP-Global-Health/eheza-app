@@ -5,6 +5,7 @@
   .claude/scripts/release-content.py --dry-run  show what would change
 
 Lists every pull request merged into develop and not yet in main, newest first.
+Only the numbers are written: GitHub shows each one with its title.
 Only the text between the two markers is replaced.
 """
 
@@ -28,16 +29,10 @@ def run(*command, stdin=None):
 def merged_pull_requests():
     run("git", "fetch", "-q", "origin", "main", "develop")
     log = run(
-        "git", "log", "--merges", "--format=%s%x1f%b%x1e", "origin/main..origin/develop"
+        "git", "log", "--merges", "--format=%s", "origin/main..origin/develop"
     )
-    lines = []
-    for record in log.split("\x1e"):
-        subject, _, body = record.strip().partition("\x1f")
-        match = re.match(r"Merge pull request #(\d+) ", subject)
-        if match:
-            title = body.strip().split("\n")[0] or "(no title)"
-            lines.append(f"- {title} (#{match.group(1)})")
-    return lines
+    numbers = re.findall(r"^Merge pull request #(\d+) ", log, re.MULTILINE)
+    return [f"- #{number}" for number in numbers]
 
 
 def with_section(body, section):
