@@ -106,6 +106,9 @@ re-check afterwards.
 When the PR is merged, delete `<id>-tests` along with the fix branch: `git push origin --delete
 <id>-tests`. The merge in step 2b already put its commits in `develop`.
 
+Then run `.claude/scripts/release-content.py`: it rebuilds "Content of this release" in the open
+release PR. After several merges in a row, one run at the end is enough.
+
 ⚠ `gh pr edit` is broken on this repo (Projects-classic GraphQL). Use
 `gh api repos/TIP-Global-Health/eheza-app/pulls/N -X PATCH -f title="…"`.
 

@@ -67,6 +67,10 @@ not monitoring any more and nobody else will notice. Give counts, not a recital
 of 200 entries. Say plainly if a tier is empty — that is a real answer and it has ended rounds
 before.
 
+**Weekly release content check.** When its date on the handoff's "Monitoring due" line has come, run
+`.claude/scripts/release-content.py`. Tell the user what it added or removed, then move the date
+a week ahead.
+
 ### 2. Present
 The user names one. Lay out, from the entry **and from the code as it stands today**:
 
