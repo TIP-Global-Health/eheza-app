@@ -12304,6 +12304,13 @@ translationSet trans =
                     , somali = Nothing
                     }
 
+                Measurement.Model.MeasurementHbA1c ->
+                    { english = "HBA1C is recorded in percent. It is not a blood sugar reading."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
                 Measurement.Model.MeasurementHeadCircumference ->
                     { english = "Head circumference is recorded in centimetres."
                     , kinyarwanda = Nothing
@@ -19329,8 +19336,8 @@ translationSet trans =
                     }
 
                 OutsideCareMedicationCoartem ->
-                    { english = "4 tablets by mouth 2x a day for 7 days"
-                    , kinyarwanda = Just "Kunywa ibinini 4 inshuro 2 ku munsi mu minsi 7"
+                    { english = "4 tablets by mouth 2x a day for 3 days"
+                    , kinyarwanda = Just "Kunywa ibinini 4 inshuro 2 ku munsi mu minsi 3"
                     , kirundi = Nothing
                     , somali = Nothing
                     }

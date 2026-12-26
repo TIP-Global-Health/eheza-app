@@ -1,4 +1,4 @@
-module Pages.HIV.Activity.Utils exposing (activityCompleted, diagnosticsFormWithDefault, expectActivity, expectMedicationTask, expectNextStepsTask, healthEducationFormInputsAndTasks, healthEducationFormWithDefault, medicationTaskCompleted, medicationTasks, medicationTasksCompletedFromTotal, nextStepsTaskCompleted, nextStepsTasks, nextStepsTasksCompletedFromTotal, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, setResultPositive, setRunHIVTest, symptomReviewFormWithDefault, toDiagnosticsValue, toHealthEducationValueWithDefault, toPrescribedMedicationValueWithDefault, toSymptomReviewValueWithDefault)
+module Pages.HIV.Activity.Utils exposing (activityCompleted, diagnosticsFormWithDefault, endEncounterDialogRequired, expectActivity, expectMedicationTask, expectNextStepsTask, healthEducationFormInputsAndTasks, healthEducationFormWithDefault, medicationTaskCompleted, medicationTasks, medicationTasksCompletedFromTotal, nextStepsTaskCompleted, nextStepsTasks, nextStepsTasksCompletedFromTotal, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, setResultPositive, setRunHIVTest, symptomReviewFormWithDefault, toDiagnosticsValue, toHealthEducationValueWithDefault, toPrescribedMedicationValueWithDefault, toSymptomReviewValueWithDefault)
 
 import Backend.HIVActivity.Model exposing (HIVActivity(..))
 import Backend.Measurement.Model exposing (..)
@@ -380,6 +380,16 @@ toDiagnosticsValue positiveResultRecorded form =
                 }
             )
             form.resultPositive
+
+
+{-| Saving Diagnostics closes the participant when the patient has no HIV
+diagnosis, so the page asks first.
+-}
+endEncounterDialogRequired : Bool -> DiagnosticsForm -> Bool
+endEncounterDialogRequired positiveResultRecorded form =
+    not positiveResultRecorded
+        && (form.resultPositive == Just False)
+        && not (form.runHIVTest == Just True && form.testResult == Just TestPositive)
 
 
 toPrescribedMedicationValueWithDefault : Maybe HIVMedicationValue -> PrescribedMedicationForm -> Maybe HIVMedicationValue

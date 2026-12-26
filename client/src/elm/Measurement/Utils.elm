@@ -1,4 +1,4 @@
-module Measurement.Utils exposing (OutsideCareConfig, ahezaFormWithDefault, ahezaMotherFormWithDefault, allNextStepsTasks, allVaccineTypes, allVaccineTypesByGender, ancVisitDateForMonth, behindOnVaccinationsByHistory, birthWeightOutsideConstraints, bloodGlucoseOutOfRange, bloodGlucoseSaveMsgs, bloodGpRsResultFormAndTasks, bloodGpRsResultFormWithDefault, bloodGpRsTestFormWithDefault, bloodSmearOrderedByValue, bloodSmearResultNotSet, bloodSmearResultSet, bornUnderweightByBirthWeight, contributingFactorsFormWithDefault, corePhysicalExamFormWithDefault, creatinineResultFormAndTasks, creatinineResultFormWithDefault, emptyContentAndTasksForPerformedLaboratoryTestConfig, emptyContentAndTasksForPerformedLaboratoryUniversalTestConfig, emptyContentAndTasksLaboratoryResultConfig, emptyContentAndTasksLaboratoryTestInitialConfig, emptyContentAndTasksLaboratoryUniversalTestInitialConfig, expectParticipantConsent, expectUniversalTestResultTask, expectVaccineDoseForPerson, familyPlanningFormWithDefault, fbfFormToValue, followUpFormWithDefault, generateAssembledDataForChildScoreboard, generateAssembledDataForWellChild, generateFutureVaccinationsData, generateGroupNutritionAssessmentEntries, generateIndividualNutritionAssessmentEntries, generateVaccinationProgressDictByChildScoreboard, generateVaccinationProgressDictByWellChild, generateVaccinationProgressForVaccine, getAllDosesForVaccine, getChildForm, getInputConstraintsHeight, getInputConstraintsMuac, getInputConstraintsWeight, getIntervalForVaccine, getMotherForm, getNextVaccineDose, getPreviousMeasurements, hba1cTestFormWithDefault, healthEducationFormWithDefault, heightFormWithDefault, heightOutOfRange, hemoglobinResultFormAndTasks, hemoglobinResultFormWithDefault, hemoglobinTestFormWithDefault, hepatitisBResultFormAndTasks, hepatitisBResultFormWithDefault, hepatitisBTestFormWithDefault, hivPCRResultFormAndTasks, hivPCRResultFormWithDefault, hivPCRTestFormWithDefault, hivResultFollowUpsFormAndTasks, hivResultFormAndTasks, hivResultFormWithDefault, hivSignsAnswered, hivTestFormWithDefault, hivTestUniversalFormWithDefault, immunisationTaskToVaccineType, initialVaccinationDateByBirthDate, isBehindOnVaccinationsByProgress, isTestResultValid, knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, laboratoryTaskIconClass, lactationFormToSigns, latestVaccinationDataForVaccine, lipidPanelResultFormAndTasks, lipidPanelResultFormWithDefault, liverFunctionResultFormAndTasks, liverFunctionResultFormWithDefault, malariaResultFormAndTasks, malariaResultFormWithDefault, malariaTestFormWithDefault, measurementConstraints, measurementOutOfRange, medicationAdministrationFormInputsAndTasks, medicationAdministrationFormWithDefault, mergeVaccinationProgressDicts, muacFormWithDefault, muacMeasurementIsOff, muacOutOfRange, ncdaFormWithDefault, ncdaMeasurementsOutOfRange, ncdaMuacAsked, nextVaccinationDataForVaccine, nonRDTFormWithDefault, nutritionCaringFormWithDefault, nutritionFeedingFormWithDefault, nutritionFollowUpFormWithDefault, nutritionFoodSecurityFormWithDefault, nutritionFormWithDefault, nutritionHygieneFormWithDefault, ongoingTreatmentReviewFormWithDefault, outOfRange, outOfRangeAsEntered, outsideCareFormInputsAndTasks, outsideCareFormWithDefault, outsideCareMedicationOptionsAnemia, outsideCareMedicationOptionsHIV, outsideCareMedicationOptionsHypertension, outsideCareMedicationOptionsMalaria, outsideCareMedicationOptionsSyphilis, partnerHIVResultFollowUpsFormAndTasks, partnerHIVResultFormAndTasks, partnerHIVResultFormWithDefault, partnerHIVTestFormWithDefault, pregnancyMonthOfDate, pregnancyTestFormWithDefault, randomBloodSugarFormWithDefault, randomBloodSugarResultFormAndTasks, randomBloodSugarResultFormWithDefault, randomBloodSugarUniversalFormWithDefault, rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, reinforceAdherenceQuestion, renderDatePart, resoloveLastScheduledImmunizationVisitDate, resolveChildANCPregnancyData, resolveLabTestDate, resolveMedicationsNonAdministrationReasons, resolveNCDASteps, sendToHCFormWithDefault, setHIVViralLoadUndetectable, setNCDAStep, showNCDAMeasurementOutOfRange, showNCDAQuestionsByNewbornExam, syphilisResultFollowUpsFormAndTasks, syphilisResultFormAndTasks, syphilisResultFormWithDefault, syphilisTestFormWithDefault, testNotPerformedByWhyNotAtExecutionNote, testPerformedByValue, testResultUpdateHIVTest, testResultUpdatePartnerHIVTest, toAdministrationNoteWithDefault, toAhezaMotherValueWithDefault, toAhezaValueWithDefault, toBloodGpRsResultValueWithDefault, toBloodGpRsTestValueWithDefault, toContributingFactorsValueWithDefault, toCorePhysicalExamValueWithDefault, toCreatinineResultValueWithDefault, toCreatinineTestValueWithEmptyResults, toEverySet, toFamilyPlanningValueWithDefault, toFollowUpValueWithDefault, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVResultValueWithDefault, toHIVTestValueUniversalWithDefault, toHIVTestValueWithDefault, toHbA1cTestValueWithDefault, toHealthEducationValueWithDefault, toHeightValue, toHeightValueWithDefault, toHemoglobinResultValueWithDefault, toHemoglobinTestValueWithDefault, toHepatitisBResultValueWithDefault, toHepatitisBTestValueWithDefault, toLipidPanelResultValueWithDefault, toLipidPanelTestValueWithEmptyResults, toLiverFunctionResultValueWithDefault, toLiverFunctionTestValueWithEmptyResults, toMalariaResultValueWithDefault, toMalariaTestValueWithDefault, toMuacValueWithDefault, toNCDAValueWithDefault, toNonRDTValueWithDefault, toNutritionCaringValueWithDefault, toNutritionFeedingValueWithDefault, toNutritionFollowUpValueWithDefault, toNutritionFoodSecurityValueWithDefault, toNutritionHygieneValueWithDefault, toNutritionValueWithDefault, toOngoingTreatmentReviewValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVResultValueWithDefault, toPartnerHIVTestValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarResultValueWithDefault, toRandomBloodSugarTestValueUniversalWithDefault, toRandomBloodSugarTestValueWithDefault, toSendToHCValueWithDefault, toSyphilisResultValueWithDefault, toSyphilisTestValueWithDefault, toUrineDipstickResultValueWithDefault, toUrineDipstickTestValueUniversalWithDefault, toUrineDipstickTestValueWithDefault, toVaccinationValueWithDefault, toVitalsValueWithDefault, toWeightValue, toWeightValueWithDefault, treatmentReviewCustomReasonsForNotTakingInputsAndTasks, treatmentReviewInputsAndTasks, urineDipstickFormWithDefault, urineDipstickResultFormAndTasks, urineDipstickResultFormWithDefault, urineDipstickUniversalFormWithDefault, vaccinationFormDynamicContentAndTasks, vaccinationFormWithDefault, vaccineDoseToComparable, viewAdministeredMedicationCustomLabel, viewAdministeredMedicationQuestion, viewBloodGpRsTestForm, viewHIVPCRTestForm, viewHIVTestForm, viewHIVTestUniversalForm, viewHbA1cTestForm, viewHemoglobinTestForm, viewHepatitisBTestForm, viewLaboratoryResultNotPerformed, viewMalariaTestForm, viewNonRDTForm, viewPartnerHIVTestForm, viewPregnancyTestForm, viewRandomBloodSugarTestForm, viewRandomBloodSugarTestUniversalForm, viewReinforceAdherenceQuestion, viewSelectInput, viewSyphilisTestForm, viewUrineDipstickTestForm, viewUrineDipstickTestUniversalForm, vitalsFormWithDefault, wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm, wasInitialOpvAdministeredByVaccinationProgress, weightFormWithDefault, weightOutOfRange, whenAnsweredNo, whenAnsweredYes)
+module Measurement.Utils exposing (OutsideCareConfig, ahezaFormWithDefault, ahezaMotherFormWithDefault, allNextStepsTasks, allVaccineTypes, allVaccineTypesByGender, ancVisitDateForMonth, behindOnVaccinationsByHistory, birthWeightOutsideConstraints, bloodGlucoseOutOfRange, bloodGlucoseSaveMsgs, bloodGpRsResultFormAndTasks, bloodGpRsResultFormWithDefault, bloodGpRsTestFormWithDefault, bloodSmearOrderedByValue, bloodSmearResultNotSet, bloodSmearResultSet, bornUnderweightByBirthWeight, contributingFactorsFormWithDefault, corePhysicalExamFormWithDefault, creatinineResultFormAndTasks, creatinineResultFormWithDefault, emptyContentAndTasksForPerformedLaboratoryTestConfig, emptyContentAndTasksForPerformedLaboratoryUniversalTestConfig, emptyContentAndTasksLaboratoryResultConfig, emptyContentAndTasksLaboratoryTestInitialConfig, emptyContentAndTasksLaboratoryUniversalTestInitialConfig, expectParticipantConsent, expectUniversalTestResultTask, expectVaccineDoseForPerson, familyPlanningFormWithDefault, fbfFormToValue, followUpFormWithDefault, generateAssembledDataForChildScoreboard, generateAssembledDataForWellChild, generateFutureVaccinationsData, generateGroupNutritionAssessmentEntries, generateIndividualNutritionAssessmentEntries, generateVaccinationProgressDictByChildScoreboard, generateVaccinationProgressDictByWellChild, generateVaccinationProgressForVaccine, getAllDosesForVaccine, getChildForm, getInputConstraintsHeight, getInputConstraintsMuac, getInputConstraintsWeight, getIntervalForVaccine, getMotherForm, getNextVaccineDose, getPreviousMeasurements, hba1cSaveMsgs, hba1cTestFormWithDefault, healthEducationFormWithDefault, heightFormWithDefault, heightOutOfRange, hemoglobinResultFormAndTasks, hemoglobinResultFormWithDefault, hemoglobinTestFormWithDefault, hepatitisBResultFormAndTasks, hepatitisBResultFormWithDefault, hepatitisBTestFormWithDefault, hivPCRResultFormAndTasks, hivPCRResultFormWithDefault, hivPCRTestFormWithDefault, hivResultFollowUpsFormAndTasks, hivResultFormAndTasks, hivResultFormWithDefault, hivSignsAnswered, hivTestFormWithDefault, hivTestUniversalFormWithDefault, immunisationTaskToVaccineType, initialOpvAdministeredOnVaccinationForm, initialVaccinationDateByBirthDate, isBehindOnVaccinationsByProgress, isTestResultValid, knownAsPositiveUpdate, knownAsPositiveUpdateHIVTest, knownAsPositiveUpdatePartnerHIVTest, laboratoryTaskIconClass, lactationFormToSigns, latestVaccinationDataForVaccine, lipidPanelResultFormAndTasks, lipidPanelResultFormWithDefault, liverFunctionResultFormAndTasks, liverFunctionResultFormWithDefault, malariaResultFormAndTasks, malariaResultFormWithDefault, malariaTestFormWithDefault, measurementConstraints, measurementOutOfRange, medicationAdministrationFormInputsAndTasks, medicationAdministrationFormWithDefault, mergeVaccinationProgressDicts, muacFormWithDefault, muacMeasurementIsOff, muacOutOfRange, ncdaFormWithDefault, ncdaMeasurementsOutOfRange, ncdaMuacAsked, nextVaccinationDataForVaccine, nonRDTFormWithDefault, nutritionCaringFormWithDefault, nutritionFeedingFormWithDefault, nutritionFollowUpFormWithDefault, nutritionFoodSecurityFormWithDefault, nutritionFormWithDefault, nutritionHygieneFormWithDefault, ongoingTreatmentReviewFormWithDefault, outOfRange, outOfRangeAsEntered, outsideCareFormInputsAndTasks, outsideCareFormWithDefault, outsideCareMedicationOptionsAnemia, outsideCareMedicationOptionsHIV, outsideCareMedicationOptionsHypertension, outsideCareMedicationOptionsMalaria, outsideCareMedicationOptionsSyphilis, partnerHIVResultFollowUpsFormAndTasks, partnerHIVResultFormAndTasks, partnerHIVResultFormWithDefault, partnerHIVTestFormWithDefault, pregnancyMonthOfDate, pregnancyTestFormWithDefault, randomBloodSugarFormWithDefault, randomBloodSugarResultFormAndTasks, randomBloodSugarResultFormWithDefault, randomBloodSugarUniversalFormWithDefault, rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, reinforceAdherenceQuestion, renderDatePart, resoloveLastScheduledImmunizationVisitDate, resolveChildANCPregnancyData, resolveLabTestDate, resolveMedicationsNonAdministrationReasons, resolveNCDASteps, sendToHCFormWithDefault, setHIVViralLoadUndetectable, setNCDAStep, setOutsideCareDiagnosis, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, showNCDAMeasurementOutOfRange, showNCDAQuestionsByNewbornExam, syphilisResultFollowUpsFormAndTasks, syphilisResultFormAndTasks, syphilisResultFormWithDefault, syphilisTestFormWithDefault, testNotPerformedByWhyNotAtExecutionNote, testPerformedByValue, testPerformedUpdatePartnerHIVTest, testResultUpdateHIVTest, testResultUpdatePartnerHIVTest, toAdministrationNoteWithDefault, toAhezaMotherValueWithDefault, toAhezaValueWithDefault, toBloodGpRsResultValueWithDefault, toBloodGpRsTestValueWithDefault, toContributingFactorsValueWithDefault, toCorePhysicalExamValueWithDefault, toCreatinineResultValueWithDefault, toCreatinineTestValueWithEmptyResults, toEverySet, toFamilyPlanningValueWithDefault, toFollowUpValueWithDefault, toHIVPCRResultValueWithDefault, toHIVPCRTestValueWithDefault, toHIVResultValueWithDefault, toHIVTestValueUniversalWithDefault, toHIVTestValueWithDefault, toHbA1cTestValueWithDefault, toHealthEducationValueWithDefault, toHeightValue, toHeightValueWithDefault, toHemoglobinResultValueWithDefault, toHemoglobinTestValueWithDefault, toHepatitisBResultValueWithDefault, toHepatitisBTestValueWithDefault, toLipidPanelResultValueWithDefault, toLipidPanelTestValueWithEmptyResults, toLiverFunctionResultValueWithDefault, toLiverFunctionTestValueWithEmptyResults, toMalariaResultValueWithDefault, toMalariaTestValueWithDefault, toMuacValueWithDefault, toNCDAValueWithDefault, toNonRDTValueWithDefault, toNutritionCaringValueWithDefault, toNutritionFeedingValueWithDefault, toNutritionFollowUpValueWithDefault, toNutritionFoodSecurityValueWithDefault, toNutritionHygieneValueWithDefault, toNutritionValueWithDefault, toOngoingTreatmentReviewValueWithDefault, toOutsideCareValueWithDefault, toPartnerHIVResultValueWithDefault, toPartnerHIVTestValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarResultValueWithDefault, toRandomBloodSugarTestValueUniversalWithDefault, toRandomBloodSugarTestValueWithDefault, toSendToHCValueWithDefault, toSyphilisResultValueWithDefault, toSyphilisTestValueWithDefault, toUrineDipstickResultValueWithDefault, toUrineDipstickTestValueUniversalWithDefault, toUrineDipstickTestValueWithDefault, toVaccinationValueWithDefault, toVitalsValueWithDefault, toWeightValue, toWeightValueWithDefault, treatmentReviewCustomReasonsForNotTakingInputsAndTasks, treatmentReviewInputsAndTasks, urineDipstickFormWithDefault, urineDipstickResultFormAndTasks, urineDipstickResultFormWithDefault, urineDipstickUniversalFormWithDefault, vaccinationFormDynamicContentAndTasks, vaccinationFormWithDefault, vaccineDoseToComparable, viewAdministeredMedicationCustomLabel, viewAdministeredMedicationQuestion, viewBloodGpRsTestForm, viewHIVPCRTestForm, viewHIVTestForm, viewHIVTestUniversalForm, viewHbA1cTestForm, viewHemoglobinTestForm, viewHepatitisBTestForm, viewLaboratoryResultNotPerformed, viewMalariaTestForm, viewNonRDTForm, viewPartnerHIVTestForm, viewPregnancyTestForm, viewRandomBloodSugarTestForm, viewRandomBloodSugarTestUniversalForm, viewReinforceAdherenceQuestion, viewSelectInput, viewSyphilisTestForm, viewUrineDipstickTestForm, viewUrineDipstickTestUniversalForm, vitalsFormWithDefault, wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm, wasInitialOpvAdministeredByVaccinationProgress, weightFormWithDefault, weightOutOfRange, whenAnsweredNo, whenAnsweredYes)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Counseling.Model exposing (CounselingTiming(..))
@@ -200,6 +200,16 @@ getInputConstraintsHeadCircumference : FloatInputConstraints
 getInputConstraintsHeadCircumference =
     { minVal = 20
     , maxVal = 70
+    }
+
+
+{-| Percent. Normal is 4 to 6. The top is above what a laboratory reports, and
+refuses a blood sugar reading, such as 90 mg/dL.
+-}
+getInputConstraintsHbA1c : FloatInputConstraints
+getInputConstraintsHbA1c =
+    { minVal = 2
+    , maxVal = 20
     }
 
 
@@ -454,12 +464,32 @@ the warning that names the reading.
 -}
 bloodGlucoseSaveMsgs : Bool -> Maybe Float -> msg -> (List RangedMeasurement -> msg) -> List msg
 bloodGlucoseSaveMsgs inputShown sugarCount saveMsg warnMsg =
-    case bloodGlucoseOutOfRange inputShown sugarCount of
-        [] ->
-            [ saveMsg ]
+    saveMsgsConsideringRange (bloodGlucoseOutOfRange inputShown sugarCount) saveMsg warnMsg
 
-        measurements ->
-            [ warnMsg measurements ]
+
+{-| What a Save press produces for an HbA1c result: the save itself, or the
+warning that names the result.
+-}
+hba1cSaveMsgs : Maybe Float -> msg -> (List RangedMeasurement -> msg) -> List msg
+hba1cSaveMsgs result saveMsg warnMsg =
+    let
+        outOfRangeResult =
+            Maybe.map (outOfRangeAsEntered getInputConstraintsHbA1c MeasurementHbA1c) result
+                |> Maybe.withDefault []
+    in
+    saveMsgsConsideringRange outOfRangeResult saveMsg warnMsg
+
+
+{-| The save, when no measurement is out of range. Otherwise, the warning that
+names those that are.
+-}
+saveMsgsConsideringRange : List RangedMeasurement -> msg -> (List RangedMeasurement -> msg) -> List msg
+saveMsgsConsideringRange measurements saveMsg warnMsg =
+    if List.isEmpty measurements then
+        [ saveMsg ]
+
+    else
+        [ warnMsg measurements ]
 
 
 {-| The measurement, when what a form holds for it is outside the range it can
@@ -519,6 +549,9 @@ measurementConstraints site measurement =
 
         MeasurementFundalHeight ->
             getInputConstraintsFundalHeight
+
+        MeasurementHbA1c ->
+            getInputConstraintsHbA1c
 
         MeasurementHeadCircumference ->
             getInputConstraintsHeadCircumference
@@ -1414,6 +1447,23 @@ vaccineDoseToComparable dose =
             5
 
 
+{-| Whether the child had the OPV birth dose. On an edited form, a dose saved at
+this visit may have been deleted, so only earlier visits and the form count.
+-}
+initialOpvAdministeredOnVaccinationForm : NominalDate -> VaccinationProgressDict -> VaccinationProgressDict -> VaccinationForm msg -> Bool
+initialOpvAdministeredOnVaccinationForm birthDate vaccinationHistory vaccinationProgress form =
+    let
+        savedDoses =
+            if form.administeredDosesDirty then
+                vaccinationHistory
+
+            else
+                vaccinationProgress
+    in
+    wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm birthDate form
+        || wasInitialOpvAdministeredByVaccinationProgress (Just birthDate) savedDoses
+
+
 wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm : NominalDate -> VaccinationForm msg -> Bool
 wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm birthDate form =
     Maybe.map2
@@ -1817,38 +1867,81 @@ outsideCareFormWithDefault form saved =
                     hivMedications =
                         filterIllnessOptions outsideCareMedicationOptionsHIV
 
+                    -- An illness with no saved medicine, not even "None of these", was not asked.
                     filterIllnessOptions options =
-                        Maybe.map
+                        Maybe.andThen
                             (EverySet.toList
                                 >> List.filter
                                     (\medication ->
                                         List.member medication options
                                     )
+                                >> nonEmptyList
                             )
                             value.medications
 
+                    nonEmptyList list =
+                        if List.isEmpty list then
+                            Nothing
+
+                        else
+                            Just list
+
                     -- Each question is asked only after a Yes to the one above it:
-                    -- seen elsewhere, then new diagnosis, then medicine given.
+                    -- seen elsewhere, then new diagnosis, then follow-up and medicine given.
                     seenAtAnotherFacility =
                         or form.seenAtAnotherFacility (EverySet.member SeenAtAnotherFacility value.signs |> Just)
 
+                    -- A saved answer counts only when the question above it was saved as Yes.
+                    savedBelow parentSign savedValue =
+                        if EverySet.member parentSign value.signs then
+                            savedValue
+
+                        else
+                            Nothing
+
+                    savedAnswerBelow parentSign sign =
+                        savedBelow parentSign (Just <| EverySet.member sign value.signs)
+
                     givenNewDiagnosis =
                         whenAnsweredYes seenAtAnotherFacility
-                            (or form.givenNewDiagnosis (EverySet.member GivenNewDiagnoses value.signs |> Just))
+                            (maybeValueConsideringIsDirtyField form.givenNewDiagnosisDirty
+                                form.givenNewDiagnosis
+                                (savedAnswerBelow SeenAtAnotherFacility GivenNewDiagnoses)
+                            )
 
                     givenMedicine =
                         whenAnsweredYes givenNewDiagnosis
-                            (or form.givenMedicine (EverySet.member GivenMedicine value.signs |> Just))
+                            (maybeValueConsideringIsDirtyField form.givenMedicineDirty
+                                form.givenMedicine
+                                (savedAnswerBelow GivenNewDiagnoses GivenMedicine)
+                            )
 
+                    -- An answer cleared by a No on this visit stays unanswered.
                     medicationsWhenGiven formValue savedValue =
-                        whenAnsweredYes givenMedicine (or formValue savedValue)
+                        whenAnsweredYes givenMedicine
+                            (maybeValueConsideringIsDirtyField form.medicationsDirty
+                                formValue
+                                (savedBelow GivenMedicine savedValue)
+                            )
                 in
                 { seenAtAnotherFacility = seenAtAnotherFacility
                 , givenNewDiagnosis = givenNewDiagnosis
+                , givenNewDiagnosisDirty = form.givenNewDiagnosisDirty
                 , givenMedicine = givenMedicine
-                , plannedFollowUp = or form.plannedFollowUp (EverySet.member PlannedFollowUpCareWithSpecialist value.signs |> Just)
-                , diagnoses = maybeValueConsideringIsDirtyField form.diagnosesDirty form.diagnoses (value.diagnoses |> Maybe.map EverySet.toList)
+                , givenMedicineDirty = form.givenMedicineDirty
+                , plannedFollowUp =
+                    whenAnsweredYes givenNewDiagnosis
+                        (maybeValueConsideringIsDirtyField form.plannedFollowUpDirty
+                            form.plannedFollowUp
+                            (savedAnswerBelow GivenNewDiagnoses PlannedFollowUpCareWithSpecialist)
+                        )
+                , plannedFollowUpDirty = form.plannedFollowUpDirty
+                , diagnoses =
+                    maybeValueConsideringIsDirtyField form.diagnosesDirty
+                        form.diagnoses
+                        (savedBelow GivenNewDiagnoses (Maybe.map EverySet.toList value.diagnoses))
                 , diagnosesDirty = form.diagnosesDirty
+                , medicationsDirty = form.medicationsDirty
                 , malariaMedications = medicationsWhenGiven form.malariaMedications malariaMedications
                 , hypertensionMedications = medicationsWhenGiven form.hypertensionMedications hypertensionMedications
                 , syphilisMedications = medicationsWhenGiven form.syphilisMedications syphilisMedications
@@ -1863,6 +1956,99 @@ toOutsideCareValueWithDefault : diagnosis -> Maybe (OutsideCareValue diagnosis) 
 toOutsideCareValueWithDefault noneValue saved form =
     outsideCareFormWithDefault form saved
         |> toOutsideCareValue noneValue
+
+
+{-| The "seen at another facility" answer. A No clears "new diagnosis" and every
+answer below it.
+-}
+setOutsideCareSeenAtAnotherFacility : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+setOutsideCareSeenAtAnotherFacility value form =
+    { form | seenAtAnotherFacility = Just value }
+        |> clearOutsideCareOnNo value
+            (clearOutsideCareNewDiagnosisAnswers >> (\form_ -> { form_ | givenNewDiagnosis = Nothing, givenNewDiagnosisDirty = True }))
+
+
+{-| The "new diagnosis" answer. A No clears the answers below it: the diagnoses,
+"given medicine", the medicines and "planned follow-up".
+-}
+setOutsideCareGivenNewDiagnosis : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+setOutsideCareGivenNewDiagnosis value form =
+    { form | givenNewDiagnosis = Just value }
+        |> clearOutsideCareOnNo value clearOutsideCareNewDiagnosisAnswers
+
+
+{-| A diagnosis ticked or unticked. When this makes "medicine given" appear or
+disappear, that answer and the medicines are cleared.
+-}
+setOutsideCareDiagnosis : List diagnosis -> diagnosis -> diagnosis -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+setOutsideCareDiagnosis diagnosesWithMedication otherDiagnosis diagnosis form =
+    let
+        asksForMedicine =
+            Maybe.withDefault [] >> List.any (\value -> List.member value diagnosesWithMedication)
+
+        updated =
+            Pages.Utils.setMultiSelectInputValue .diagnoses
+                (\value -> { form | diagnoses = value, diagnosesDirty = True })
+                otherDiagnosis
+                diagnosis
+                form
+    in
+    if asksForMedicine updated.diagnoses /= asksForMedicine form.diagnoses then
+        clearOutsideCareMedications { updated | givenMedicine = Nothing, givenMedicineDirty = True }
+
+    else
+        updated
+
+
+clearOutsideCareNewDiagnosisAnswers : OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+clearOutsideCareNewDiagnosisAnswers form =
+    clearOutsideCareMedications
+        { form
+            | givenMedicine = Nothing
+            , givenMedicineDirty = True
+            , plannedFollowUp = Nothing
+            , plannedFollowUpDirty = True
+            , diagnoses = Nothing
+            , diagnosesDirty = True
+        }
+
+
+{-| The "given medicine" answer. A No clears the medicines picked for each
+diagnosis.
+-}
+setOutsideCareGivenMedicine : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+setOutsideCareGivenMedicine value form =
+    { form | givenMedicine = Just value }
+        |> clearOutsideCareOnNo value clearOutsideCareMedications
+
+
+setOutsideCarePlannedFollowUp : Bool -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+setOutsideCarePlannedFollowUp value form =
+    { form | plannedFollowUp = Just value }
+
+
+clearOutsideCareMedications : OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+clearOutsideCareMedications form =
+    { form
+        | medicationsDirty = True
+        , malariaMedications = Nothing
+        , hypertensionMedications = Nothing
+        , syphilisMedications = Nothing
+        , hivMedications = Nothing
+        , anemiaMedications = Nothing
+    }
+
+
+{-| Only a No hides the answers below a question, so only a No clears them. A
+Yes, also one tapped again, keeps what was picked.
+-}
+clearOutsideCareOnNo : Bool -> (OutsideCareForm diagnosis -> OutsideCareForm diagnosis) -> OutsideCareForm diagnosis -> OutsideCareForm diagnosis
+clearOutsideCareOnNo value clear form =
+    if value then
+        form
+
+    else
+        clear form
 
 
 toOutsideCareValue : diagnosis -> OutsideCareForm diagnosis -> Maybe (OutsideCareValue diagnosis)
@@ -2172,18 +2358,7 @@ outsideCareFormInputsAndTasksDiagnoses language config form =
                                                   , viewBoolInput
                                                         language
                                                         form.givenMedicine
-                                                        (config.setBoolInputMsg
-                                                            (\value form_ ->
-                                                                { form_
-                                                                    | givenMedicine = Just value
-                                                                    , malariaMedications = Nothing
-                                                                    , hypertensionMedications = Nothing
-                                                                    , syphilisMedications = Nothing
-                                                                    , hivMedications = Nothing
-                                                                    , anemiaMedications = Nothing
-                                                                }
-                                                            )
-                                                        )
+                                                        (config.setBoolInputMsg setOutsideCareGivenMedicine)
                                                         "given-medicine"
                                                         Nothing
                                                   ]
@@ -2209,7 +2384,7 @@ outsideCareFormInputsAndTasksDiagnoses language config form =
                                     language
                                     form.plannedFollowUp
                                     (config.setBoolInputMsg
-                                        (\value form_ -> { form_ | plannedFollowUp = Just value })
+                                        setOutsideCarePlannedFollowUp
                                     )
                                     "planned-follow-up"
                                     Nothing
@@ -2228,16 +2403,7 @@ outsideCareFormInputsAndTasksDiagnoses language config form =
                   , viewBoolInput
                         language
                         form.givenNewDiagnosis
-                        (config.setBoolInputMsg
-                            (\value form_ ->
-                                { form_
-                                    | givenNewDiagnosis = Just value
-                                    , givenMedicine = Nothing
-                                    , diagnoses = Nothing
-                                    , diagnosesDirty = True
-                                }
-                            )
-                        )
+                        (config.setBoolInputMsg setOutsideCareGivenNewDiagnosis)
                         "given-new-diagnosis"
                         Nothing
                   ]
@@ -2252,17 +2418,7 @@ outsideCareFormInputsAndTasksDiagnoses language config form =
       , viewBoolInput
             language
             form.seenAtAnotherFacility
-            (config.setBoolInputMsg
-                (\value form_ ->
-                    { form_
-                        | seenAtAnotherFacility = Just value
-                        , givenNewDiagnosis = Nothing
-                        , givenMedicine = Nothing
-                        , diagnoses = Nothing
-                        , diagnosesDirty = True
-                    }
-                )
-            )
+            (config.setBoolInputMsg setOutsideCareSeenAtAnotherFacility)
             "seen-at-another-facility"
             Nothing
       ]
@@ -2478,26 +2634,6 @@ hivTestFormWithDefault form saved =
 
                     testPerformedTodayFromValue =
                         value.executionNote == TestNoteRunToday
-
-                    hivProgramHCValue =
-                        Maybe.map (EverySet.member HIVProgramHC)
-                            value.hivSigns
-                            |> Maybe.withDefault False
-
-                    partnerHIVPositiveValue =
-                        Maybe.map (EverySet.member PartnerHIVPositive)
-                            value.hivSigns
-                            |> Maybe.withDefault False
-
-                    partnerTakingARVValue =
-                        Maybe.map (EverySet.member PartnerTakingARV)
-                            value.hivSigns
-                            |> Maybe.withDefault False
-
-                    partnerSurpressedViralLoadValue =
-                        Maybe.map (EverySet.member PartnerSurpressedViralLoad)
-                            value.hivSigns
-                            |> Maybe.withDefault False
                 in
                 { knownAsPositive = or form.knownAsPositive (Just knownAsPositiveValue)
                 , testPerformed = valueConsideringIsDirtyField form.testPerformedDirty form.testPerformed testPerformedValue
@@ -2511,13 +2647,13 @@ hivTestFormWithDefault form saved =
                 , executionDateDirty = form.executionDateDirty
                 , testResult = maybeValueConsideringIsDirtyField form.testResultDirty form.testResult value.testResult
                 , testResultDirty = form.testResultDirty
-                , hivProgramHC = valueConsideringIsDirtyField form.hivProgramHCDirty form.hivProgramHC hivProgramHCValue
+                , hivProgramHC = maybeValueConsideringIsDirtyField form.hivProgramHCDirty form.hivProgramHC (hivSignAnswer HIVProgramHC value.hivSigns)
                 , hivProgramHCDirty = form.hivProgramHCDirty
-                , partnerHIVPositive = valueConsideringIsDirtyField form.partnerHIVPositiveDirty form.partnerHIVPositive partnerHIVPositiveValue
+                , partnerHIVPositive = maybeValueConsideringIsDirtyField form.partnerHIVPositiveDirty form.partnerHIVPositive (hivSignAnswer PartnerHIVPositive value.hivSigns)
                 , partnerHIVPositiveDirty = form.partnerHIVPositiveDirty
-                , partnerTakingARV = valueConsideringIsDirtyField form.partnerTakingARVDirty form.partnerTakingARV partnerTakingARVValue
+                , partnerTakingARV = maybeValueConsideringIsDirtyField form.partnerTakingARVDirty form.partnerTakingARV (hivSignAnswer PartnerTakingARV value.hivSigns)
                 , partnerTakingARVDirty = form.partnerTakingARVDirty
-                , partnerSurpressedViralLoad = valueConsideringIsDirtyField form.partnerSurpressedViralLoadDirty form.partnerSurpressedViralLoad partnerSurpressedViralLoadValue
+                , partnerSurpressedViralLoad = maybeValueConsideringIsDirtyField form.partnerSurpressedViralLoadDirty form.partnerSurpressedViralLoad (hivSignAnswer PartnerSurpressedViralLoad value.hivSigns)
                 , partnerSurpressedViralLoadDirty = form.partnerSurpressedViralLoadDirty
                 , dateSelectorPopupState = form.dateSelectorPopupState
                 }
@@ -2527,28 +2663,35 @@ hivTestFormWithDefault form saved =
 toHIVTestValueWithDefault : Maybe HIVTestValue -> HIVTestForm msg -> Maybe HIVTestValue
 toHIVTestValueWithDefault saved form =
     hivTestFormWithDefault form saved
-        |> toHIVTestValue
+        |> toHIVTestValue saved
 
 
-toHIVTestValue : HIVTestForm msg -> Maybe HIVTestValue
-toHIVTestValue form =
+toHIVTestValue : Maybe HIVTestValue -> HIVTestForm msg -> Maybe HIVTestValue
+toHIVTestValue saved form =
     Maybe.map
         (\executionNote ->
             let
+                answers =
+                    [ ( HIVProgramHC, form.hivProgramHC )
+                    , ( PartnerHIVPositive, form.partnerHIVPositive )
+                    , ( PartnerTakingARV, form.partnerTakingARV )
+                    , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
+                    ]
+
+                -- A test saved with a result but no answers keeps none while
+                -- its result is unchanged and no question is answered.
+                keepsNoAnswers =
+                    Maybe.map (\value -> value.testResult == form.testResult && isNothing value.hivSigns) saved
+                        |> Maybe.withDefault False
+
                 hivSigns =
                     -- The signs are asked under the result, so none are
                     -- saved without one: a withdrawn run leaves them behind.
-                    if isNothing form.testResult then
+                    if isNothing form.testResult || (keepsNoAnswers && List.all (Tuple.second >> isNothing) answers) then
                         Nothing
 
                     else
-                        [ ifNullableTrue HIVProgramHC form.hivProgramHC
-                        , ifNullableTrue PartnerHIVPositive form.partnerHIVPositive
-                        , ifNullableTrue PartnerTakingARV form.partnerTakingARV
-                        , ifNullableTrue PartnerSurpressedViralLoad form.partnerSurpressedViralLoad
-                        ]
-                            |> Maybe.Extra.combine
-                            |> Maybe.map (List.foldl EverySet.union EverySet.empty >> ifEverySetEmpty NoPrenatalHIVSign)
+                        hivSignsFromAnswers saved form.testResult answers
             in
             { executionNote = executionNote
             , executionDate = form.executionDate
@@ -2606,11 +2749,16 @@ toPartnerHIVTestValue saved form =
         (\executionNote ->
             let
                 hivSigns =
-                    hivSignsFromAnswers saved
-                        form.testResult
-                        [ ( PartnerTakingARV, form.partnerTakingARV )
-                        , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
-                        ]
+                    -- The questions are not asked when the test is not performed.
+                    if testNotPerformedByWhyNotAtExecutionNote executionNote then
+                        Nothing
+
+                    else
+                        hivSignsFromAnswers saved
+                            form.testResult
+                            [ ( PartnerTakingARV, form.partnerTakingARV )
+                            , ( PartnerSurpressedViralLoad, form.partnerSurpressedViralLoad )
+                            ]
             in
             { executionNote = executionNote
             , executionDate = form.executionDate
@@ -6827,6 +6975,24 @@ testResultUpdateHIVTest testResult form =
         }
 
 
+{-| The answer to "Will this test be performed today" on the partner's HIV
+test. It withdraws the result, and the answers about the partner's ARVs.
+-}
+testPerformedUpdatePartnerHIVTest : ( Maybe TestExecutionNote, Maybe NominalDate ) -> Bool -> PartnerHIVTestForm -> PartnerHIVTestForm
+testPerformedUpdatePartnerHIVTest ( executionNote, executionDate ) value form =
+    { form
+        | testPerformed = Just value
+        , testPerformedDirty = True
+        , immediateResult = Nothing
+        , executionNote = executionNote
+        , executionNoteDirty = True
+        , executionDate = executionDate
+        , executionDateDirty = True
+        , testResultDirty = True
+    }
+        |> testResultUpdatePartnerHIVTest Nothing
+
+
 {-| Sets the partner's HIV test result. The questions about the partner's ARVs
 follow from the result, so their answers are cleared to be asked afresh.
 -}
@@ -7291,26 +7457,9 @@ contentAndTasksLaboratoryUniversalTestInitial language currentDate config task f
                     }
 
                 TaskPartnerHIVTest ->
-                    let
-                        updateFunc =
-                            \value form_ ->
-                                let
-                                    ( executionNote, executionDate ) =
-                                        resolveNoteAndDate value
-                                in
-                                { form_
-                                    | testPerformed = Just value
-                                    , testPerformedDirty = True
-                                    , immediateResult = Nothing
-                                    , executionNote = executionNote
-                                    , executionNoteDirty = True
-                                    , executionDate = executionDate
-                                    , executionDateDirty = True
-                                    , testResult = Nothing
-                                    , testResultDirty = True
-                                }
-                    in
-                    { setBoolInputMsg = config.setPartnerHIVTestFormBoolInputMsg updateFunc
+                    { setBoolInputMsg =
+                        config.setPartnerHIVTestFormBoolInputMsg
+                            (\value -> testPerformedUpdatePartnerHIVTest (resolveNoteAndDate value) value)
                     , setExecutionNoteMsg = config.setPartnerHIVTestExecutionNoteMsg
                     }
 
@@ -9267,6 +9416,15 @@ toNCDAValue form =
             else
                 Nothing
 
+        -- A follow-up question is asked only when its main answer is Yes. An
+        -- earlier answer to it comes back from the saved record, but is not saved.
+        followUpAnswer mainAnswer answer =
+            if mainAnswer == Just True then
+                answer
+
+            else
+                Nothing
+
         signs =
             [ ifNullableTrue AppropriateComplementaryFeeding form.appropriateComplementaryFeeding
             , ifNullableTrue BornWithBirthDefect form.bornWithBirthDefect
@@ -9282,19 +9440,19 @@ toNCDAValue form =
             , ifNullableTrue BeneficiaryCashTransfer form.beneficiaryCashTransfer
             , ifNullableTrue ChildGotDiarrhea form.childGotDiarrhea
             , ifNullableTrue ChildReceivesFBF form.childReceivesFBF
-            , ifNullableTrue ChildTakingFBF form.childTakingFBF
+            , ifNullableTrue ChildTakingFBF (followUpAnswer form.childReceivesFBF form.childTakingFBF)
             , ifNullableTrue ChildReceivesDewormer form.childReceivesDewormer
             , ifNullableTrue ChildReceivesECD form.childReceivesECD
             , ifNullableTrue ChildWithDisability form.childWithDisability
             , ifNullableTrue OngeraMNP form.ongeraMNP
             , ifNullableTrue InsecticideTreatedBednets form.insecticideTreatedBednets
             , ifNullableTrue ChildBehindOnVaccination form.childBehindOnVaccination
-            , ifNullableTrue ReceivingCashTransfer form.receivingCashTransfer
-            , ifNullableTrue ReceivingSupport form.receivingSupport
+            , ifNullableTrue ReceivingCashTransfer (followUpAnswer form.beneficiaryCashTransfer form.receivingCashTransfer)
+            , ifNullableTrue ReceivingSupport (followUpAnswer form.childWithDisability form.receivingSupport)
             , ifNullableTrue SupplementsDuringPregnancy form.supplementsDuringPregnancy
-            , ifNullableTrue TakenSupplementsPerGuidance form.takenSupplementsPerGuidance
+            , ifNullableTrue TakenSupplementsPerGuidance (followUpAnswer form.supplementsDuringPregnancy form.takenSupplementsPerGuidance)
             , ifNullableTrue TreatedForAcuteMalnutrition treatedForAcuteMalnutrition
-            , ifNullableTrue TakingOngeraMNP form.takingOngeraMNP
+            , ifNullableTrue TakingOngeraMNP (followUpAnswer form.ongeraMNP form.takingOngeraMNP)
             , ifNullableTrue MealsAtRecommendedTimes form.mealsAtRecommendedTimes
             , ifNullableTrue ShowsEdemaSigns form.showsEdemaSigns
             ]

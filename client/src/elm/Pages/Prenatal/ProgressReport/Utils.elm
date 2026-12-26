@@ -1,14 +1,22 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 
-import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue)
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
+import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue, PrenatalMeasurements)
+import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, weightValueFunc)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
+import Backend.PrenatalEncounter.Utils exposing (lmpToEDDDate)
 import Date
 import EverySet exposing (EverySet)
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, diffDays)
 import Html exposing (..)
 import List.Extra
+import Maybe.Extra
+import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
+import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveBookingWeightWithDate, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
+import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
-import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..))
+import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive)
+import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
 import Pages.Prenatal.Utils
     exposing
         ( applyHypertensionlikeDiagnosesHierarchy
@@ -18,6 +26,7 @@ import Pages.Prenatal.Utils
         )
 import Pages.Utils exposing (filterPreviousEncountersDataToDate)
 import Translate exposing (Language, translate)
+import ZScore.Model
 
 
 thumbnailDimensions : { width : Int, height : Int }
@@ -25,6 +34,34 @@ thumbnailDimensions =
     { width = 120
     , height = 120
     }
+
+
+{-| The day up to which the report counts the pregnancy's gestational age: today,
+or the day the pregnancy ended. Nothing when it expired and that day is not known.
+-}
+gestationalAgeCountedTo : NominalDate -> IndividualEncounterParticipant -> Maybe NominalDate
+gestationalAgeCountedTo currentDate participant =
+    if isPregnancyActive currentDate participant then
+        Just currentDate
+
+    else
+        participant.dateConcluded
+
+
+{-| The report's due date decides whether the pregnancy expired. The stored one
+can differ: saving Pregnancy Dating after an ultrasound overwrites it.
+-}
+gestationalAgeCountedToOnReport : NominalDate -> AssembledData -> Maybe NominalDate
+gestationalAgeCountedToOnReport currentDate assembled =
+    let
+        participant =
+            assembled.participant
+    in
+    gestationalAgeCountedTo currentDate
+        { participant
+            | eddDate =
+                Maybe.Extra.or (Maybe.map lmpToEDDDate assembled.globalLmpDate) participant.eddDate
+        }
 
 
 {-| The medicines the progress report lists as treatment for a saved Outside
@@ -176,3 +213,70 @@ resolveMedicationHistoryDate isChw assembled =
 
             _ ->
                 Nothing
+
+
+{-| The nutrition group setting the expected-gain line on the progress report's
+weight gain chart. Under Healthy Start it comes from the weight and height
+measured at booking.
+-}
+weightGainChartClassification : ZScore.Model.Model -> Bool -> AssembledData -> Maybe PrePregnancyClassification
+weightGainChartClassification zscores isHealthyStart assembled =
+    let
+        ( weight, height ) =
+            if isHealthyStart then
+                ( resolveBookingWeight assembled
+                , Maybe.Extra.or (resolvePreviouslyMeasuredHeight assembled) (resolveMeasuredHeight assembled)
+                )
+
+            else
+                ( resolvePrePregnancyWeight assembled
+                , resolveMeasuredHeight assembled
+                )
+    in
+    Maybe.map weightValueFunc weight
+        |> calculateBmi (Maybe.map getHeightValue height)
+        |> resolvePrePregnancyClassification zscores isHealthyStart assembled
+
+
+{-| The weight gain chart's points, from nurse visits oldest first, and where its
+line starts. Under Healthy Start both come from the booking weight.
+-}
+weightGainChartData : Bool -> AssembledData -> List ( NominalDate, PrenatalMeasurements ) -> Maybe WeightGainChartData
+weightGainChartData isHealthyStart assembled allNurseEncountersData =
+    let
+        daysSinceLmp date =
+            Maybe.map (\lmpDate -> diffDays lmpDate date) assembled.globalLmpDate
+
+        -- The weight gains are measured from, and the day the line starts.
+        baseline =
+            if isHealthyStart then
+                resolveBookingWeightWithDate assembled
+                    |> Maybe.map
+                        (\( date, weight ) ->
+                            ( weight, daysSinceLmp date |> Maybe.withDefault 0 )
+                        )
+
+            else
+                resolvePrePregnancyWeight assembled
+                    |> Maybe.map (\weight -> ( weight, 0 ))
+    in
+    Maybe.map
+        (\( weight, lineStartDays ) ->
+            let
+                baselineWeight =
+                    weightValueFunc weight
+            in
+            { baselineWeight = baselineWeight
+            , lineStartDays = lineStartDays
+            , points =
+                List.filterMap
+                    (\( date, measurements ) ->
+                        Maybe.map2
+                            (\days value -> ( days, weightValueFunc value.weight - baselineWeight ))
+                            (daysSinceLmp date)
+                            (getMeasurementValueFunc measurements.nutrition)
+                    )
+                    allNurseEncountersData
+            }
+        )
+        baseline

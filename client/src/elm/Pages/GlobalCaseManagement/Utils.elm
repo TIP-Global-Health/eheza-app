@@ -1,6 +1,7 @@
-module Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, calculateDueDate, chwFilters, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, followUpDueOptionByDate, generateAcuteIllnessEncounters, generateAcuteIllnessFollowUps, generateAcuteIllnessParticipants, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalEncounters, generatePrenatalFollowUps, generatePrenatalParticipants, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, labTechFilters, labsResultsTestData, nurseFilters, resolveEncounterStartedToday, resolveUniquePatientsFromFollowUps)
+module Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, calculateDueDate, chwFilters, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, followUpDueOptionByDate, generateAcuteIllnessEncounters, generateAcuteIllnessFollowUps, generateAcuteIllnessParticipants, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalEncounters, generatePrenatalFollowUps, generatePrenatalParticipants, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, labTechFilters, labsResultsTestData, nurseFilters, resolveEncounterStartedToday, resolveUniquePatientsFromFollowUps, splitAcuteIllnessFollowUps)
 
 import AssocList as Dict exposing (Dict)
+import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..))
 import Backend.Entities exposing (..)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
 import Backend.IndividualEncounterParticipant.Utils exposing (isDailyEncounterActive)
@@ -20,7 +21,10 @@ import Backend.Utils exposing (hivManagementEnabled, resolveIndividualParticipan
 import Date exposing (Unit(..))
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate, diffDays)
+import List.Extra
+import Maybe.Extra
 import Measurement.Utils exposing (allVaccineTypesByGender)
+import Pages.AcuteIllness.Participant.Utils exposing (isAcuteIllnessActive)
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, CaseManagementFilter(..), EncounterStartedToday(..), FollowUpDueOption(..), FollowUpPatients, HIVFollowUpItem, ImmunizationFollowUpItem, NutritionFollowUpItem, PrenatalFollowUpItem, TuberculosisFollowUpItem)
 import Pages.Utils
 import RemoteData exposing (WebData)
@@ -166,6 +170,41 @@ generateAcuteIllnessFollowUps limitDate db followUps =
         |> filterDictFollowUpsSetToNotNeeded
 
 
+{-| Acute Illness follow ups of the Tuberculosis pane, where Tuberculosis is
+suspected, and those of the Acute Illness pane.
+-}
+splitAcuteIllnessFollowUps :
+    NominalDate
+    -> ModelIndexedDb
+    -> FollowUpMeasurements
+    ->
+        ( Dict ( IndividualEncounterParticipantId, PersonId ) AcuteIllnessFollowUpItem
+        , Dict ( IndividualEncounterParticipantId, PersonId ) AcuteIllnessFollowUpItem
+        )
+splitAcuteIllnessFollowUps limitDate db followUps =
+    let
+        tuberculosisSuspected followUp =
+            followUp.value.diagnosis == Just DiagnosisTuberculosisSuspect
+
+        -- A newer follow up of the same illness does not replace these, as only
+        -- the newest follow up per illness is generated.
+        suspectedFollowUps =
+            { followUps | acuteIllness = Dict.filter (always tuberculosisSuspected) followUps.acuteIllness }
+
+        -- Recording an outcome closes the follow up on the server only.
+        illnessActive ( participantId, _ ) _ =
+            Dict.get participantId db.individualParticipants
+                |> Maybe.andThen RemoteData.toMaybe
+                |> Maybe.map isAcuteIllnessActive
+                |> Maybe.withDefault True
+    in
+    ( generateAcuteIllnessFollowUps limitDate db suspectedFollowUps
+        |> Dict.filter illnessActive
+    , generateAcuteIllnessFollowUps limitDate db followUps
+        |> Dict.filter (always (tuberculosisSuspected >> not))
+    )
+
+
 generatePrenatalFollowUps :
     NominalDate
     -> ModelIndexedDb
@@ -276,8 +315,7 @@ filterFollowUpsOfChasedChildren : NominalDate -> Site -> ModelIndexedDb -> Dict 
 filterFollowUpsOfChasedChildren currentDate site db =
     Dict.filter
         (\personId _ ->
-            Dict.get personId db.people
-                |> Maybe.andThen RemoteData.toMaybe
+            findLoadedPerson db personId
                 |> Maybe.map (expectImmunizationFollowUp currentDate site)
                 |> Maybe.withDefault True
         )
@@ -521,12 +559,26 @@ fillPersonName keyToPersonIdFunc db =
     Dict.toList
         >> List.filterMap
             (\( k, v ) ->
-                Dict.get (keyToPersonIdFunc k) db.people
-                    |> Maybe.andThen RemoteData.toMaybe
+                findLoadedPerson db (keyToPersonIdFunc k)
                     |> Maybe.map (\person -> ( k, { v | personName = person.name } ))
             )
         >> List.sortBy (Tuple.second >> .personName)
         >> Dict.fromList
+
+
+{-| The person's own record, or else their entry in a loaded village's
+residents, which stays loaded while Case Management asks for it.
+-}
+findLoadedPerson : ModelIndexedDb -> PersonId -> Maybe Person
+findLoadedPerson db personId =
+    Dict.get personId db.people
+        |> Maybe.andThen RemoteData.toMaybe
+        |> Maybe.Extra.orElseLazy
+            (\_ ->
+                Dict.values db.peopleInVillage
+                    |> List.filterMap RemoteData.toMaybe
+                    |> List.Extra.findMap (Dict.get personId)
+            )
 
 
 generateAcuteIllnessEncounters : FollowUpMeasurements -> EverySet AcuteIllnessEncounterId

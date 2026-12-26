@@ -3,11 +3,13 @@ module Pages.Reports.Test exposing (all)
 import App.Types exposing (Language(..), Site(..), SiteFeature(..))
 import AssocList as Dict exposing (Dict)
 import Backend.Components.Model exposing (PersonId)
+import Backend.Model exposing (emptyModelBackend)
 import Backend.Reports.Model
     exposing
         ( AcuteIllnessDiagnosis(..)
         , AcuteIllnessEncounterData
         , AcuteIllnessEncounterType(..)
+        , ChildScorecardEncounterData
         , Gender(..)
         , NutritionData
         , NutritionEncounterData
@@ -27,7 +29,8 @@ import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
-import Pages.Reports.Model exposing (NutritionMetrics, NutritionReportData, PregnancyTrimester(..), emptyNutritionMetrics)
+import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), emptyModel, emptyNutritionMetrics)
+import Pages.Reports.Update exposing (update)
 import Pages.Reports.Utils
     exposing
         ( calculateNutritionReportData
@@ -780,27 +783,43 @@ courseUntil untilDate =
         >> List.filter (Tuple.second >> List.isEmpty >> not)
 
 
-{-| One well-child visit on each day the course gives a dose, up to and
-including the date given, each recording the doses of its own day.
+{-| Each day the course gives a dose, up to and including the date given,
+with the doses of that day, in date order.
 -}
-visitsGiving : List ( VaccineType, List NominalDate ) -> NominalDate -> List WellChildEncounterData
-visitsGiving course untilDate =
+doseDays : List ( VaccineType, List NominalDate ) -> NominalDate -> List ( NominalDate, List ( VaccineType, List NominalDate ) )
+doseDays course untilDate =
     List.concatMap Tuple.second (courseUntil untilDate course)
         |> List.Extra.uniqueBy Date.toRataDie
         |> List.sortWith Date.compare
         |> List.map
             (\date ->
-                course
-                    |> List.filterMap
-                        (\( vaccine, dates ) ->
-                            if List.member date dates then
-                                Just ( vaccine, [ date ] )
+                ( date
+                , List.filterMap
+                    (\( vaccine, dates ) ->
+                        if List.member date dates then
+                            Just ( vaccine, [ date ] )
 
-                            else
-                                Nothing
-                        )
-                    |> spv date
+                        else
+                            Nothing
+                    )
+                    course
+                )
             )
+
+
+{-| One well-child visit on each dose day, recording the doses of its day.
+-}
+wellChildVisitsOn : List ( NominalDate, List ( VaccineType, List NominalDate ) ) -> List WellChildEncounterData
+wellChildVisitsOn =
+    List.map (\( date, doses ) -> spv date doses)
+
+
+{-| One well-child visit on each day the course gives a dose, up to and
+including the date given, each recording the doses of its own day.
+-}
+visitsGiving : List ( VaccineType, List NominalDate ) -> NominalDate -> List WellChildEncounterData
+visitsGiving course =
+    doseDays course >> wellChildVisitsOn
 
 
 {-| The course with the dose of the vaccine on that date left out.
@@ -1093,6 +1112,301 @@ postnatalCareRangeTest =
                 in
                 ( rowOne fromDate, rowOne launchDate )
                     |> Expect.equal ( Just [ "1" ], Just [ "2" ] )
+        ]
+
+
+{-| A Child Scoreboard visit that gave the vaccines on the dates listed. With
+no vaccines its immunisation data is Nothing, as for a visit stored as its
+date alone.
+-}
+scoreboardVisit : NominalDate -> List ( VaccineType, List NominalDate ) -> ChildScorecardEncounterData
+scoreboardVisit date doses =
+    { startDate = date, immunisationData = (spv date doses).immunisationData }
+
+
+{-| One Child Scoreboard visit on each dose day, recording the doses of its day.
+-}
+scoreboardVisitsOn : List ( NominalDate, List ( VaccineType, List NominalDate ) ) -> List ChildScorecardEncounterData
+scoreboardVisitsOn =
+    List.map (\( date, doses ) -> scoreboardVisit date doses)
+
+
+{-| One Child Scoreboard visit on each day the course gives a dose, up to and
+including the date given.
+-}
+scoreboardVisitsGiving : List ( VaccineType, List NominalDate ) -> NominalDate -> List ChildScorecardEncounterData
+scoreboardVisitsGiving course =
+    doseDays course >> scoreboardVisitsOn
+
+
+{-| A child with the well-child visits given, in one participation, and the
+Child Scoreboard visits given, in another.
+-}
+scoreboardChild : PersonId -> NominalDate -> List WellChildEncounterData -> List ChildScorecardEncounterData -> PatientData
+scoreboardChild id birthDate wellChildVisits scoreboardVisits =
+    let
+        patient =
+            childWithSpvs id birthDate wellChildVisits
+    in
+    { patient | childScorecardData = Just [ scoreboardVisits ] }
+
+
+{-| The 6-week day of the child of the issue: 4 March 2026, inside the range.
+-}
+issueChildSixWeeks : NominalDate
+issueChildSixWeeks =
+    Date.add Weeks 6 issueChildBirthDate
+
+
+postnatalCareChildScoreboardTest : Test
+postnatalCareChildScoreboardTest =
+    describe "generatePostnatalCareReportData with doses recorded at Child Scoreboard visits"
+        [ test "A child whose due doses were all recorded at Child Scoreboard visits counts as up to date in rows 2-6" <|
+            \_ ->
+                -- One child in each of rows 2-6 (7 weeks, 11 weeks, 15 weeks,
+                -- 10 months and 19 months at TO). Every dose was given on
+                -- time at a Child Scoreboard visit; the well-child visit
+                -- inside the range gave no vaccine.
+                (List.map bornDaysBeforeTo [ 49, 77, 105 ]
+                    ++ [ Date.fromCalendarDate 2025 May 31, Date.fromCalendarDate 2024 Aug 31 ]
+                )
+                    |> List.indexedMap
+                        (\index birthDate ->
+                            scoreboardChild index birthDate [ visitInRange ] (scoreboardVisitsGiving (fullCourse birthDate) toDate)
+                        )
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal (List.repeat 5 [ "1" ])
+        , test "a child whose doses were all recorded at Child Scoreboard visits counts whatever FROM is, and whichever participation holds each visit" <|
+            \_ ->
+                let
+                    separateParticipations =
+                        emptyPatient 2 thirtyWeeksBirthDate
+
+                    records =
+                        [ -- The child of the issue: birth doses on 21 January,
+                          -- before FROM, 6-week doses on 4 March, both at Child
+                          -- Scoreboard visits. Up to date, 7-11 weeks.
+                          scoreboardChild 1 issueChildBirthDate [ visitInRange ] (scoreboardVisitsGiving (fullCourse issueChildBirthDate) toDate)
+
+                        -- Every dose before FROM, each Child Scoreboard visit
+                        -- in a participation of its own. Up to date, 15 weeks
+                        -- - 10 months.
+                        , { separateParticipations
+                            | wellChildData = Just [ [ visitInRange ] ]
+                            , childScorecardData = Just (List.map List.singleton (scoreboardVisitsGiving (fullCourse thirtyWeeksBirthDate) toDate))
+                          }
+
+                        -- 36-week doses in November 2025, MR 2 due six months
+                        -- later. Up to date, 10-19 months.
+                        , scoreboardChild 3 (bornDaysBeforeTo 380) [ visitInRange ] (scoreboardVisitsGiving (fullCourse (bornDaysBeforeTo 380)) toDate)
+                        ]
+
+                    expected =
+                        [ [ "1" ], [ "0" ], [ "1" ], [ "1" ], [ "0" ] ]
+                in
+                [ upToDateRowsFrom launchDate records
+                , upToDateRowsFrom fromDate records
+                , upToDateRowsFrom midMonth records
+
+                -- The default range, launch date to today, where today is TO.
+                , postnatalCareOn toDate SiteRwanda launchDate records |> List.drop 1
+                ]
+                    |> Expect.equal (List.repeat 4 expected)
+        , test "A child with some doses recorded at Well Child visits and the rest at Child Scoreboard visits counts as up to date when together they are what is due" <|
+            \_ ->
+                let
+                    ( atBirth, atSixWeeks ) =
+                        dosesTo6Weeks issueChildBirthDate
+
+                    -- Every other dose day of a child 30 weeks old at TO
+                    -- went to each programme: birth, 10 and 36 weeks... at
+                    -- Well Child visits, 6 and 14 weeks at Child Scoreboard.
+                    ( evenDays, oddDays ) =
+                        doseDays (fullCourse thirtyWeeksBirthDate) toDate
+                            |> List.indexedMap Tuple.pair
+                            |> List.partition (\( index, _ ) -> modBy 2 index == 0)
+                            |> Tuple.mapBoth (List.map Tuple.second) (List.map Tuple.second)
+                in
+                [ -- The child of the issue: birth doses (BCG, OPV 0) at the
+                  -- Well Child birth visit, 6-week doses (OPV 1 among them)
+                  -- at a Child Scoreboard visit. OPV is split between the
+                  -- two programmes.
+                  scoreboardChild 1 issueChildBirthDate [ spv issueChildBirthDate atBirth, visitInRange ] [ scoreboardVisit issueChildSixWeeks atSixWeeks ]
+
+                -- The other way round: birth doses at a Child Scoreboard
+                -- visit, 6-week doses at the Well Child visit inside the range.
+                , scoreboardChild 2 issueChildBirthDate [ spv issueChildSixWeeks atSixWeeks ] [ scoreboardVisit issueChildBirthDate atBirth ]
+
+                -- Dose days alternating between the two programmes.
+                , scoreboardChild 3 thirtyWeeksBirthDate (wellChildVisitsOn evenDays ++ [ visitInRange ]) (scoreboardVisitsOn oddDays)
+                ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal [ [ "2" ], [ "0" ], [ "1" ], [ "0" ], [ "0" ] ]
+        , test "Burundi: doses recorded at Child Scoreboard visits count too" <|
+            \_ ->
+                let
+                    ( atBirth, atSixWeeks ) =
+                        dosesTo6Weeks issueChildBirthDate
+                in
+                [ scoreboardChild 1 issueChildBirthDate [ visitInRange ] (scoreboardVisitsGiving (fullCourse issueChildBirthDate) toDate)
+                , scoreboardChild 2 issueChildBirthDate [ spv issueChildBirthDate atBirth, visitInRange ] [ scoreboardVisit issueChildSixWeeks atSixWeeks ]
+                ]
+                    |> postnatalCareOn reportDate SiteBurundi fromDate
+                    |> List.drop 1
+                    |> Expect.equal [ [ "2" ], [ "0" ], [ "0" ], [ "0" ], [ "0" ] ]
+        , test "A child still behind once both programmes are counted stays not up to date" <|
+            \_ ->
+                let
+                    ( atBirth, atSixWeeks ) =
+                        dosesTo6Weeks issueChildBirthDate
+
+                    birthDosesOfThirtyWeeks =
+                        courseUntil thirtyWeeksBirthDate (fullCourse thirtyWeeksBirthDate)
+
+                    records =
+                        [ -- Birth doses at a Child Scoreboard visit; the 6-week
+                          -- doses, due on 4 March, were never given.
+                          scoreboardChild 1 issueChildBirthDate [ visitInRange ] [ scoreboardVisit issueChildBirthDate atBirth ]
+
+                        -- Birth doses at Well Child, the 6-week doses but
+                        -- Rotarix 1 at Child Scoreboard.
+                        , scoreboardChild 2
+                            issueChildBirthDate
+                            [ spv issueChildBirthDate atBirth, visitInRange ]
+                            [ scoreboardVisit issueChildSixWeeks (List.filter (Tuple.first >> (/=) VaccineRotarix) atSixWeeks) ]
+
+                        -- Every dose but Rotarix 2 (due at 10 weeks, before
+                        -- FROM) at Child Scoreboard; the birth doses recorded
+                        -- again at Well Child do not fill the gap.
+                        , scoreboardChild 3
+                            thirtyWeeksBirthDate
+                            [ spv thirtyWeeksBirthDate birthDosesOfThirtyWeeks, visitInRange ]
+                            (scoreboardVisitsGiving (withoutDose VaccineRotarix (Date.add Weeks 10 thirtyWeeksBirthDate) (fullCourse thirtyWeeksBirthDate)) toDate)
+
+                        -- Birth doses at Well Child, and a Child Scoreboard
+                        -- visit on the 6-week day that recorded no dose.
+                        , scoreboardChild 4 issueChildBirthDate [ spv issueChildBirthDate atBirth, visitInRange ] [ scoreboardVisit issueChildSixWeeks [] ]
+                        ]
+                in
+                [ upToDateRowsFrom launchDate records
+                , upToDateRowsFrom fromDate records
+                , upToDateRowsFrom midMonth records
+                ]
+                    |> Expect.equal (List.repeat 3 (List.repeat 5 [ "0" ]))
+        , test "A Child Scoreboard dose given after the report's TO date does not count, as for Well Child doses" <|
+            \_ ->
+                let
+                    -- Born 80 days before TO, on 10 January 2026, so 11 weeks
+                    -- 3 days old at TO. Birth and 6-week doses on time; the
+                    -- 10-week doses are due on 21 March and the next at 14
+                    -- weeks, on 18 April, after TO.
+                    birthDate =
+                        bornDaysBeforeTo 80
+
+                    tenWeeks =
+                        Date.add Weeks 10 birthDate
+
+                    lateDate =
+                        Date.fromCalendarDate 2026 Apr 5
+
+                    tenWeekDosesOn date =
+                        fullCourse birthDate
+                            |> List.filterMap
+                                (\( vaccine, dates ) ->
+                                    if List.member tenWeeks dates then
+                                        Just ( vaccine, [ date ] )
+
+                                    else
+                                        Nothing
+                                )
+
+                    toSixWeeks =
+                        scoreboardVisitsGiving (fullCourse birthDate) (Date.add Weeks 6 birthDate)
+
+                    records =
+                        [ -- The 10-week doses given late, on 5 April, at a
+                          -- Child Scoreboard visit after TO: behind at TO.
+                          scoreboardChild 1 birthDate [ spv (Date.fromCalendarDate 2026 Mar 10) [] ] (toSixWeeks ++ [ scoreboardVisit lateDate (tenWeekDosesOn lateDate) ])
+
+                        -- The same child given the 10-week doses on time, at
+                        -- a Child Scoreboard visit on 21 March: up to date.
+                        , scoreboardChild 2 birthDate [ spv (Date.fromCalendarDate 2026 Mar 10) [] ] (toSixWeeks ++ [ scoreboardVisit tenWeeks (tenWeekDosesOn tenWeeks) ])
+                        ]
+                in
+                [ upToDateRowsFrom launchDate records
+                , upToDateRowsFrom fromDate records
+                ]
+                    |> Expect.equal (List.repeat 2 [ [ "0" ], [ "1" ], [ "0" ], [ "0" ], [ "0" ] ])
+        , test "a Child Scoreboard dose given on TO counts" <|
+            \_ ->
+                -- Born 70 days before TO: the 10-week doses fall due on TO
+                -- and are given that day at a Child Scoreboard visit.
+                [ scoreboardChild 1 (bornDaysBeforeTo 70) [ visitInRange ] (scoreboardVisitsGiving (fullCourse (bornDaysBeforeTo 70)) toDate) ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal [ [ "1" ], [ "0" ], [ "0" ], [ "0" ], [ "0" ] ]
+        , test "doses given by TO but recorded at a Child Scoreboard visit after TO count, as for Well Child doses" <|
+            \_ ->
+                -- The whole history up to TO is entered at one Child
+                -- Scoreboard visit on 5 April.
+                [ scoreboardChild 1
+                    thirtyWeeksBirthDate
+                    [ visitInRange ]
+                    [ scoreboardVisit (Date.fromCalendarDate 2026 Apr 5) (courseUntil toDate (fullCourse thirtyWeeksBirthDate)) ]
+                ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal [ [ "0" ], [ "0" ], [ "1" ], [ "0" ], [ "0" ] ]
+        , test "Which children appear in rows 2-6 does not change: a child needs a Well Child visit in the range, as today" <|
+            \_ ->
+                let
+                    -- Every dose of the course on time at Child Scoreboard
+                    -- visits, and a Child Scoreboard visit inside the range.
+                    scoreboardVisits =
+                        scoreboardVisitsGiving (fullCourse thirtyWeeksBirthDate) toDate ++ [ scoreboardVisit (Date.fromCalendarDate 2026 Mar 20) [] ]
+
+                    withWellChildData id wellChildData =
+                        let
+                            patient =
+                                emptyPatient id thirtyWeeksBirthDate
+                        in
+                        { patient | wellChildData = wellChildData, childScorecardData = Just [ scoreboardVisits ] }
+                in
+                [ -- No well-child data at all, as Nothing, as an empty list
+                  -- of participations, and as a participation with no visits.
+                  withWellChildData 1 Nothing
+                , withWellChildData 2 (Just [])
+                , withWellChildData 3 (Just [ [] ])
+
+                -- A well-child visit before FROM only, and one after TO only.
+                , withWellChildData 4 (Just [ [ spv (Date.fromCalendarDate 2026 Feb 20) [] ] ])
+                , withWellChildData 5 (Just [ [ spv (Date.fromCalendarDate 2026 Apr 5) [] ] ])
+                ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal (List.repeat 5 [ "0" ])
+        , test "Row 1 (visit within 24 hours of birth) does not change" <|
+            \_ ->
+                let
+                    birthDate =
+                        dayOf2026 Mar 5
+
+                    seenOnBirthDayAtScoreboard id wellChildVisits =
+                        scoreboardChild id birthDate wellChildVisits [ scoreboardVisit birthDate [ ( VaccineBCG, [ birthDate ] ) ] ]
+
+                    noWellChild =
+                        emptyPatient 3 birthDate
+                in
+                [ -- Seen at Child Scoreboard on the day of birth, first
+                  -- Well Child visit five days later: not counted.
+                  seenOnBirthDayAtScoreboard 1 [ spv (dayOf2026 Mar 10) [] ]
+
+                -- Seen at Child Scoreboard on the day of birth, first Well
+                -- Child visit the next day: counted, by that visit.
+                , seenOnBirthDayAtScoreboard 2 [ spv (dayOf2026 Mar 6) [] ]
+
+                -- Seen at Child Scoreboard on the day of birth only.
+                , { noWellChild | childScorecardData = Just [ [ scoreboardVisit birthDate [] ] ] }
+                ]
+                    |> newbornsRowIn SiteRwanda [ march, ( launchDate, dayOf2026 Mar 31 ) ]
+                    |> Expect.equal [ "1", "1" ]
         ]
 
 
@@ -1782,6 +2096,48 @@ postnatalCareFirstVisitTest =
         ]
 
 
+{-| The start date is picked in a calendar that sends every day tapped and stays
+open until Save, which closes it. The end date was chosen as March 31.
+-}
+startDateTest : Test
+startDateTest =
+    let
+        endDate =
+            Date.fromCalendarDate 2026 Mar 31
+
+        endDateAfter msgs =
+            List.foldl (\msg model -> (update allTime emptyModelBackend msg model).model)
+                { emptyModel | startDate = Just (Date.fromCalendarDate 2026 Mar 1), limitDate = Just endDate }
+                msgs
+                |> .limitDate
+
+        saved =
+            SetStartDateSelectorState Nothing
+    in
+    describe "changing the start date of a Statistical Queries report"
+        [ test "a start date after the end date clears the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Apr 1), saved ]
+                    |> Expect.equal Nothing
+        , test "a start date on the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate endDate, saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a start date before the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Feb 1), saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a later day tapped and then corrected before Save keeps the end date" <|
+            \_ ->
+                endDateAfter
+                    [ SetStartDate (Date.fromCalendarDate 2026 Apr 1)
+                    , SetStartDate (Date.fromCalendarDate 2026 Mar 15)
+                    , saved
+                    ]
+                    |> Expect.equal (Just endDate)
+        ]
+
+
 all : Test
 all =
     describe "Pages.Reports"
@@ -1795,13 +2151,15 @@ all =
         , demographicsEncountersTest
         , demographicsPatientsTest
         , incidenceTest
-        , peripartumTest
         , periodWindowsTest
+        , peripartumTest
+        , postnatalCareChildScoreboardTest
         , postnatalCareFirstVisitTest
         , postnatalCareLaterEntryTest
         , postnatalCareRangeTest
         , postnatalCareTest
         , prevalenceTest
+        , startDateTest
         , trimesterTest
         , underSixGateTest
         ]

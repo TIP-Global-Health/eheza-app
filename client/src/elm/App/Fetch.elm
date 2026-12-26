@@ -53,6 +53,7 @@ import Pages.PatientRecord.Fetch
 import Pages.People.Fetch
 import Pages.Person.Fetch
 import Pages.PinCode.Fetch
+import Pages.PinCode.Utils exposing (loginScreenShown)
 import Pages.Prenatal.Activity.Fetch
 import Pages.Prenatal.DemographicsReport.Fetch
 import Pages.Prenatal.Encounter.Fetch
@@ -99,6 +100,13 @@ fetch model =
         -- Do not fetch anything, until service worker is active.
         []
 
+    else if
+        loginScreenShown model.activePage
+            (Maybe.map (.nurse >> Tuple.second) (getLoggedInModel model))
+            ( model.healthCenterId, model.villageId )
+    then
+        List.map MsgIndexedDb Pages.PinCode.Fetch.fetch
+
     else
         let
             currentDate =
@@ -109,10 +117,8 @@ fetch model =
                 List.map MsgIndexedDb Pages.Device.Fetch.fetch
 
             PinCodePage ->
-                getLoggedInData model
-                    |> Maybe.map (Tuple.second >> .nurse >> Tuple.first)
-                    |> Pages.PinCode.Fetch.fetch
-                    |> List.map MsgIndexedDb
+                -- Always the login screen, for which we fetch above.
+                []
 
             PageNotFound _ ->
                 []
@@ -159,7 +165,14 @@ fetch model =
                     |> List.map MsgIndexedDb
 
             UserPage (CreatePersonPage relatedId initiator) ->
+                let
+                    nationalIdCheck =
+                        getLoggedInModel model
+                            |> Maybe.map (.createPersonPage >> .form >> Pages.Person.Fetch.fetchNationalIdCheck model.syncManager.syncInfoGeneral.site)
+                            |> Maybe.withDefault []
+                in
                 Pages.Person.Fetch.fetchForCreateOrEdit relatedId initiator model.indexedDb
+                    ++ nationalIdCheck
                     |> List.map MsgIndexedDb
 
             UserPage (EditPersonPage relatedId) ->
@@ -324,8 +337,8 @@ fetch model =
                 Pages.Prenatal.RecurrentActivity.Fetch.fetch encounterId model.indexedDb
                     |> List.map MsgIndexedDb
 
-            UserPage (PrenatalLabsHistoryPage _ labEncounterId _) ->
-                Pages.Prenatal.RecurrentActivity.Fetch.fetch labEncounterId model.indexedDb
+            UserPage (PrenatalLabsHistoryPage originEncounterId labEncounterId _) ->
+                Pages.Prenatal.RecurrentActivity.Fetch.fetchForLabsHistory originEncounterId labEncounterId model.indexedDb
                     |> List.map MsgIndexedDb
 
             UserPage IndividualEncounterTypesPage ->
@@ -333,7 +346,7 @@ fetch model =
                     |> List.map MsgIndexedDb
 
             UserPage GroupEncounterTypesPage ->
-                Pages.GroupEncounterTypes.Fetch.fetch
+                Pages.GroupEncounterTypes.Fetch.fetch model.villageId model.indexedDb
                     |> List.map MsgIndexedDb
 
             UserPage FamilyEncounterTypesPage ->

@@ -1,11 +1,33 @@
 module TestFixtures exposing
-    ( emptyAcuteIllnessMeasurements
+    ( ChildWeight
+    , NutritionAssessmentVisit
+    , RewritesOutcome
+    , WeightPlace(..)
+    , afterFiveMinutesOn
+    , afterReloadOn
+    , childWeight
+    , dbWithChildWeights
+    , emptyAcuteIllnessMeasurements
+    , emptyHIVMeasurements
+    , emptyNutritionAssessmentVisit
+    , emptyNutritionMeasurements
     , emptyTuberculosisMeasurements
     , emptyWellChildMeasurements
     , expectDoseInHistory
     , expectSaveEnabled
     , expectYesAnswerSends
+    , followUpRecordId
+    , followUpRewritten
     , labsEntry
+    , linearWeightForAgeZScores
+    , nurseWith
+    , outsideCareMembers
+    , rewritesOutcome
+    , sameListMembers
+    , sameOutsideCare
+    , signsRecordId
+    , signsRewritten
+    , storedAssessment
     , testChild
     , testParticipant
     , testPerson
@@ -13,40 +35,65 @@ module TestFixtures exposing
     , urineGlucoseValue
     , vaccinationQuestionPrevious
     , vaccinationQuestionToday
+    , visitFollowUpValue
+    , visitSignsValue
     , vitalsValueWith
     , wrapMeasurement
+    , wrapMeasurementWithId
     )
 
 {-| Fixtures shared by the unit-test modules (the `*/Test.elm` files).
 -}
 
-import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType)
+import AssocList as Dict exposing (Dict)
+import Backend.Entities exposing (PersonId)
+import Backend.Fetch
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType(..))
 import Backend.Measurement.Model
     exposing
         ( AcuteIllnessMeasurements
+        , ChildNutritionSign
+        , FollowUpOption(..)
         , Gender(..)
         , GlucoseValue
+        , HIVMeasurements
         , LaboratoryTest
         , LabsResultsValue
         , Measurement
+        , NutritionAssessment(..)
+        , NutritionAssessmentRewrites
+        , NutritionFollowUpValue
+        , NutritionMeasurements
+        , NutritionValue
+        , OutsideCareValue
         , TestExecutionNote(..)
         , TuberculosisMeasurements
         , UrineDipstickTestValue
         , VitalsValue
+        , WeightInKg(..)
         , WellChildMeasurements
+        , emptyChildMeasurementList
         )
+import Backend.Measurement.Utils exposing (nutritionAssessmentToString, nutritionSignToString)
+import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
+import Backend.Nurse.Model exposing (Nurse, Role)
+import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..), emptyNutritionEncounter)
 import Backend.Person.Model exposing (Person)
+import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
 import Date
-import EverySet
+import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (Html, div)
-import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
+import RemoteData
+import Restful.Endpoint exposing (EntityUuid, fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..), SyncInfoStatus(..))
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, containing, tag, text)
 import Time
+import Utils.AllDict as AllDict
+import ZScore.Model exposing (Days(..), Kilograms(..), Months(..))
 
 
 {-| An adult person. Everything except birthDate/gender is defaulted/empty.
@@ -114,6 +161,30 @@ testParticipant startDate encounterType =
     }
 
 
+{-| A minimal nurse carrying the given health-center and village assignments and
+roles; the resilience fields are irrelevant to which location the nurse may use.
+-}
+nurseWith : List String -> List String -> List Role -> Nurse
+nurseWith healthCenterIds villageIds roles =
+    { name = "Test Nurse"
+    , healthCenters = EverySet.fromList (List.map toEntityUuid healthCenterIds)
+    , villages = EverySet.fromList (List.map toEntityUuid villageIds)
+    , roles = EverySet.fromList roles
+    , email = Nothing
+    , pinCode = "1234"
+    , resilienceProgramEnabled = False
+    , resilienceProgramStartDate = Nothing
+    , resilienceRole = Nothing
+    , resilienceBirthDate = Nothing
+    , resilienceGender = Nothing
+    , resilienceEducationLevel = Nothing
+    , resilienceUbudehe = Nothing
+    , resilienceMaritalStatus = Nothing
+    , resilienceNextReminder = Nothing
+    , resilienceMessages = Dict.empty
+    }
+
+
 {-| Wrap a measurement `value` into the full `Measurement` record shape that
 the per-encounter measurement collections require, paired with a dummy entity
 id and the given `dateMeasured`.
@@ -123,9 +194,17 @@ unifies with each concrete measurements field type.
 
 -}
 wrapMeasurement : NominalDate -> value -> Maybe ( EntityUuid id, Measurement encounter value )
-wrapMeasurement dateMeasured value =
+wrapMeasurement =
+    wrapMeasurementWithId "dummy-id"
+
+
+{-| `wrapMeasurement` with the entity id given, for tests that must tell two
+saved records apart (for example the nutrition signs and the follow-up).
+-}
+wrapMeasurementWithId : String -> NominalDate -> value -> Maybe ( EntityUuid id, Measurement encounter value )
+wrapMeasurementWithId id dateMeasured value =
     Just
-        ( toEntityUuid "dummy-id"
+        ( toEntityUuid id
         , { dateMeasured = dateMeasured
           , nurse = Nothing
           , healthCenter = Nothing
@@ -174,6 +253,167 @@ urineGlucoseValue glucose =
     }
 
 
+emptyNutritionMeasurements : NutritionMeasurements
+emptyNutritionMeasurements =
+    { muac = Nothing
+    , height = Nothing
+    , nutrition = Nothing
+    , photo = Nothing
+    , weight = Nothing
+    , sendToHC = Nothing
+    , healthEducation = Nothing
+    , contributingFactors = Nothing
+    , followUp = Nothing
+    , ncda = Nothing
+    }
+
+
+{-| The nutrition measurements of one visit, in the same words for Nutrition
+(individual), a group session and Well Child. Each program's tests turn it
+into that program's measurements.
+
+`signs` holds the nutrition signs together with the assessment stored with
+them. `followUp` holds the assessment stored on the follow-up; `Nothing` means
+there is no follow-up yet. `headCircumference` is used by Well Child only, and
+`height` is not mandatory in a group session.
+
+-}
+type alias NutritionAssessmentVisit =
+    { height : Maybe Float
+    , headCircumference : Maybe Float
+    , muac : Maybe Float
+    , signs : Maybe ( List ChildNutritionSign, List NutritionAssessment )
+    , weight : Maybe Float
+    , followUp : Maybe (List NutritionAssessment)
+    }
+
+
+emptyNutritionAssessmentVisit : NutritionAssessmentVisit
+emptyNutritionAssessmentVisit =
+    { height = Nothing
+    , headCircumference = Nothing
+    , muac = Nothing
+    , signs = Nothing
+    , weight = Nothing
+    , followUp = Nothing
+    }
+
+
+{-| The id a visit's nutrition signs record is saved under.
+-}
+signsRecordId : String
+signsRecordId =
+    "nutrition"
+
+
+{-| The id a visit's follow-up record is saved under.
+-}
+followUpRecordId : String
+followUpRecordId =
+    "follow-up"
+
+
+{-| The nutrition signs record of a visit: the signs, and the assessment
+stored with them.
+-}
+visitSignsValue : ( List ChildNutritionSign, List NutritionAssessment ) -> NutritionValue
+visitSignsValue ( signs, stored ) =
+    { signs = EverySet.fromList signs
+    , assesment = EverySet.fromList stored
+    }
+
+
+{-| The follow-up record of a visit, follow up in one week, with the given
+assessment stored on it.
+-}
+visitFollowUpValue : List NutritionAssessment -> NutritionFollowUpValue
+visitFollowUpValue stored =
+    { options = EverySet.singleton OneWeek
+    , resolutionDate = Nothing
+    , assesment = EverySet.fromList stored
+    }
+
+
+{-| The expected rewrite of the record stored with the signs: the same
+record, the same signs, storing the given assessment (as `storedAssessment`
+gives it).
+-}
+signsRewritten : List ChildNutritionSign -> List String -> Maybe { id : String, signs : List String, assessment : List String }
+signsRewritten signs assessment =
+    Just
+        { id = signsRecordId
+        , signs = List.map nutritionSignToString signs |> List.sort
+        , assessment = assessment
+        }
+
+
+{-| The expected rewrite of the follow-up: the same record, the same option,
+storing the given assessment.
+-}
+followUpRewritten : List String -> Maybe { id : String, options : List FollowUpOption, assessment : List String }
+followUpRewritten assessment =
+    Just
+        { id = followUpRecordId
+        , options = [ OneWeek ]
+        , assessment = assessment
+        }
+
+
+{-| An assessment as the server keeps it: the names only, sorted, so
+`AssesmentMalnutritionSigns [ Edema ]` is "malnutrition-signs". An empty set
+and `NoNutritionAssessment` both read as "none", the stored shape that means
+"no assessment".
+-}
+storedAssessment : EverySet NutritionAssessment -> List String
+storedAssessment assessment =
+    if EverySet.isEmpty assessment then
+        [ nutritionAssessmentToString NoNutritionAssessment ]
+
+    else
+        EverySet.toList assessment
+            |> List.map nutritionAssessmentToString
+            |> List.sort
+
+
+{-| What `nutritionAssessmentRewrites` returned, in a shape that compares the
+same for all three programs: entity ids as strings, assessments as the
+server keeps them (`storedAssessment`), signs sorted. The popup keeps the full
+assessment, signs included, sorted by name.
+-}
+type alias RewritesOutcome =
+    { popup : List NutritionAssessment
+    , nutrition : Maybe { id : String, signs : List String, assessment : List String }
+    , followUp : Maybe { id : String, options : List FollowUpOption, assessment : List String }
+    }
+
+
+rewritesOutcome : Maybe (NutritionAssessmentRewrites (EntityUuid a) (EntityUuid b)) -> Maybe RewritesOutcome
+rewritesOutcome =
+    Maybe.map
+        (\rewrites ->
+            { popup = List.sortBy nutritionAssessmentToString rewrites.assessment
+            , nutrition =
+                Maybe.map
+                    (\( id, value ) ->
+                        { id = fromEntityUuid id
+                        , signs = EverySet.toList value.signs |> List.map nutritionSignToString |> List.sort
+                        , assessment = storedAssessment value.assesment
+                        }
+                    )
+                    rewrites.nutrition
+            , followUp =
+                Maybe.map
+                    (\( id, value ) ->
+                        { id = fromEntityUuid id
+                        , options = EverySet.toList value.options
+                        , assessment = storedAssessment value.assesment
+                        }
+                    )
+                    rewrites.followUp
+            }
+        )
+
+
 emptyAcuteIllnessMeasurements : AcuteIllnessMeasurements
 emptyAcuteIllnessMeasurements =
     { symptomsGeneral = Nothing
@@ -199,6 +439,18 @@ emptyAcuteIllnessMeasurements =
     , coreExam = Nothing
     , covidTesting = Nothing
     , contactsTracing = Nothing
+    }
+
+
+emptyHIVMeasurements : HIVMeasurements
+emptyHIVMeasurements =
+    { diagnostics = Nothing
+    , followUp = Nothing
+    , healthEducation = Nothing
+    , medication = Nothing
+    , referral = Nothing
+    , symptomReview = Nothing
+    , treatmentReview = Nothing
     }
 
 
@@ -348,3 +600,410 @@ expectYesAnswerSends questionIndex msg inputs =
         |> Query.first
         |> Event.simulate Event.click
         |> Event.expect msg
+
+
+{-| The members of one set in a stored Outside Care record. A missing record or
+set gives an empty list.
+-}
+outsideCareMembers : (OutsideCareValue diagnosis -> Maybe (EverySet a)) -> Maybe (OutsideCareValue diagnosis) -> List a
+outsideCareMembers get =
+    Maybe.andThen get >> Maybe.map EverySet.toList >> Maybe.withDefault []
+
+
+sameListMembers : List a -> List a -> Bool
+sameListMembers xs ys =
+    List.all (\x -> List.member x ys) xs && List.all (\y -> List.member y xs) ys
+
+
+{-| Whether two records hold the same answers, in any order. A missing set
+counts as an empty one.
+-}
+sameOutsideCare : Maybe (OutsideCareValue diagnosis) -> Maybe (OutsideCareValue diagnosis) -> Bool
+sameOutsideCare first second =
+    let
+        same get =
+            sameListMembers (outsideCareMembers get first) (outsideCareMembers get second)
+    in
+    ((first == Nothing) == (second == Nothing))
+        && same (.signs >> Just)
+        && same .diagnoses
+        && same .medications
+
+
+{-| The device's memory after a page stayed open for more than five minutes.
+
+Each page asks for its data with fetch messages. A message no page has asked
+for in five minutes goes to `Backend.Fetch.forget`. So every message of the
+pages left earlier that the open page does not ask for itself is forgotten.
+On its next rounds the app loads again, from the device, whatever the open
+page asks for and memory no longer has.
+
+`store` is everything on the device, and also what memory held before the
+five minutes, when every page had been shown.
+
+-}
+afterFiveMinutesOn : (ModelIndexedDb -> List MsgIndexedDb) -> List MsgIndexedDb -> ModelIndexedDb -> ModelIndexedDb
+afterFiveMinutesOn openPage leftPagesMsgs store =
+    let
+        stillWanted =
+            openPage store
+    in
+    List.filter (\msg -> not (List.member msg stillWanted)) leftPagesMsgs
+        |> List.foldl Backend.Fetch.forget store
+        |> loadWantedFrom store openPage fetchRounds
+
+
+{-| The device's memory after the app reloads on a page: memory starts
+empty, and only what that page asks for is loaded, round after round, until
+it asks for nothing more.
+-}
+afterReloadOn : (ModelIndexedDb -> List MsgIndexedDb) -> ModelIndexedDb -> ModelIndexedDb
+afterReloadOn openPage store =
+    loadWantedFrom store openPage fetchRounds emptyModelIndexedDb
+
+
+{-| Enough rounds for a page whose messages depend on data the previous
+round loaded (an encounter, then its participant, then the person).
+-}
+fetchRounds : Int
+fetchRounds =
+    10
+
+
+loadWantedFrom : ModelIndexedDb -> (ModelIndexedDb -> List MsgIndexedDb) -> Int -> ModelIndexedDb -> ModelIndexedDb
+loadWantedFrom store openPage rounds model =
+    let
+        toLoad =
+            openPage model
+                |> List.filter (Backend.Fetch.shouldFetch (Time.millisToPosix 0) model)
+    in
+    if rounds <= 0 || List.isEmpty toLoad then
+        model
+
+    else
+        List.foldl (loadFrom store) model toLoad
+            |> loadWantedFrom store openPage (rounds - 1)
+
+
+{-| What answering a fetch message puts in memory, taken from the device's
+`store`. Each branch writes the same part of memory as the app's handler of
+that message. A message not listed here loads nothing.
+-}
+loadFrom : ModelIndexedDb -> MsgIndexedDb -> ModelIndexedDb -> ModelIndexedDb
+loadFrom store msg model =
+    case msg of
+        FetchAcuteIllnessEncounter id ->
+            { model | acuteIllnessEncounters = copyEntries [ id ] store.acuteIllnessEncounters model.acuteIllnessEncounters }
+
+        FetchAcuteIllnessEncounters ids ->
+            { model | acuteIllnessEncounters = copyEntries ids store.acuteIllnessEncounters model.acuteIllnessEncounters }
+
+        FetchAcuteIllnessEncountersForParticipant id ->
+            { model | acuteIllnessEncountersByParticipant = copyEntries [ id ] store.acuteIllnessEncountersByParticipant model.acuteIllnessEncountersByParticipant }
+
+        FetchAcuteIllnessEncountersForParticipants ids ->
+            { model | acuteIllnessEncountersByParticipant = copyEntries ids store.acuteIllnessEncountersByParticipant model.acuteIllnessEncountersByParticipant }
+
+        FetchAcuteIllnessMeasurements id ->
+            { model | acuteIllnessMeasurements = copyEntries [ id ] store.acuteIllnessMeasurements model.acuteIllnessMeasurements }
+
+        FetchClinics ->
+            { model | clinics = store.clinics }
+
+        FetchFollowUpMeasurements id ->
+            { model | followUpMeasurements = copyEntries [ id ] store.followUpMeasurements model.followUpMeasurements }
+
+        FetchFollowUpParticipants ids ->
+            { model | people = copyEntries ids store.people model.people }
+
+        FetchHealthCenters ->
+            { model | healthCenters = store.healthCenters }
+
+        FetchHIVEncounter id ->
+            { model | hivEncounters = copyEntries [ id ] store.hivEncounters model.hivEncounters }
+
+        FetchHIVEncounters ids ->
+            { model | hivEncounters = copyEntries ids store.hivEncounters model.hivEncounters }
+
+        FetchHIVEncountersForParticipant id ->
+            { model | hivEncountersByParticipant = copyEntries [ id ] store.hivEncountersByParticipant model.hivEncountersByParticipant }
+
+        FetchHIVEncountersForParticipants ids ->
+            { model | hivEncountersByParticipant = copyEntries ids store.hivEncountersByParticipant model.hivEncountersByParticipant }
+
+        FetchHomeVisitEncountersForParticipant id ->
+            { model | homeVisitEncountersByParticipant = copyEntries [ id ] store.homeVisitEncountersByParticipant model.homeVisitEncountersByParticipant }
+
+        FetchHomeVisitEncountersForParticipants ids ->
+            { model | homeVisitEncountersByParticipant = copyEntries ids store.homeVisitEncountersByParticipant model.homeVisitEncountersByParticipant }
+
+        FetchIndividualEncounterParticipant id ->
+            { model | individualParticipants = copyEntries [ id ] store.individualParticipants model.individualParticipants }
+
+        FetchIndividualEncounterParticipants ids ->
+            { model | individualParticipants = copyEntries ids store.individualParticipants model.individualParticipants }
+
+        FetchIndividualEncounterParticipantsForPeople ids ->
+            { model | individualParticipantsByPerson = copyEntries ids store.individualParticipantsByPerson model.individualParticipantsByPerson }
+
+        FetchIndividualEncounterParticipantsForPerson id ->
+            { model | individualParticipantsByPerson = copyEntries [ id ] store.individualParticipantsByPerson model.individualParticipantsByPerson }
+
+        FetchPeople ids ->
+            { model | people = copyEntries ids store.people model.people }
+
+        FetchPeopleInVillage id ->
+            let
+                -- The residents' records are stored as people too.
+                residents =
+                    Dict.get id store.peopleInVillage
+                        |> Maybe.andThen RemoteData.toMaybe
+                        |> Maybe.map Dict.keys
+                        |> Maybe.withDefault []
+            in
+            { model
+                | peopleInVillage = copyEntries [ id ] store.peopleInVillage model.peopleInVillage
+                , people = copyEntries residents store.people model.people
+            }
+
+        FetchPerson id ->
+            { model | people = copyEntries [ id ] store.people model.people }
+
+        FetchPrenatalEncounter id ->
+            { model | prenatalEncounters = copyEntries [ id ] store.prenatalEncounters model.prenatalEncounters }
+
+        FetchPrenatalEncounters ids ->
+            { model | prenatalEncounters = copyEntries ids store.prenatalEncounters model.prenatalEncounters }
+
+        FetchPrenatalEncountersForParticipant id ->
+            { model | prenatalEncountersByParticipant = copyEntries [ id ] store.prenatalEncountersByParticipant model.prenatalEncountersByParticipant }
+
+        FetchPrenatalEncountersForParticipants ids ->
+            { model | prenatalEncountersByParticipant = copyEntries ids store.prenatalEncountersByParticipant model.prenatalEncountersByParticipant }
+
+        FetchPrenatalMeasurements id ->
+            { model | prenatalMeasurements = copyEntries [ id ] store.prenatalMeasurements model.prenatalMeasurements }
+
+        FetchRelationshipsForPerson id ->
+            { model | relationshipsByPerson = copyEntries [ id ] store.relationshipsByPerson model.relationshipsByPerson }
+
+        FetchSession id ->
+            { model | sessions = copyEntries [ id ] store.sessions model.sessions }
+
+        FetchSessionsByClinic id ->
+            { model | sessionsByClinic = copyEntries [ id ] store.sessionsByClinic model.sessionsByClinic }
+
+        FetchTuberculosisEncounter id ->
+            { model | tuberculosisEncounters = copyEntries [ id ] store.tuberculosisEncounters model.tuberculosisEncounters }
+
+        FetchTuberculosisEncounters ids ->
+            { model | tuberculosisEncounters = copyEntries ids store.tuberculosisEncounters model.tuberculosisEncounters }
+
+        FetchTuberculosisEncountersForParticipant id ->
+            { model | tuberculosisEncountersByParticipant = copyEntries [ id ] store.tuberculosisEncountersByParticipant model.tuberculosisEncountersByParticipant }
+
+        FetchTuberculosisEncountersForParticipants ids ->
+            { model | tuberculosisEncountersByParticipant = copyEntries ids store.tuberculosisEncountersByParticipant model.tuberculosisEncountersByParticipant }
+
+        FetchVillages ->
+            { model | villages = store.villages }
+
+        FetchWellChildEncounter id ->
+            { model | wellChildEncounters = copyEntries [ id ] store.wellChildEncounters model.wellChildEncounters }
+
+        FetchWellChildEncountersForParticipant id ->
+            { model | wellChildEncountersByParticipant = copyEntries [ id ] store.wellChildEncountersByParticipant model.wellChildEncountersByParticipant }
+
+        FetchWellChildEncountersForParticipants ids ->
+            { model | wellChildEncountersByParticipant = copyEntries ids store.wellChildEncountersByParticipant model.wellChildEncountersByParticipant }
+
+        FetchWellChildMeasurements id ->
+            { model | wellChildMeasurements = copyEntries [ id ] store.wellChildMeasurements model.wellChildMeasurements }
+
+        _ ->
+            model
+
+
+{-| Copy the entries of the given keys that `from` has into `into`.
+-}
+copyEntries : List k -> Dict k v -> Dict k v -> Dict k v
+copyEntries keys from into =
+    List.foldl
+        (\key accum ->
+            Dict.get key from
+                |> Maybe.map (\value -> Dict.insert key value accum)
+                |> Maybe.withDefault accum
+        )
+        into
+        keys
+
+
+{-| Where one of a child's weights was taken.
+-}
+type WeightPlace
+    = GroupSessionWeight
+    | NutritionEncounterWeight
+    | WellChildEncounterWeight
+
+
+{-| One weight in a child's history. `visit` names the encounter, or the
+group session, it was taken at, and must be unique. `visitDate` is the day of
+that visit (the encounter's start date), and `savedOn` the day the weight was
+saved: the same day, unless the weight was edited later.
+-}
+type alias ChildWeight =
+    { place : WeightPlace
+    , visit : String
+    , visitDate : NominalDate
+    , savedOn : NominalDate
+    , kilograms : Float
+    }
+
+
+{-| A weight saved on the day of its visit.
+-}
+childWeight : WeightPlace -> String -> NominalDate -> Float -> ChildWeight
+childWeight place visit visitDate kilograms =
+    { place = place
+    , visit = visit
+    , visitDate = visitDate
+    , savedOn = visitDate
+    , kilograms = kilograms
+    }
+
+
+{-| A `ModelIndexedDb` holding the child, with one Nutrition participant and
+one Well Child participant, and every weight in `weights` stored the way the
+app stores it: individual weights on their own encounter (named by `visit`),
+group weights in the child's group measurements.
+-}
+dbWithChildWeights : PersonId -> Person -> List ChildWeight -> ModelIndexedDb
+dbWithChildWeights childId child weights =
+    let
+        nutritionParticipantId =
+            toEntityUuid "nutrition-participant"
+
+        wellChildParticipantId =
+            toEntityUuid "well-child-participant"
+
+        participantStartDate =
+            Maybe.withDefault (Date.fromCalendarDate 2000 Time.Jan 1) child.birthDate
+
+        participant encounterType =
+            let
+                emptyParticipant =
+                    testParticipant participantStartDate encounterType
+            in
+            { emptyParticipant | person = childId }
+
+        participants =
+            [ ( nutritionParticipantId, participant NutritionEncounter )
+            , ( wellChildParticipantId, participant WellChildEncounter )
+            ]
+
+        weightsAt place =
+            List.filter (.place >> (==) place) weights
+
+        nutritionWeights =
+            weightsAt NutritionEncounterWeight
+
+        wellChildWeights =
+            weightsAt WellChildEncounterWeight
+
+        groupWeights =
+            weightsAt GroupSessionWeight
+
+        nutritionEncounters =
+            List.map
+                (\weight ->
+                    ( toEntityUuid weight.visit
+                    , emptyNutritionEncounter nutritionParticipantId weight.visitDate NutritionEncounterNurse Nothing
+                    )
+                )
+                nutritionWeights
+
+        wellChildEncounters =
+            List.map
+                (\weight ->
+                    ( toEntityUuid weight.visit
+                    , emptyWellChildEncounter wellChildParticipantId weight.visitDate PediatricCare Nothing
+                    )
+                )
+                wellChildWeights
+
+        measurementsOf weightsList withWeight =
+            weightsList
+                |> List.map
+                    (\weight ->
+                        ( toEntityUuid weight.visit
+                        , RemoteData.Success (withWeight (childWeightMeasurement childId weight))
+                        )
+                    )
+                |> Dict.fromList
+
+        successes =
+            List.map (Tuple.mapSecond RemoteData.Success) >> Dict.fromList
+    in
+    { emptyModelIndexedDb
+        | people = Dict.singleton childId (RemoteData.Success child)
+        , individualParticipantsByPerson = Dict.singleton childId (RemoteData.Success (Dict.fromList participants))
+        , individualParticipants = successes participants
+        , nutritionEncounters = successes nutritionEncounters
+        , nutritionEncountersByParticipant =
+            Dict.singleton nutritionParticipantId (RemoteData.Success (Dict.fromList nutritionEncounters))
+        , nutritionMeasurements =
+            measurementsOf nutritionWeights (\weight -> { emptyNutritionMeasurements | weight = Just weight })
+        , wellChildEncounters = successes wellChildEncounters
+        , wellChildEncountersByParticipant =
+            Dict.singleton wellChildParticipantId (RemoteData.Success (Dict.fromList wellChildEncounters))
+        , wellChildMeasurements =
+            measurementsOf wellChildWeights (\weight -> { emptyWellChildMeasurements | weight = Just weight })
+        , childMeasurements =
+            Dict.singleton childId
+                (RemoteData.Success
+                    { emptyChildMeasurementList
+                        | weights =
+                            groupWeights
+                                |> List.map (childWeightMeasurement childId)
+                                |> Dict.fromList
+                    }
+                )
+    }
+
+
+childWeightMeasurement : PersonId -> ChildWeight -> ( EntityUuid id, Measurement (EntityUuid encounter) WeightInKg )
+childWeightMeasurement childId weight =
+    ( toEntityUuid ("weight-" ++ weight.visit)
+    , { dateMeasured = weight.savedOn
+      , nurse = Nothing
+      , healthCenter = Nothing
+      , participantId = childId
+      , deleted = False
+      , encounterId = Just (toEntityUuid weight.visit)
+      , value = WeightInKg weight.kilograms
+      }
+    )
+
+
+{-| Weight-for-age tables in which the z-score is the weight in kg minus 10,
+at every age and for both genders: 7.5 kg is moderate underweight (-2.5),
+8.5 kg is normal (-1.5) and 6.5 kg is severe underweight (-3.5).
+-}
+linearWeightForAgeZScores : ZScore.Model.Model
+linearWeightForAgeZScores =
+    let
+        entry =
+            { l = 1, m = Kilograms 10, s = 0.1 }
+
+        table =
+            { byDay = AllDict.empty (\(Days days) -> days)
+            , byMonth =
+                List.range 0 240
+                    |> List.map (\months -> ( Months months, entry ))
+                    |> AllDict.fromList (\(Months months) -> months)
+            }
+
+        emptyModel =
+            ZScore.Model.emptyModel
+    in
+    { emptyModel | weightForAge = RemoteData.Success { male = table, female = table } }

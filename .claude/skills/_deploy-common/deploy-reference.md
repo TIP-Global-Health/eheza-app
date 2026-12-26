@@ -23,11 +23,12 @@ and `server/RoboFile.php`.
 3. **Aborts if the Pantheon clone (`.pantheon-<name>`) is dirty.**
 4. **Aborts if `pantheon.upstream.yml` is missing or has no `php_version:`.**
 5. **Aborts if the local vendor tree does not match `composer.json`** (`www/sites/default/files/composer`): a stale `composer.lock`, or an install that would change something. The rsync copies that tree to Pantheon.
-6. Checks out the target branch in the Pantheon clone (`master` for Dev, else the multidev branch name), then pulls it. Checkout and pull fail with different messages, so a pull that fails for its own reasons — no network to the code server, no upstream, a conflict — does not read as a missing branch.
-7. rsyncs `www/.` (server) and `client/dist/.` (app) into the clone, excluding `.git`, `.ddev`, `client`, etc.
-8. Prints `git status`, then asks **"Commit changes and deploy?"** (interactive — needs a human).
-9. On confirm: `git add .`, commit if there is anything to commit, then `git push` to Pantheon. Nothing to commit is not a failure — re-running a deploy after fixing something on the Pantheon side finds no change to make, and the push still runs in case an earlier run committed without pushing.
-10. Calls `deployPantheonSync(<env>, FALSE)` → runs `cc all` (×2), `updb -y`, `fra -y`, `cc all`, `uli` on that env, each with retries.
+6. **Aborts if `www` was not built from the current make files and `scripts/build`.** The build saves their checksum in `server/.www-checksum`, and `scripts/www-checksum.sh check` compares it.
+7. Checks out the target branch in the Pantheon clone (`master` for Dev, else the multidev branch name), then pulls it. Checkout and pull fail with different messages, so a pull that fails for its own reasons — no network to the code server, no upstream, a conflict — does not read as a missing branch.
+8. rsyncs `www/.` (server) and `client/dist/.` (app) into the clone, excluding `.git`, `.ddev`, `client`, etc.
+9. Prints `git status`, then asks **"Commit changes and deploy?"** (interactive — needs a human).
+10. On confirm: `git add .`, commit if there is anything to commit, then `git push` to Pantheon. Nothing to commit is not a failure — re-running a deploy after fixing something on the Pantheon side finds no change to make, and the push still runs in case an earlier run committed without pushing.
+11. Calls `deployPantheonSync(<env>, FALSE)` → runs `cc all` (×2), `updb -y`, `fra -y`, `cc all`, `uli` on that env, each with retries.
 
 `$branchName == 'master'` maps to the Pantheon **`dev`** environment.
 
@@ -84,22 +85,21 @@ the site CSVs, `drush site-install`, enable modules, run the `default`/`counseli
 migrations, and set feature flags. Re-comment the block afterward if you don't want every future
 restart to reinstall.
 
-A reinstall is usually **not** needed to deploy. The deploy builds the client (`gulp publish`) and
-rsyncs `www/` independent of the local DB, and `www/profiles/hedley` is a **symlink** → `server/hedley`,
-which the deploy's `rsync -L` follows — so the **custom** E-Heza server code always reflects the
-checked-out branch live, no rebuild required.
+A reinstall is **not** needed to deploy. `www/profiles/hedley` is a symlink to `server/hedley`,
+which the deploy's `rsync -L` follows, so custom code always matches the checked-out branch.
 
-The one exception: `www/`'s Drupal **core + contrib** are assembled by `server/scripts/build`
-(`drush make`) and are **copied**, not symlinked. So if the branch you're deploying changed
-`drupal-org.make` / `drupal-org-core.make` (contrib versions) versus the currently-built `www/`,
-those are stale and only a **reinstall** (which re-runs `scripts/build`) refreshes them. For branches
-that didn't touch contrib, deploy as-is. Reinstall also when you want your local environment to
-reflect the newly-selected site's data.
+Drupal core and contrib are copied into `www/` by `server/scripts/build`, from
+`server/hedley/drupal-org-core.make` and `server/hedley/drupal-org.make`. Core is pinned to a drops-7
+tag. The build then saves a checksum of both make files and itself in `server/.www-checksum`.
+
+When a branch changes a make file or the build, that checksum no longer matches and the deploy aborts. Run
+`./scripts/build` in `server/`; it keeps `www/sites/default` and the local database.
 
 ## Troubleshooting preflight / deploy failures
 
 - **"The GitHub working directory is dirty"** — commit/stash/`.gitignore` pending changes in the eheza-app repo, then retry.
 - **"The Pantheon working directory is dirty"** — `cd server/.pantheon-<name> && git status`; the deploy offers to `git checkout . && git clean -fd` if you decline the commit. Clean it before retrying.
+- **"server/www was not built from the current make files and build script"** — run `ddev exec 'cd .. && ./scripts/build'`, then deploy again.
 - **"pantheon.upstream.yml is missing / php_version directive is missing"** — the Pantheon clone is stale or wrong; re-pull it (`git -C server/.pantheon-<name> pull`).
 - **Pushed to the wrong site** — caused by a stale `PANTHEON_NAME`. Fix `.ddev/config.local.yaml` and **`ddev restart`** (env vars only reload on restart) before re-deploying.
 - **Empty changelog** — you passed the *new* tag to `generate:release-notes` instead of the previous one.

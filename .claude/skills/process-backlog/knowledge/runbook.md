@@ -106,6 +106,9 @@ re-check afterwards.
 When the PR is merged, delete `<id>-tests` along with the fix branch: `git push origin --delete
 <id>-tests`. The merge in step 2b already put its commits in `develop`.
 
+Then run `.claude/scripts/release-content.py`: it rebuilds "Content of this release" in the open
+release PR. After several merges in a row, one run at the end is enough.
+
 ⚠ `gh pr edit` is broken on this repo (Projects-classic GraphQL). Use
 `gh api repos/TIP-Global-Health/eheza-app/pulls/N -X PATCH -f title="…"`.
 
@@ -140,9 +143,12 @@ never posting it.
 ⛔ **Saying so means a reply AND a resolved thread.** A reply alone leaves the thread open on GitHub.
 `gh` has no command for it; use the GraphQL mutation, with the id from `reviewThreads { nodes { id } }`:
 `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread id>`
-📌 A `Stop` hook (`.claude/hooks/commit-bookkeeping.sh`) commits and pushes these paths as a net,
+📌 A `Stop` hook (`.claude/scripts/commit-bookkeeping.sh`) commits and pushes these paths as a net,
 and warns instead when the tree is not on `develop`. It is a backstop for a miss, not the plan —
 its generated message says far less than one written here.
+
+⛔ It never commits `.claude/scripts` or `.claude/settings.json`, only reports them: they run code on
+every machine that pulls. Review and commit those by hand.
 
 ## Traps that have cost a cycle
 

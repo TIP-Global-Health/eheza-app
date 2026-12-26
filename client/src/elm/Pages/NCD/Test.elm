@@ -1,5 +1,6 @@
 module Pages.NCD.Test exposing (all)
 
+import App.Model
 import AssocList as Dict
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType(..))
 import Backend.Measurement.Decoder exposing (decodeNCDReferral)
@@ -13,6 +14,8 @@ import Backend.Measurement.Model
         , MedicalCondition(..)
         , NCDMeasurements
         , NonReferralSign(..)
+        , OutsideCareMedication(..)
+        , OutsideCareSign(..)
         , PhaseRecorded(..)
         , ProteinValue(..)
         , RandomBloodSugarTestValue
@@ -28,23 +31,26 @@ import Backend.Measurement.Model
         )
 import Backend.Measurement.Utils exposing (getCurrentReasonForNonReferral, laboratoryTestToString)
 import Backend.Model exposing (emptyModelIndexedDb)
-import Backend.NCDActivity.Model
+import Backend.NCDActivity.Model exposing (NCDActivity(..))
 import Backend.NCDEncounter.Model as NCDEncounterModel
 import Backend.NCDEncounter.Types exposing (NCDDiagnosis(..))
 import Date
 import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
+import Html exposing (Html)
 import Json.Decode
 import Json.Encode
 import Maybe.Extra
-import Measurement.Model exposing (LaboratoryTask(..), emptyRandomBloodSugarTestForm)
-import Measurement.Utils exposing (rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, toHIVTestValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarTestValueWithDefault)
+import Measurement.Model exposing (LaboratoryTask(..), RangedMeasurement(..), emptyOutsideCareForm, emptyRandomBloodSugarTestForm)
+import Measurement.Utils exposing (outsideCareFormWithDefault, rdtKnownAsPositiveUpdate, rdtTestPerformedUpdate, setOutsideCareGivenMedicine, setOutsideCareGivenNewDiagnosis, setOutsideCarePlannedFollowUp, setOutsideCareSeenAtAnotherFacility, toHIVTestValueWithDefault, toOutsideCareValueWithDefault, toPregnancyTestValueWithDefault, toRandomBloodSugarTestValueWithDefault)
 import Pages.NCD.Activity.Model exposing (Msg(..), emptyModel)
 import Pages.NCD.Activity.Types exposing (NextStepsTask(..))
 import Pages.NCD.Activity.Update
 import Pages.NCD.Activity.Utils exposing (activityCompleted, expectLaboratoryTask, nextStepsTaskCompleted, resolveNextStepsTasks, resolvePreviousMaybeValue)
+import Pages.NCD.Activity.View
 import Pages.NCD.Model exposing (AssembledData, NCDEncounterPhase(..), PreviousEncounterData, ReferralForm, emptyReferralForm)
+import Pages.NCD.ProgressReport.Svg exposing (viewBloodGlucoseByTime, viewBloodPressureByTime, viewHbA1cByTime)
 import Pages.NCD.RecurrentActivity.Model as RecurrentModel
 import Pages.NCD.RecurrentActivity.Types as RecurrentTypes
 import Pages.NCD.RecurrentActivity.Update as RecurrentUpdate
@@ -66,10 +72,18 @@ import Pages.NCD.Utils
         , toReferralValueWithDefaultInitialPhase
         , toReferralValueWithDefaultRecurrentPhase
         )
+import Pages.Report.Model exposing (LabResultsCurrentMode(..), LabResultsHistoryMode(..), RandomBloodSugarResult(..))
+import Pages.Report.View exposing (viewLabResultsHistoryPane, viewLabResultsPane)
+import Regex
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, toEntityUuid)
+import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (testPerson)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (class, containing, tag, text)
+import Test.Runner
+import TestFixtures exposing (outsideCareMembers, sameListMembers, sameOutsideCare, testPerson)
 import Time
 import Translate.Model exposing (Language(..))
 
@@ -471,12 +485,10 @@ type alias StoredEncounter =
     }
 
 
-{-| Assemble the encounter with the given id from a database holding the given
-encounters of one participant -- the way every NCD page and the assessment run
-after a save build their data.
+{-| A database holding the given encounters of one participant.
 -}
-assembledFromDb : String -> List StoredEncounter -> Maybe AssembledData
-assembledFromDb encounterId storedEncounters =
+dbWithEncounters : List StoredEncounter -> Backend.Model.ModelIndexedDb
+dbWithEncounters storedEncounters =
     let
         encounters =
             List.map
@@ -489,20 +501,26 @@ assembledFromDb encounterId storedEncounters =
                     )
                 )
                 storedEncounters
-
-        db =
-            { emptyModelIndexedDb
-                | ncdEncounters = Dict.fromList <| List.map (Tuple.mapSecond RemoteData.Success) encounters
-                , ncdEncountersByParticipant =
-                    Dict.singleton dummyEncounter.participant (RemoteData.Success <| Dict.fromList encounters)
-                , ncdMeasurements =
-                    Dict.fromList <|
-                        List.map (\stored -> ( toEntityUuid stored.id, RemoteData.Success stored.measurements )) storedEncounters
-                , individualParticipants = Dict.singleton dummyEncounter.participant (RemoteData.Success dummyParticipant)
-                , people = Dict.singleton dummyParticipant.person (RemoteData.Success testPerson)
-            }
     in
-    generateAssembledData (toEntityUuid encounterId) db
+    { emptyModelIndexedDb
+        | ncdEncounters = Dict.fromList <| List.map (Tuple.mapSecond RemoteData.Success) encounters
+        , ncdEncountersByParticipant =
+            Dict.singleton dummyEncounter.participant (RemoteData.Success <| Dict.fromList encounters)
+        , ncdMeasurements =
+            Dict.fromList <|
+                List.map (\stored -> ( toEntityUuid stored.id, RemoteData.Success stored.measurements )) storedEncounters
+        , individualParticipants = Dict.singleton dummyEncounter.participant (RemoteData.Success dummyParticipant)
+        , people = Dict.singleton dummyParticipant.person (RemoteData.Success testPerson)
+    }
+
+
+{-| Assemble the encounter with the given id from a database holding the given
+encounters of one participant -- the way every NCD page and the assessment run
+after a save build their data.
+-}
+assembledFromDb : String -> List StoredEncounter -> Maybe AssembledData
+assembledFromDb encounterId storedEncounters =
+    generateAssembledData (toEntityUuid encounterId) (dbWithEncounters storedEncounters)
         |> RemoteData.toMaybe
 
 
@@ -1003,10 +1021,17 @@ all =
         , repeatedTapOnSavedTest
         , randomBloodSugarNotPerformedTest
         , labsEntryClosingTest
+        , labsEntryWaitsForNextStepsTest
         , referralTasksTest
         , changedReferralAnswerTest
         , hospitalReferralAnsweredInFirstPartTest
         , changedYesNoReferralTest
+        , outsideCareReopenedPageTest
+        , hba1cPageTest
+        , hba1cChartTest
+        , hba1cLabResultsTest
+        , bloodGlucoseChartTest
+        , bloodPressureChartTest
         ]
 
 
@@ -1265,6 +1290,25 @@ labsEntryClosingTest =
             \_ ->
                 savedWithResult TestRandomBloodSugar (withRandomBloodSugar False 6 emptyNCDMeasurements) resolvedEntry
                     |> Expect.equal Nothing
+        , describe "a result that gives no diagnosis leaves the entry open while the encounter's diagnosis needs Next Steps, though an earlier visit has it too" <|
+            List.map
+                (\( name, result ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                assembled =
+                                    emptyNCDMeasurements
+                                        |> withRandomBloodSugar False 250
+                                        |> labVisit { stored = [ DiagnosisDiabetesRecurrent ], earlier = [ DiagnosisDiabetesRecurrent ] }
+                            in
+                            TestFixtures.labsEntry labVisitDate [ TestRandomBloodSugar, result ] [ TestRandomBloodSugar ]
+                                |> labsResultsValueWithResult dummyDate assembled result
+                                |> Maybe.map .resolutionDate
+                                |> Expect.equal (Just labVisitEntryExpiry)
+                )
+                [ ( "lipid panel", TestLipidPanel )
+                , ( "liver function", TestLiverFunction )
+                ]
         , test "an entry resolved on an earlier day keeps its resolution date" <|
             \_ ->
                 resolvedLabsResultsValue dummyDate resolvedEntry
@@ -1274,6 +1318,419 @@ labsEntryClosingTest =
                 resolvedLabsResultsValue (Date.add Date.Days 31 dummyDate) (labsEntry [ TestCreatinine ] [ TestCreatinine ])
                     |> Expect.equal Nothing
         ]
+
+
+{-| The second part of an NCD visit. Results come from the lab days after the
+visit, so the visit started ten days before today (`dummyDate`) and its labs
+entry expires thirty days after the visit, twenty days from today.
+
+The assembled data is what the app holds right after the result's measurement is
+saved. The measurements include the new result, while the encounter still carries
+the diagnoses stored before it: those are the `stored` ones here.
+
+-}
+labVisitDate : NominalDate
+labVisitDate =
+    Date.add Date.Days -10 dummyDate
+
+
+labVisitEntryExpiry : NominalDate
+labVisitEntryExpiry =
+    Date.add Date.Days 30 labVisitDate
+
+
+labVisit : { stored : List NCDDiagnosis, earlier : List NCDDiagnosis } -> NCDMeasurements -> AssembledData
+labVisit { stored, earlier } measurements =
+    let
+        assembled =
+            ncdAssembled measurements
+    in
+    { assembled
+        | encounter = { dummyEncounter | startDate = labVisitDate, diagnoses = EverySet.fromList stored }
+        , previousEncountersData =
+            if List.isEmpty earlier then
+                []
+
+            else
+                [ previousEncounterWith earlier ]
+    }
+
+
+{-| Vitals of Stage 2 hypertension, with the medication the first part of the
+visit gave for it. The first part asks for no referral at this stage.
+-}
+stage2FirstPart : NCDMeasurements
+stage2FirstPart =
+    emptyNCDMeasurements
+        |> withVitals 170 85
+        |> withTreatment [ TreatmentAmlodipine ]
+
+
+withTreatment : List RecommendedTreatmentSign -> NCDMeasurements -> NCDMeasurements
+withTreatment signs measurements =
+    { measurements
+        | medicationDistribution =
+            wrapMeasurement
+                { recommendedTreatmentSigns = EverySet.fromList signs
+                , guidanceSigns = EverySet.empty
+                }
+    }
+
+
+{-| The hospital referral answered Yes in the given part of the visit.
+-}
+withHospitalReferral : PhaseRecorded -> NCDMeasurements -> NCDMeasurements
+withHospitalReferral phase measurements =
+    { measurements | referral = wrapMeasurement { hospitalReferred | hospitalReferralPhase = Just phase } }
+
+
+{-| The labs entry must stay in the NCD Labs pane while the last result's
+diagnosis still calls for Next Steps, and leave it when nothing is left to do.
+A closed entry's resolution date is today; an open one keeps its expiry date.
+-}
+labsEntryWaitsForNextStepsTest : Test
+labsEntryWaitsForNextStepsTest =
+    let
+        labsEntry =
+            TestFixtures.labsEntry labVisitDate
+
+        -- The resolution date of the entry saved with the result, and whether
+        -- the entry lists the test as completed.
+        savedWith result assembled entry =
+            labsResultsValueWithResult dummyDate assembled result entry
+                |> Maybe.map (\value -> ( value.resolutionDate, EverySet.member result value.completedTests ))
+
+        staysOpen name result assembled entry =
+            test (name ++ ": the entry stays") <|
+                \_ ->
+                    savedWith result assembled entry
+                        |> Expect.equal (Just ( labVisitEntryExpiry, True ))
+
+        closes name result assembled entry =
+            test (name ++ ": the entry closes at once") <|
+                \_ ->
+                    savedWith result assembled entry
+                        |> Expect.equal (Just ( dummyDate, True ))
+
+        sugarPending =
+            labsEntry [ TestRandomBloodSugar ] []
+
+        creatininePending =
+            labsEntry [ TestCreatinine ] []
+
+        urinePending =
+            labsEntry [ TestUrineDipstick ] []
+
+        firstVisit stored =
+            labVisit { stored = stored, earlier = [] }
+
+        withEarlier earlier =
+            labVisit { stored = [], earlier = earlier }
+
+        normalVitals =
+            baseMeasurements
+
+        diabetesVisit =
+            normalVitals |> withRandomBloodSugar False 250 |> firstVisit []
+
+        renalVisit =
+            stage2FirstPart |> withCreatinine 2 |> firstVisit [ DiagnosisHypertensionStage2 ]
+
+        -- The entry after the result is saved, then the Next Steps saved on
+        -- the given date.
+        closedByNextSteps date result assembled entry =
+            labsResultsValueWithResult dummyDate assembled result entry
+                |> Maybe.andThen (resolvedLabsResultsValue date)
+                |> Maybe.map .resolutionDate
+
+        -- What saving a Next Steps task writes on the entry that saving the
+        -- result left on the device.
+        entrySavedByNextSteps msg result assembled entry =
+            let
+                measurements =
+                    assembled.measurements
+
+                db =
+                    { emptyModelIndexedDb
+                        | ncdMeasurements =
+                            Dict.singleton assembled.id
+                                (RemoteData.Success
+                                    { measurements
+                                        | labsResults =
+                                            labsResultsValueWithResult dummyDate assembled result entry
+                                                |> Maybe.andThen wrapMeasurement
+                                    }
+                                )
+                    }
+
+                savedEntryDate appMsg =
+                    case appMsg of
+                        App.Model.MsgIndexedDb (Backend.Model.MsgNCDEncounter _ (NCDEncounterModel.SaveLabsResults _ _ value)) ->
+                            Just value.resolutionDate
+
+                        _ ->
+                            Nothing
+            in
+            RecurrentUpdate.update dummyDate assembled.id db msg RecurrentModel.emptyModel
+                |> (\( _, _, msgs ) -> List.filterMap savedEntryDate msgs)
+
+        personId =
+            dummyParticipant.person
+    in
+    describe "the NCD labs entry and the Next Steps of the last result"
+        [ describe "when the last result gives a diagnosis that needs Next Steps, the entry stays"
+            [ staysOpen "blood sugar result that gives diabetes"
+                TestRandomBloodSugar
+                diabetesVisit
+                sugarPending
+            , staysOpen "blood sugar result that gives diabetes, the encounter stored as having no diagnosis"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 250 |> firstVisit [ NoNCDDiagnosis ])
+                sugarPending
+            , staysOpen "blood sugar 200, not fasting (lowest that gives diabetes)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 200 |> firstVisit [])
+                sugarPending
+            , staysOpen "blood sugar 127, fasting (above the fasting limit)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar True 127 |> firstVisit [])
+                sugarPending
+            , staysOpen "blood sugar result that gives diabetes, with hypertension medicated in the first part"
+                TestRandomBloodSugar
+                (stage2FirstPart |> withRandomBloodSugar False 250 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                sugarPending
+            , staysOpen "urine glucose result that gives diabetes"
+                TestUrineDipstick
+                (normalVitals |> withUrineGlucoseAndProtein GlucosePlus2 Protein0 |> firstVisit [])
+                urinePending
+            , staysOpen "creatinine result that gives renal complications, hypertension found at this visit"
+                TestCreatinine
+                renalVisit
+                creatininePending
+            , staysOpen "creatinine result that gives renal complications, first Stage 1 hypertension, not medicated yet"
+                TestCreatinine
+                (emptyNCDMeasurements
+                    |> withVitals 150 85
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage1 ]
+                )
+                creatininePending
+            , staysOpen "creatinine result that gives renal complications, hypertension found at an earlier visit"
+                TestCreatinine
+                (normalVitals
+                    |> withTreatment [ TreatmentAmlodipine ]
+                    |> withCreatinine 2
+                    |> withEarlier [ DiagnosisHypertensionStage2 ]
+                )
+                creatininePending
+            , -- The first part's hospital referral was for the blood pressure.
+              -- The lab results part asks the question again.
+              staysOpen "creatinine result that gives renal complications, Stage 3 already referred to hospital in the first part"
+                TestCreatinine
+                (emptyNCDMeasurements
+                    |> withVitals 185 85
+                    |> withTreatment [ TreatmentAmlodipine ]
+                    |> withHospitalReferral PhaseInitial
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage3 ]
+                )
+                creatininePending
+            , staysOpen "creatinine result that gives renal complications, pregnant woman referred to ANC in the first part"
+                TestCreatinine
+                (referralMeasurements knownPregnant (Just ancReferred)
+                    |> withVitals 170 85
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage2 ]
+                )
+                creatininePending
+            , staysOpen "urine protein result that gives renal complications, with hypertension"
+                TestUrineDipstick
+                (stage2FirstPart |> withUrineProtein ProteinPlus1 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                urinePending
+            , test "the same result saved again while its Next Steps are pending: nothing is saved" <|
+                \_ ->
+                    savedWith TestRandomBloodSugar
+                        (normalVitals |> withRandomBloodSugar False 250 |> firstVisit [ DiagnosisDiabetesRecurrent ])
+                        (labsEntry [ TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+                        |> Expect.equal Nothing
+            ]
+        , describe "the entry closes once those Next Steps are completed"
+            [ test "diabetes, Next Steps completed the same day: the entry closes that day" <|
+                \_ ->
+                    closedByNextSteps dummyDate TestRandomBloodSugar diabetesVisit sugarPending
+                        |> Expect.equal (Just dummyDate)
+            , test "renal complications with hypertension, Next Steps completed three days later: the entry closes on that later day" <|
+                \_ ->
+                    closedByNextSteps (Date.add Date.Days 3 dummyDate) TestCreatinine renalVisit creatininePending
+                        |> Expect.equal (Just (Date.add Date.Days 3 dummyDate))
+            , test "saving the medication as the only Next Steps task closes the entry the result left open" <|
+                \_ ->
+                    entrySavedByNextSteps (RecurrentModel.SaveMedicationDistribution personId Nothing Nothing)
+                        TestRandomBloodSugar
+                        diabetesVisit
+                        sugarPending
+                        |> Expect.equal [ dummyDate ]
+            , test "saving the referral as the last Next Steps task closes the entry the result left open" <|
+                \_ ->
+                    entrySavedByNextSteps (RecurrentModel.SaveReferral personId Nothing Nothing)
+                        TestCreatinine
+                        renalVisit
+                        creatininePending
+                        |> Expect.equal [ dummyDate ]
+            , test "saving the medication with the referral still to do does not close the entry" <|
+                \_ ->
+                    entrySavedByNextSteps (RecurrentModel.SaveMedicationDistribution personId Nothing (Just RecurrentTypes.TaskReferral))
+                        TestRandomBloodSugar
+                        (stage2FirstPart |> withRandomBloodSugar False 250 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                        sugarPending
+                        |> Expect.equal []
+            ]
+        , describe "when the last result needs no Next Steps, the entry closes at once"
+            [ closes "normal blood sugar result"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 100 |> firstVisit [])
+                sugarPending
+            , closes "normal blood sugar result, the encounter stored as having no diagnosis"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 100 |> firstVisit [ NoNCDDiagnosis ])
+                sugarPending
+            , closes "blood sugar 199, not fasting (just below diabetes)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 199 |> firstVisit [])
+                sugarPending
+            , closes "blood sugar 126, fasting (at the fasting limit)"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar True 126 |> firstVisit [])
+                sugarPending
+            , closes "normal creatinine result, with hypertension"
+                TestCreatinine
+                (stage2FirstPart |> withCreatinine 1.3 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                creatininePending
+            , closes "normal urine dipstick result, with hypertension"
+                TestUrineDipstick
+                (stage2FirstPart |> withUrineGlucoseAndProtein Glucose0 Protein0 |> firstVisit [ DiagnosisHypertensionStage2 ])
+                urinePending
+            , closes "renal complications in a patient with no hypertension"
+                TestCreatinine
+                (normalVitals |> withCreatinine 2 |> firstVisit [])
+                creatininePending
+            , closes "renal complications already diagnosed at an earlier visit, with hypertension"
+                TestCreatinine
+                (normalVitals
+                    |> withTreatment [ TreatmentAmlodipine ]
+                    |> withCreatinine 2
+                    |> withEarlier [ DiagnosisHypertensionStage2, DiagnosisRenalComplications ]
+                )
+                creatininePending
+            , closes "diabetes already diagnosed at an earlier visit"
+                TestRandomBloodSugar
+                (normalVitals
+                    |> withTreatment [ TreatmentMetformin1m1e ]
+                    |> withRandomBloodSugar False 250
+                    |> withEarlier [ DiagnosisDiabetesRecurrent ]
+                )
+                sugarPending
+            , closes "diabetes reported in the first part of this visit"
+                TestRandomBloodSugar
+                (normalVitals
+                    |> withCoMorbidities (EverySet.singleton MedicalConditionDiabetes)
+                    |> withTreatment [ TreatmentMetformin1m1e ]
+                    |> withRandomBloodSugar False 250
+                    |> firstVisit [ DiagnosisDiabetesInitial ]
+                )
+                sugarPending
+            , -- The abnormal result's diagnosis is still stored on the encounter
+              -- when the corrected, normal result is saved.
+              test "a result corrected to normal while its Next Steps are pending: the entry closes at once" <|
+                \_ ->
+                    savedWith TestCreatinine
+                        (stage2FirstPart
+                            |> withCreatinine 1
+                            |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisRenalComplications ]
+                        )
+                        (labsEntry [ TestCreatinine ] [ TestCreatinine ])
+                        |> Expect.equal (Just ( dummyDate, True ))
+            ]
+        , describe "when Next Steps were already completed"
+            [ closes "diabetes medicated, then a normal creatinine result"
+                TestCreatinine
+                (normalVitals
+                    |> withRandomBloodSugar False 250
+                    |> withTreatment [ TreatmentMetformin1m1e ]
+                    |> withCreatinine 1
+                    |> firstVisit [ DiagnosisDiabetesRecurrent ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+            , closes "diabetes with hypertension medicated and referred to hospital, then renal complications, which add nothing"
+                TestCreatinine
+                (stage2FirstPart
+                    |> withRandomBloodSugar False 250
+                    |> withTreatment [ TreatmentAmlodipine, TreatmentMetformin1m1e ]
+                    |> withHospitalReferral PhaseRecurrent
+                    |> withCreatinine 2
+                    |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisDiabetesRecurrent ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+            , staysOpen "renal complications referred to hospital, then diabetes, which adds medication"
+                TestRandomBloodSugar
+                (stage2FirstPart
+                    |> withCreatinine 2
+                    |> withHospitalReferral PhaseRecurrent
+                    |> withRandomBloodSugar False 250
+                    |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisRenalComplications ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestCreatinine ])
+            , staysOpen "only the medication of diabetes with hypertension done, then a normal creatinine result"
+                TestCreatinine
+                (stage2FirstPart
+                    |> withRandomBloodSugar False 250
+                    |> withTreatment [ TreatmentAmlodipine, TreatmentMetformin1m1e ]
+                    |> withCreatinine 1
+                    |> firstVisit [ DiagnosisHypertensionStage2, DiagnosisDiabetesRecurrent ]
+                )
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [ TestRandomBloodSugar ])
+            ]
+        , describe "while another test is still waiting for its result"
+            [ staysOpen "normal blood sugar result, creatinine pending"
+                TestRandomBloodSugar
+                (normalVitals |> withRandomBloodSugar False 100 |> firstVisit [])
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [])
+            , staysOpen "blood sugar result that gives diabetes, creatinine pending"
+                TestRandomBloodSugar
+                diabetesVisit
+                (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [])
+            , test "Next Steps of diabetes completed, creatinine pending: the entry stays" <|
+                \_ ->
+                    closedByNextSteps dummyDate
+                        TestRandomBloodSugar
+                        diabetesVisit
+                        (labsEntry [ TestCreatinine, TestRandomBloodSugar ] [])
+                        |> Expect.equal Nothing
+            ]
+        , describe "an entry left open still expires on the same date"
+            [ test "an entry that expires tomorrow still expires tomorrow" <|
+                \_ ->
+                    savedWith TestRandomBloodSugar
+                        diabetesVisit
+                        { sugarPending | resolutionDate = Date.add Date.Days 1 dummyDate }
+                        |> Expect.equal (Just ( Date.add Date.Days 1 dummyDate, True ))
+            , test "an entry left open is not closed by Next Steps after its expiry date" <|
+                \_ ->
+                    closedByNextSteps (Date.add Date.Days 1 labVisitEntryExpiry) TestRandomBloodSugar diabetesVisit sugarPending
+                        |> Expect.equal Nothing
+            ]
+        ]
+
+
+{-| Urine dipstick value with both readings a diagnosis depends on.
+-}
+withUrineGlucoseAndProtein : GlucoseValue -> ProteinValue -> NCDMeasurements -> NCDMeasurements
+withUrineGlucoseAndProtein glucose protein measurements =
+    let
+        value =
+            urineProteinValue protein
+    in
+    { measurements | urineDipstickTest = wrapMeasurement { value | glucose = Just glucose } }
 
 
 
@@ -2998,6 +3455,15 @@ changedYesNoReferralTest =
                                 |> Expect.equal ( True, Nothing )
                 )
                 labResultsHospitalNoRecords
+                ++ List.map
+                    (\( name, saved ) ->
+                        test ("lab results, hospital, " ++ name ++ ": answered No with a reason, then Yes, and saved: the record holds the referral and no hospital reason") <|
+                            \_ ->
+                                savedBy labResultsPart saved (hospitalNo labResultsPart NoAmbulance ++ hospitalYes labResultsPart)
+                                    |> (\value -> ( hasSigns [ ReferToHospital, ReferralFormHospital ] value, hospitalReasonFor value ))
+                                    |> Expect.equal ( True, Nothing )
+                    )
+                    (firstPartAnswers ++ bothPartsAnswers)
                 ++ [ -- Not in the criteria for NCD, which already clears the
                      -- Yes follow-up answers on a change to No: kept here as a
                      -- guard for the lab results part.
@@ -3043,4 +3509,619 @@ changedYesNoReferralTest =
                                     |> Expect.equal True
                     )
                     recordsToResave
+        ]
+
+
+{-| Outside Care on a reopened record, driven through the NCD page's own
+update: every Yes/No tap, diagnosis pick and medicine pick goes in as the
+message the screen sends, against a database holding the saved record. What the
+screen shows is the page's form read through outsideCareFormWithDefault, and
+what Save stores is toOutsideCareValueWithDefault, as the page's view and Save
+do.
+
+A question the record never held, or one a No above it cleared, comes back
+unanswered after a Yes; a record reopened and saved untouched keeps every
+answer.
+
+-}
+outsideCareReopenedPageTest : Test
+outsideCareReopenedPageTest =
+    let
+        encounterId =
+            toEntityUuid "dummy-encounter"
+
+        save =
+            toOutsideCareValueWithDefault NoMedicalConditions
+
+        -- Saved with "seen at another facility" No.
+        savedNotSeen =
+            save Nothing { emptyOutsideCareForm | seenAtAnotherFacility = Just False }
+
+        -- Saved with new diagnosis Yes (hypertension and anemia), medicine
+        -- given Yes with Amlodipine and Iron, follow-up Yes.
+        savedGivenMedicine =
+            save Nothing
+                { emptyOutsideCareForm
+                    | seenAtAnotherFacility = Just True
+                    , givenNewDiagnosis = Just True
+                    , givenMedicine = Just True
+                    , plannedFollowUp = Just True
+                    , diagnoses = Just [ MedicalConditionHypertension, MedicalConditionAnemia ]
+                    , hypertensionMedications = Just [ OutsideCareMedicationAmlodipine ]
+                    , anemiaMedications = Just [ OutsideCareMedicationIron1 ]
+                }
+
+        outsideCareFormAfter saved msgs =
+            let
+                db =
+                    { emptyModelIndexedDb
+                        | ncdMeasurements =
+                            Dict.singleton encounterId
+                                (RemoteData.Success { emptyNCDMeasurements | outsideCare = Maybe.andThen wrapMeasurement saved })
+                    }
+            in
+            List.foldl
+                (\msg model ->
+                    Pages.NCD.Activity.Update.update dummyDate encounterId db msg model
+                        |> (\( updated, _, _ ) -> updated)
+                )
+                emptyModel
+                msgs
+                |> .medicalHistoryData
+                |> .outsideCareForm
+
+        outsideCareShownAfter saved msgs =
+            outsideCareFormWithDefault (outsideCareFormAfter saved msgs) saved
+
+        outsideCareStoredAfter saved msgs =
+            save saved (outsideCareFormAfter saved msgs)
+
+        tap setter value =
+            SetOutsideCareSignBoolInput setter value
+
+        newDiagnosisNoThenYes =
+            [ tap setOutsideCareGivenNewDiagnosis False, tap setOutsideCareGivenNewDiagnosis True ]
+
+        seenNoThenYes =
+            [ tap setOutsideCareSeenAtAnotherFacility False, tap setOutsideCareSeenAtAnotherFacility True ]
+
+        belowNewDiagnosis form =
+            ( form.diagnoses, ( form.givenMedicine, form.plannedFollowUp ), ( form.hypertensionMedications, form.anemiaMedications ) )
+
+        unanswered =
+            ( Nothing, ( Nothing, Nothing ), ( Nothing, Nothing ) )
+    in
+    describe "Outside Care (NCD page): a reopened record asks what was never answered"
+        [ test "reopen a record saved with \"seen at another facility\" No and tap Yes: \"new diagnosis\" is unanswered" <|
+            \_ ->
+                (outsideCareShownAfter savedNotSeen [ tap setOutsideCareSeenAtAnotherFacility True ]).givenNewDiagnosis
+                    |> Expect.equal Nothing
+        , test "reopen a record saved with medicine given and follow-up Yes; tap No on \"new diagnosis\", then Yes: diagnoses, \"medicine given\", the medicines and \"planned follow-up\" are all unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine newDiagnosisNoThenYes
+                    |> belowNewDiagnosis
+                    |> Expect.equal unanswered
+        , test "the same record, No then Yes on \"new diagnosis\", then a hypertension diagnosis picked: \"medicine given\", the medicines and \"planned follow-up\" are still unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine (newDiagnosisNoThenYes ++ [ SetOutsideCareDiagnosis MedicalConditionHypertension ])
+                    |> belowNewDiagnosis
+                    |> Expect.equal ( Just [ MedicalConditionHypertension ], ( Nothing, Nothing ), ( Nothing, Nothing ) )
+        , test "the same record, No then Yes on \"seen at another facility\", then Yes on \"new diagnosis\": diagnoses, \"medicine given\", the medicines and \"planned follow-up\" are all unanswered" <|
+            \_ ->
+                outsideCareShownAfter savedGivenMedicine (seenNoThenYes ++ [ tap setOutsideCareGivenNewDiagnosis True ])
+                    |> belowNewDiagnosis
+                    |> Expect.equal unanswered
+        , test "the same record, No then Yes on \"new diagnosis\", a hypertension diagnosis, follow-up No, medicine given Yes and Carvedilol picked, then saved: stores Carvedilol only, and no follow-up" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    (newDiagnosisNoThenYes
+                        ++ [ SetOutsideCareDiagnosis MedicalConditionHypertension
+                           , tap setOutsideCarePlannedFollowUp False
+                           , tap setOutsideCareGivenMedicine True
+                           , SetOutsideCareHypertensionMedication OutsideCareMedicationCarvedilol
+                           ]
+                    )
+                    |> (\stored ->
+                            ( outsideCareMembers .medications stored
+                            , outsideCareMembers .diagnoses stored
+                            , sameListMembers (outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, GivenMedicine ]
+                            )
+                       )
+                    |> Expect.equal ( [ OutsideCareMedicationCarvedilol ], [ MedicalConditionHypertension ], True )
+        , test "reopen a record saved with only the \"other\" diagnosis, so \"medicine given\" was never asked, and tick a diagnosis that asks for medicine: \"medicine given\" is unanswered" <|
+            \_ ->
+                let
+                    savedOther =
+                        save Nothing
+                            { emptyOutsideCareForm
+                                | seenAtAnotherFacility = Just True
+                                , givenNewDiagnosis = Just True
+                                , plannedFollowUp = Just True
+                                , diagnoses = Just [ MedicalConditionOther ]
+                            }
+                in
+                (outsideCareShownAfter savedOther [ SetOutsideCareDiagnosis MedicalConditionHypertension ]).givenMedicine
+                    |> Expect.equal Nothing
+        , test "the same record with medicine given and follow-up Yes, every saved diagnosis unticked: no diagnosis is shown" <|
+            \_ ->
+                (outsideCareShownAfter savedGivenMedicine [ SetOutsideCareDiagnosis MedicalConditionHypertension, SetOutsideCareDiagnosis MedicalConditionAnemia ]).diagnoses
+                    |> Expect.equal Nothing
+        , test "the same record, every diagnosis that asks for medicine unticked and the \"other\" diagnosis ticked, then saved: no medicine given and no medicines are stored" <|
+            \_ ->
+                outsideCareStoredAfter savedGivenMedicine
+                    [ SetOutsideCareDiagnosis MedicalConditionHypertension, SetOutsideCareDiagnosis MedicalConditionAnemia, SetOutsideCareDiagnosis MedicalConditionOther ]
+                    |> (\stored -> ( outsideCareMembers .diagnoses stored, outsideCareMembers .medications stored, sameListMembers (outsideCareMembers (.signs >> Just) stored) [ SeenAtAnotherFacility, GivenNewDiagnoses, PlannedFollowUpCareWithSpecialist ] ))
+                    |> Expect.equal ( [ MedicalConditionOther ], [ NoOutsideCareMedications ], True )
+        , test "reopening a saved record and saving without changes keeps every saved answer" <|
+            \_ ->
+                [ savedNotSeen, savedGivenMedicine ]
+                    |> List.map (\saved -> sameOutsideCare saved (outsideCareStoredAfter saved []))
+                    |> Expect.equal [ True, True ]
+        ]
+
+
+{-| The HBA1C form on the Laboratory page: the page is drawn, its buttons are
+pressed, and what they produce goes through the page's update. Seen here is what
+reaches the database, whichever messages the page uses to get there.
+-}
+hba1cPageTest : Test
+hba1cPageTest =
+    let
+        encounterId =
+            toEntityUuid "dummy-encounter"
+
+        testDate =
+            Date.add Date.Days -10 dummyDate
+
+        dbWith stored =
+            dbWithEncounters
+                [ { id = "dummy-encounter"
+                  , startDate = dummyDate
+                  , diagnoses = []
+                  , measurements = { emptyNCDMeasurements | hba1cTest = Maybe.andThen wrapMeasurement stored }
+                  }
+                ]
+
+        resultOf result =
+            { executionNote = TestNoteRunPreviously
+            , executionDate = Just testDate
+            , hba1cResult = Just result
+            }
+
+        notDone =
+            { executionNote = TestNoteToBeDoneAtHospital
+            , executionDate = Nothing
+            , hba1cResult = Nothing
+            }
+
+        savedValue appMsg =
+            case appMsg of
+                App.Model.MsgIndexedDb (Backend.Model.MsgNCDEncounter _ (NCDEncounterModel.SaveHbA1cTest _ _ value)) ->
+                    Just value
+
+                _ ->
+                    Nothing
+
+        -- The page after a message, with the HBA1C values saved so far.
+        send stored msg ( model, saved ) =
+            let
+                ( updated, _, appMsgs ) =
+                    Pages.NCD.Activity.Update.update dummyDate encounterId (dbWith stored) msg model
+            in
+            ( updated, saved ++ List.filterMap savedValue appMsgs )
+
+        view stored model =
+            Pages.NCD.Activity.View.view English dummyDate SiteRwanda encounterId Laboratory (dbWith stored) model
+                |> Query.fromHtml
+
+        tap stored findElement =
+            Result.andThen
+                (\page ->
+                    view stored (Tuple.first page)
+                        |> findElement
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map (\msg -> send stored msg page)
+                )
+
+        press stored label =
+            tap stored (Query.find [ tag "button", containing [ text label ] ])
+
+        answer stored label =
+            tap stored (Query.find [ class "got-results-previously" ] >> Query.find [ tag "label", containing [ text label ] ])
+
+        enter stored msg =
+            Result.map (send stored msg)
+
+        typeResult stored result =
+            enter stored (SetHbA1cTestResult result)
+
+        open stored =
+            Ok ( emptyModel, [] )
+                |> enter stored (SetActiveLaboratoryTask TaskHbA1cTest)
+
+        -- A new form, up to the result. Closing the calendar is what records
+        -- the picked date as the date of the test.
+        openNewWithDateOf date =
+            open Nothing
+                |> answer Nothing "Yes"
+                |> enter Nothing (SetHbA1cTestExecutionDate date)
+                |> enter Nothing (SetHbA1cTestDateSelectorState Nothing)
+
+        openNewWithDate =
+            openNewWithDateOf testDate
+
+        -- The form refers the patient for a new test when the last one is this
+        -- old, and still asks for its result.
+        oldTestDate =
+            Date.add Date.Months -8 dummyDate
+
+        outcome =
+            Result.map (\( model, saved ) -> ( model.measurementOutOfRangePopupState, saved ))
+
+        warned =
+            Ok ( [ MeasurementHbA1c ], [] )
+
+        savedOnly value =
+            Ok ( [], [ value ] )
+    in
+    describe "the HBA1C form on the Laboratory page"
+        [ describe "pressing Save with a result from 2 to 20 % saves it" <|
+            List.map
+                (\( entered, result ) ->
+                    test entered <|
+                        \_ ->
+                            openNewWithDate
+                                |> typeResult Nothing entered
+                                |> press Nothing "Save"
+                                |> outcome
+                                |> Expect.equal (savedOnly (resultOf result))
+                )
+                [ ( "2", 2 ), ( "7.5", 7.5 ), ( "20", 20 ) ]
+        , describe "pressing Save with a result below 2 or above 20 does not save it, and shows the message" <|
+            List.map
+                (\entered ->
+                    test entered <|
+                        \_ ->
+                            openNewWithDate
+                                |> typeResult Nothing entered
+                                |> press Nothing "Save"
+                                |> outcome
+                                |> Expect.equal warned
+                )
+                [ "0", "1.9", "20.1", "90" ]
+        , test "a result of a test older than 6 months is held to the same range" <|
+            \_ ->
+                List.map
+                    (\entered ->
+                        openNewWithDateOf oldTestDate
+                            |> typeResult Nothing entered
+                            |> press Nothing "Save"
+                            |> outcome
+                            |> Result.map (Tuple.mapSecond (List.map .hba1cResult))
+                    )
+                    [ "90", "9" ]
+                    |> Expect.equal [ Ok ( [ MeasurementHbA1c ], [] ), Ok ( [], [ Just 9 ] ) ]
+        , test "after the message is closed, the result can be corrected and saved" <|
+            \_ ->
+                openNewWithDate
+                    |> typeResult Nothing "90"
+                    |> press Nothing "Save"
+                    |> press Nothing "Close"
+                    |> typeResult Nothing "9"
+                    |> press Nothing "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly (resultOf 9))
+        , test "answering that the patient has not had the test is saved" <|
+            \_ ->
+                open Nothing
+                    |> answer Nothing "No"
+                    |> press Nothing "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly notDone)
+        , test "answering that the patient has not had the test, after a result outside the range was typed, is saved" <|
+            \_ ->
+                openNewWithDate
+                    |> typeResult Nothing "90"
+                    |> answer Nothing "No"
+                    |> press Nothing "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly notDone)
+        , test "a stored result outside the range, opened again and saved, shows the message and is not saved" <|
+            \_ ->
+                open (Just (resultOf 90))
+                    |> press (Just (resultOf 90)) "Save"
+                    |> outcome
+                    |> Expect.equal warned
+        , test "a stored result outside the range is saved once corrected" <|
+            \_ ->
+                let
+                    stored =
+                        Just (resultOf 90)
+                in
+                open stored
+                    |> press stored "Save"
+                    |> press stored "Close"
+                    |> typeResult stored "9"
+                    |> press stored "Save"
+                    |> outcome
+                    |> Expect.equal (savedOnly (resultOf 9))
+        ]
+
+
+
+-- PROGRESS REPORT CHARTS
+
+
+{-| What a chart shows, read from its markup: the readings drawn, as ( x, y )
+positions, and the numbers on its vertical axes, each with the height of the
+line it stands at. The y position grows downwards.
+-}
+type alias DrawnChart =
+    { readings : List ( Float, Float )
+    , axis : List ( Float, Float )
+    }
+
+
+{-| `Test.Html.Query` can match an attribute but not return it, so the markup is
+taken from the report of a query that never matches.
+-}
+drawnChart : Html msg -> DrawnChart
+drawnChart chart =
+    let
+        markup =
+            Query.fromHtml chart
+                |> Query.has [ tag "no-such-tag" ]
+                |> Test.Runner.getFailureReason
+                |> Maybe.map .description
+                |> Maybe.withDefault ""
+
+        numberPairs pattern =
+            Regex.fromString pattern
+                |> Maybe.map (\regex -> Regex.find regex markup)
+                |> Maybe.withDefault []
+                |> List.filterMap
+                    (\match ->
+                        case List.map (Maybe.andThen String.toFloat) match.submatches of
+                            [ Just first, Just second ] ->
+                                Just ( first, second )
+
+                            _ ->
+                                Nothing
+                    )
+    in
+    { readings = numberPairs "<circle cx=\"([^\"]+)\" cy=\"([^\"]+)\""
+
+    -- A number is written 2 below its line. The numbers of the horizontal axis
+    -- are all at 520, under the chart.
+    , axis =
+        numberPairs "matrix\\(1 0 0 1 [^ ]+ ([^)]+)\\)\">\\s*([0-9.]+)\\s*</text>"
+            |> List.filter (\( y, _ ) -> y /= 520)
+            |> List.map (\( y, number ) -> ( number, y - 2 ))
+    }
+
+
+{-| The area of the chart readings are drawn in.
+-}
+chartArea : { top : Float, bottom : Float }
+chartArea =
+    { top = 119.9, bottom = 506.7 }
+
+
+countReadings : Html msg -> Int
+countReadings =
+    drawnChart >> .readings >> List.length
+
+
+expectWithinChartArea : Html msg -> Expect.Expectation
+expectWithinChartArea chart =
+    (drawnChart chart).readings
+        |> List.filter (\( _, y ) -> y < chartArea.top - 0.01 || y > chartArea.bottom + 0.01)
+        |> Expect.equal []
+
+
+{-| Draws one reading for each number of the axis the chart accepts, and expects
+each to be level with that number.
+-}
+expectReadingsLevelWithAxis : (Float -> Bool) -> (Float -> Html msg) -> Expect.Expectation
+expectReadingsLevelWithAxis accepted viewReading =
+    let
+        numbers =
+            (drawnChart (viewReading 0)).axis
+                |> List.filter (Tuple.first >> accepted)
+
+        misplaced =
+            List.filter
+                (\( number, lineY ) ->
+                    case (drawnChart (viewReading number)).readings of
+                        [ ( _, y ) ] ->
+                            abs (y - lineY) > 0.01
+
+                        _ ->
+                            True
+                )
+                numbers
+    in
+    ( List.isEmpty numbers, misplaced )
+        |> Expect.equal ( False, [] )
+
+
+hba1cChartTest : Test
+hba1cChartTest =
+    let
+        chart =
+            viewHbA1cByTime English
+
+        heights =
+            drawnChart >> .readings >> List.map Tuple.second
+
+        allowed =
+            [ 2, 2.1, 7, 14, 14.1, 17.5, 19.9, 20 ]
+    in
+    describe "the HBA1C chart"
+        [ test "shows every result from 2 to 20 %" <|
+            \_ ->
+                chart allowed
+                    |> countReadings
+                    |> Expect.equal (List.length allowed)
+        , test "shows exactly 2 and exactly 20 when each is the only result" <|
+            \_ ->
+                List.map (List.singleton >> chart >> countReadings) [ 2, 20 ]
+                    |> Expect.equal [ 1, 1 ]
+        , test "draws every result from 2 to 20 % inside the chart" <|
+            \_ ->
+                chart allowed
+                    |> expectWithinChartArea
+        , test "draws a result level with its number on the axis" <|
+            \_ ->
+                expectReadingsLevelWithAxis (\number -> number >= 2 && number <= 20) (List.singleton >> chart)
+        , describe "does not draw a stored result outside 2 to 20 %" <|
+            List.map
+                (\result ->
+                    test (String.fromFloat result) <|
+                        \_ ->
+                            chart [ result ]
+                                |> countReadings
+                                |> Expect.equal 0
+                )
+                [ 0, 1, 1.9, 20.1, 90, 5000 ]
+        , test "draws only the results within the range when others are outside it" <|
+            \_ ->
+                -- Compared by height, so that the right ones are drawn, and not
+                -- only as many.
+                chart [ 0, 7, 90, 18, 1 ]
+                    |> heights
+                    |> Expect.equal (List.concatMap (List.singleton >> chart >> heights) [ 7, 18 ])
+        , test "draws nothing when there are no results" <|
+            \_ ->
+                chart []
+                    |> countReadings
+                    |> Expect.equal 0
+        ]
+
+
+{-| Results the chart leaves out are still in the lab results, both in the list
+of tests and in the history of this one.
+-}
+hba1cLabResultsTest : Test
+hba1cLabResultsTest =
+    let
+        noResults =
+            { hiv = []
+            , randomBloodSugar = []
+            , urineDipstick = []
+            , bloodGpRs = []
+            , hemoglobin = []
+            , hepatitisB = []
+            , hivPCR = []
+            , partnerHIV = []
+            , malaria = []
+            , syphilis = []
+            , creatinine = []
+            , liverFunction = []
+            , pregnancy = []
+            , hba1c = []
+            , lipidPanel = []
+            }
+
+        displayConfig =
+            { bloodGpRs = False
+            , hemoglobin = False
+            , hepatitisB = False
+            , hivPCR = False
+            , partnerHIV = False
+            , malaria = False
+            , syphilis = False
+            , creatinine = True
+            , liverFunction = True
+            , pregnancy = False
+            , hba1c = True
+            , lipidPanel = True
+            }
+
+        value result =
+            { executionNote = TestNoteRunPreviously
+            , executionDate = Just dummyDate
+            , hba1cResult = Just result
+            }
+    in
+    describe "a stored HBA1C result outside 2 to 20 % is still listed in the lab results"
+        [ test "in the list of tests" <|
+            \_ ->
+                viewLabResultsPane English dummyDate False LabResultsCurrentMain identity displayConfig { noResults | hba1c = [ value 90 ] }
+                    |> Query.fromHtml
+                    |> Query.has [ text "90" ]
+        , test "in the history of the test" <|
+            \_ ->
+                viewLabResultsHistoryPane English dummyDate (LabResultsHistoryHbA1c [ ( dummyDate, Just 90 ), ( dummyDate, Just 1.5 ) ])
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ text "90" ]
+                        , Query.has [ text "1.5" ]
+                        ]
+        ]
+
+
+bloodGlucoseChartTest : Test
+bloodGlucoseChartTest =
+    let
+        chart =
+            viewBloodGlucoseByTime English
+
+        readings =
+            List.concatMap (\value -> [ TestRunBeforeMeal value, TestRunAfterMeal value ]) [ 30, 120, 450, 451, 599.9, 600 ]
+    in
+    describe "the blood glucose chart"
+        [ test "shows readings up to 600 mg/dL, before and after a meal" <|
+            \_ ->
+                chart readings
+                    |> countReadings
+                    |> Expect.equal (List.length readings)
+        , test "draws readings up to 600 mg/dL inside the chart" <|
+            \_ ->
+                chart readings
+                    |> expectWithinChartArea
+        , test "draws a reading level with its number on the axis" <|
+            \_ ->
+                expectReadingsLevelWithAxis (\number -> number >= 30 && number <= 600) (TestRunBeforeMeal >> List.singleton >> chart)
+        , test "does not draw a reading above 600 mg/dL" <|
+            \_ ->
+                chart [ TestRunBeforeMeal 601, TestRunAfterMeal 1200 ]
+                    |> countReadings
+                    |> Expect.equal 0
+        ]
+
+
+{-| The chart runs from 40 to 320 mmHg, with a number at every 20 between them.
+-}
+bloodPressureChartTest : Test
+bloodPressureChartTest =
+    let
+        chart =
+            viewBloodPressureByTime English
+
+        axisNumbers =
+            List.range 1 13
+                |> List.map (\index -> toFloat (320 - 20 * index))
+    in
+    describe "the blood pressure chart is the same as before"
+        [ test "shows readings from 40 to 320, and none outside" <|
+            \_ ->
+                ( countReadings (chart [ 320, 140, 321 ] [ 40, 90, 39 ])
+                , countReadings (chart [ 321 ] [ 39 ])
+                )
+                    |> Expect.equal ( 4, 0 )
+        , test "has the same numbers on both axes" <|
+            \_ ->
+                (drawnChart (chart [] [])).axis
+                    |> List.map Tuple.first
+                    |> Expect.equal (axisNumbers ++ axisNumbers)
+        , test "draws a reading at the same height" <|
+            \_ ->
+                (drawnChart (chart [ 320, 180 ] [ 40 ])).readings
+                    |> List.map (Tuple.second >> (*) 10 >> round)
+                    |> Expect.equal [ 1199, 3133, 5067 ]
+        , test "draws a reading level with its number on the axis" <|
+            \_ ->
+                expectReadingsLevelWithAxis (always True) (\value -> chart [ value ] [])
         ]

@@ -20,7 +20,7 @@ import Measurement.Utils
         , toSendToHCValueWithDefault
         )
 import Pages.HIV.Activity.Model exposing (Model, Msg(..))
-import Pages.HIV.Activity.Utils exposing (diagnosticsFormWithDefault, prescribedMedicationFormWithDefault, symptomReviewFormWithDefault, toDiagnosticsValue, toHealthEducationValueWithDefault, toPrescribedMedicationValueWithDefault, toSymptomReviewValueWithDefault)
+import Pages.HIV.Activity.Utils exposing (diagnosticsFormWithDefault, endEncounterDialogRequired, prescribedMedicationFormWithDefault, symptomReviewFormWithDefault, toDiagnosticsValue, toHealthEducationValueWithDefault, toPrescribedMedicationValueWithDefault, toSymptomReviewValueWithDefault)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (saveMeasurementMsgs, setMultiSelectInputValue)
 import RemoteData
@@ -209,11 +209,7 @@ update currentDate id db msg model =
                                             |> App.Model.MsgIndexedDb
 
                                     additionalMsgs =
-                                        if
-                                            not positiveResultRecorded
-                                                && (diagnosticsForm.resultPositive == Just False)
-                                                && (value.testResult /= Just TestPositive)
-                                        then
+                                        if endEncounterDialogRequired positiveResultRecorded diagnosticsForm then
                                             [ Backend.IndividualEncounterParticipant.Model.CloseHIVSession HIVOutcomeNotDiagnosed
                                                 |> Backend.Model.MsgIndividualEncounterParticipant particpantId
                                                 |> App.Model.MsgIndexedDb
@@ -225,8 +221,12 @@ update currentDate id db msg model =
                                 in
                                 saveMsg :: additionalMsgs
                             )
+
+                updatedData =
+                    model.diagnosticsData
+                        |> (\data -> { data | showEndEncounterDialog = False })
             in
-            ( model
+            ( { model | diagnosticsData = updatedData }
             , Cmd.none
             , appMsgs
             )
@@ -263,7 +263,7 @@ update currentDate id db msg model =
 
                 updatedForm =
                     setMultiSelectInputValue .medications
-                        (\medications -> { form | medications = medications })
+                        (\medications -> { form | medicationsNotChanged = Just False, medications = medications })
                         NoHIVPrescribedMedications
                         medication
                         form

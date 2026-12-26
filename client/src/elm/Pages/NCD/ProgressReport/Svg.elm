@@ -113,13 +113,13 @@ viewBloodGlucoseByTime : Language -> List RandomBloodSugarResult -> Html any
 viewBloodGlucoseByTime language results =
     let
         verticalParts =
-            14
+            19
 
         verticalMin =
             30
 
         verticalMax =
-            450
+            600
 
         verticalStep =
             heightPx / toFloat (verticalMax - verticalMin)
@@ -192,17 +192,20 @@ viewBloodGlucoseByTime language results =
         ]
 
 
+{-| The axis is the range the HbA1c form accepts. Stored results outside it are
+not percentages, and are not drawn.
+-}
 viewHbA1cByTime : Language -> List Float -> Html any
 viewHbA1cByTime language points =
     let
         verticalParts =
-            14
+            18
 
         verticalMin =
-            0
+            2
 
         verticalMax =
-            14
+            20
 
         verticalStep =
             heightPx / toFloat (verticalMax - verticalMin)

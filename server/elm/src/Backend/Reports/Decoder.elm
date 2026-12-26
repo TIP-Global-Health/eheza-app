@@ -4,7 +4,7 @@ import AssocList as Dict exposing (Dict)
 import Backend.Components.Decoder exposing (decodeReportParams, decodeSelectedEntity)
 import Backend.Components.Model exposing (SyncResponse)
 import Backend.Decoder exposing (decodeSite, decodeSiteFeatures, decodeWithFallback)
-import Backend.Reports.Model exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterData, AcuteIllnessEncounterType(..), BackendGeneratedNutritionReportTableDate, DeliveryLocation(..), FamilyNutritionEncounterData, FamilyNutritionMotherEncounterData, Gender(..), MotherFbfEncounterData, NutritionData, NutritionEncounterData, NutritionMetricsResults, NutritionRate, NutritionReportTableType(..), PatientData, PregnancyOutcome(..), PrenatalDiagnosis(..), PrenatalEncounterData, PrenatalEncounterType(..), PrenatalIndicator(..), PrenatalParticipantData, ReportsData, WellChildEncounterData)
+import Backend.Reports.Model exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterData, AcuteIllnessEncounterType(..), BackendGeneratedNutritionReportTableDate, ChildScorecardEncounterData, DeliveryLocation(..), FamilyNutritionEncounterData, FamilyNutritionMotherEncounterData, Gender(..), MotherFbfEncounterData, NutritionData, NutritionEncounterData, NutritionMetricsResults, NutritionRate, NutritionReportTableType(..), PatientData, PregnancyOutcome(..), PrenatalDiagnosis(..), PrenatalEncounterData, PrenatalEncounterType(..), PrenatalIndicator(..), PrenatalParticipantData, ReportsData, WellChildEncounterData)
 import Backend.Reports.Utils exposing (genderFromString)
 import Backend.Scoreboard.Model exposing (VaccineType(..))
 import Date
@@ -54,7 +54,7 @@ decodePatientData =
         |> optionalAt [ "individual", "family-nutrition-muac" ] (nullable (list (list decodeFamilyNutritionEncounterData))) Nothing
         |> optionalAt [ "individual", "home-visit" ] (nullable (list (list decodeYYYYMMDD))) Nothing
         |> optionalAt [ "individual", "well-child" ] (nullable (list (list decodeWellChildEncounterData))) Nothing
-        |> optionalAt [ "individual", "child-scoreboard" ] (nullable (list (list decodeYYYYMMDD))) Nothing
+        |> optionalAt [ "individual", "child-scoreboard" ] (nullable (list (list decodeChildScorecardEncounterData))) Nothing
         |> optionalAt [ "individual", "ncd" ] (nullable (list (list decodeYYYYMMDD))) Nothing
         |> optionalAt [ "individual", "hiv" ] (nullable (list (list decodeYYYYMMDD))) Nothing
         |> optionalAt [ "individual", "tuberculosis" ] (nullable (list (list decodeYYYYMMDD))) Nothing
@@ -784,6 +784,32 @@ decodeWellChildEncounterData =
 
                     _ ->
                         fail "Failed to decode WellChildEncounterData"
+            )
+
+
+{-| A Child Scoreboard visit: its date, then optionally `|` and the doses,
+written as for a Well Child visit, e.g. "2024-03-01|a:2024-03-01".
+-}
+decodeChildScorecardEncounterData : Decoder ChildScorecardEncounterData
+decodeChildScorecardEncounterData =
+    string
+        |> andThen
+            (\s ->
+                case String.split "|" (String.trim s) of
+                    first :: rest ->
+                        Date.fromIsoString first
+                            |> Result.toMaybe
+                            |> Maybe.map
+                                (\startDate ->
+                                    List.head rest
+                                        |> Maybe.andThen immunisationDataFromString
+                                        |> ChildScorecardEncounterData startDate
+                                        |> succeed
+                                )
+                            |> Maybe.withDefault (fail "Failed to decode ChildScorecardEncounterData")
+
+                    [] ->
+                        fail "Failed to decode ChildScorecardEncounterData"
             )
 
 

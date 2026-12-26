@@ -7,6 +7,7 @@ import Backend.NutritionEncounter.Utils exposing (getTuberculosisEncountersForPa
 import Backend.TuberculosisActivity.Model exposing (TuberculosisActivity)
 import Backend.TuberculosisActivity.Utils exposing (allActivities)
 import Gizra.NominalDate exposing (NominalDate)
+import Maybe.Extra exposing (isJust)
 import Pages.Tuberculosis.Activity.Utils exposing (activityCompleted, expectActivity)
 import Pages.Tuberculosis.Encounter.Model exposing (AssembledData, EncounterData)
 import RemoteData exposing (RemoteData(..), WebData)
@@ -45,8 +46,9 @@ generateAssembledData id db =
                 |> Maybe.map (\encounter_ -> generatePreviousEncountersData (Just id) encounter_.participant db)
                 |> Maybe.withDefault []
 
+        -- A visit left without Diagnostics does not make the next one a follow-up.
         initialEncounter =
-            List.isEmpty previousEncountersData
+            not <| List.any (.measurements >> .diagnostics >> isJust) previousEncountersData
     in
     RemoteData.map AssembledData (Success id)
         |> RemoteData.andMap encounter

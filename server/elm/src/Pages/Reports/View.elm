@@ -2976,9 +2976,16 @@ generatePostnatalCareReportData language site limitDate scopeRecords records =
                         Maybe.andThen
                             (\wellChildData ->
                                 let
-                                    vaccinationProgressDict =
-                                        List.concat wellChildData
+                                    -- The CHW's Child Scoreboard doses are not asked for again at
+                                    -- Well Child visits, so both make up the child's history.
+                                    childScorecardImmunisations =
+                                        Maybe.map List.concat patientData.childScorecardData
+                                            |> Maybe.withDefault []
                                             |> List.map .immunisationData
+
+                                    vaccinationProgressDict =
+                                        List.map .immunisationData (List.concat wellChildData)
+                                            ++ childScorecardImmunisations
                                             |> Maybe.Extra.values
                                             -- Doses given up to TO, whenever they were recorded.
                                             |> List.map (Dict.map (\_ -> EverySet.filter (\date -> Date.compare date limitDate /= GT)))
