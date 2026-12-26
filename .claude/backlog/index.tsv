@@ -738,6 +738,7 @@ B-737	4	READY	LOW			120	Translate: four non-clinical lines are objectively wrong
 B-738	3	READY	MED			120	Admin child ledger: the MUAC column is not limited to the child, so a row can show another child's MUAC from the same gr
 B-739	4	READY	LOW			120	Admin Mothers list and CSV: "Children" is the number of children multiplied by the mother's group participations
 B-740	4	READY	LOW			120	Admin lists: a name typed on the Children or Mothers list is applied as an exact match in the CSV export; and the Histor
+B-741	4	READY	LOW			124	Wellbeing guide: the English "Adding Favourites" step stops mid-sentence ("…to mark the message, and it will")
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
