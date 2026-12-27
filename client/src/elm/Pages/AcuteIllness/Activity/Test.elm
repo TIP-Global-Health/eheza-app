@@ -932,6 +932,7 @@ all =
         , ongoingTreatmentReviewFollowUpTest
         , nextStepsWhyNotTest
         , medicationAfterDiagnosisChangeTest
+        , sendToHCByMedicineOfDiagnosisTest
         ]
 
 
@@ -2988,6 +2989,56 @@ expectGiven medicines records =
             savedMedication measurements
                 |> Maybe.map (.distributionSigns >> (\signs -> List.filter (\medicine -> EverySet.member medicine signs) medicines))
                 |> Expect.equal (Just medicines)
+
+
+{-| A medicine that is out of stock sends the patient to the health center only
+while it is the medicine of the visit's diagnosis.
+-}
+sendToHCByMedicineOfDiagnosisTest : Test
+sendToHCByMedicineOfDiagnosisTest =
+    let
+        amoxicillinOutOfStock =
+            Ok otherNextStepsSaved
+                |> saveUnder DiagnosisRespiratoryInfectionUncomplicated
+                    [ NotGivenBecause "amoxicillin-medication" NonAdministrationLackOfStock ]
+
+        expectSendToHC expected diagnosis records =
+            case records of
+                Ok measurements ->
+                    withDiagnosis childOfTwo diagnosis measurements
+                        |> resolveNextStepsTasks currentDate False
+                        |> List.member NextStepsSendToHC
+                        |> Expect.equal expected
+
+                Err error ->
+                    Expect.fail error
+    in
+    describe "Send to health center when a medicine is out of stock"
+        [ test "Amoxicillin, under pneumonia: sent" <|
+            \_ ->
+                expectSendToHC True DiagnosisRespiratoryInfectionUncomplicated amoxicillinOutOfStock
+        , test "Amoxicillin, the diagnosis then changed to malaria and Coartem given: not sent" <|
+            \_ ->
+                amoxicillinOutOfStock
+                    |> saveUnder DiagnosisMalariaUncomplicated [ Given "coartem-medication" ]
+                    |> expectSendToHC False DiagnosisMalariaUncomplicated
+        , test "Amoxicillin, the diagnosis then changed to malaria and Coartem declined: not sent" <|
+            \_ ->
+                amoxicillinOutOfStock
+                    |> saveUnder DiagnosisMalariaUncomplicated [ NotGivenBecause "coartem-medication" NonAdministrationPatientDeclined ]
+                    |> expectSendToHC False DiagnosisMalariaUncomplicated
+        , test "Amoxicillin, the diagnosis then changed to malaria and Coartem out of stock too: sent" <|
+            \_ ->
+                amoxicillinOutOfStock
+                    |> saveUnder DiagnosisMalariaUncomplicated [ NotGivenBecause "coartem-medication" NonAdministrationLackOfStock ]
+                    |> expectSendToHC True DiagnosisMalariaUncomplicated
+        , test "Zinc known allergy, under gastrointestinal infection: sent" <|
+            \_ ->
+                Ok otherNextStepsSaved
+                    |> saveUnder DiagnosisGastrointestinalInfectionUncomplicated
+                        [ Given "ors-medication", NotGivenBecause "zinc-medication" NonAdministrationKnownAllergy ]
+                    |> expectSendToHC True DiagnosisGastrointestinalInfectionUncomplicated
+        ]
 
 
 {-| At a first visit a corrected measurement can change the diagnosis after

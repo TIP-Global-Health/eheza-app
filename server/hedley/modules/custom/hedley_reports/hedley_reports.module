@@ -4305,10 +4305,23 @@ function hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administr
     return FALSE;
   }
 
+  // The record can also hold reasons for the medicines of an earlier diagnosis.
+  $medicines_by_diagnosis = [
+    'covid19-pneumonia' => ['amoxicillin'],
+    'gi-uncomplicated' => ['ors', 'zinc'],
+    'malaria-uncomplicated' => ['coartem'],
+    'cough-and-cold' => [],
+    'ri-uncomplicated' => ['amoxicillin'],
+  ];
+  $diagnosis = $encounter_data['illness_diagnosis'];
+  $prescribed = isset($medicines_by_diagnosis[$diagnosis]) ? $medicines_by_diagnosis[$diagnosis] : ['amoxicillin', 'coartem', 'ors', 'zinc'];
+
   $signs = $measurements_by_type['medication_distribution']->field_non_administration_reason[LANGUAGE_NONE];
   foreach ($signs as $sign) {
-    if (hedley_reports_ends_with($sign['value'], 'lack-of-stock') || hedley_reports_ends_with($sign['value'], 'known-allergy')) {
-      return TRUE;
+    foreach ($prescribed as $medicine) {
+      if (in_array($sign['value'], ["$medicine-lack-of-stock", "$medicine-known-allergy"])) {
+        return TRUE;
+      }
     }
   }
 
