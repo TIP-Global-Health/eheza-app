@@ -30,7 +30,7 @@ import Measurement.Utils
         , vitalsFormWithDefault
         )
 import Measurement.View exposing (sendToFacilityInputsAndTasks, vitalsFormInputsAndTasks)
-import Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, ContactsTracingForm, CovidTestingForm, DangerSignsData, FollowUpForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TreatmentReviewForm, emptyCovidTestingForm)
+import Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, ContactsTracingForm, CovidTestingForm, DangerSignsData, FollowUpForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TreatmentReviewForm, emptyCovidTestingForm, emptyMedicationDistributionForm)
 import Pages.AcuteIllness.Activity.Types exposing (AILaboratoryTask(..), DangerSignsTask(..), NextStepsTask(..), OngoingTreatmentTask(..), PhysicalExamTask(..), PriorTreatmentTask(..), SymptomReliefType(..), SymptomsTask(..))
 import Pages.AcuteIllness.Encounter.Model exposing (AssembledData)
 import Pages.Utils
@@ -1690,14 +1690,39 @@ medicationDistributionFormWithDefault form saved =
         |> unwrap
             form
             (\value ->
-                { amoxicillin = or form.amoxicillin (EverySet.member Amoxicillin value.distributionSigns |> Just)
-                , coartem = or form.coartem (EverySet.member Coartem value.distributionSigns |> Just)
-                , ors = or form.ors (EverySet.member ORS value.distributionSigns |> Just)
-                , zinc = or form.zinc (EverySet.member Zinc value.distributionSigns |> Just)
-                , lemonJuiceOrHoney = or form.lemonJuiceOrHoney (EverySet.member LemonJuiceOrHoney value.distributionSigns |> Just)
+                { amoxicillin = or form.amoxicillin (savedMedicationAnswer Amoxicillin value)
+                , coartem = or form.coartem (savedMedicationAnswer Coartem value)
+                , ors = or form.ors (savedMedicationAnswer ORS value)
+                , zinc = or form.zinc (savedMedicationAnswer Zinc value)
+                , lemonJuiceOrHoney = or form.lemonJuiceOrHoney (savedMedicationAnswer LemonJuiceOrHoney value)
                 , nonAdministrationSigns = or form.nonAdministrationSigns (Just value.nonAdministrationSigns)
                 }
             )
+
+
+{-| Nothing when the medicine was not asked about. No is stored as a reason, or,
+for lemon juice or honey, which has none, as the "none" sign in both sets.
+-}
+savedMedicationAnswer : MedicationDistributionSign -> MedicationDistributionValue -> Maybe Bool
+savedMedicationAnswer medication value =
+    let
+        answeredNo =
+            if medication == LemonJuiceOrHoney then
+                EverySet.member NoMedicationDistributionSigns value.distributionSigns
+                    && EverySet.member NoMedicationNonAdministrationSigns value.nonAdministrationSigns
+
+            else
+                Measurement.Utils.resolveMedicationsNonAdministrationReasons value
+                    |> Dict.member medication
+    in
+    if EverySet.member medication value.distributionSigns then
+        Just True
+
+    else if answeredNo then
+        Just False
+
+    else
+        Nothing
 
 
 toMedicationDistributionValueWithDefault : Maybe MedicationDistributionValue -> MedicationDistributionForm -> Maybe MedicationDistributionValue
@@ -1709,6 +1734,13 @@ toMedicationDistributionValueWithDefault saved form =
 toMedicationDistributionValue : MedicationDistributionForm -> Maybe MedicationDistributionValue
 toMedicationDistributionValue form =
     let
+        withNoneSign noneSign signs =
+            if EverySet.isEmpty signs || form.lemonJuiceOrHoney == Just False then
+                EverySet.insert noneSign signs
+
+            else
+                signs
+
         distributionSigns =
             [ ifNullableTrue Amoxicillin form.amoxicillin
             , ifNullableTrue Coartem form.coartem
@@ -1717,12 +1749,13 @@ toMedicationDistributionValue form =
             , ifNullableTrue LemonJuiceOrHoney form.lemonJuiceOrHoney
             ]
                 |> Maybe.Extra.combine
-                |> Maybe.map (List.foldl EverySet.union EverySet.empty >> ifEverySetEmpty NoMedicationDistributionSigns)
+                |> Maybe.map (List.foldl EverySet.union EverySet.empty >> withNoneSign NoMedicationDistributionSigns)
 
         nonAdministrationSigns =
             form.nonAdministrationSigns
                 |> Maybe.withDefault EverySet.empty
-                |> ifEverySetEmpty NoMedicationNonAdministrationSigns
+                |> EverySet.remove NoMedicationNonAdministrationSigns
+                |> withNoneSign NoMedicationNonAdministrationSigns
                 |> Just
     in
     Maybe.map MedicationDistributionValue distributionSigns
@@ -2272,7 +2305,7 @@ nextStepsTaskCompleted currentDate isChw assembled task =
     in
     case task of
         NextStepsMedicationDistribution ->
-            (not <| taskExpected NextStepsMedicationDistribution) || isJust measurements.medicationDistribution
+            (not <| taskExpected NextStepsMedicationDistribution) || medicationDistributionAnswered currentDate assembled
 
         NextStepsSendToHC ->
             (not <| taskExpected NextStepsSendToHC) || isJust measurements.sendToHC
@@ -2288,6 +2321,24 @@ nextStepsTaskCompleted currentDate isChw assembled task =
 
         NextStepsSymptomsReliefGuidance ->
             (not <| taskExpected NextStepsSymptomsReliefGuidance) || isJust measurements.healthEducation
+
+
+{-| Whether the saved record answers for each medicine of the current diagnosis.
+-}
+medicationDistributionAnswered : NominalDate -> AssembledData -> Bool
+medicationDistributionAnswered currentDate assembled =
+    getMeasurementValueFunc assembled.measurements.medicationDistribution
+        |> Maybe.map
+            (\value ->
+                medicationDistributionFormWithDefault emptyMedicationDistributionForm (Just value)
+                    |> medicationDistributionFormInputsAndTasks English
+                        currentDate
+                        assembled.person
+                        (Maybe.map Tuple.second assembled.diagnosis)
+                    |> Tuple.second
+                    |> List.all isJust
+            )
+        |> Maybe.withDefault False
 
 
 {-| Send patient to health center if patient is alergic to any of prescribed medications,

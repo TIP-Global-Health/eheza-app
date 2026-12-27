@@ -1,4 +1,4 @@
-module Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, Call114Form, ContactsTracingForm, ContactsTracingFormState(..), CovidTestingForm, DangerSignsData, ExposureData, ExposureForm, FollowUpForm, HCContactForm, IsolationForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Model, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, RecordContactDetailsData, RegisterContactData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TravelHistoryForm, TreatmentReviewForm, emptyCovidTestingForm, emptyModel, emptyRecordContactDetailsData, emptyRegisterContactData)
+module Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, Call114Form, ContactsTracingForm, ContactsTracingFormState(..), CovidTestingForm, DangerSignsData, ExposureData, ExposureForm, FollowUpForm, HCContactForm, IsolationForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Model, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, RecordContactDetailsData, RegisterContactData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TravelHistoryForm, TreatmentReviewForm, emptyCovidTestingForm, emptyMedicationDistributionForm, emptyModel, emptyRecordContactDetailsData, emptyRegisterContactData)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis)
@@ -357,7 +357,7 @@ emptyNextStepsData =
     , hcContactForm = HCContactForm Nothing Nothing Nothing Nothing
     , call114Form = emptyCall114Form
     , sendToHCForm = emptySendToHCForm
-    , medicationDistributionForm = MedicationDistributionForm Nothing Nothing Nothing Nothing Nothing Nothing
+    , medicationDistributionForm = emptyMedicationDistributionForm
     , healthEducationForm = emptyHealthEducationForm
     , followUpForm = FollowUpForm Nothing Nothing Nothing
     , contactsTracingForm = emptyContactsTracingForm
@@ -412,6 +412,11 @@ type alias MedicationDistributionForm =
     , lemonJuiceOrHoney : Maybe Bool
     , nonAdministrationSigns : Maybe (EverySet MedicationNonAdministrationSign)
     }
+
+
+emptyMedicationDistributionForm : MedicationDistributionForm
+emptyMedicationDistributionForm =
+    MedicationDistributionForm Nothing Nothing Nothing Nothing Nothing Nothing
 
 
 type alias ContactsTracingForm =
