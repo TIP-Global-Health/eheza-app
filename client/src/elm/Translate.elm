@@ -22170,7 +22170,7 @@ translationSet trans =
             }
 
         ResilienceGuideSection3Bullet3 ->
-            { english = "Choose \"Favourite\" to mark the message, and it will"
+            { english = "Choose \"Favourite\" to mark the message, and it will move to the Favourites section."
             , kinyarwanda = Just "Hitamo \"Ishimire Ubutumwa\" (burahita bujya mu gice cy’ubutumwa wishimiye)."
             , kirundi = Nothing
             , somali = Nothing
