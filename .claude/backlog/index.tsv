@@ -736,8 +736,8 @@ B-735	4	READY	LOW			119	Antenatal progress report: a woman with earlier hyperten
 B-736	3	READY	MED-LOW			120	Translate: four clinical labels say the opposite or a neighbour's meaning — Kirundi breast discharge "Clear" reads "look
 B-737	4	READY	LOW			120	Translate: four non-clinical lines are objectively wrong — Kirundi vaccine labels carry "not recorded above" into the "t
 B-738	3	READY	MED			120	Admin child ledger: the MUAC column is not limited to the child, so a row can show another child's MUAC from the same gr
-B-739	4	READY	LOW			120	Admin Mothers list and CSV: "Children" is the number of children multiplied by the mother's group participations
-B-740	4	READY	LOW			120	Admin lists: a name typed on the Children or Mothers list is applied as an exact match in the CSV export; and the Histor
+B-739	4	IMPLEMENTED	LOW	2772	2778	120	Admin Mothers list and CSV: "Children" is the number of children multiplied by the mother's group participations
+B-740	4	IMPLEMENTED	LOW	2773	2779	120	Admin lists: a name typed on the Children or Mothers list is applied as an exact match in the CSV export; and the Histor
 B-741	4	IMPLEMENTED	LOW	2774	2776	124	Wellbeing guide: the English "Adding Favourites" step stops mid-sentence ("…to mark the message, and it will")
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)

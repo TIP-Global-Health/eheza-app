@@ -10,7 +10,9 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
-✅ **MERGED 2026-12-25** (batch of 2026-12-24, one tier 3 and three tier 4; user: "yes" to merging all four), CI green: #2767 `d9d9334a1` (B-734, issue #2761, Approved by QA), #2768 `675abd692` (B-720, #2764, Approved by QA), #2765 `2e122a7e3` (B-712, #2762, no QA), #2766 `97307debe` (B-715, #2763, no QA; `recalculate-stats.php`, listed in #2654). Fix and `-tests` branches deleted. Also merged 2026-12-24: #2769 `8a5de59c8`, less memory for `test_elm`. No batch is open.
+🔨 **OPEN, batch of 2026-12-27** (one tier 1, one tier 3, three tier 4; expected behaviour approved by the user), both review rounds done on each: #2775 (B-726, issue #2770), #2777 (B-717, #2771), #2778 (B-739, #2772), #2779 (B-740, #2773), #2776 (B-741, #2774). At merge: add #2775 to the Prenatal completion step in #2654, and add a step for #2777 that regenerates the Acute Illness completion data; delete `B-726-tests` and `B-717-tests`; close B-274.
+
+✅ **MERGED 2026-12-25** (batch of 2026-12-24, one tier 3 and three tier 4; user: "yes" to merging all four), CI green: #2767 `d9d9334a1` (B-734, issue #2761, Approved by QA), #2768 `675abd692` (B-720, #2764, Approved by QA), #2765 `2e122a7e3` (B-712, #2762, no QA), #2766 `97307debe` (B-715, #2763, no QA; `recalculate-stats.php`, listed in #2654). Fix and `-tests` branches deleted. Also merged 2026-12-24: #2769 `8a5de59c8`, less memory for `test_elm`.
 
 ✅ **MERGED 2026-12-24** (batch of 2026-12-23, one tier 3 and three tier 4; user: "yes" to merging all four), merge commits, CI green: #2757 `f033002c8` (B-718 + B-527, issue #2753, Approved by QA), #2758 `8eb99aae2` (B-719, issue #2754, Approved by QA), #2759 `12f6fa835` (B-729, issue #2756, Approved by QA), #2760 `461c73527` (B-722, issue #2755, no QA). Fix and `-tests` branches deleted, worktrees released. **Post-deploy:** HIV and Tuberculosis completion data for #2757, added to release PR #2654. Issues stay open until the release sweep. No open backlog PRs.
 
