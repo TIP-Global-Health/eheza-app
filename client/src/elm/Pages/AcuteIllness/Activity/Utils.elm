@@ -1740,20 +1740,18 @@ for lemon juice or honey, which has none, as the "none" sign in both sets.
 -}
 savedMedicationAnswer : MedicationDistributionSign -> MedicationDistributionValue -> Maybe Bool
 savedMedicationAnswer medication value =
-    let
-        answeredNo =
-            if medication == LemonJuiceOrHoney then
-                EverySet.member NoMedicationDistributionSigns value.distributionSigns
-                    && EverySet.member NoMedicationNonAdministrationSigns value.nonAdministrationSigns
-
-            else
-                Measurement.Utils.resolveMedicationsNonAdministrationReasons value
-                    |> Dict.member medication
-    in
     if EverySet.member medication value.distributionSigns then
         Just True
 
-    else if answeredNo then
+    else if
+        if medication == LemonJuiceOrHoney then
+            EverySet.member NoMedicationDistributionSigns value.distributionSigns
+                && EverySet.member NoMedicationNonAdministrationSigns value.nonAdministrationSigns
+
+        else
+            Measurement.Utils.resolveMedicationsNonAdministrationReasons value
+                |> Dict.member medication
+    then
         Just False
 
     else
