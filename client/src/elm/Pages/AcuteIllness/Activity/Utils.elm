@@ -1695,9 +1695,44 @@ medicationDistributionFormWithDefault form saved =
                 , ors = or form.ors (savedMedicationAnswer ORS value)
                 , zinc = or form.zinc (savedMedicationAnswer Zinc value)
                 , lemonJuiceOrHoney = or form.lemonJuiceOrHoney (savedMedicationAnswer LemonJuiceOrHoney value)
-                , nonAdministrationSigns = or form.nonAdministrationSigns (Just value.nonAdministrationSigns)
+                , nonAdministrationSigns = Just <| nonAdministrationSignsWithDefault form value
                 }
             )
+
+
+{-| The reasons picked on the form, with the saved ones of the other medicines,
+unless the form says that the medicine was given.
+-}
+nonAdministrationSignsWithDefault : MedicationDistributionForm -> MedicationDistributionValue -> EverySet MedicationNonAdministrationSign
+nonAdministrationSignsWithDefault form value =
+    let
+        formSigns =
+            Maybe.withDefault EverySet.empty form.nonAdministrationSigns
+
+        formReasons =
+            Measurement.Utils.resolveMedicationsNonAdministrationReasons { nonAdministrationSigns = formSigns }
+
+        givenOnForm =
+            List.filterMap
+                (\( medication, answer ) ->
+                    if answer == Just True then
+                        Just medication
+
+                    else
+                        Nothing
+                )
+                [ ( Amoxicillin, form.amoxicillin )
+                , ( Coartem, form.coartem )
+                , ( ORS, form.ors )
+                , ( Zinc, form.zinc )
+                ]
+    in
+    Measurement.Utils.resolveMedicationsNonAdministrationReasons value
+        |> Dict.filter (\medication _ -> not (Dict.member medication formReasons || List.member medication givenOnForm))
+        |> Dict.toList
+        |> List.map (\( medication, reason ) -> nonAdministrationReasonToSign medication reason)
+        |> EverySet.fromList
+        |> EverySet.union formSigns
 
 
 {-| Nothing when the medicine was not asked about. No is stored as a reason, or,
@@ -1754,7 +1789,6 @@ toMedicationDistributionValue form =
         nonAdministrationSigns =
             form.nonAdministrationSigns
                 |> Maybe.withDefault EverySet.empty
-                |> EverySet.remove NoMedicationNonAdministrationSigns
                 |> withNoneSign NoMedicationNonAdministrationSigns
                 |> Just
     in
