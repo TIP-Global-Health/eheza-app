@@ -741,6 +741,7 @@ B-740	4	IMPLEMENTED	LOW	2773	2779	120	Admin lists: a name typed on the Children 
 B-741	4	IMPLEMENTED	LOW	2774	2776	124	Wellbeing guide: the English "Adding Favourites" step stops mid-sentence ("…to mark the message, and it will")
 B-742	4	READY	LOW			127	Nutrition Group Completion report: NCDA is expected at every nurse-run group, but the app offers it only at FBF groups
 B-743	4	READY	LOW			127	Well Child / Child Scoreboard Completion report: two cases where the expected vaccines differ from the tasks the app sho
+B-744	4	READY	LOW			128	Statistical Queries › Demographics › Encounters: the "Unique" figure of the "ANC (total)" and "Acute Illness (total)" ro
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
