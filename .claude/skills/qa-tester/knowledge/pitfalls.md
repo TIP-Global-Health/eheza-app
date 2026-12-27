@@ -1986,3 +1986,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a chain of scripts went on after a failed one, because its output was piped through `grep` (PR #2775).
 - **Wrong conclusion:** the chain finished, so each step passed.
 - **Rule:** use `set -o pipefail` in any wrapper around `qa.sh run`, and join dependent steps with `&&`.
+
+## A check at the last moment of a screen
+
+- **Symptom:** the frame at a logged second showed the main menu, not the form that was checked (PR #2777, after re-pairing).
+- **Wrong conclusion:** the check passed, so its second shows the screen.
+- **Rule:** when the next step leaves the screen, wait 2–3 seconds after `qa.check`. Record again rather than change a second.
+
+## No console errors, searched for in the wrong way
+
+- **Symptom:** a search for `consoleErrors` in the saved replies found nothing on both builds (PR #2777).
+- **Wrong conclusion:** nothing found may mean that errors were never recorded.
+- **Rule:** the driver leaves the key out when there were no errors. A pairing reply lists its 404s, which proves that the key works.
