@@ -1520,6 +1520,10 @@ $criterion = 'The other reasons for a referral do not change: hospital, mental h
 // The diagnoses and the measurements of the visit itself.
 $other_reasons = [
   'hospital' => [['postpartum-infection'], []],
+  'mental health diagnosis, no specialist at the health center' => [
+    ['depression-possible'],
+    ['prenatal_mental_health' => mental_health('0')],
+  ],
   'mental health specialist at the health center' => [
     ['depression-possible'],
     ['prenatal_mental_health' => mental_health('1')],
@@ -1574,10 +1578,6 @@ foreach ($other_reasons as $reason => $visit) {
 
 // The near misses of the same reasons, which do not call for a referral.
 $no_reasons = [
-  'mental health diagnosis, no specialist at the health center' => [
-    ['depression-possible'],
-    ['prenatal_mental_health' => mental_health('0')],
-  ],
   'specialist at the health center, no mental health diagnosis' => [
     [],
     ['prenatal_mental_health' => mental_health('1')],
