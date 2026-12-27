@@ -619,6 +619,11 @@ flag simply does not appear.
   `backdateEncounter` sets both, which ends the visit.
 - Nurse postpartum hospital referral: after the postpartum helper chain, reopen Examination from Completed → GU Exam → tick "Bleeding" →
   Save: excessive bleeding brings Next Steps › Referral (hospital only). Stored as `nurse-postpartum` with `hospital, hospital-referral-form`.
+- Nurse postpartum mental health referral: a woman with no visits, all postpartum helpers but Mental Health, then the EPDS by hand (~100 s recorded). No specialist: Next Steps asks
+  for the hospital (since #2775; develop has no Next Steps); specialist: the specialist only. Totals: 9–11 Possible, 12–13 Fairly High, 14+ Probable, Q10 not "Never" Suicide Risk.
+  Reopened in the same session, the form shows its last step, the specialist question; "< Back" rewinds to the scores, so one visit gives every total.
+  Changing specialist Yes to No keeps `mhs, mhs-referral-form, mhs-accompany` stored beside the new hospital answer, at antenatal visits too.
+  The progress report's "EPDS performed on <date> - <result>" line never names a referral; read `prenatal_send_to_hc` instead.
 - Hospital + ultrasound referral fixture: Dating "not confident" (Irregular Menses), 26 w, `completeExamination` 165/100, then Core Physical Exam hand Edema → Mild to Moderate
   Preeclampsia; full chain without Mental Health ~60 s (210 s recorded). Next Steps: Referral (hospital, ultrasound) + Next ANC Visit, no Wait; the visit can stay open.
 - Lab results Referral fixture: send Hepatitis B + Hemoglobin to the lab, enter only Hepatitis B Positive: the ANC Labs entry stays open (Hemoglobin owed), so the recurrent
@@ -1169,6 +1174,7 @@ flag simply does not appear.
   It sums each encounter's stored `field_reports_data` (`expected|completed` codes; the mapping is in `hedley_reports_generate_completion_data_for_prenatal`).
   Rebuild one pregnancy with that function (`node_load($participant)`, `FALSE`). A narrow date range then shows only the run's fixtures.
   For a whole type: `ddev drush scr profiles/hedley/modules/custom/hedley_reports/scripts/completion-generate-<type>-data.php`.
+  The prenatal script stops at pregnancies 12610 and 12629 (encounters 12611 and 12641 share a UUID locally): loop over the pregnancies with a try/catch instead (~10 s for 454).
   HIV and Tuberculosis visits hold no completion data locally until that runs. A visit where nothing expected was completed is left out of the report.
 - **Historical Child** (`/admin/measurement-historical-child`): group-session child measurements with child and parent names. Filters `#edit-title` (child),
   `#edit-title-1` (mother); the date range opens on 1 Apr–31 Dec 2025, so set both years (`#edit-field-date-measured-value-min-year`) before Apply.

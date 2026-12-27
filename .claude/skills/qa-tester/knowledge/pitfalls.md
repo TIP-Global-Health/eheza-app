@@ -1968,3 +1968,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a visit made on a page clock 14 days back left Subsequent Antenatal grey and First Antenatal open (PR #2768 re-test).
 - **Wrong conclusion:** the visit must first be completed on the tablet.
 - **Rule:** the visit is still open. Upload it, `backdatePrenatalEncounter(name, 14)` to end it, sync, reload (app-map, two-visit fixture).
+
+## Backdating a visit that is not uploaded yet
+
+- **Symptom:** `backdatePrenatalEncounter` ran without an error, but the visit kept today's date and no end, and the next command timed out waiting for Postpartum (PR #2775).
+- **Wrong conclusion:** the participant page or its button is slow.
+- **Rule:** sync until nothing is left to upload, then backdate, then read the visit's dates on the server before starting the recorded test.
+
+## A Next Steps frame that cuts off the question
+
+- **Symptom:** the check read "hospital referral asked, unanswered" from the page, but the video frame ended above the question (PR #2775, tests 1 and 2).
+- **Wrong conclusion:** the passing check makes the frame evidence.
+- **Rule:** on Next Steps › Referral, scroll to the question before `qa.check`. Look at the first video's frames before recording the rest.
+
+## A wrapper that hides a failed driver command
+
+- **Symptom:** a chain of scripts went on after a failed one, because its output was piped through `grep` (PR #2775).
+- **Wrong conclusion:** the chain finished, so each step passed.
+- **Rule:** use `set -o pipefail` in any wrapper around `qa.sh run`, and join dependent steps with `&&`.
