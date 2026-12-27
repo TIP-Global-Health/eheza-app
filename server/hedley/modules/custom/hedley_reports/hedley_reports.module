@@ -4263,7 +4263,7 @@ function hedley_reports_acute_illness_add_send_to_hc_initial_encounter(array $en
       'covid19-severe',
     ]) ||
     ($medication_prescribed && $diagnosis != 'covid19-pneumonia' &&
-      hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration($encounter_data)) ||
+      hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration($encounter_data, $diagnosis)) ||
     ($encounter_data['taken_by'] == 'chw' && $diagnosis == 'tuberculosis-suspect') ||
     // DB data shows that in some cases, referral activity was completed, but
     // diagnosis was not set properly.
@@ -4295,11 +4295,13 @@ function hedley_reports_acute_illness_send_to_hc_by_malaria_testing(array $encou
  *
  * @param array $encounter_data
  *   An associative array containing data about the encounter.
+ * @param string $diagnosis
+ *   The diagnosis for which medication was prescribed at the encounter.
  *
  * @return bool
  *   TRUE if the activity should be triggered, FALSE otherwise.
  */
-function hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration(array $encounter_data) {
+function hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration(array $encounter_data, $diagnosis) {
   $measurements_by_type = $encounter_data['measurements_by_type'];
   if (empty($measurements_by_type['medication_distribution'])) {
     return FALSE;
@@ -4313,7 +4315,6 @@ function hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administr
     'cough-and-cold' => [],
     'ri-uncomplicated' => ['amoxicillin'],
   ];
-  $diagnosis = $encounter_data['illness_diagnosis'];
   $all_medicines = ['amoxicillin', 'coartem', 'ors', 'zinc'];
   $prescribed = isset($medicines_by_diagnosis[$diagnosis]) ? $medicines_by_diagnosis[$diagnosis] : $all_medicines;
 
@@ -4456,7 +4457,7 @@ function hedley_reports_acute_illness_add_send_to_hc_subsequent_encounter(
 
   if ($malaria_diagnosed_at_current_encounter) {
     if ($send_to_hc_by_malaria_testing ||
-      hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration($encounter_data)
+      hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration($encounter_data, 'malaria-uncomplicated')
     ) {
       $expected[] = 'send_to_hc';
       return;
