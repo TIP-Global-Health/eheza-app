@@ -167,6 +167,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     // 6. Admin content lists leave out content marked deleted.
     $this->checkAdminListsLeaveOutDeletedContent();
     $this->checkChildWithOnlyDeletedMotherStaysListed();
+    $this->checkMothersListCountsEachChildOnce();
     $this->checkDeletedLinkAddsNoMeasurementRow();
 
     // 7. Nutrition assessment repair.
@@ -848,6 +849,49 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
 
     $this->drupalGet('admin/content/mothers');
     $this->assertEqual(count($this->nameRows($child_name)), 0, 'A live child whose only mother is marked deleted is not listed under Mothers.');
+  }
+
+  /**
+   * Group enrolments do not add to a mother's number of children.
+   *
+   * Read on the Mothers page and in its CSV.
+   */
+  protected function checkMothersListCountsEachChildOnce() {
+    $clinics = [
+      $this->createClinic($this->createHealthCenter()),
+      $this->createClinic($this->createHealthCenter()),
+    ];
+
+    // The groups each child is enrolled in with the mother, by mother.
+    $mothers = [
+      'one child in two groups' => [[0, 1]],
+      'two children in one group each' => [[0], [1]],
+      'two children, one of them in a group' => [[0], []],
+      'two children in no group' => [[], []],
+    ];
+    $names = [];
+    foreach ($mothers as $case => $children) {
+      $names[$case] = 'Mcount' . $this->randomName(8);
+      $mother = $this->createNamedPerson($names[$case], 'female', '1995-03-10');
+      foreach ($children as $groups) {
+        $child = $this->createNamedPerson('Ccount' . $this->randomName(8), 'male', '2024-01-15');
+        $this->createRelationship($mother, $child, HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+        foreach ($groups as $group) {
+          $this->createPMTCT($child, $mother, $clinics[$group]);
+        }
+      }
+    }
+
+    $this->drupalGet('admin/content/mothers');
+    foreach ($mothers as $case => $children) {
+      $this->assertEqual(count($this->nameRows($names[$case])), 1, "A mother with $case is listed once under Mothers.");
+      $this->assertIdentical($this->childrenCount($names[$case]), (string) count($children), "The Mothers page counts each child once: $case.");
+    }
+
+    $rows = $this->fetchCsv('admin/content/mothers/csv');
+    foreach ($mothers as $case => $children) {
+      $this->assertIdentical($this->csvValue($rows, $names[$case], 'Children'), (string) count($children), "The Mothers CSV counts each child once: $case.");
+    }
   }
 
   /**
