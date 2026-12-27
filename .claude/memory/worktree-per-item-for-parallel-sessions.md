@@ -56,4 +56,9 @@ edit assertion failed on the stale file. Guard: start the chain with
 `[ "$(git branch --show-current)" = develop ] ||` stop, or commit from a detached `origin/develop`
 worktree and `git push origin HEAD:develop`.
 
+**Never pipe `new-worktree.sh` into `head`, and check the branch before the first commit.** On
+2026-12-27 `| head -1` killed the script, the following `cd` failed, and a seam commit was made and
+pushed on `develop` (`d5051b16b`, reverted by `cf35e3436`). Use `set -e`, and confirm
+`git branch --show-current` names the item's branch.
+
 Related: [[e2e-local-run-procedure]], [[verify-by-running-not-reasoning]]

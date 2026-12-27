@@ -714,7 +714,7 @@ B-713	4	IMPLEMENTED	LOW	2746	2750	106	Login: the health centre / village picker 
 B-714	4	READY	LOW			107	Group session: the session can be assembled before its people have loaded and is then kept, so the group shows no mother
 B-715	4	IMPLEMENTED	LOW	2763	2766	108	Dashboard FBF Statistics: a child who graduates on the 1st of a month is counted under "Completed Program" in two months
 B-716	3	IMPLEMENTED	MED-LOW	2735	2741	108	Immunisation form (Well Child, Child Scoreboard): after one OPV dose is entered, a birth dose recorded at an earlier enc
-B-717	3	READY	LOW			110	Acute Illness Next Steps (first visit): after a correction changes the diagnosis to one treated with another medicine, M
+B-717	3	IMPLEMENTED	LOW	2771	2777	110	Acute Illness Next Steps (first visit): after a correction changes the diagnosis to one treated with another medicine, M
 B-718	3	IMPLEMENTED		2753	2757	111	HIV and Tuberculosis: a first visit left without Diagnostics makes every later visit a follow-up, so the diagnosis quest
 B-719	4	IMPLEMENTED	LOW	2754	2758	111	HIV Diagnostics: saving the form again for a patient recorded positive asks "The patient does not have an HIV diagnosis.
 B-720	4	IMPLEMENTED	LOW	2764	2768	111	NCD progress report, Patient Progress charts: a blood glucose above 450 mg/dL or an HbA1c above 14 % is left off its cha
@@ -723,7 +723,7 @@ B-722	4	IMPLEMENTED	LOW	2755	2760	112	CHW Antenatal participant page, "one pregn
 B-723	4	READY	LOW			113	Prenatal diagnosis: malaria with a haemoglobin under 7 and a sign of anemia complications is filed as "Malaria with seve
 B-724	4	READY	LOW			114	Prenatal Medication Distribution: when the hypertension ladder says "hospitalise", the form still demands a hypertension
 B-725	4	IMPLEMENTED	LOW	2748	2752	114	Prenatal Wait task: "Patient has labs pending" is shown when every lab result is already entered and only the two-hour b
-B-726	1	READY	MED			114	Prenatal postpartum nurse visit: depression or suicide risk at a health centre with no mental-health specialist gets no 
+B-726	1	IMPLEMENTED	MED	2770	2775	114	Prenatal postpartum nurse visit: depression or suicide risk at a health centre with no mental-health specialist gets no 
 B-727	3	READY				115	Prenatal Laboratory: an HIV or partner HIV test sent to the lab whose result is never entered is not offered again for t
 B-728	4	READY	LOW			116	Stock Management, Correct Entry: a reason ticked for a subtraction stays on the form, unseen, after the type is switched
 B-729	4	IMPLEMENTED	LOW	2756	2759	117	Family Nutrition, "add a child" search page: Back goes to the PIN-code page, not to the mother's page
@@ -738,7 +738,7 @@ B-737	4	READY	LOW			120	Translate: four non-clinical lines are objectively wrong
 B-738	3	READY	MED			120	Admin child ledger: the MUAC column is not limited to the child, so a row can show another child's MUAC from the same gr
 B-739	4	READY	LOW			120	Admin Mothers list and CSV: "Children" is the number of children multiplied by the mother's group participations
 B-740	4	READY	LOW			120	Admin lists: a name typed on the Children or Mothers list is applied as an exact match in the CSV export; and the Histor
-B-741	4	READY	LOW			124	Wellbeing guide: the English "Adding Favourites" step stops mid-sentence ("…to mark the message, and it will")
+B-741	4	IMPLEMENTED	LOW	2774	2776	124	Wellbeing guide: the English "Adding Favourites" step stops mid-sentence ("…to mark the message, and it will")
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
