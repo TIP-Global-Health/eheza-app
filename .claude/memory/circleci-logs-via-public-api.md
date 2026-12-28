@@ -16,3 +16,5 @@ eheza-app is public on CircleCI, so no token is needed to read CI. Rerunning a j
 Baseline (2026-11-23): e2e "Install Drupal" takes 400–415 s in every e2e job. On #2577, one job hung silently after the DDEV image pull and hit "Too long with no output (exceeded 10m0s)" while its sibling jobs installed in ~410 s. That is environment, not code.
 
 Mirror flakes seen so far, all environment: the Playwright browser install (Ubuntu mirror mid-sync, 2026-11-26) and the DDEV web image build (`packages.sury.org` 404 on `php*-apcu`, every Install Drupal job, 2026-11-28). Both clear once the mirror catches up; rerun.
+
+⛔ `output_url` holds only the LAST 400 KB of a step, so early test classes are missing from a `ddev simpletest` log. The full text needs no token: `curl -sL "https://circleci.com/api/v1.1/project/github/TIP-Global-Health/eheza-app/<job>/output/<step>/<index>?file=true"`, with `step` and `index` from the job's `actions`. (2026-12-28)
