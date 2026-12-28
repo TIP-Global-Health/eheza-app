@@ -169,6 +169,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->checkChildWithOnlyDeletedMotherStaysListed();
     $this->checkMothersListCountsEachChildOnce();
     $this->checkDeletedLinkAddsNoMeasurementRow();
+    $this->checkLedgerShowsOnlyTheChildsOwnMuac();
     $this->checkNameSearchCsvMatchesPage();
 
     // 7. Nutrition assessment repair.
@@ -821,6 +822,80 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->assertEqual(substr_count($this->drupalGetContent(), '15.37'), 1, 'The ledger of a child with a deleted link lists the group encounter once.');
     $this->assertText($live_name, 'The ledger row shows the live mother.');
     $this->assertNoText($gone_name, 'The ledger does not show the mother behind the deleted link.');
+  }
+
+  /**
+   * A child's ledger shows the child's own MUAC, or none.
+   *
+   * Four children are measured at one group encounter. The first two have a
+   * MUAC each, the third, a baby, has none, and the MUAC of the fourth is
+   * marked deleted. The baby also attends an encounter where nobody has a
+   * MUAC. Weights tell the ledger rows apart.
+   */
+  protected function checkLedgerShowsOnlyTheChildsOwnMuac() {
+    $label = '[Ledger MUAC]';
+    $clinic = $this->createClinic($this->createHealthCenter());
+    $session = $this->createSession($clinic);
+    $session_without_muac = $this->createSession($clinic);
+    $measured = strtotime('2025-06-15 12:00:00');
+
+    $children = [];
+    foreach (['first', 'second', 'baby', 'deleted'] as $key) {
+      $mother = $this->createNamedPerson('Mmuac' . $this->randomName(8), 'female', '1995-03-10');
+      $children[$key] = $this->createNamedPerson('Cmuac' . $this->randomName(8), 'male', '2024-01-15');
+      $this->createRelationship($mother, $children[$key], HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    }
+
+    $weights = [
+      'first' => 11.21,
+      'second' => 12.32,
+      'baby' => 5.43,
+      'deleted' => 13.54,
+    ];
+    foreach ($weights as $key => $weight) {
+      $this->createWeight('weight', $session, $children[$key], $weight, $measured);
+      $this->createHeight('height', $session, $children[$key], 70.11, $measured);
+    }
+    $this->createMuac('muac', $session, $children['first'], 14.65, $measured);
+    $this->createMuac('muac', $session, $children['second'], 12.76, $measured);
+    $deleted_muac = $this->createMuac('muac', $session, $children['deleted'], 13.87, $measured);
+    $this->setDeletedFlag($deleted_muac, TRUE);
+
+    $this->createWeight('weight', $session_without_muac, $children['baby'], 6.98, $measured);
+    $this->createHeight('height', $session_without_muac, $children['baby'], 62.09, $measured);
+
+    $this->assertEqual($this->ledgerMuacsByWeight($children['first']), [['11.21', '14.65']], "$label A child sees their own MUAC, once.");
+    $this->assertEqual($this->ledgerMuacsByWeight($children['second']), [['12.32', '12.76']], "$label Another child of the same group encounter sees their own MUAC, once.");
+    $this->assertEqual($this->ledgerMuacsByWeight($children['baby']), [
+      ['5.43', ''],
+      ['6.98', ''],
+    ], "$label A child without a MUAC has every group encounter listed, with the MUAC empty.");
+    $this->assertEqual($this->ledgerMuacsByWeight($children['deleted']), [['13.54', '']], "$label A MUAC marked deleted is not shown, and the group encounter stays.");
+  }
+
+  /**
+   * Reads the weight and MUAC of every row of a child's ledger.
+   *
+   * @param int $child
+   *   The child's node ID.
+   *
+   * @return array
+   *   A [weight, MUAC] pair per row, sorted by weight. A missing value is an
+   *   empty string.
+   */
+  protected function ledgerMuacsByWeight($child) {
+    $this->drupalGet('admin/ledger/' . $child);
+
+    $values = [];
+    foreach (['weight', 'muac'] as $column) {
+      $cells = $this->xpath('//td[contains(concat(" ", normalize-space(@class), " "), " views-field-field-' . $column . ' ")]');
+      foreach ($cells ?: [] as $row => $cell) {
+        preg_match('/\d+(\.\d+)?/', strip_tags($cell->asXML()), $match);
+        $values[$row][] = $match ? $match[0] : '';
+      }
+    }
+    sort($values);
+    return $values;
   }
 
   /**
