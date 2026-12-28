@@ -280,7 +280,7 @@ class RoboFile extends Tasks {
   }
 
   /**
-   * Checks that the vendor tree is what composer.json asks for.
+   * Checks that the vendor tree holds the committed versions.
    *
    * An old composer.lock makes `composer install` skip or downgrade packages
    * changed in composer.json since.
@@ -289,10 +289,17 @@ class RoboFile extends Tasks {
    *   The directory holding the composer.json that composer_manager builds.
    *
    * @throws \Exception
-   *   If composer.lock is older than composer.json, or an install would change
-   *   the vendor tree.
+   *   If composer.lock is not the committed one or is older than composer.json,
+   *   or an install would change the vendor tree.
    */
   protected function assertVendorIsUpToDate(string $composerDirectory) {
+    $sameLock = $this
+      ->taskExec("cmp composer_manager/composer.lock $composerDirectory/composer.lock")
+      ->run();
+    if (!$sameLock->wasSuccessful()) {
+      throw new Exception("$composerDirectory/composer.lock is not the committed composer_manager/composer.lock. Run `scripts/composer-install.sh`.");
+    }
+
     // Fails when composer.lock was made before the last composer.json change.
     $validate = $this
       ->taskExec("cd $composerDirectory && composer validate --no-check-publish --no-check-all 2>&1")
@@ -315,7 +322,7 @@ class RoboFile extends Tasks {
     if ($dryRun->wasSuccessful()) {
       $this->say($dryRun->getMessage());
     }
-    throw new Exception("The vendor tree does not match $composerDirectory/composer.json, and the deploy would copy it to Pantheon. Run `composer update` in $composerDirectory.");
+    throw new Exception("The vendor tree does not match $composerDirectory/composer.json, and the deploy would copy it to Pantheon. Run `scripts/composer-install.sh`. If that does not help, composer_manager/composer.lock is out of date.");
   }
 
   /**

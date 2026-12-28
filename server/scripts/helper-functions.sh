@@ -165,11 +165,8 @@ function install_drupal_profile {
 function composer_install {
   echo -e "${LBLUE}> Composer install${RESTORE}"
 
-  cd "$ROOT"/www/sites/default/files/composer
-  composer install
+  "$ROOT"/scripts/composer-install.sh
   echo
-
-  cd "$ROOT"
 }
 
 
