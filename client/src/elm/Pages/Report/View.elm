@@ -730,41 +730,14 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
                             in
                             List.head proteinResults
                                 |> Maybe.map
-                                    (\( date, proteinResult ) ->
-                                        let
-                                            proteinResultNormal_ =
-                                                Maybe.map proteinResultNormal proteinResult
-                                                    |> -- It's ok not to have a result, because test
-                                                       -- may have been not performed yet.
-                                                       Maybe.withDefault True
-
-                                            resultsNormal =
-                                                if not proteinResultNormal_ then
-                                                    False
-
-                                                else
-                                                    Maybe.map2
-                                                        (\phResult glucoseResult ->
-                                                            phResultNormal phResult && glucoseResultNormal glucoseResult
-                                                        )
-                                                        (List.head phResults |> Maybe.andThen Tuple.second)
-                                                        (List.head glucoseResults |> Maybe.andThen Tuple.second)
-                                                        |> -- We should never get here since protein result
-                                                           -- existed, and all 3 are entered together.
-                                                           Maybe.withDefault False
-
-                                            result =
-                                                if resultsNormal then
-                                                    translate language Translate.Normal
-
-                                                else
-                                                    translate language Translate.Abnormal
-                                        in
-                                        viewConsolidatedEntry (Translate.UrineDipstickTestLabel VariantShortTest)
-                                            (formatDDMMYYYY date)
-                                            result
-                                            (Just <| setLabResultsModeMsg <| Just <| LabResultsCurrent LabResultsCurrentDipstickShort)
-                                            resultsNormal
+                                    (\( date, _ ) ->
+                                        viewCombinedEntry (Translate.UrineDipstickTestLabel VariantShortTest)
+                                            LabResultsCurrentDipstickShort
+                                            date
+                                            [ latestResultNormal proteinResultNormal proteinResults
+                                            , latestResultNormal phResultNormal phResults
+                                            , latestResultNormal glucoseResultNormal glucoseResults
+                                            ]
                                     )
                                 |> Maybe.withDefault emptyEntry
 
@@ -779,66 +752,20 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
                             in
                             List.head leukocytesResults
                                 |> Maybe.map
-                                    (\( date, leukocytesResult ) ->
-                                        let
-                                            leukocytesResultNormal_ =
-                                                Maybe.map leukocytesResultNormal leukocytesResult
-                                                    |> -- It's ok not to have a result, because test
-                                                       -- may have been not performed yet.
-                                                       Maybe.withDefault True
-
-                                            resultsNormal =
-                                                if not leukocytesResultNormal_ then
-                                                    False
-
-                                                else
-                                                    let
-                                                        firstGroupResultsNormal =
-                                                            Maybe.map5
-                                                                (\proteinResult phResult glucoseResult nitriteResult urobilinogenResult ->
-                                                                    proteinResultNormal proteinResult
-                                                                        && phResultNormal phResult
-                                                                        && glucoseResultNormal glucoseResult
-                                                                        && nitriteResultNormal nitriteResult
-                                                                        && urobilinogenResultNormal urobilinogenResult
-                                                                )
-                                                                (List.head proteinResults |> Maybe.andThen Tuple.second)
-                                                                (List.head phResults |> Maybe.andThen Tuple.second)
-                                                                (List.head glucoseResults |> Maybe.andThen Tuple.second)
-                                                                (List.head nitriteResults |> Maybe.andThen Tuple.second)
-                                                                (List.head urobilinogenResults |> Maybe.andThen Tuple.second)
-                                                                |> -- We should never get here since leukocytes result
-                                                                   -- existed, and all the results are entered together.
-                                                                   Maybe.withDefault False
-
-                                                        secondGroupResultsNormal =
-                                                            Maybe.map3
-                                                                (\haemoglobinResult ketoneResult bilirubinResult ->
-                                                                    urineHaemoglobinValueResultNormal haemoglobinResult
-                                                                        && ketoneResultNormal ketoneResult
-                                                                        && bilirubinResultNormal bilirubinResult
-                                                                )
-                                                                (List.head haemoglobinResults |> Maybe.andThen Tuple.second)
-                                                                (List.head ketoneResults |> Maybe.andThen Tuple.second)
-                                                                (List.head bilirubinResults |> Maybe.andThen Tuple.second)
-                                                                |> -- We should never get here since leukocytes result
-                                                                   -- existed, and all the results are entered together.
-                                                                   Maybe.withDefault False
-                                                    in
-                                                    firstGroupResultsNormal && secondGroupResultsNormal
-
-                                            result =
-                                                if resultsNormal then
-                                                    translate language Translate.Normal
-
-                                                else
-                                                    translate language Translate.Abnormal
-                                        in
-                                        viewConsolidatedEntry (Translate.UrineDipstickTestLabel VariantLongTest)
-                                            (formatDDMMYYYY date)
-                                            result
-                                            (Just <| setLabResultsModeMsg <| Just <| LabResultsCurrent LabResultsCurrentDipstickLong)
-                                            resultsNormal
+                                    (\( date, _ ) ->
+                                        viewCombinedEntry (Translate.UrineDipstickTestLabel VariantLongTest)
+                                            LabResultsCurrentDipstickLong
+                                            date
+                                            [ latestResultNormal leukocytesResultNormal leukocytesResults
+                                            , latestResultNormal proteinResultNormal proteinResults
+                                            , latestResultNormal phResultNormal phResults
+                                            , latestResultNormal glucoseResultNormal glucoseResults
+                                            , latestResultNormal nitriteResultNormal nitriteResults
+                                            , latestResultNormal urobilinogenResultNormal urobilinogenResults
+                                            , latestResultNormal urineHaemoglobinValueResultNormal haemoglobinResults
+                                            , latestResultNormal ketoneResultNormal ketoneResults
+                                            , latestResultNormal bilirubinResultNormal bilirubinResults
+                                            ]
                                     )
                                 |> Maybe.withDefault emptyEntry
 
@@ -886,44 +813,15 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
                         lipidPanelEntry =
                             List.head totalCholesterolResults
                                 |> Maybe.map
-                                    (\( date, totalCholesterolResult ) ->
-                                        let
-                                            totalCholesterolResultsNormal_ =
-                                                Maybe.map totalCholesterolResultNormal totalCholesterolResult
-                                                    |> -- It's ok not to have a result, because test
-                                                       -- may have been not performed yet.
-                                                       Maybe.withDefault True
-
-                                            resultsNormal =
-                                                if not totalCholesterolResultsNormal_ then
-                                                    False
-
-                                                else
-                                                    Maybe.map3
-                                                        (\ldlCholesterolResult hdlCholesterolResult triglyceridesResult ->
-                                                            ldlCholesterolResultNormal ldlCholesterolResult
-                                                                && hdlCholesterolResultNormal hdlCholesterolResult
-                                                                && triglyceridesResultNormal triglyceridesResult
-                                                        )
-                                                        (List.head ldlCholesterolResults |> Maybe.andThen Tuple.second)
-                                                        (List.head hdlCholesterolResults |> Maybe.andThen Tuple.second)
-                                                        (List.head triglyceridesResults |> Maybe.andThen Tuple.second)
-                                                        |> -- We should never get here since protein result
-                                                           -- existed, and all 4 are entered together.
-                                                           Maybe.withDefault False
-
-                                            result =
-                                                if resultsNormal then
-                                                    translate language Translate.Normal
-
-                                                else
-                                                    translate language Translate.Abnormal
-                                        in
-                                        viewConsolidatedEntry Translate.LipidPanel
-                                            (formatDDMMYYYY date)
-                                            result
-                                            (Just <| setLabResultsModeMsg <| Just <| LabResultsCurrent LabResultsCurrentLipidPanel)
-                                            resultsNormal
+                                    (\( date, _ ) ->
+                                        viewCombinedEntry Translate.LipidPanel
+                                            LabResultsCurrentLipidPanel
+                                            date
+                                            [ latestResultNormal totalCholesterolResultNormal totalCholesterolResults
+                                            , latestResultNormal ldlCholesterolResultNormal ldlCholesterolResults
+                                            , latestResultNormal hdlCholesterolResultNormal hdlCholesterolResults
+                                            , latestResultNormal triglyceridesResultNormal triglyceridesResults
+                                            ]
                                     )
                                 |> Maybe.withDefault (emptyConsolidatedEntry Translate.LipidPanel)
 
@@ -1045,7 +943,35 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
             viewLabResultsEntry language currentDate viewForConfirmation setLabResultsModeMsg (LabResultsHistoryGlucose glucoseResults)
 
         emptyConsolidatedEntry label =
-            viewConsolidatedEntry label "--/--/----" "---" Nothing True
+            viewConsolidatedEntry label "--/--/----" (text "---") Nothing True
+
+        latestResultNormal resultNormalFunc results =
+            List.head results
+                |> Maybe.andThen Tuple.second
+                |> Maybe.map resultNormalFunc
+
+        -- One row for a test with several results. A result that was
+        -- not entered is Nothing.
+        viewCombinedEntry label currentMode date resultsNormal =
+            let
+                anyAbnormal =
+                    List.member (Just False) resultsNormal
+
+                result =
+                    if anyAbnormal then
+                        translateText language Translate.Abnormal
+
+                    else if List.member Nothing resultsNormal then
+                        viewUncompetedResult language currentDate (Just date)
+
+                    else
+                        translateText language Translate.Normal
+            in
+            viewConsolidatedEntry label
+                (formatDDMMYYYY date)
+                result
+                (Just <| setLabResultsModeMsg <| Just <| LabResultsCurrent currentMode)
+                (not anyAbnormal)
 
         viewConsolidatedEntry label date result maybeAction resultNormal =
             let
@@ -1064,7 +990,7 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
             div [ classList [ ( "entry", True ), ( "warning", not resultNormal ) ] ]
                 [ div [ class "name" ] [ translateText language label ]
                 , div [ class "date" ] [ text date ]
-                , div [ class "result" ] [ text result ]
+                , div [ class "result" ] [ result ]
                 , div [ class "normal-range" ] [ translateText language Translate.Normal ]
                 , forwardIcon
                 ]
