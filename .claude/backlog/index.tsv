@@ -743,6 +743,8 @@ B-742	4	IMPLEMENTED	LOW	2781	2787	127	Nutrition Group Completion report: NCDA is
 B-743	4	READY	LOW			127	Well Child / Child Scoreboard Completion report: two cases where the expected vaccines differ from the tasks the app sho
 B-744	4	IMPLEMENTED	LOW	2782	2784	128	Statistical Queries › Demographics › Encounters: the "Unique" figure of the "ANC (total)" and "Acute Illness (total)" ro
 B-745	4	READY	LOW			129	Prenatal Completion report: postpartum nurse visits from the 17 months when the app did not ask the mental-health hospit
+B-746	4	READY	LOW			129	Admin lists, page against its CSV: (a) the CSV on one group encounter's Measurements page holds every measurement on the
+B-747	4	READY	LOW			129	PHP library lock (`composer-install.sh`): (a) the written way to change a library does not work and a re-run throws the 
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
