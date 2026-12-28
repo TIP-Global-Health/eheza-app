@@ -10,7 +10,7 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
-🔨 **OPEN, batch of 2026-12-27** (one tier 1, one tier 3, three tier 4; expected behaviour approved by the user), both review rounds done on each: #2775 (B-726, issue #2770), #2777 (B-717, #2771), #2778 (B-739, #2772), #2779 (B-740, #2773), #2776 (B-741, #2774). At merge: add #2775 to the Prenatal completion step in #2654, and add a step for #2777 that regenerates the Acute Illness completion data; delete `B-726-tests` and `B-717-tests`; close B-274.
+✅ **MERGED 2026-12-28** (batch of 2026-12-27, one tier 1, one tier 3 and three tier 4; user: "Merge the 5 PRs from yesterday"), merge commits, CI green: #2775 `00438def5` (B-726, issue #2770, Approved by QA), #2777 `561015f21` (B-717, #2771, Approved by QA), #2778 `12db19eb1` (B-739, #2772, no QA), #2779 `0eb5a0ced` (B-740, #2773, no QA), #2776 `20bfd7ecb` (B-741, #2774, no QA). Fix and `-tests` branches deleted. **Post-deploy:** #2775 and #2777 joined the #2713/#2715 completion step in release PR #2654, one run covers all. B-274 closed by #2777; B-224 closed, fixed by B-289. Issues stay open until the release sweep. No open backlog PRs.
 
 ✅ **MERGED 2026-12-25** (batch of 2026-12-24, one tier 3 and three tier 4; user: "yes" to merging all four), CI green: #2767 `d9d9334a1` (B-734, issue #2761, Approved by QA), #2768 `675abd692` (B-720, #2764, Approved by QA), #2765 `2e122a7e3` (B-712, #2762, no QA), #2766 `97307debe` (B-715, #2763, no QA; `recalculate-stats.php`, listed in #2654). Fix and `-tests` branches deleted. Also merged 2026-12-24: #2769 `8a5de59c8`, less memory for `test_elm`.
 
