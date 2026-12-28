@@ -9,6 +9,7 @@ module TestFixtures exposing
     , dbWithChildWeights
     , emptyAcuteIllnessMeasurements
     , emptyHIVMeasurements
+    , emptyLabsResultsValues
     , emptyNutritionAssessmentVisit
     , emptyNutritionMeasurements
     , emptyTuberculosisMeasurements
@@ -85,6 +86,7 @@ import EverySet exposing (EverySet)
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (Html, div)
+import Pages.Report.Model exposing (LabsResultsValues)
 import RemoteData
 import Restful.Endpoint exposing (EntityUuid, fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..), SyncInfoStatus(..))
@@ -250,6 +252,28 @@ urineGlucoseValue glucose =
     , haemoglobin = Nothing
     , ketone = Nothing
     , bilirubin = Nothing
+    }
+
+
+{-| The values behind the lab results of a progress report, with no test recorded.
+-}
+emptyLabsResultsValues : LabsResultsValues encounterId
+emptyLabsResultsValues =
+    { hiv = []
+    , randomBloodSugar = []
+    , urineDipstick = []
+    , bloodGpRs = []
+    , hemoglobin = []
+    , hepatitisB = []
+    , hivPCR = []
+    , partnerHIV = []
+    , malaria = []
+    , syphilis = []
+    , creatinine = []
+    , liverFunction = []
+    , pregnancy = []
+    , hba1c = []
+    , lipidPanel = []
     }
 
 
