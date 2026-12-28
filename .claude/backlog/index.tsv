@@ -432,7 +432,7 @@ B-431	4	READY	LOW			36	Group enrolment: the automatic check-in after adding a ch
 B-432	4	READY	LOW			36	Dashboard group-education drill-in: attendee names and genders are cached once per health centre and never refreshed, so
 B-433	4	IMPLEMENTED	LOW	2278	2279	35	Prenatal labs: a repeated tap on "known as positive" for a test reopened from the record still clears it — the repeat-ta
 B-434	4	READY	LOW			24	Case Management HIV positive-result entry: a tap creates a second HIV participant when the patient already has an open o
-B-435	4	READY	LOW			36	Photo download: the single-photo GET has no timeout, and an offline failure leaves it loading, so the photo lane can sta
+B-435	3	READY	LOW			36	Photo download: the single-photo GET has no timeout, and an offline failure leaves it loading, so the photo lane can sta
 B-436	3	IMPLEMENTED	MED-LOW	2406	2407	37	Sync download: a late second copy of a download reply puts the cycle back into a lane it has already left
 B-437	2	IMPLEMENTED	MED	2324	2325	37	Statistical Queries: the z-score cleanup leaves the cleared impossible z-scores in the nutrition reports
 B-438	3	READY	MED-LOW			37	Patient merge: TB and HIV episodes of the duplicate are folded into its OLDEST participant, and the open episode is dele
