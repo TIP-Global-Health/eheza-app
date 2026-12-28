@@ -3470,6 +3470,90 @@ function hedley_reports_nutrition_group_mother_expected_activities($person, arra
 }
 
 /**
+ * Lists the activities expected for a child at a group session.
+ *
+ * @param object $person
+ *   The child's person node.
+ * @param array $measurements_by_type
+ *   The child's measurements at the session, keyed by type.
+ * @param string $clinic_type
+ *   The group type, for example 'fbf' or 'pmtct'.
+ * @param \DateTime $start_date_obj
+ *   The session date.
+ *
+ * @return array
+ *   The expected activity types.
+ */
+function hedley_reports_nutrition_group_child_expected_activities($person, array $measurements_by_type, $clinic_type, DateTime $start_date_obj) {
+  // Activities that are always taken during encounter.
+  $expected = [
+    'height',
+    'nutrition',
+    'photo',
+    'weight',
+  ];
+
+  // Try to resolve age in months at a time encounter was performed.
+  try {
+    // Get birthdate and date measured.
+    $birth_date = explode(' ', $person->field_birth_date[LANGUAGE_NONE][0]['value'])[0];
+
+    // Calculate age in months.
+    $birth_date_obj = new DateTime($birth_date);
+    $age_in_months = hedley_reports_whole_months($birth_date_obj, $start_date_obj);
+  }
+  catch (Exception $e) {
+    $age_in_months = NULL;
+  }
+
+  // MUAC is taken starting age of 6 months.
+  if (isset($age_in_months) && $age_in_months >= 6) {
+    $expected[] = 'muac';
+  }
+
+  // Date on which 'Group Next Steps' feature was launched.
+  $group_next_steps_launch_date = '2021-06-07';
+  $group_next_steps_launch_date_obj = new DateTime($group_next_steps_launch_date);
+  // We may expect Next Steps activities on after
+  // 'Group Next Steps' feature was launched.
+  if ($start_date_obj >= $group_next_steps_launch_date_obj) {
+    $assessment = '';
+    if (!empty($measurements_by_type['nutrition'])) {
+      $assessment = $measurements_by_type['nutrition']->field_nutrition_assesment[LANGUAGE_NONE][0]['value'];
+    }
+    elseif (!empty($measurements_by_type['follow_up'])) {
+      $assessment = $measurements_by_type['follow_up']->field_nutrition_assesment[LANGUAGE_NONE][0]['value'];
+    }
+
+    // If assessment was made, we expect all next steps activities.
+    if (!empty($assessment) && $assessment !== 'none') {
+      $expected = array_merge(
+        $expected,
+        [
+          'contributing_factors',
+          'follow_up',
+          'group_health_education',
+          'group_send_to_hc',
+        ]
+      );
+    }
+  }
+
+  // Child FBF activity is shown for sessions taking
+  // place at FBF and ACHI clinics.
+  if (hedley_reports_fbf_activities_shown($clinic_type, $start_date_obj)) {
+    $expected[] = 'child_fbf';
+  }
+
+  // NCDA activity is taken by nurse only.
+  if ($clinic_type != 'chw' && hedley_reports_ncda_expected($age_in_months, $start_date_obj)) {
+    $expected[] = 'group_ncda';
+  }
+
+  return $expected;
+}
+
+/**
  * Generates completion data for a group nutrition encounter.
  *
  * Nutrition group encounter is done for adult+child pair, where for both
@@ -3578,9 +3662,6 @@ function hedley_reports_generate_completion_data_for_nutrition_group_encounter($
     $measurements_by_participant[$child_id][] = $measurement;
   }
 
-  // Date on which 'Fbf' feature was launched.
-  $fbf_activities_shown = hedley_reports_fbf_activities_shown($clinic_type, $start_date_obj);
-
   // Processing measurements by participant type.
   $persons = node_load_multiple(array_keys($measurements_by_participant));
   foreach ($measurements_by_participant as $person_id => $measurements) {
@@ -3601,71 +3682,7 @@ function hedley_reports_generate_completion_data_for_nutrition_group_encounter($
     }
     // Handling child.
     else {
-      // Activities that are always taken during encounter.
-      $expected = [
-        'height',
-        'nutrition',
-        'photo',
-        'weight',
-      ];
-
-      // Try to resolve age in months at a time encounter was performed.
-      try {
-        // Get birthdate and date measured.
-        $birth_date = explode(' ', $person->field_birth_date[LANGUAGE_NONE][0]['value'])[0];
-
-        // Calculate age in months.
-        $birth_date_obj = new DateTime($birth_date);
-        $age_in_months = hedley_reports_whole_months($birth_date_obj, $start_date_obj);
-      }
-      catch (Exception $e) {
-        $age_in_months = NULL;
-      }
-
-      // MUAC is taken starting age of 6 months.
-      if (isset($age_in_months) && $age_in_months >= 6) {
-        $expected[] = 'muac';
-      }
-
-      // Date on which 'Group Next Steps' feature was launched.
-      $group_next_steps_launch_date = '2021-06-07';
-      $group_next_steps_launch_date_obj = new DateTime($group_next_steps_launch_date);
-      // We may expect Next Steps activities on after
-      // 'Group Next Steps' feature was launched.
-      if ($start_date_obj >= $group_next_steps_launch_date_obj) {
-        $assessment = '';
-        if (!empty($measurements_by_type['nutrition'])) {
-          $assessment = $measurements_by_type['nutrition']->field_nutrition_assesment[LANGUAGE_NONE][0]['value'];
-        }
-        elseif (!empty($measurements_by_type['follow_up'])) {
-          $assessment = $measurements_by_type['follow_up']->field_nutrition_assesment[LANGUAGE_NONE][0]['value'];
-        }
-
-        // If assessment was made, we expect all next steps activities.
-        if (!empty($assessment) && $assessment !== 'none') {
-          $expected = array_merge(
-            $expected,
-            [
-              'contributing_factors',
-              'follow_up',
-              'group_health_education',
-              'group_send_to_hc',
-            ]
-          );
-        }
-      }
-
-      // Child FBF activity is shown for sessions taking
-      // place at FBF and ACHI clinics.
-      if ($fbf_activities_shown) {
-        $expected[] = 'child_fbf';
-      }
-
-      // NCDA activity is taken by nurse only.
-      if ($taken_by == 'nurse' && hedley_reports_ncda_expected($age_in_months, $start_date_obj)) {
-        $expected[] = 'group_ncda';
-      }
-
+      $expected = hedley_reports_nutrition_group_child_expected_activities($person, $measurements_by_type, $clinic_type, $start_date_obj);
       $return['children'][] = hedley_reports_generate_completion_result($expected, $measurements_by_type, $mapping_child);
     }
   }
