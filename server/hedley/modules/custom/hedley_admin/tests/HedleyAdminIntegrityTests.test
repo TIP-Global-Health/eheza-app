@@ -169,6 +169,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->checkChildWithOnlyDeletedMotherStaysListed();
     $this->checkMothersListCountsEachChildOnce();
     $this->checkDeletedLinkAddsNoMeasurementRow();
+    $this->checkNameSearchCsvMatchesPage();
 
     // 7. Nutrition assessment repair.
     $this->checkCopyFollowUpAssessment();
@@ -973,6 +974,59 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->checkContentPageStillListsDeletedContent($fixture);
     $this->checkRestoredContentAppearsInTheListsAgain($fixture);
     $this->checkGroupsListLeavesOutDeletedParticipantsAndSessions();
+  }
+
+  /**
+   * The CSV of a name search holds the people the page lists for it.
+   *
+   * Covers a child's name and a mother's name on Children, and a name on
+   * Mothers, each searched by one word and by the full name.
+   */
+  protected function checkNameSearchCsvMatchesPage() {
+    $child_word = 'Csearch' . $this->randomName(8);
+    $mother_word = 'Msearch' . $this->randomName(8);
+    $child_name = $child_word . ' Uwase';
+    $mother_name = $mother_word . ' Ineza';
+    $other_child_name = 'Cother' . $this->randomName(8);
+    $other_mother_name = 'Mother' . $this->randomName(8);
+
+    foreach ([$mother_name => $child_name, $other_mother_name => $other_child_name] as $adult => $child) {
+      $this->createRelationship(
+        $this->createNamedPerson($adult, 'female', '1995-03-10'),
+        $this->createNamedPerson($child, 'male', '2024-01-15'),
+        HEDLEY_PERSON_RELATED_BY_PARENT_OF
+      );
+    }
+
+    $lists = $this->adminPersonLists();
+    // List, filter, text typed, and the person found.
+    $searches = [
+      ['children', 'child_name', $child_word, $child_name],
+      ['children', 'child_name', $child_name, $child_name],
+      ['children', 'mother_name', $mother_word, $child_name],
+      ['children', 'mother_name', $mother_name, $child_name],
+      ['mothers', 'mother_name', $mother_word, $mother_name],
+      ['mothers', 'mother_name', $mother_name, $mother_name],
+    ];
+    foreach ($searches as $search) {
+      list($list, $filter, $text, $found) = $search;
+      $query = ['query' => [$filter => $text]];
+
+      $this->drupalGet($lists[$list]['page'], $query);
+      $this->assertEqual(count($this->nameRows($found)), 1, "The $list page finds $found by $filter '$text'.");
+
+      $names = $this->csvColumn($this->fetchCsv($lists[$list]['csv'], $query), 'Name');
+      $this->assertIdentical($names, [$found], "The $list CSV holds only $found for $filter '$text'.");
+    }
+
+    $everyone = [
+      'children' => [$child_name, $other_child_name],
+      'mothers' => [$mother_name, $other_mother_name],
+    ];
+    foreach ($everyone as $list => $people) {
+      $names = $this->csvColumn($this->fetchCsv($lists[$list]['csv']), 'Name');
+      $this->assertEqual(array_diff($people, $names), [], "The $list CSV without a search holds everyone.");
+    }
   }
 
   /**
@@ -2098,12 +2152,14 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *
    * @param string $path
    *   The export's path.
+   * @param array $options
+   *   Options of the request, as drupalGet() takes them.
    *
    * @return array
    *   The rows, header first, each a list of trimmed cells.
    */
-  protected function fetchCsv($path) {
-    $this->drupalGet($path);
+  protected function fetchCsv($path, array $options = []) {
+    $this->drupalGet($path, $options);
     $this->assertResponse(200, format_string('The export @path opens.', ['@path' => $path]));
 
     $content = str_replace("\xEF\xBB\xBF", '', $this->drupalGetContent());
