@@ -44,7 +44,7 @@ import Measurement.Utils
 import Measurement.View exposing (measurementOutOfRangePopup, viewSendToHealthCenterForm, viewSendToHospitalForm)
 import Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, ContactsTracingForm, ContactsTracingFormState(..), CovidTestingForm, DangerSignsData, FollowUpForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Model, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, RecordContactDetailsData, RegisterContactData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TreatmentReviewForm, emptyRecordContactDetailsData, emptyRegisterContactData)
 import Pages.AcuteIllness.Activity.Types exposing (AILaboratoryTask(..), DangerSignsTask(..), NextStepsTask(..), OngoingTreatmentTask(..), PhysicalExamTask(..), PriorTreatmentTask(..), SymptomsTask(..))
-import Pages.AcuteIllness.Activity.Utils exposing (acuteFindingsFormInputsAndTasks, acuteFindingsFormWithDefault, allSymptomsGISigns, allSymptomsGeneralSigns, allSymptomsRespiratorySigns, contactsTracingFormWithDefault, coreExamFormInputsAndTasks, coreExamFormWithDefault, coughLessThan2WeeksConstant, covidTestingFormInputsAndTasks, covidTestingFormWithDefault, dangerSignsTasksCompletedFromTotal, expectLaboratoryTask, expectPhysicalExamTask, feverRecorded, followUpFormInputsAndTasks, followUpFormWithDefault, generateVitalsFormConfig, healthEducationFormInputsAndTasks, laboratoryTasks, laboratoryTasksCompletedFromTotal, malariaTestingFormInputsAndTasks, malariaTestingFormWithDefault, medicationDistributionFormInputsAndTasks, medicationDistributionFormWithDefault, nextStepsTasksCompletedFromTotal, noImprovementOnSubsequentVisit, nutritionFormInputsAndTasks, ongoingTreatmentTasksCompletedFromTotal, physicalExamTasks, physicalExamTasksCompletedFromTotal, resolveNextStepsTasks, resolvePreviousValue, reviewDangerSignsFormInputsAndTasks, reviewDangerSignsFormWithDefault, symptomMaxDuration, symptomsGIFormWithDefault, symptomsGeneralFormWithDefault, symptomsReliefFormInputsAndTasks, symptomsRespiratoryFormWithDefault, symptomsTasksCompletedFromTotal, treatmentReviewFormInputsAndTasks, treatmentReviewFormWithDefault, treatmentTasksCompletedFromTotal, vomitingAtSymptoms)
+import Pages.AcuteIllness.Activity.Utils exposing (acuteFindingsFormInputsAndTasks, acuteFindingsFormWithDefault, allSymptomsGISigns, allSymptomsGeneralSigns, allSymptomsRespiratorySigns, contactsTracingFormWithDefault, coreExamFormInputsAndTasks, coreExamFormWithDefault, coughLessThan2WeeksConstant, covidTestingFormInputsAndTasks, covidTestingFormWithDefault, dangerSignsTasksCompletedFromTotal, expectLaboratoryTask, expectPhysicalExamTask, feverRecorded, followUpFormInputsAndTasks, followUpFormWithDefault, generateVitalsFormConfig, healthEducationFormInputsAndTasks, laboratoryTasks, laboratoryTasksCompletedFromTotal, malariaTestingFormInputsAndTasks, malariaTestingFormWithDefault, medicationDistributionFormInputsAndTasks, medicationDistributionFormWithDefault, medicationOutOfStockOrPatientAlergic, nextStepsTaskCompleted, nextStepsTasksCompletedFromTotal, noImprovementOnSubsequentVisit, nutritionFormInputsAndTasks, ongoingTreatmentTasksCompletedFromTotal, physicalExamTasks, physicalExamTasksCompletedFromTotal, resolveNextStepsTasks, resolvePreviousValue, reviewDangerSignsFormInputsAndTasks, reviewDangerSignsFormWithDefault, symptomMaxDuration, symptomsGIFormWithDefault, symptomsGeneralFormWithDefault, symptomsReliefFormInputsAndTasks, symptomsRespiratoryFormWithDefault, symptomsTasksCompletedFromTotal, treatmentReviewFormInputsAndTasks, treatmentReviewFormWithDefault, treatmentTasksCompletedFromTotal, vomitingAtSymptoms)
 import Pages.AcuteIllness.Encounter.Model exposing (AssembledData)
 import Pages.AcuteIllness.Encounter.Utils exposing (generateAssembledData)
 import Pages.AcuteIllness.Encounter.View exposing (viewPersonDetailsWithAlert, warningPopup)
@@ -1163,7 +1163,7 @@ viewAcuteIllnessNextSteps language currentDate site geoInfo isChw assembled db d
                     case task of
                         NextStepsMedicationDistribution ->
                             ( "next-steps-medication-distribution"
-                            , isJust measurements.medicationDistribution
+                            , nextStepsTaskCompleted currentDate isChw assembled task
                             )
 
                         NextStepsSendToHC ->
@@ -1309,29 +1309,15 @@ viewAcuteIllnessNextSteps language currentDate site geoInfo isChw assembled db d
 
                                         else
                                             let
-                                                medicationDistributionForm =
+                                                sendToHC =
                                                     measurements.medicationDistribution
                                                         |> getMeasurementValueFunc
                                                         |> medicationDistributionFormWithDefault data.medicationDistributionForm
-
-                                                medicationOutOfStockOrPatientAlergic =
-                                                    medicationDistributionForm.nonAdministrationSigns
-                                                        |> Maybe.map
-                                                            (\signs ->
-                                                                [ MedicationAmoxicillin NonAdministrationLackOfStock
-                                                                , MedicationAmoxicillin NonAdministrationKnownAllergy
-                                                                , MedicationCoartem NonAdministrationLackOfStock
-                                                                , MedicationCoartem NonAdministrationKnownAllergy
-                                                                , MedicationORS NonAdministrationLackOfStock
-                                                                , MedicationORS NonAdministrationKnownAllergy
-                                                                , MedicationZinc NonAdministrationLackOfStock
-                                                                , MedicationZinc NonAdministrationKnownAllergy
-                                                                ]
-                                                                    |> List.any (\option -> EverySet.member option signs)
-                                                            )
+                                                        |> .nonAdministrationSigns
+                                                        |> Maybe.map (medicationOutOfStockOrPatientAlergic diagnosis)
                                                         |> Maybe.withDefault False
                                             in
-                                            if medicationOutOfStockOrPatientAlergic then
+                                            if sendToHC then
                                                 [ NextStepsMedicationDistribution, NextStepsSendToHC, NextStepsFollowUp ]
 
                                             else
