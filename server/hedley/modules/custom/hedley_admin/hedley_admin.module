@@ -290,14 +290,14 @@ function hedley_admin_views_pre_view(&$view, &$display_id) {
   }
   $view->args[1] = $view->args[0];
   $view->args[2] = $view->args[0];
-  $view->args[3] = $view->args[0];
 }
 
 /**
  * Implements hook_views_query_alter().
  *
- * Leaves content marked deleted out of the admin lists and the rows they join.
- * The Nurses and general Content pages list everything.
+ * Leaves deleted content out of the admin lists and the rows they join.
+ * The Nurses and general Content pages list everything. Keeps the ledger's MUAC
+ * to the child's.
  */
 function hedley_admin_views_query_alter(&$view, &$query) {
   // The lists that hide deleted content, each with the displays that do not.
@@ -350,6 +350,19 @@ function hedley_admin_views_query_alter(&$view, &$query) {
       }
     }
     $join->extra = array_merge((array) $join->extra, ['NOT (' . implode(' OR ', $conditions) . ')']);
+  }
+
+  if ($view->name == 'ledger' && !empty($view->args[0])) {
+    // Joins only the child's own MUAC. A filter would drop the group
+    // encounters where the child has none.
+    $muac = $view->relationship['reverse_field_session_node_2']->alias;
+    $measurement = $query->table_queue[$muac]['join']->left_table;
+    $join = $query->table_queue[$measurement]['join'];
+    $child = (int) $view->args[0];
+    $join->extra = array_merge((array) $join->extra, [
+      "$measurement.bundle = 'muac'",
+      "EXISTS (SELECT 1 FROM {field_data_field_person} hp WHERE hp.entity_type = 'node' AND hp.deleted = 0 AND hp.entity_id = $measurement.entity_id AND hp.field_person_target_id = $child)",
+    ]);
   }
 }
 
