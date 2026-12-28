@@ -2,7 +2,7 @@ module Pages.Reports.Test exposing (all)
 
 import App.Types exposing (Language(..), Site(..), SiteFeature(..))
 import AssocList as Dict exposing (Dict)
-import Backend.Components.Model exposing (PersonId)
+import Backend.Components.Model exposing (PersonId, SelectedEntity(..))
 import Backend.Model exposing (emptyModelBackend)
 import Backend.Reports.Model
     exposing
@@ -29,7 +29,7 @@ import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
-import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), emptyModel, emptyNutritionMetrics)
+import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), ReportType(..), emptyModel, emptyNutritionMetrics)
 import Pages.Reports.Update exposing (update)
 import Pages.Reports.Utils
     exposing
@@ -55,9 +55,13 @@ import Pages.Reports.View
         , generatePostnatalCareReportData
         , generatePrenatalContactsReportData
         , generatePrenatalReportData
+        , view
         )
 import Pages.Utils exposing (launchDate)
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector as Selector
 import Time exposing (Month(..))
 import Translate exposing (translate)
 
@@ -1556,6 +1560,332 @@ demographicsEncountersTest =
         ]
 
 
+{-| The visits of one illness, all on 2026-03-10.
+-}
+illnessVisits : List AcuteIllnessEncounterType -> List AcuteIllnessEncounterData
+illnessVisits =
+    List.map (\encounterType -> { startDate = Date.fromCalendarDate 2026 Mar 10, encounterType = encounterType, diagnosis = Nothing })
+
+
+patientWithIllnesses : PersonId -> List (List AcuteIllnessEncounterType) -> PatientData
+patientWithIllnesses id illnesses =
+    let
+        patient =
+            emptyPatient id (Date.fromCalendarDate 1990 Jan 1)
+    in
+    { patient | acuteIllnessData = Just (List.map illnessVisits illnesses) }
+
+
+{-| A woman with one list of antenatal visits per pregnancy.
+-}
+patientWithPregnancies : PersonId -> List (List PrenatalEncounterType) -> PatientData
+patientWithPregnancies id =
+    List.map (List.map (\encounterType -> prenatalVisit encounterType []) >> pregnancy)
+        >> mother id
+
+
+{-| The (all, unique) counts of three rows: total, Health Center and CHW.
+-}
+type alias ProgrammeCounts =
+    { total : ( String, String )
+    , healthCenter : ( String, String )
+    , chw : ( String, String )
+    }
+
+
+{-| The counts of the programme whose total row has this label. The Health
+Center and CHW rows are the two that follow it.
+-}
+programmeCounts : Translate.TranslationId -> List PatientData -> Maybe ProgrammeCounts
+programmeCounts totalLabel records =
+    let
+        values ( _, total, unique ) =
+            ( total, unique )
+
+        fromTotalRow rows =
+            case rows of
+                total :: healthCenter :: chw :: _ ->
+                    Just { total = values total, healthCenter = values healthCenter, chw = values chw }
+
+                _ ->
+                    Nothing
+    in
+    encounterCounts [] records
+        |> Tuple.first
+        |> List.Extra.dropWhile (\( label, _, _ ) -> label /= translate English totalLabel)
+        |> fromTotalRow
+
+
+ancCounts : List PatientData -> Maybe ProgrammeCounts
+ancCounts =
+    programmeCounts Translate.ANCTotal
+
+
+illnessCounts : List PatientData -> Maybe ProgrammeCounts
+illnessCounts =
+    programmeCounts Translate.AcuteIllnessTotal
+
+
+{-| A woman seen by a nurse and by a CHW, both for a pregnancy and for an
+illness. She has 3 antenatal visits and 2 acute illness visits.
+-}
+seenByBothInBothProgrammes : PatientData
+seenByBothInBothProgrammes =
+    let
+        patient =
+            patientWithPregnancies 1 [ [ NurseEncounter, NurseEncounter, ChwFirstEncounter ] ]
+    in
+    { patient | acuteIllnessData = Just [ illnessVisits [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurse ] ] }
+
+
+{-| A child with one visit in every programme that is not split into Health
+Center and CHW, and in two of the nutrition groups.
+-}
+childInOtherProgrammes : PatientData
+childInOtherProgrammes =
+    let
+        child =
+            emptyPatient 2 (Date.fromCalendarDate 2024 Mar 1)
+
+        day =
+            Date.fromCalendarDate 2026 Mar 10
+    in
+    { child
+        | childScorecardData = Just [ [ { startDate = day, immunisationData = Nothing } ] ]
+        , familyNutritionData = Just [ [ { startDate = day, ahezaAmount = Nothing } ] ]
+        , groupNutritionChwData = Just [ stuntedVisit day ]
+        , groupNutritionFbfData = Just [ stuntedVisit day, stuntedVisit (Date.fromCalendarDate 2026 Mar 17) ]
+        , hivData = Just [ [ day ] ]
+        , homeVisitData = Just [ [ day ] ]
+        , ncdData = Just [ [ day ] ]
+        , tuberculosisData = Just [ [ day ] ]
+        , wellChildData = Just [ [ { startDate = day, nutritionData = Nothing, muacCm = Nothing, hasEdema = False, immunisationData = Nothing } ] ]
+    }
+
+
+{-| The Statistical Queries page of a health center, with the Demographics
+report open for March 2026.
+-}
+demographicsPage : List PatientData -> Query.Single Msg
+demographicsPage records =
+    let
+        reportsData =
+            { site = SiteRwanda
+            , features = EverySet.empty
+            , entityName = "Nyange"
+            , entityType = EntityHealthCenter
+            , params = { province = Nothing, district = Nothing, sector = Nothing, cell = Nothing, village = Nothing, healthCenter = Nothing }
+            , records = records
+            , nutritionReportData = Nothing
+            , remainingForDownload = Just 0
+            , downloadError = Nothing
+            }
+    in
+    view English
+        reportDate
+        ""
+        { emptyModelBackend | reportsData = Just (Ok reportsData) }
+        { emptyModel | reportType = Just ReportDemographics, startDate = Just fromDate, limitDate = Just toDate }
+        |> Query.fromHtml
+
+
+{-| The page's encounters table row at this position shows these cells. The
+captions are row 0.
+-}
+expectPageRow : Int -> List String -> Query.Single Msg -> Expect.Expectation
+expectPageRow rowIndex cells page =
+    let
+        row =
+            Query.find [ Selector.classes [ "table", "encounters" ] ] page
+                |> Query.children []
+                |> Query.index rowIndex
+    in
+    Expect.all
+        (List.indexedMap
+            (\index cell -> Query.children [] >> Query.index index >> Query.has [ Selector.exactText cell ])
+            cells
+        )
+        row
+
+
+demographicsEncountersSeenByBothTest : Test
+demographicsEncountersSeenByBothTest =
+    describe "generateDemographicsReportEncountersData, patients seen by a nurse and a CHW"
+        [ describe "\"Unique\" of \"ANC (total)\" is the number of different patients with an antenatal visit, by a nurse, a CHW or both"
+            [ test "one woman seen by a nurse, one by a CHW and one by both are 3 patients" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NurseEncounter ] ]
+                    , patientWithPregnancies 2 [ [ ChwFirstEncounter ] ]
+                    , patientWithPregnancies 3 [ [ NurseEncounter, ChwSecondEncounter ] ]
+                    ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "4", "3" ), healthCenter = ( "2", "2" ), chw = ( "2", "2" ) })
+            , test "a nurse visit in one pregnancy and a CHW visit in another are 1 patient" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NurseEncounter ], [ ChwThirdPlusEncounter ] ] ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "postpartum visits by a nurse and a CHW are 1 patient" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NursePostpartumEncounter, ChwPostpartumEncounter ] ] ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "a woman seen only by nurses and another seen only by CHWs are 2 patients" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NurseEncounter, NursePostpartumEncounter ] ]
+                    , patientWithPregnancies 2 [ [ ChwFirstEncounter, ChwSecondEncounter ] ]
+                    ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "4", "2" ), healthCenter = ( "2", "1" ), chw = ( "2", "1" ) })
+            , test "patients without an antenatal visit are not counted" <|
+                \_ ->
+                    -- No antenatal data, no pregnancy, a pregnancy with no
+                    -- visit, and a patient with only acute illness visits.
+                    [ emptyPatient 1 (Date.fromCalendarDate 1990 Jan 1)
+                    , patientWithPregnancies 2 []
+                    , patientWithPregnancies 3 [ [] ]
+                    , patientWithIllnesses 4 [ [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurse ] ]
+                    ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "0", "0" ), healthCenter = ( "0", "0" ), chw = ( "0", "0" ) })
+            ]
+        , describe "\"Unique\" of \"Acute Illness (total)\" is the number of different patients with an acute illness visit, by a nurse, a CHW or both"
+            [ test "one patient seen by a nurse, one by a CHW and one by both are 3 patients" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterNurse ] ]
+                    , patientWithIllnesses 2 [ [ AcuteIllnessEncounterCHW ] ]
+                    , patientWithIllnesses 3 [ [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurse ] ]
+                    ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "4", "3" ), healthCenter = ( "2", "2" ), chw = ( "2", "2" ) })
+            , test "a CHW visit in one illness and a nurse visit in another are 1 patient" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterCHW ], [ AcuteIllnessEncounterNurse ] ] ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "a CHW visit and a nurse's subsequent visit are 1 patient" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurseSubsequent ] ] ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "a patient seen only by nurses and another seen only by CHWs are 2 patients" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterNurse, AcuteIllnessEncounterNurseSubsequent ] ]
+                    , patientWithIllnesses 2 [ [ AcuteIllnessEncounterCHW ], [ AcuteIllnessEncounterCHW ] ]
+                    ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "4", "2" ), healthCenter = ( "2", "1" ), chw = ( "2", "1" ) })
+            , test "patients without an acute illness visit are not counted" <|
+                \_ ->
+                    -- No acute illness data, no illness, an illness with no
+                    -- visit, and a woman with only antenatal visits.
+                    [ emptyPatient 1 (Date.fromCalendarDate 1990 Jan 1)
+                    , patientWithIllnesses 2 []
+                    , patientWithIllnesses 3 [ [] ]
+                    , patientWithPregnancies 4 [ [ NurseEncounter, ChwFirstEncounter ] ]
+                    ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "0", "0" ), healthCenter = ( "0", "0" ), chw = ( "0", "0" ) })
+            ]
+        , test "a patient seen by both counts 1 in Health Center, 1 in CHW, and 1 in the total" <|
+            \_ ->
+                let
+                    uniqueCounts =
+                        Maybe.map (\counts -> List.map Tuple.second [ counts.healthCenter, counts.chw, counts.total ])
+                in
+                ( uniqueCounts (ancCounts [ seenByBothInBothProgrammes ])
+                , uniqueCounts (illnessCounts [ seenByBothInBothProgrammes ])
+                )
+                    |> Expect.equal ( Just [ "1", "1", "1" ], Just [ "1", "1", "1" ] )
+        , test "the \"All\" figures count every visit of a patient seen by both" <|
+            \_ ->
+                let
+                    ( rows, totals ) =
+                        encounterCounts [] [ seenByBothInBothProgrammes ]
+                in
+                ( List.take 6 rows |> List.map (\( _, total, _ ) -> total), Tuple.first totals )
+                    |> Expect.equal ( [ "3", "2", "1", "2", "1", "1" ], "5" )
+        , describe "\"Unique\" of the grand total adds the corrected \"ANC (total)\" and \"Acute Illness (total)\""
+            [ test "a patient seen by both in both programmes adds 1 for each programme" <|
+                \_ ->
+                    encounterCounts [] [ seenByBothInBothProgrammes ]
+                        |> Tuple.second
+                        |> Expect.equal ( "5", "2" )
+            , test "it equals the sum of the programme rows" <|
+                \_ ->
+                    -- The programme rows are those not indented under another.
+                    -- The woman adds 2. The child adds 7 for the other
+                    -- programmes, and 2 for the two nutrition groups.
+                    let
+                        data =
+                            generateDemographicsReportEncountersData English
+                                (EverySet.fromList [ FeatureFamilyNutrition ])
+                                [ seenByBothInBothProgrammes, childInOtherProgrammes ]
+
+                        programmeRowsSum =
+                            List.filter (Tuple.second >> not) data.rows
+                                |> List.filterMap (Tuple.first >> List.drop 2 >> List.head >> Maybe.andThen String.toInt)
+                                |> List.sum
+                    in
+                    ( data.totals.unique, programmeRowsSum )
+                        |> Expect.equal ( "11", 11 )
+            ]
+        , test "\"Nutrition (total)\" still adds the groups, so a child in two groups counts 2" <|
+            \_ ->
+                encounterCounts [] [ childInOtherProgrammes ]
+                    |> Tuple.first
+                    |> List.filter (\( label, _, _ ) -> label == translate English Translate.NutritionTotal)
+                    |> Expect.equal [ ( translate English Translate.NutritionTotal, "3", "2" ) ]
+        , describe "the CSV shows the same figures as the page"
+            [ test "the page shows a patient seen by both once in each total" <|
+                \_ ->
+                    demographicsPage [ seenByBothInBothProgrammes ]
+                        |> Expect.all
+                            [ expectPageRow 1 [ translate English Translate.ANCTotal, "3", "1" ]
+                            , expectPageRow 4 [ translate English Translate.AcuteIllnessTotal, "2", "1" ]
+                            , Query.find [ Selector.class "encounters-totals" ]
+                                >> Query.children []
+                                >> Query.index 2
+                                >> Query.has [ Selector.exactText "2" ]
+                            ]
+            , test "the downloaded CSV shows a patient seen by both once in each total" <|
+                \_ ->
+                    let
+                        encounterLines msg =
+                            case msg of
+                                DownloadCSV _ content ->
+                                    -- The encounters table is the last one of the file.
+                                    String.lines content
+                                        |> List.Extra.dropWhile ((/=) (csvRow [ translate English Translate.Encounters ++ ":" ]))
+                                        |> List.filter (not << String.isEmpty)
+
+                                _ ->
+                                    []
+
+                        rowsAndTotal lines =
+                            ( List.drop 2 lines |> List.take 6, List.Extra.last lines )
+                    in
+                    demographicsPage [ seenByBothInBothProgrammes ]
+                        |> Query.find [ Selector.class "download-csv" ]
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map (encounterLines >> rowsAndTotal)
+                        |> Expect.equal
+                            (Ok
+                                ( [ csvRow [ translate English Translate.ANCTotal, "3", "1" ]
+                                  , csvRow [ translate English Translate.HealthCenter, "2", "1" ]
+                                  , csvRow [ translate English Translate.CHW, "1", "1" ]
+                                  , csvRow [ translate English Translate.AcuteIllnessTotal, "2", "1" ]
+                                  , csvRow [ translate English Translate.HealthCenter, "1", "1" ]
+                                  , csvRow [ translate English Translate.CHW, "1", "1" ]
+                                  ]
+                                , Just (csvRow [ translate English Translate.Total, "5", "2" ])
+                                )
+                            )
+            ]
+        ]
+
+
 acuteIllnessVisit : Int -> Maybe AcuteIllnessDiagnosis -> AcuteIllnessEncounterData
 acuteIllnessVisit day diagnosis =
     { startDate = Date.fromCalendarDate 2026 Mar day, encounterType = AcuteIllnessEncounterNurse, diagnosis = diagnosis }
@@ -2148,6 +2478,7 @@ all =
         , calculateNutritionReportDataTest
         , csvRowTest
         , dateRangeFilterTest
+        , demographicsEncountersSeenByBothTest
         , demographicsEncountersTest
         , demographicsPatientsTest
         , incidenceTest
