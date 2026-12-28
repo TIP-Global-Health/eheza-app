@@ -165,11 +165,11 @@ function install_drupal_profile {
 function composer_install {
   echo -e "${LBLUE}> Composer install${RESTORE}"
 
-  cd "$ROOT"/www/sites/default/files/composer
-  composer install
+  if ! "$ROOT"/scripts/composer-install.sh; then
+    echo -e "${LRED}The PHP libraries were not installed.${RESTORE}"
+    exit 1
+  fi
   echo
-
-  cd "$ROOT"
 }
 
 

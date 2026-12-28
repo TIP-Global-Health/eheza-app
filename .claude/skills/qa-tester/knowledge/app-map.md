@@ -50,8 +50,8 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   longer exists: start the driver with `--fresh`.
 - Every upload failing, with the watchdog showing `Autoloader not found: …/sites/all/vendor/autoload.php`
   and `Class 'Ramsey\Uuid\Uuid' not found`, means the server's Composer libraries are missing. The
-  user runs `composer install` (or `composer update <new package> --with-all-dependencies` when the
-  lock lacks a package) in `server/www/sites/default/files/composer`, inside ddev.
+  user runs `ddev exec 'cd .. && ./scripts/composer-install.sh'`. It installs the versions of the
+  committed `server/composer_manager/composer.lock`.
 - A PR that adds a Features field instance: overlay its `server/` files and run `ddev drush cc all`; that alone created the instance
   (`field_config_instance`), and `drush fr <module>.field_instance` then reported "already matches defaults". Restoring the files leaves the unused instance behind.
 - A server-only PR's files can be overlaid one module at a time (`drush cc all` after each): the half still on develop is the control for its own row

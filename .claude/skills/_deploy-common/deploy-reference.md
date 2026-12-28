@@ -22,7 +22,7 @@ and `server/RoboFile.php`.
 2. **Aborts if the eheza-app working tree is dirty.**
 3. **Aborts if the Pantheon clone (`.pantheon-<name>`) is dirty.**
 4. **Aborts if `pantheon.upstream.yml` is missing or has no `php_version:`.**
-5. **Aborts if the local vendor tree does not match `composer.json`** (`www/sites/default/files/composer`): a stale `composer.lock`, or an install that would change something. The rsync copies that tree to Pantheon.
+5. **Aborts if the local vendor tree does not match `composer.json`** (`www/sites/default/files/composer`): a `composer.lock` that is not the committed `server/composer_manager/composer.lock` or is older than `composer.json`, or an install that would change something. The rsync copies that tree to Pantheon.
 6. **Aborts if `www` was not built from the current make files and `scripts/build`.** The build saves their checksum in `server/.www-checksum`, and `scripts/www-checksum.sh check` compares it.
 7. Checks out the target branch in the Pantheon clone (`master` for Dev, else the multidev branch name), then pulls it. Checkout and pull fail with different messages, so a pull that fails for its own reasons — no network to the code server, no upstream, a conflict — does not read as a missing branch.
 8. rsyncs `www/.` (server) and `client/dist/.` (app) into the clone, excluding `.git`, `.ddev`, `client`, etc.
