@@ -59,6 +59,7 @@ import Backend.Measurement.Model
         , RandomBloodSugarTestValue
         , ReasonForNonReferral(..)
         , RecommendedTreatmentSign(..)
+        , ReferralFacility(..)
         , Rhesus(..)
         , SpecialityCareSign(..)
         , SyphilisTestValue
@@ -88,7 +89,7 @@ import Measurement.Utils exposing (emptyContentAndTasksForPerformedLaboratoryUni
 import Pages.Prenatal.Activity.Model exposing (Msg(..), UltrasoundForm, emptyModel)
 import Pages.Prenatal.Activity.Types exposing (GWGClassification(..), ImmunisationTask(..), MedicationTask(..), NextStepsTask(..), PrePregnancyClassification(..), WarningPopupType(..))
 import Pages.Prenatal.Activity.Update exposing (update)
-import Pages.Prenatal.Activity.Utils exposing (activityCompleted, bmiToPrePregnancyClassification, expectActivity, generatePrenatalAssesmentForChw, generatePrenatalDiagnosesForNurse, generatePrenatalDiagnosesFromOwnResults, immunisationTasksCompletedFromTotal, mandatoryActivitiesForNextStepsCompleted, nextStepsTaskCompleted, resolveBookingWeight, resolveGWGBaselineWeight, resolveGWGClassification, resolveGWGClassificationForHealthyStart, resolveGWGClassificationSincePreviousVisit, resolveMedicationTasks, resolveNextStepsTasks, resolvePrePregnancyWeight, resolveWarningPopupContentForUrgentDiagnoses, setUltrasoundEDDDays, setUltrasoundEDDWeeks, setUltrasoundExecutionDate, setUltrasoundExecutionDateSelectorState, suicideRiskDiagnosedBySigns, toUltrasoundValueWithDefault, ultrasoundEDDDate, ultrasoundFormWithDefault, ultrasoundTasks, zscoreToPrePregnancyClassification)
+import Pages.Prenatal.Activity.Utils exposing (activityCompleted, bmiToPrePregnancyClassification, expectActivity, generatePrenatalAssesmentForChw, generatePrenatalDiagnosesForNurse, generatePrenatalDiagnosesFromOwnResults, immunisationTasksCompletedFromTotal, mandatoryActivitiesForNextStepsCompleted, nextStepsTaskCompleted, resolveBookingWeight, resolveGWGBaselineWeight, resolveGWGClassification, resolveGWGClassificationForHealthyStart, resolveGWGClassificationSincePreviousVisit, resolveMedicationTasks, resolveNextStepsTasks, resolvePrePregnancyWeight, resolveRequiredReferralFacilities, resolveWarningPopupContentForUrgentDiagnoses, setUltrasoundEDDDays, setUltrasoundEDDWeeks, setUltrasoundExecutionDate, setUltrasoundExecutionDateSelectorState, suicideRiskDiagnosedBySigns, toUltrasoundValueWithDefault, ultrasoundEDDDate, ultrasoundFormWithDefault, ultrasoundTasks, zscoreToPrePregnancyClassification)
 import Pages.Prenatal.Encounter.Utils exposing (generateAssembledData, generateGravida, generatePara, getAllActivities, skipObstetricHistorySecondStep)
 import Pages.Prenatal.Model exposing (AssembledData, PrenatalEncounterPhase(..), PreviousEncounterData, ReferralForm, emptyHealthEducationForm, emptyReferralForm)
 import Pages.Prenatal.ProgressReport.Model exposing (obstetricalDiagnoses)
@@ -3541,6 +3542,7 @@ all =
         , secondLabHistoryResultTest
         , reportedBloodSugarNotPerformedTest
         , outsideCareReopenedPageTest
+        , mentalHealthReferralTest
         ]
 
 
@@ -12589,4 +12591,261 @@ outsideCareReopenedPageTest =
                 [ savedNotSeen, savedGivenMedicine ]
                     |> List.map (\saved -> TestFixtures.sameOutsideCare saved (outsideCareStoredAfter saved []))
                     |> Expect.equal [ True, True ]
+        ]
+
+
+
+-- MATERNAL MENTAL HEALTH: WHERE A NURSE'S VISIT REFERS THE WOMAN
+--
+-- The oracle is the requirement: a result that shows depression or a suicide
+-- risk refers to the mental health specialist, and to the hospital when there
+-- is none at the health centre. It is the same at postpartum and antenatal
+-- visits.
+--
+-- Each visit is built from the answers, and stores the diagnoses the app makes
+-- of them. Questions score 0 to 3: 9-11 is Depression Possible, 12-13 Fairly
+-- High Possibility, 14 and up Probable. Any answer but "Never" to question 10
+-- (self-harm) is Suicide Risk, whatever the score.
+
+
+{-| Maternal Mental Health answered, with the answer to "is there a mental
+health specialist at the health centre?".
+-}
+withMentalHealth : Bool -> List ( PrenatalMentalHealthQuestion, PrenatalMentalHealthQuestionOption ) -> PrenatalMeasurements -> PrenatalMeasurements
+withMentalHealth specialistAtHC answers measurements =
+    { measurements
+        | mentalHealth =
+            wrapMeasurement
+                { signs = Dict.fromList (( MentalHealthQuestion10, MentalHealthQuestionOption0 ) :: answers)
+                , specialistAtHC = specialistAtHC
+                }
+    }
+
+
+{-| Answers scoring 8, the highest score that is still Depression Not Likely.
+-}
+depressionNotLikelyAnswers : List ( PrenatalMentalHealthQuestion, PrenatalMentalHealthQuestionOption )
+depressionNotLikelyAnswers =
+    [ ( MentalHealthQuestion1, MentalHealthQuestionOption3 )
+    , ( MentalHealthQuestion2, MentalHealthQuestionOption3 )
+    , ( MentalHealthQuestion3, MentalHealthQuestionOption2 )
+    ]
+
+
+{-| Answers scoring 9, the lowest score of Depression Possible.
+-}
+depressionPossibleAnswers : List ( PrenatalMentalHealthQuestion, PrenatalMentalHealthQuestionOption )
+depressionPossibleAnswers =
+    [ ( MentalHealthQuestion1, MentalHealthQuestionOption3 )
+    , ( MentalHealthQuestion2, MentalHealthQuestionOption3 )
+    , ( MentalHealthQuestion3, MentalHealthQuestionOption3 )
+    ]
+
+
+{-| Each result that needs a referral: its name, the answers that give it, and
+its diagnosis.
+-}
+resultsNeedingReferral : List ( String, List ( PrenatalMentalHealthQuestion, PrenatalMentalHealthQuestionOption ), PrenatalDiagnosis )
+resultsNeedingReferral =
+    [ ( "Depression Possible", depressionPossibleAnswers, DiagnosisDepressionPossible )
+    , ( "Fairly High Possibility of Depression"
+      , ( MentalHealthQuestion4, MentalHealthQuestionOption3 ) :: depressionPossibleAnswers
+      , DiagnosisDepressionHighlyPossible
+      )
+    , ( "Probable Depression"
+      , [ ( MentalHealthQuestion4, MentalHealthQuestionOption3 ), ( MentalHealthQuestion5, MentalHealthQuestionOption2 ) ] ++ depressionPossibleAnswers
+      , DiagnosisDepressionProbable
+      )
+    , ( "Suicide Risk", [ ( MentalHealthQuestion10, MentalHealthQuestionOption1 ) ], DiagnosisSuicideRisk )
+    ]
+
+
+{-| The visit with its own diagnoses stored on it, and any `extra` ones.
+-}
+storingDiagnosesAnd : List PrenatalDiagnosis -> AssembledData -> AssembledData
+storingDiagnosesAnd extra visit =
+    let
+        encounter =
+            visit.encounter
+    in
+    { visit
+        | encounter =
+            { encounter
+                | diagnoses =
+                    generatePrenatalDiagnosesForNurse visit
+                        |> EverySet.union (EverySet.fromList extra)
+            }
+    }
+
+
+mentalHealthVisit : PrenatalEncounterType -> Bool -> List ( PrenatalMentalHealthQuestion, PrenatalMentalHealthQuestionOption ) -> AssembledData
+mentalHealthVisit encounterType specialistAtHC answers =
+    emptyPrenatalMeasurements
+        |> withMentalHealth specialistAtHC answers
+        |> visitOfType encounterType []
+        |> storingDiagnosesAnd []
+
+
+hospitalReferralDiagnoses : AssembledData -> List PrenatalDiagnosis
+hospitalReferralDiagnoses =
+    diagnosesCausingHospitalReferralByPhase PrenatalEncounterPhaseInitial >> EverySet.toList
+
+
+{-| What the visit stored, the facilities Next Steps asks about, and the
+diagnoses behind the hospital referral.
+-}
+mentalHealthReferral : AssembledData -> ( List PrenatalDiagnosis, List ReferralFacility, List PrenatalDiagnosis )
+mentalHealthReferral visit =
+    ( EverySet.toList visit.encounter.diagnoses
+    , resolveRequiredReferralFacilities visit
+    , hospitalReferralDiagnoses visit
+    )
+
+
+{-| An earlier nurse visit of the pregnancy, at 30 weeks, that diagnosed the
+given hypertension and treated it with Methyldopa.
+-}
+hypertensionInPregnancy : PrenatalDiagnosis -> List PreviousEncounterData
+hypertensionInPregnancy diagnosis =
+    [ earlierNurseVisitAt ( 30, 0 ) [ diagnosis ] [] (withMethyldopa2 emptyPrenatalMeasurements) ]
+
+
+mentalHealthReferralTest : Test
+mentalHealthReferralTest =
+    let
+        forEachResult toTest =
+            List.map toTest resultsNeedingReferral
+
+        -- 185/115 is high enough for an antenatal visit to send a woman with
+        -- known hypertension to hospital.
+        highBloodPressure =
+            withVitals 185 115 emptyPrenatalMeasurements
+
+        hypertensionOrModeratePreeclampsia =
+            earlierHypertensionDiagnoses
+                ++ [ DiagnosisModeratePreeclampsiaInitialPhase, DiagnosisModeratePreeclampsiaRecurrentPhase ]
+
+        asksHospital visit =
+            resolveRequiredReferralFacilities visit
+                |> List.member FacilityHospital
+    in
+    describe "Maternal Mental Health at a nurse's visit: referral in Next Steps"
+        [ describe "At a nurse's postpartum visit with no mental health specialist at the health centre, the result asks for a hospital referral in Next Steps" <|
+            forEachResult
+                (\( name, answers, diagnosis ) ->
+                    test name <|
+                        \_ ->
+                            mentalHealthVisit NursePostpartumEncounter False answers
+                                |> mentalHealthReferral
+                                |> Expect.equal ( [ diagnosis ], [ FacilityHospital ], [ diagnosis ] )
+                )
+        , describe "Postpartum, no specialist: the Send to HC task is offered, and is done only once the hospital referral is answered" <|
+            forEachResult
+                (\( name, answers, _ ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                visit =
+                                    mentalHealthVisit NursePostpartumEncounter False answers
+
+                                answered =
+                                    { visit
+                                        | measurements =
+                                            savedReferral { emptyReferralForm | referToHospital = Just True, referralFormHospital = Just True } visit.measurements
+                                    }
+                            in
+                            ( sendToHCExpected visit, sendToHCDone visit, sendToHCDone answered )
+                                |> Expect.equal ( True, False, True )
+                )
+        , describe "With a mental health specialist at the health centre, the postpartum result asks for a referral to the specialist, and not for a hospital referral" <|
+            forEachResult
+                (\( name, answers, diagnosis ) ->
+                    test name <|
+                        \_ ->
+                            mentalHealthVisit NursePostpartumEncounter True answers
+                                |> mentalHealthReferral
+                                |> Expect.equal ( [ diagnosis ], [ FacilityMentalHealthSpecialist ], [] )
+                )
+        , test "Depression Not Likely asks for no referral at the postpartum visit, with or without a specialist" <|
+            \_ ->
+                [ False, True ]
+                    |> List.map (\specialist -> mentalHealthReferral (mentalHealthVisit NursePostpartumEncounter specialist depressionNotLikelyAnswers))
+                    |> Expect.equal
+                        [ ( [ DiagnosisDepressionNotLikely ], [], [] )
+                        , ( [ DiagnosisDepressionNotLikely ], [], [] )
+                        ]
+        , test "postpartum visit where Maternal Mental Health is not answered yet: no referral" <|
+            \_ ->
+                visitOfType NursePostpartumEncounter [] emptyPrenatalMeasurements
+                    |> storingDiagnosesAnd []
+                    |> mentalHealthReferral
+                    |> Expect.equal ( [], [], [] )
+        , test "postpartum, no specialist, excessive bleeding as well: one hospital referral, for both diagnoses" <|
+            \_ ->
+                let
+                    visit =
+                        mentalHealthVisit NursePostpartumEncounter False depressionPossibleAnswers
+                            |> storingDiagnosesAnd [ DiagnosisPostpartumExcessiveBleeding ]
+                in
+                ( resolveRequiredReferralFacilities visit
+                , TestFixtures.sameListMembers (hospitalReferralDiagnoses visit) [ DiagnosisDepressionPossible, DiagnosisPostpartumExcessiveBleeding ]
+                )
+                    |> Expect.equal ( [ FacilityHospital ], True )
+        , test "postpartum, with a specialist, excessive bleeding as well: hospital for the bleeding only, specialist for the depression" <|
+            \_ ->
+                let
+                    visit =
+                        mentalHealthVisit NursePostpartumEncounter True depressionPossibleAnswers
+                            |> storingDiagnosesAnd [ DiagnosisPostpartumExcessiveBleeding ]
+                in
+                ( resolveRequiredReferralFacilities visit, hospitalReferralDiagnoses visit )
+                    |> Expect.equal ( [ FacilityHospital, FacilityMentalHealthSpecialist ], [ DiagnosisPostpartumExcessiveBleeding ] )
+        , test "Hypertension diagnosed during the pregnancy does not ask for a hospital referral at the postpartum visit" <|
+            -- The blood pressure is still 185/115 at the postpartum visit.
+            \_ ->
+                hypertensionOrModeratePreeclampsia
+                    |> List.map
+                        (\diagnosis ->
+                            postpartumVisitAfter (hypertensionInPregnancy diagnosis) highBloodPressure
+                                |> storingDiagnosesAnd []
+                                |> (\visit -> ( resolveRequiredReferralFacilities visit, hospitalReferralDiagnoses visit ))
+                        )
+                    |> Expect.equal (List.map (always ( [], [] )) hypertensionOrModeratePreeclampsia)
+        , test "Hypertension in the pregnancy, and depression at the postpartum visit with no specialist: the hospital referral is for the depression only" <|
+            \_ ->
+                hypertensionOrModeratePreeclampsia
+                    |> List.map
+                        (\diagnosis ->
+                            withMentalHealth False depressionPossibleAnswers highBloodPressure
+                                |> postpartumVisitAfter (hypertensionInPregnancy diagnosis)
+                                |> storingDiagnosesAnd []
+                                |> hospitalReferralDiagnoses
+                        )
+                    |> Expect.equal (List.map (always [ DiagnosisDepressionPossible ]) hypertensionOrModeratePreeclampsia)
+        , describe "Antenatal visits do not change"
+            [ test "no specialist: each result asks for a hospital referral" <|
+                \_ ->
+                    forEachResult (\( _, answers, _ ) -> mentalHealthReferral (mentalHealthVisit NurseEncounter False answers))
+                        |> Expect.equal (forEachResult (\( _, _, diagnosis ) -> ( [ diagnosis ], [ FacilityHospital ], [ diagnosis ] )))
+            , test "with a specialist: each result asks for the specialist only" <|
+                \_ ->
+                    forEachResult (\( _, answers, _ ) -> mentalHealthReferral (mentalHealthVisit NurseEncounter True answers))
+                        |> Expect.equal (forEachResult (\( _, _, diagnosis ) -> ( [ diagnosis ], [ FacilityMentalHealthSpecialist ], [] )))
+            , test "Depression Not Likely: no referral" <|
+                \_ ->
+                    mentalHealthVisit NurseEncounter False depressionNotLikelyAnswers
+                        |> mentalHealthReferral
+                        |> Expect.equal ( [ DiagnosisDepressionNotLikely ], [], [] )
+            , test "hypertension diagnosed at an earlier visit, 185/115 today: hospital referral" <|
+                -- The same history and reading as in the postpartum test above.
+                \_ ->
+                    hypertensionOrModeratePreeclampsia
+                        |> List.map
+                            (\diagnosis ->
+                                nurseVisitAt ( 34, 0 ) (hypertensionInPregnancy diagnosis) [] highBloodPressure
+                                    |> storingDiagnosesAnd []
+                                    |> asksHospital
+                            )
+                        |> Expect.equal (List.map (always True) hypertensionOrModeratePreeclampsia)
+            ]
         ]

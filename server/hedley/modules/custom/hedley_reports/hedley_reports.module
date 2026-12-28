@@ -9684,11 +9684,8 @@ function hedley_reports_prenatal_hospital_referral_expected(array $encounter_dat
   $encounter_type = $encounter_data['encounter_type'];
   $triggering_diagnoses = hedley_reports_prenatal_diagnoses_causing_immediate_hospital_referral();
   $referred_to_hospital_by_immediate_diagnosis = hedley_reports_prenatal_diagnosed_any_of($encounter_data, $triggering_diagnoses);
-  // At postpartum encounter, only option for hospital referral is by
-  // immediate diagnosis. At nurse encounter, there are more options,
-  // when there's no referral by immediate diagnosis.
   $referred_to_hospital = $referred_to_hospital_by_immediate_diagnosis;
-  if ($encounter_type == 'nurse' && !$referred_to_hospital) {
+  if (in_array($encounter_type, ['nurse', 'nurse-postpartum']) && !$referred_to_hospital) {
     $mental_health_measurement = $encounter_data['measurements_by_type']['prenatal_mental_health'];
     // Checking if referral to hospital is required by Mental Health.
     if (!empty($mental_health_measurement)) {
@@ -9698,7 +9695,10 @@ function hedley_reports_prenatal_hospital_referral_expected(array $encounter_dat
         $referred_to_hospital = hedley_reports_prenatal_diagnosed_any_of($encounter_data, $triggering_diagnoses);
       }
     }
+  }
 
+  // The options below are for a nurse's antenatal visit only.
+  if ($encounter_type == 'nurse' && !$referred_to_hospital) {
     // Checking if referral to hospital is required by Malaria Treatment -
     // Malaria diagnosed and suggested treatment was hospital referral.
     if (!$referred_to_hospital) {

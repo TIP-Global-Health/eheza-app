@@ -154,18 +154,18 @@ diagnosesCausingHospitalReferralByPhase phase assembled =
         case phase of
             PrenatalEncounterPhaseInitial ->
                 let
-                    byImmediateDiagnoses =
+                    byCurrentVisit =
                         diagnosesCausingHospitalReferralByImmediateDiagnoses PrenatalEncounterPhaseInitial assembled
+                            ++ diagnosesCausingHospitalReferralByMentalHealth assembled
                 in
                 case assembled.encounter.encounterType of
                     NursePostpartumEncounter ->
-                        EverySet.fromList byImmediateDiagnoses
+                        EverySet.fromList byCurrentVisit
 
                     _ ->
                         let
                             general =
-                                byImmediateDiagnoses
-                                    ++ diagnosesCausingHospitalReferralByMentalHealth assembled
+                                byCurrentVisit
                                     ++ diagnosesCausingHospitalReferralByOtherReasons PrenatalEncounterPhaseInitial assembled
 
                             byAdverseEvent =
