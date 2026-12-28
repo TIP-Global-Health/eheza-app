@@ -13,8 +13,10 @@ set -e
 
 cd "$(dirname "$0")/.."
 
-# The composer_manager module writes the composer.json here.
 COMPOSER_DIR=www/sites/default/files/composer
+
+# Writes the composer.json there, from the composer.json files of the modules.
+(cd www && drush composer-json-rebuild)
 
 cp composer_manager/composer.lock "$COMPOSER_DIR"/composer.lock
 composer install --no-interaction -d "$COMPOSER_DIR"
