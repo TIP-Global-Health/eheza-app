@@ -11,6 +11,7 @@
 - [No blockquotes in answers](no-blockquotes-in-answers.md) — ⛔ never put drafts or quotes in `>` blockquotes — they break listening (user 2026-11-19); write plain text
 - [Blind test author pilot](blind-test-author-pilot.md) — since 2026-11-03 logic fixes get tests from a blind agent (criteria only, seam commit, `fail-first.sh`); record whether round 2 finds more
 - [Daily batch composition](daily-batch-composition.md) — a batch = 1 tier 3 item + 3 tier 4 items (user 2026-12-21)
+- [Deep check before proposing a batch](deep-check-before-proposing-batch.md) — ⛔ requirement, callers, live size and side effects are checked BEFORE an item is proposed (user 2026-12-28: B-555 flipped, 2 of the other 4 changed)
 - [PR-first review workflow](pr-first-review-workflow.md) — PR up BEFORE review; ⭐ two medium rounds: round 1 fixed silently, round 2 POSTED INLINE the moment it lands (4 misses), then fix/decline + analysis; suggest qa-tester, ASK before `Ready for QA`; resolve answered threads; ⛔ never auto `high` or Copilot
 - [Ready for QA label starts the QA loop](ready-for-qa-label-triggers-qa-loop.md) — the `Ready for QA` label dispatches the QA run from the watch loop (one station watches; this laptop since 2026-11-03); don't also run qa-tester by hand; ⛔ since 2026-12-18 a pass is `QA Review` — only the report review gives `Approved by QA`, the merge label
 - [Discovery excludes open PRs](discovery-excludes-open-prs.md) — ⛔ discovery rounds audit develop only; never read/merge-simulate/certify open PRs (user 2026-11-01: "Backlog discovery is not about that")
