@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: cea3b84a-2b0d-4b02-b4fa-f45be4798fb9
-  modified: 2026-12-28T10:25:51.734Z
+  modified: 2026-12-28T10:45:47.182Z
 ---
 
 Everything the backend-replacement discovery established, in one place, so a go/no-go and a
@@ -169,7 +169,10 @@ MODE delta|full-seed). This is exactly the vid-cursor export the migration needs
 - **Local first.** Reach full parity with Drupal 7 locally before any AWS, S3, backup or deploy
   work. Parity means matching today's behaviour exactly; contract-changing fixes wait.
 - **Agent setup:** one Fable 5.2 manager that defines and assigns tasks to Opus 5.6 sub-agents.
-- **Repository:** `anvmn/eheza-backend`, private, created empty on 2026-12-28.
+- **Repository:** `anvmn/eheza-backend`, private, created 2026-12-28; local clone at
+  `/var/www/html/eheza-backend`. Its live cursor is `.claude/backlog/HANDOFF.md` there — read
+  that for task state, not this file. Its `builder` agent (Opus) is only offered to a session
+  started in that directory.
 - **Storage shape approved:** typed tables for the core entities (devices, nurses, health
   centers, villages, persons) + one JSONB envelope table for the measurement types, with a field
   registry generated once from the Features exports.
