@@ -3545,8 +3545,8 @@ function hedley_reports_nutrition_group_child_expected_activities($person, array
     $expected[] = 'child_fbf';
   }
 
-  // NCDA activity is taken by nurse only.
-  if ($clinic_type != 'chw' && hedley_reports_ncda_expected($age_in_months, $start_date_obj)) {
+  // The app offers NCDA at FBF groups only.
+  if ($clinic_type == 'fbf' && hedley_reports_ncda_expected($age_in_months, $start_date_obj)) {
     $expected[] = 'group_ncda';
   }
 
