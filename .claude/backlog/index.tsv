@@ -672,7 +672,7 @@ B-671	4	IMPLEMENTED	LOW		2635	B-657	Admin report pages (Completion, Statistical 
 B-672	4	READY	LOW		2636	B-633	Statistical Queries › Postnatal Care: the "Newborn Exam or SPV within 24 hours of birth" row counts any kind of well-chi
 B-673	4	READY	LOW		2637	B-659	Growth charts 0 to 5 (height, weight, head circumference): the year lines sit a fraction of a pixel left of where each a
 B-674	4	IMPLEMENTED	LOW		2637	B-659	Progress report › growth charts over 5: measurements taken before 5 years (or after 10 on weight-for-age) are drawn stac
-B-675	4	READY	LOW		2639	B-623	Translations: "Not referred to Ultrasound" has a Kirundi typo and a Somali text that says "computer"; the Kinyarwanda AS
+B-675	4	IMPLEMENTED	LOW	2783	2785	B-623	Translations: "Not referred to Ultrasound" has a Kirundi typo and a Somali text that says "computer"; the Kinyarwanda AS
 B-676	4	READY	LOW		2639	B-623	Translations: the Kirundi "Non-intractable Vomiting" may read as vomiting that cannot be treated
 B-677	4	IMPLEMENTED	LOW	2664	2666	B-611	Sync upload: a 4-byte character (emoji, "bold" letter) in any text field other than a person's names still fails the who
 B-678	4	IMPLEMENTED	LOW	2664	2666	B-611	Sync upload: a name made only of removed characters (emoji, "bold" letters, symbols) is stored as an empty string with n
@@ -735,13 +735,13 @@ B-734	3	IMPLEMENTED	LOW	2761	2767		Newly paired tablet: the group list fails onc
 B-735	4	READY	LOW			119	Antenatal progress report: a woman with earlier hypertension who is sent to hospital by the treatment ladder gets a hype
 B-736	3	READY	MED-LOW			120	Translate: four clinical labels say the opposite or a neighbour's meaning — Kirundi breast discharge "Clear" reads "look
 B-737	4	READY	LOW			120	Translate: four non-clinical lines are objectively wrong — Kirundi vaccine labels carry "not recorded above" into the "t
-B-738	3	READY	MED			120	Admin child ledger: the MUAC column is not limited to the child, so a row can show another child's MUAC from the same gr
+B-738	3	IMPLEMENTED	MED	2780	2786	120	Admin child ledger: the MUAC column is not limited to the child, so a row can show another child's MUAC from the same gr
 B-739	4	IMPLEMENTED	LOW	2772	2778	120	Admin Mothers list and CSV: "Children" is the number of children multiplied by the mother's group participations
 B-740	4	IMPLEMENTED	LOW	2773	2779	120	Admin lists: a name typed on the Children or Mothers list is applied as an exact match in the CSV export; and the Histor
 B-741	4	IMPLEMENTED	LOW	2774	2776	124	Wellbeing guide: the English "Adding Favourites" step stops mid-sentence ("…to mark the message, and it will")
-B-742	4	READY	LOW			127	Nutrition Group Completion report: NCDA is expected at every nurse-run group, but the app offers it only at FBF groups
+B-742	4	IMPLEMENTED	LOW	2781	2787	127	Nutrition Group Completion report: NCDA is expected at every nurse-run group, but the app offers it only at FBF groups
 B-743	4	READY	LOW			127	Well Child / Child Scoreboard Completion report: two cases where the expected vaccines differ from the tasks the app sho
-B-744	4	READY	LOW			128	Statistical Queries › Demographics › Encounters: the "Unique" figure of the "ANC (total)" and "Acute Illness (total)" ro
+B-744	4	IMPLEMENTED	LOW	2782	2784	128	Statistical Queries › Demographics › Encounters: the "Unique" figure of the "ANC (total)" and "Acute Illness (total)" ro
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
