@@ -360,6 +360,11 @@ flag simply does not appear.
   the person details and the ticked panes. The screenshot step logs 404s for `/images/…` and fonts, on develop too.
 - Send queues the report in IndexedDB `whatsAppUploads` (`phone_number` as sent, with country code);
   after upload it is a server `whatsapp_record` node (`field_phone_number`, `field_person`).
+- Progress report → See Lab Results: rows are `.lab-results .entry`; the arrow `.icon-forward` opens the page behind a dipstick or lipid panel row.
+  A report left on Lab Results opens there again within the session, with no See Lab Results button.
+- Long dipstick results are asked in this order: protein, pH, glucose, leukocytes, nitrite, urobilinogen, haemoglobin, ketone, bilirubin.
+  Every result form asks for all its results; a missing one needs a server edit and a sync.
+- A lab technician has no Clinical card, so `h.common` waits for it in vain; go to `/#` and wait for Case Management instead.
 - A person's phone is `field_phone_number`; set with drush (`entity_metadata_wrapper`), it reached the
   tablet on the next `syncAndWait`.
 

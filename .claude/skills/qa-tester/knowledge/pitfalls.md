@@ -1998,3 +1998,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a search for `consoleErrors` in the saved replies found nothing on both builds (PR #2777).
 - **Wrong conclusion:** nothing found may mean that errors were never recorded.
 - **Rule:** the driver leaves the key out when there were no errors. A pairing reply lists its 404s, which proves that the key works.
+
+## A dialog hides the row the video should show
+
+- **Symptom:** the check read the NCD report's rows behind the WhatsApp confirmation, but the dialog covered them in the video (PR #2789).
+- **Wrong conclusion:** the check passed, so the video shows the rows.
+- **Rule:** look at the frame. When a dialog covers the rows, move it with a CSS transform, add an on-screen note saying so, and record again.
+
+## Lab Results card missing after a result is entered
+
+- **Symptom:** reopening the recurrent antenatal encounter from ANC Labs showed no Lab Results card (PR #2789).
+- **Wrong conclusion:** the entered result can no longer be changed.
+- **Rule:** the page may open on Completed, which can be empty. Click `#pending-tab` first; the card is there while another test still waits.
