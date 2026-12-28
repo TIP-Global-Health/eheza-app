@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: cea3b84a-2b0d-4b02-b4fa-f45be4798fb9
-  modified: 2026-12-28T10:13:40.529Z
+  modified: 2026-12-28T10:25:51.734Z
 ---
 
 Everything the backend-replacement discovery established, in one place, so a go/no-go and a
@@ -169,12 +169,17 @@ MODE delta|full-seed). This is exactly the vid-cursor export the migration needs
 - **Local first.** Reach full parity with Drupal 7 locally before any AWS, S3, backup or deploy
   work. Parity means matching today's behaviour exactly; contract-changing fixes wait.
 - **Agent setup:** one Fable 5.2 manager that defines and assigns tasks to Opus 5.6 sub-agents.
-- **Repository:** under the user's GitHub account `anvmn` (name not yet chosen).
+- **Repository:** `anvmn/eheza-backend`, private, created empty on 2026-12-28.
+- **Storage shape approved:** typed tables for the core entities (devices, nurses, health
+  centers, villages, persons) + one JSONB envelope table for the measurement types, with a field
+  registry generated once from the Features exports.
+- **Admin area approved:** one Elm app in the backend repo. Generic list/view/form screens driven
+  by the field registry; bespoke screens for devices, nurses, geography, consolidate patients,
+  flags; admin saves use the sync save path; IHP does login, shell page and JSON only.
 - **Old PoC `amitaibu/ihp-eheza`:** my assessment, read 2026-12-28 — reuse no code as a base
   (own URL scheme, table per type, separate sync-log tables). Worth reading as reference only:
   `Web/Controller/ImageStyle.hs` (resize-and-cache for local dir and S3), the `sync_heart_beats`
   table idea, and the synthetic-data + load-test scripts.
-- Still open: storage shape (I recommended typed core tables + JSONB envelope for measurements).
 
 **How to apply:** when the user returns to this topic, start from this dossier and the decision
 they make, not from re-surveying. Re-verify only the moving targets: D7ES version, IHP release,
