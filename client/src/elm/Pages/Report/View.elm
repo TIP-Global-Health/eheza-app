@@ -628,23 +628,10 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
                     )
                 |> List.sortWith sortTuplesByDateDesc
 
-        urineDipstickTestResults =
+        performedUrineDipstickTests =
             List.filterMap
                 (\value ->
                     if testPerformedByExecutionNote value.executionNote then
-                        Maybe.map (\executionDate -> ( executionDate, ( value.protein, value.ph, value.glucose ) ))
-                            value.executionDate
-
-                    else
-                        Nothing
-                )
-                data.urineDipstick
-                |> List.sortWith sortTuplesByDateDesc
-
-        longUrineDipstickTestResults =
-            List.filterMap
-                (\value ->
-                    if value.testVariant == Just VariantLongTest && testPerformedByExecutionNote value.executionNote then
                         Maybe.map (\executionDate -> ( executionDate, value ))
                             value.executionDate
 
@@ -654,14 +641,20 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
                 data.urineDipstick
                 |> List.sortWith sortTuplesByDateDesc
 
+        isLongUrineDipstickTest value =
+            value.testVariant == Just VariantLongTest
+
+        longUrineDipstickTestResults =
+            List.filter (Tuple.second >> isLongUrineDipstickTest) performedUrineDipstickTests
+
         proteinResults =
-            List.map (\( date, ( protein, _, _ ) ) -> ( date, protein )) urineDipstickTestResults
+            List.map (Tuple.mapSecond .protein) performedUrineDipstickTests
 
         phResults =
-            List.map (\( date, ( _, ph, _ ) ) -> ( date, ph )) urineDipstickTestResults
+            List.map (Tuple.mapSecond .ph) performedUrineDipstickTests
 
         glucoseResults =
-            List.map (\( date, ( _, _, glucose ) ) -> ( date, glucose )) urineDipstickTestResults
+            List.map (Tuple.mapSecond .glucose) performedUrineDipstickTests
 
         leukocytesResults =
             List.map (\( date, value ) -> ( date, value.leukocytes )) longUrineDipstickTestResults
@@ -749,6 +742,20 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
 
                                     else
                                         emptyConsolidatedEntry (Translate.UrineDipstickTestLabel VariantLongTest)
+
+                                -- A short test with no results yet does not hide
+                                -- results that were already entered.
+                                testsWithoutPendingShort =
+                                    List.filter
+                                        (\( _, value ) ->
+                                            isLongUrineDipstickTest value
+                                                || (( value.protein, value.ph, value.glucose ) /= ( Nothing, Nothing, Nothing ))
+                                        )
+                                        performedUrineDipstickTests
+
+                                latestSharedResultNormal resultNormalFunc getResultFunc =
+                                    List.map (Tuple.mapSecond getResultFunc) testsWithoutPendingShort
+                                        |> latestResultNormal resultNormalFunc
                             in
                             List.head leukocytesResults
                                 |> Maybe.map
@@ -757,9 +764,9 @@ viewLabResultsPane language currentDate viewForConfirmation mode setLabResultsMo
                                             LabResultsCurrentDipstickLong
                                             date
                                             [ latestResultNormal leukocytesResultNormal leukocytesResults
-                                            , latestResultNormal proteinResultNormal proteinResults
-                                            , latestResultNormal phResultNormal phResults
-                                            , latestResultNormal glucoseResultNormal glucoseResults
+                                            , latestSharedResultNormal proteinResultNormal .protein
+                                            , latestSharedResultNormal phResultNormal .ph
+                                            , latestSharedResultNormal glucoseResultNormal .glucose
                                             , latestResultNormal nitriteResultNormal nitriteResults
                                             , latestResultNormal urobilinogenResultNormal urobilinogenResults
                                             , latestResultNormal urineHaemoglobinValueResultNormal haemoglobinResults

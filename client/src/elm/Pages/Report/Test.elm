@@ -635,6 +635,26 @@ combinedDipsticksTest =
             \_ ->
                 mainPane False [ shortWith "glucose" .enterAbnormal (daysAgo 20), allNormal longDipstick (daysAgo 5) ]
                     |> expectRows { short = expectNormal, long = expectNormal }
+        , test "a later short test with no results does not hide an abnormal long test" <|
+            \_ ->
+                mainPane False [ longWith "protein" .enterAbnormal (daysAgo 20), shortDipstick.pending dummyDate ]
+                    |> expectRows { short = expectPending, long = expectAbnormal }
+        , test "a later short test with no results leaves an old normal long test as normal" <|
+            \_ ->
+                mainPane False [ allNormal longDipstick (daysAgo 60), shortDipstick.pending dummyDate ]
+                    |> expectRows { short = expectPending, long = expectNormal }
+        , test "a later short test with no results leaves the results of an earlier short test on the long row" <|
+            \_ ->
+                mainPane False
+                    [ allNormal longDipstick (daysAgo 20)
+                    , shortWith "protein" .enterAbnormal (daysAgo 5)
+                    , shortDipstick.pending dummyDate
+                    ]
+                    |> expectRows { short = expectPending, long = expectAbnormal }
+        , test "a later long test with no results waits on both rows" <|
+            \_ ->
+                mainPane False [ allNormal shortDipstick (daysAgo 20), longDipstick.pending dummyDate ]
+                    |> expectRows { short = expectPending, long = expectPending }
         , test "the confirmation view lists only the short row after a short test" <|
             \_ ->
                 mainPane True [ shortDipstick.pending dummyDate ]
