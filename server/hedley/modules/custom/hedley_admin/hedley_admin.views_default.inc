@@ -2751,15 +2751,6 @@ function hedley_admin_views_default_views() {
     'height' => 'height',
   );
   $handler->display->display_options['filters']['type_2']['group'] = 1;
-  /* Filter criterion: Content: Type */
-  $handler->display->display_options['filters']['type_3']['id'] = 'type_3';
-  $handler->display->display_options['filters']['type_3']['table'] = 'node';
-  $handler->display->display_options['filters']['type_3']['field'] = 'type';
-  $handler->display->display_options['filters']['type_3']['relationship'] = 'reverse_field_session_node_2';
-  $handler->display->display_options['filters']['type_3']['value'] = array(
-    'muac' => 'muac',
-  );
-  $handler->display->display_options['filters']['type_3']['group'] = 1;
   /* Filter criterion: Content: Scheduled Date -  start date (field_scheduled_date) */
   $handler->display->display_options['filters']['field_scheduled_date_value']['id'] = 'field_scheduled_date_value';
   $handler->display->display_options['filters']['field_scheduled_date_value']['table'] = 'field_data_field_scheduled_date';
