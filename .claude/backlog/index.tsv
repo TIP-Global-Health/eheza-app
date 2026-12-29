@@ -746,6 +746,7 @@ B-745	4	READY	LOW			129	Prenatal Completion report: postpartum nurse visits from
 B-746	4	READY	LOW			129	Admin lists, page against its CSV: (a) the CSV on one group encounter's Measurements page holds every measurement on the
 B-747	4	READY	LOW			129	PHP library lock (`composer-install.sh`): (a) the written way to change a library does not work and a re-run throws the 
 B-748	4	READY	LOW			131	NCD Completion report: an earlier urine dipstick whose protein result is the normal "0" counts as having no result, so a
+B-749	4	READY	LOW			131	Dashboard FBF "Missed Sessions": a child is listed as missing a group session held before the child joined the group, or
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
