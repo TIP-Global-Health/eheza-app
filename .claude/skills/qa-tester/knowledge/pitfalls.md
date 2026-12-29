@@ -2040,3 +2040,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a woman with a finished-looking antenatal visit reopened with ten activities to do.
 - **Wrong conclusion:** the visit's data was lost.
 - **Rule:** list her encounters in IndexedDB first. The script had pressed First Antenatal Encounter again and made a second one.
+
+## A "sometimes" fault tested by repeating it
+
+- **Symptom:** the sent report had the wrong font in some sends only (PR #2797).
+- **Wrong conclusion:** a few good sends in a row prove the fix.
+- **Rule:** find what arrives late and hold it back, so `develop` fails every time. Then run the PR the same way, and repeat sends as well.
+
+## The nurse's name for a well child visit
+
+- **Symptom:** `registerChild` with "Well Child Visit" timed out for the nurse.
+- **Wrong conclusion:** the encounter type is switched off.
+- **Rule:** her button is "Standard Pediatric Visit"; pass that text with the `well-child` type.

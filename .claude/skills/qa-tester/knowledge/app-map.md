@@ -358,7 +358,10 @@ flag simply does not appear.
   Section checkboxes: click the `input` inside `.ui.checkbox`; it covers the label.
 - With no phone on the profile the dialog goes from consent straight to the number. After the sections step the page behind the confirmation shows only
   the person details and the ticked panes. The screenshot step logs 404s for `/images/…` and fonts, on develop too.
-- The sent image is the body of the POST to `cache-upload/screenshots/…`; catch it there. The person's own photo is never in it.
+- The sent image is the body of the POST to `cache-upload/screenshots/…`; catch it there. On develop the person's own photo is never in it;
+  with #2797 it is, and so are Progress Photos (antenatal, needs pregnancy dating before the Photo activity shows).
+- The screenshot step reads the stylesheets again. Holding `semantic.min.css` back 1.5 s, in a `window.fetch` wrapper or the request,
+  gives the wrong font on every develop send (child report 340 px high, not 374).
   In child, NCD and tuberculosis reports it is 15 % darker than the screen; in antenatal and acute illness ones it is not.
 - Acute illness report icons: diarrhoea with fever gives the referral form and vehicle; without fever it gives ORS and zinc (cup, pills).
 - Send queues the report in IndexedDB `whatsAppUploads` (`phone_number` as sent, with country code);
