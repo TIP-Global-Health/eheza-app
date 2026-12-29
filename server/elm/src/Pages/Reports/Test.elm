@@ -17,6 +17,7 @@ import Backend.Reports.Model
         , NutritionRate
         , PatientData
         , PregnancyOutcome(..)
+        , PrenatalDiagnosis(..)
         , PrenatalEncounterData
         , PrenatalEncounterType(..)
         , PrenatalIndicator(..)
@@ -29,7 +30,7 @@ import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
-import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), ReportType(..), emptyModel, emptyNutritionMetrics)
+import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), PrenatalContactType(..), ReportType(..), emptyModel, emptyNutritionMetrics)
 import Pages.Reports.Update exposing (update)
 import Pages.Reports.Utils
     exposing
@@ -1667,7 +1668,15 @@ childInOtherProgrammes =
 report open for March 2026.
 -}
 demographicsPage : List PatientData -> Query.Single Msg
-demographicsPage records =
+demographicsPage =
+    reportPage ReportDemographics fromDate
+
+
+{-| The Statistical Queries page of a health center, with this report open
+from the given date to 31 March 2026.
+-}
+reportPage : ReportType -> NominalDate -> List PatientData -> Query.Single Msg
+reportPage reportType startDate records =
     let
         reportsData =
             { site = SiteRwanda
@@ -1685,7 +1694,7 @@ demographicsPage records =
         reportDate
         ""
         { emptyModelBackend | reportsData = Just (Ok reportsData) }
-        { emptyModel | reportType = Just ReportDemographics, startDate = Just fromDate, limitDate = Just toDate }
+        { emptyModel | reportType = Just reportType, startDate = Just startDate, limitDate = Just toDate }
         |> Query.fromHtml
 
 
@@ -2138,6 +2147,280 @@ ancContactsTest =
         ]
 
 
+{-| Nurse visits on these days after the LMP.
+-}
+nurseVisits : List Int -> List ( Int, PrenatalEncounterType )
+nurseVisits =
+    List.map (\day -> ( day, NurseEncounter ))
+
+
+{-| Five ANC visits, the last one in week 32. They reach contacts 1 to 5
+in time: one visit by day 84, two by 140, three by 182, four by 210 and
+five by 238.
+-}
+fiveAncVisits : List ( Int, PrenatalEncounterType )
+fiveAncVisits =
+    nurseVisits [ 50, 100, 150, 200, 230 ]
+
+
+{-| A sixth ANC visit in week 34, after the week of contact 5 (day 238)
+and before the week of contact 6 (day 252).
+-}
+sixAncVisits : List ( Int, PrenatalEncounterType )
+sixAncVisits =
+    fiveAncVisits ++ nurseVisits [ 240 ]
+
+
+{-| The values of the rows of contacts 1 to 8, for one woman whose LMP is
+290 days before TO, so that the week of each contact is reached.
+-}
+contactRows : List ( Int, PrenatalEncounterType ) -> List String
+contactRows visits =
+    ancContacts [ pregnancyFromLmp 290 visits ]
+        |> List.take 8
+
+
+ancContactsPostpartumTest : Test
+ancContactsPostpartumTest =
+    let
+        postpartumTypes =
+            [ NursePostpartumEncounter, ChwPostpartumEncounter ]
+
+        -- The number of visits and the last day of each contact.
+        contacts =
+            [ ( 1, 84 ), ( 2, 140 ), ( 3, 182 ), ( 4, 210 ), ( 5, 238 ), ( 6, 252 ), ( 7, 266 ), ( 8, 280 ) ]
+
+        -- The contact's own row, for a woman with this many ANC visits, and a
+        -- postpartum visit on the last day of the contact.
+        ownRow postpartumType difference ( number, lastDay ) =
+            nurseVisits (List.map ((*) 7) (List.range 1 (number + difference)))
+                ++ [ ( lastDay, postpartumType ) ]
+                |> contactRows
+                |> List.drop (number - 1)
+                |> List.head
+                |> Maybe.withDefault "no row"
+
+        ownRows difference =
+            List.map (\postpartumType -> List.map (ownRow postpartumType difference) contacts) postpartumTypes
+
+        firstTrimesterAndContact1 visits =
+            let
+                rows =
+                    ancContacts [ pregnancyFromLmp 290 visits ]
+            in
+            ( List.head rows, List.drop 8 rows |> List.head )
+    in
+    describe "generatePrenatalContactsReportData, rows of contacts 1 to 8 with postpartum visits"
+        [ describe "the rows of contacts 1 to 8 count only ANC visits, by a nurse or a CHW"
+            [ test "a postpartum visit of a nurse or a CHW does not remove a woman from the row of her ANC visits" <|
+                \_ ->
+                    ownRows 0
+                        |> Expect.equal (List.repeat 2 (List.repeat 8 "1"))
+            , test "a postpartum visit of a nurse or a CHW does not add a woman to a row she is one ANC visit short of" <|
+                \_ ->
+                    ownRows -1
+                        |> Expect.equal (List.repeat 2 (List.repeat 8 "0"))
+            , test "several postpartum visits, by a nurse and a CHW, are all left out" <|
+                \_ ->
+                    contactRows (fiveAncVisits ++ [ ( 245, NursePostpartumEncounter ), ( 247, ChwPostpartumEncounter ), ( 250, ChwPostpartumEncounter ) ])
+                        |> Expect.equal [ "1", "1", "1", "1", "1", "0", "0", "0" ]
+            , test "ANC visits of a nurse and of a CHW, of each type, are counted together" <|
+                \_ ->
+                    contactRows
+                        [ ( 50, ChwFirstEncounter )
+                        , ( 100, NurseEncounter )
+                        , ( 150, ChwSecondEncounter )
+                        , ( 200, ChwThirdPlusEncounter )
+                        , ( 230, ChwThirdPlusEncounter )
+                        , ( 245, ChwPostpartumEncounter )
+                        ]
+                        |> Expect.equal [ "1", "1", "1", "1", "1", "0", "0", "0" ]
+            , test "a pregnancy with only postpartum visits is in no row" <|
+                \_ ->
+                    contactRows [ ( 70, NursePostpartumEncounter ), ( 130, ChwPostpartumEncounter ) ]
+                        |> Expect.equal (List.repeat 8 "0")
+            ]
+        , test "a woman with five ANC visits and one postpartum visit by week 36 is not counted in the 6th contact row" <|
+            \_ ->
+                postpartumTypes
+                    |> List.map (\postpartumType -> contactRows (fiveAncVisits ++ [ ( 247, postpartumType ) ]))
+                    |> Expect.equal (List.repeat 2 [ "1", "1", "1", "1", "1", "0", "0", "0" ])
+        , test "a woman with six ANC visits and one postpartum visit by week 36 is counted in the 6th contact row" <|
+            \_ ->
+                postpartumTypes
+                    |> List.map (\postpartumType -> contactRows (sixAncVisits ++ [ ( 247, postpartumType ) ]))
+                    |> Expect.equal (List.repeat 2 [ "1", "1", "1", "1", "1", "1", "0", "0" ])
+        , describe "a row still counts women with exactly its number of visits by its week, not more"
+            [ test "with seven ANC visits by week 36 she is not in the 6th contact row, but is in the 7th" <|
+                \_ ->
+                    contactRows (sixAncVisits ++ nurseVisits [ 245 ])
+                        |> List.drop 5
+                        |> Expect.equal [ "0", "1", "0" ]
+            , test "with seven ANC visits and a postpartum visit by week 36 she is not in the 6th contact row, but is in the 7th" <|
+                \_ ->
+                    contactRows (sixAncVisits ++ [ ( 245, NurseEncounter ), ( 247, NursePostpartumEncounter ) ])
+                        |> List.drop 5
+                        |> Expect.equal [ "0", "1", "0" ]
+            , test "a sixth ANC visit on the last day of week 36 is counted, one a day later is not" <|
+                \_ ->
+                    [ 252, 253 ]
+                        |> List.map
+                            (\day ->
+                                contactRows (fiveAncVisits ++ [ ( day, NurseEncounter ), ( day, NursePostpartumEncounter ) ])
+                                    |> List.drop 5
+                                    |> List.head
+                            )
+                        |> Expect.equal [ Just "1", Just "0" ]
+            ]
+        , describe "\"Pregnant women who attended ANC contact within 1st trimester\" shows the same number as the first contact row"
+            [ test "one ANC visit and a postpartum visit by week 12 count in both" <|
+                \_ ->
+                    postpartumTypes
+                        |> List.map (\postpartumType -> firstTrimesterAndContact1 [ ( 50, NurseEncounter ), ( 70, postpartumType ) ])
+                        |> Expect.equal (List.repeat 2 ( Just "1", Just "1" ))
+            , test "only a postpartum visit by week 12 counts in neither" <|
+                \_ ->
+                    postpartumTypes
+                        |> List.map (\postpartumType -> firstTrimesterAndContact1 [ ( 70, postpartumType ) ])
+                        |> Expect.equal (List.repeat 2 ( Just "0", Just "0" ))
+            ]
+        , describe "a pregnancy with no postpartum visit is counted as before"
+            [ test "five and six ANC visits, and none" <|
+                \_ ->
+                    [ fiveAncVisits, sixAncVisits, [] ]
+                        |> List.map contactRows
+                        |> Expect.equal
+                            [ [ "1", "1", "1", "1", "1", "0", "0", "0" ]
+                            , [ "1", "1", "1", "1", "1", "1", "0", "0" ]
+                            , List.repeat 8 "0"
+                            ]
+            , test "pregnancies with and without a postpartum visit add up, and one with no EDD is left out" <|
+                \_ ->
+                    let
+                        withPostpartum =
+                            pregnancyFromLmp 290 (sixAncVisits ++ [ ( 247, NursePostpartumEncounter ) ])
+                    in
+                    generatePrenatalContactsReportData English
+                        toDate
+                        [ mother 1 [ pregnancyFromLmp 290 sixAncVisits ]
+                        , mother 2 [ withPostpartum ]
+                        , mother 3 [ { withPostpartum | eddDate = Nothing } ]
+                        , mother 4 []
+                        , emptyPatient 5 (Date.fromCalendarDate 1995 Jan 1)
+                        ]
+                        |> rowValues
+                        |> List.take 8
+                        |> List.concat
+                        |> Expect.equal [ "2", "2", "2", "2", "2", "2", "0", "0" ]
+            ]
+        , describe "the other rows do not change"
+            [ test "at least 4, 6 and 8 visits leave postpartum visits out" <|
+                \_ ->
+                    let
+                        concluded visits =
+                            let
+                                withVisits =
+                                    pregnancyFromLmp 290 visits
+                            in
+                            { withVisits | dateConcluded = Just toDate }
+                    in
+                    [ fiveAncVisits, sixAncVisits ]
+                        |> List.map
+                            (\visits ->
+                                ancContacts [ concluded (visits ++ [ ( 247, NursePostpartumEncounter ) ]) ]
+                                    |> List.drop 9
+                            )
+                        |> Expect.equal [ [ "1", "0", "0" ], [ "1", "1", "0" ] ]
+            , test "what was recorded at a postpartum visit still counts in the indicator rows" <|
+                \_ ->
+                    -- The postpartum visit is in week 14, so that its
+                    -- ultrasound referral is also before week 24.
+                    let
+                        lmpDate =
+                            Date.add Days -290 toDate
+
+                        visit =
+                            prenatalVisit NursePostpartumEncounter
+                                [ IndicatorAdequateGWG
+                                , IndicatorAnemiaTest
+                                , IndicatorPretermBirth
+                                , IndicatorReceivedAspirin
+                                , IndicatorReceivedAzithromycin
+                                , IndicatorReceivedCalcium
+                                , IndicatorReceivedMMS
+                                , IndicatorReferredToUltrasound
+                                ]
+
+                        withVisit =
+                            pregnancy
+                                [ { visit
+                                    | startDate = Date.add Days 100 lmpDate
+                                    , diagnoses = [ DiagnosisModerateAnemia ]
+                                  }
+                                ]
+                    in
+                    generatePrenatalContactsReportData English
+                        toDate
+                        [ mother 1 [ { withVisit | eddDate = Just (Date.add Days 280 lmpDate) } ] ]
+                        |> rowValues
+                        |> List.drop 12
+                        |> Expect.equal (List.repeat 10 [ "1" ])
+            ]
+        , describe "the CSV shows the same figures as the page"
+            (let
+                -- Contacts 5 to 7. The first woman reaches 5 contacts, the
+                -- second 6, and both have a postpartum visit by week 36.
+                page =
+                    reportPage ReportPrenatalContacts
+                        launchDate
+                        [ mother 1 [ pregnancyFromLmp 290 (fiveAncVisits ++ [ ( 247, NursePostpartumEncounter ) ]) ]
+                        , mother 2 [ pregnancyFromLmp 290 (sixAncVisits ++ [ ( 247, ChwPostpartumEncounter ) ]) ]
+                        ]
+
+                expectedRows =
+                    [ ( PrenatalContact5, "2" ), ( PrenatalContact6, "1" ), ( PrenatalContact7, "0" ) ]
+                        |> List.map (\( contact, value ) -> [ translate English (Translate.PrenatalContactType contact), value ])
+             in
+             [ test "the page shows contacts 5 to 7 without postpartum visits" <|
+                \_ ->
+                    let
+                        expectRow index cells =
+                            -- Row 0 has the captions, so contact 5 is row 5.
+                            Query.find [ Selector.class "table" ]
+                                >> Query.children []
+                                >> Query.index (index + 5)
+                                >> Expect.all
+                                    (List.indexedMap
+                                        (\cellIndex cell -> Query.children [] >> Query.index cellIndex >> Query.has [ Selector.exactText cell ])
+                                        cells
+                                    )
+                    in
+                    Expect.all (List.indexedMap expectRow expectedRows) page
+             , test "the downloaded CSV shows contacts 5 to 7 without postpartum visits" <|
+                \_ ->
+                    let
+                        contactLines msg =
+                            case msg of
+                                DownloadCSV _ content ->
+                                    -- The heading and the captions come first.
+                                    String.lines content
+                                        |> List.drop 6
+                                        |> List.take 3
+
+                                _ ->
+                                    []
+                    in
+                    page
+                        |> Query.find [ Selector.class "download-csv" ]
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map contactLines
+                        |> Expect.equal (Ok (List.map csvRow expectedRows))
+             ]
+            )
+        ]
+
+
 {-| The date ranges filter's current date, FROM and TO.
 -}
 filterInRange : List PatientData -> List PatientData
@@ -2473,6 +2756,7 @@ all =
     describe "Pages.Reports"
         [ acuteIllnessTest
         , ancContactsTest
+        , ancContactsPostpartumTest
         , ancReportTest
         , bandsTest
         , calculateNutritionReportDataTest
