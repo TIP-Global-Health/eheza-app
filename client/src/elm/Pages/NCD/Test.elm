@@ -83,7 +83,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, containing, tag, text)
 import Test.Runner
-import TestFixtures exposing (outsideCareMembers, sameListMembers, sameOutsideCare, testPerson)
+import TestFixtures exposing (emptyLabsResultsValues, outsideCareMembers, sameListMembers, sameOutsideCare, testPerson)
 import Time
 import Translate.Model exposing (Language(..))
 
@@ -4006,24 +4006,6 @@ of tests and in the history of this one.
 hba1cLabResultsTest : Test
 hba1cLabResultsTest =
     let
-        noResults =
-            { hiv = []
-            , randomBloodSugar = []
-            , urineDipstick = []
-            , bloodGpRs = []
-            , hemoglobin = []
-            , hepatitisB = []
-            , hivPCR = []
-            , partnerHIV = []
-            , malaria = []
-            , syphilis = []
-            , creatinine = []
-            , liverFunction = []
-            , pregnancy = []
-            , hba1c = []
-            , lipidPanel = []
-            }
-
         displayConfig =
             { bloodGpRs = False
             , hemoglobin = False
@@ -4048,7 +4030,7 @@ hba1cLabResultsTest =
     describe "a stored HBA1C result outside 2 to 20 % is still listed in the lab results"
         [ test "in the list of tests" <|
             \_ ->
-                viewLabResultsPane English dummyDate False LabResultsCurrentMain identity displayConfig { noResults | hba1c = [ value 90 ] }
+                viewLabResultsPane English dummyDate False LabResultsCurrentMain identity displayConfig { emptyLabsResultsValues | hba1c = [ value 90 ] }
                     |> Query.fromHtml
                     |> Query.has [ text "90" ]
         , test "in the history of the test" <|
