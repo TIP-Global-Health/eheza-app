@@ -20,7 +20,7 @@ COMPOSER_DIR=www/sites/default/files/composer
 cp composer_manager/composer.lock "$COMPOSER_DIR"/composer.lock
 
 # "composer install" accepts some outdated lock files, and the deploy does not.
-if ! composer validate --no-check-publish --no-check-all -d "$COMPOSER_DIR"; then
+if [ -z "$SKIP_LOCK_CHECK" ] && ! composer validate --no-check-publish --no-check-all -d "$COMPOSER_DIR"; then
   echo "composer_manager/composer.lock does not match the composer.json files. See composer_manager/README.md." >&2
   exit 1
 fi

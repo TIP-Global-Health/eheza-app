@@ -6,7 +6,8 @@ libraries in their own `composer.json` files.
 ## Change a library
 
 This example changes `twilio/sdk`. Open a shell with `ddev ssh`, then `cd ..` to
-the `server` directory.
+the `server` directory. Run `drush updb` first, since only the libraries of
+enabled modules are read.
 
 1. Edit the `composer.json` of the module that asks for the library.
 2. Run `./scripts/composer-install.sh`. It stops, because the lock file is out of date.

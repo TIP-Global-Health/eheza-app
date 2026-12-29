@@ -136,8 +136,9 @@ fi
 # Run the build script (drush make + extra's).
 drupal_make
 
-# Composer install
-composer_install
+# An update can enable a module that brings its own library, so the lock file is
+# checked only after the updates.
+SKIP_LOCK_CHECK=1 composer_install
 
 # Symlink extra modules (if any).
 symlink_externals
@@ -148,6 +149,8 @@ cd $ROOT/www
 drush -y updb
 cd $ROOT
 echo
+
+composer_install
 
 # Configure GlitchTip error reporting.
 configure_glitchtip
