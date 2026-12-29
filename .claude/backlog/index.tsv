@@ -750,6 +750,8 @@ B-749	4	READY	LOW			131	Dashboard FBF "Missed Sessions": a child is listed as mi
 B-750	4	READY	LOW			132	Prenatal nurse e2e: the "vitals recheck" test never checks that the repeated blood pressure was stored — its only backen
 B-751	3	READY	LOW			133	Child progress report, Early Childhood Development pane: a CHW visit right after a milestone leaves that milestone red "
 B-752	4	READY	LOW			133	Child progress report, Active Diagnosis pane: a Nutrition or Well Child visit opened and left without a nutrition assess
+B-753	4	READY	LOW			134	Prenatal lab results review (from Case Management): once the nurse opens a urine dipstick's details she cannot get back 
+B-754	4	READY	LOW			134	Admin child ledger: a group encounter where the child has a weight but no live height is not listed at all
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
