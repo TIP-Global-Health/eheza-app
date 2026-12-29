@@ -198,8 +198,8 @@ function expected_codes($completion) {
 /**
  * Tells whether a group visit expects MUAC and NCDA for a child.
  *
- * The child was weighed at a nurse's group session, so the completion data
- * has a row for the child.
+ * The child was weighed at an FBF group session, so the completion data has a
+ * row for the child. NCDA is offered at FBF groups only.
  *
  * @return array
  *   Whether MUAC is expected, then whether NCDA is.
@@ -209,7 +209,7 @@ function group_visit_expects($birth_date, $visit_date) {
     1 => build_node('person', ['field_birth_date' => ['value', '1995-05-10 00:00:00']]),
     2 => build_node('person', ['field_birth_date' => ['value', "$birth_date 00:00:00"]]),
     3 => build_node('session', ['field_clinic' => ['target_id', 4]]),
-    4 => build_node('clinic', ['field_group_type' => ['value', 'pmtct']]),
+    4 => build_node('clinic', ['field_group_type' => ['value', 'fbf']]),
     5 => build_node('pmtct_participant', [
       'field_person' => ['target_id', 2],
       'field_adult_activities' => ['value', 'mother'],

@@ -2,13 +2,14 @@
 
 /**
  * @file
- * Standalone tests of the Nutrition Group completion rules for mothers.
+ * Standalone tests of the Nutrition Group completion rules.
  *
  * Runs without Drupal bootstrap: hedley_reports.module is loaded directly.
  * From 13 Oct 2024 (release 1.13.0) the app offers Mother FBF to every
  * breastfeeding mother at an FBF group; before that, only to a breastfeeding
  * mother whose Ubudehe is 1 or 2. At ACHI groups the app shows no mother
  * activities at all, while children there still get Aheza (child FBF).
+ * The app offers NCDA to children under 2 at FBF groups only.
  */
 
 define('LANGUAGE_NONE', 'und');
@@ -27,6 +28,24 @@ const MOTHER_MAPPING = [
   'mother_fbf' => 'b',
   'lactation' => 'c',
 ];
+
+/**
+ * Drupal variable_get() stub: only the NCDA feature has a value.
+ */
+function variable_get($name, $default = NULL) {
+  return $name === 'hedley_admin_feature_ncda_enabled' ? ncda_feature() : $default;
+}
+
+/**
+ * Tells whether the NCDA feature is on, after setting it when a value is given.
+ */
+function ncda_feature($set = NULL) {
+  static $enabled = TRUE;
+  if ($set !== NULL) {
+    $enabled = $set;
+  }
+  return $enabled;
+}
 
 /**
  * Builds a mother's person node with the given Ubudehe.
@@ -378,5 +397,195 @@ foreach (['2020-12-01', '2022-06-01', '2024-10-12', '2024-10-13', '2024-11-30'] 
   }
 }
 assert_same($achi_mothers_missing, [], 'After the Nutrition Group completion data is regenerated, no ACHI mother shows Family Planning or Lactation as missed', $passed, $failed);
+
+/**
+ * The mapping the group completion data uses for child activities.
+ */
+const CHILD_MAPPING = [
+  'height' => 'a',
+  'nutrition' => 'b',
+  'photo' => 'c',
+  'weight' => 'd',
+  'muac' => 'e',
+  'contributing_factors' => 'f',
+  'follow_up' => 'g',
+  'group_health_education' => 'h',
+  'group_send_to_hc' => 'i',
+  'group_ncda' => 'j',
+  'child_fbf' => 'k',
+];
+
+/**
+ * Builds a child's person node with the given birth date.
+ */
+function child($birth_date) {
+  $person = new stdClass();
+  $person->field_birth_date[LANGUAGE_NONE][0]['value'] = "$birth_date 00:00:00";
+  return $person;
+}
+
+/**
+ * Builds a Nutrition or Follow Up measurement with the given assessment.
+ */
+function assessed($assessment) {
+  $measurement = new stdClass();
+  $measurement->field_nutrition_assesment[LANGUAGE_NONE][0]['value'] = $assessment;
+  return $measurement;
+}
+
+/**
+ * Returns the child's expected activities, sorted by name.
+ */
+function child_activities($person, array $measurements_by_type, $clinic_type, $date) {
+  $expected = hedley_reports_nutrition_group_child_expected_activities($person, $measurements_by_type, $clinic_type, new DateTime($date));
+  sort($expected);
+  return $expected;
+}
+
+/**
+ * Tells whether NCDA is expected for the child.
+ */
+function ncda_expected($person, array $measurements_by_type, $clinic_type, $date) {
+  return in_array('group_ncda', child_activities($person, $measurements_by_type, $clinic_type, $date));
+}
+
+/**
+ * Tells whether NCDA counts as expected, and as completed.
+ *
+ * Returns [expected, completed], read from the stored completion string.
+ */
+function ncda_completion($person, array $measurements_by_type, $clinic_type, $date) {
+  $expected = child_activities($person, $measurements_by_type, $clinic_type, $date);
+  list($expected_codes, $completed_codes) = completion_codes(hedley_reports_generate_completion_result($expected, $measurements_by_type, CHILD_MAPPING));
+  $code = CHILD_MAPPING['group_ncda'];
+  return [in_array($code, $expected_codes), in_array($code, $completed_codes)];
+}
+
+// The group types where the app does not offer NCDA.
+$no_ncda_clinic_types = ['pmtct', 'sorwathe', 'achi', 'chw'];
+
+// NCDA criterion 1: children under 2 at an FBF group. The child is 12 months
+// old at the session.
+assert_same(ncda_expected(child('2024-03-01'), [], 'fbf', '2025-03-01'), TRUE, 'NCDA is expected for a child under 2 at an FBF group encounter, as today', $passed, $failed);
+
+// NCDA criterion 2: the same child at every other type of group.
+foreach ($no_ncda_clinic_types as $clinic_type) {
+  assert_same(ncda_expected(child('2024-03-01'), [], $clinic_type, '2025-03-01'), FALSE, "NCDA is not expected at $clinic_type group encounters", $passed, $failed);
+}
+
+// Birth dates of children under 2 at a session on 1 Mar 2025, and on the
+// day NCDA was launched, 20 Nov 2023: a newborn, both sides of the 6 months
+// MUAC starts at, and the last day before turning 2.
+$under_2_birth_dates = [
+  '2025-03-01' => ['2025-03-01', '2024-09-02', '2024-09-01', '2023-03-02'],
+  '2023-11-20' => ['2023-11-20', '2023-05-21', '2023-05-20', '2021-11-21'],
+];
+foreach ($under_2_birth_dates as $date => $birth_dates) {
+  foreach ($birth_dates as $birth_date) {
+    assert_same(ncda_expected(child($birth_date), [], 'fbf', $date), TRUE, "on $date, NCDA is expected for a child born $birth_date at an fbf group, as today", $passed, $failed);
+    foreach ($no_ncda_clinic_types as $clinic_type) {
+      assert_same(ncda_expected(child($birth_date), [], $clinic_type, $date), FALSE, "on $date, NCDA is not expected for a child born $birth_date at a $clinic_type group", $passed, $failed);
+    }
+  }
+}
+
+// The stored completion data. NCDA not filled in counts as missed at an FBF
+// group only; one recorded at another group is not counted at all.
+$ncda_given = ['group_ncda' => measurement()];
+assert_same(ncda_completion(child('2024-03-01'), [], 'fbf', '2025-03-01'), [TRUE, FALSE], 'NCDA not filled in at an fbf group is expected and not completed, as today', $passed, $failed);
+assert_same(ncda_completion(child('2024-03-01'), $ncda_given, 'fbf', '2025-03-01'), [TRUE, TRUE], 'NCDA filled in at an fbf group is expected and completed, as today', $passed, $failed);
+foreach ($no_ncda_clinic_types as $clinic_type) {
+  assert_same(ncda_completion(child('2024-03-01'), [], $clinic_type, '2025-03-01'), [FALSE, FALSE], "NCDA not filled in at a $clinic_type group does not count as missed", $passed, $failed);
+  assert_same(ncda_completion(child('2024-03-01'), $ncda_given, $clinic_type, '2025-03-01'), [FALSE, FALSE], "NCDA recorded at a $clinic_type group is not expected and not counted", $passed, $failed);
+}
+
+// NCDA criterion 3: the limits, read at an FBF group. A child turns 2 on
+// 1 Mar 2025; NCDA is expected from 20 Nov 2023.
+assert_same(
+  [
+    ncda_expected(child('2023-03-02'), [], 'fbf', '2025-03-01'),
+    ncda_expected(child('2023-03-01'), [], 'fbf', '2025-03-01'),
+    ncda_expected(child('2023-01-01'), [], 'fbf', '2023-11-19'),
+    ncda_expected(child('2023-01-01'), [], 'fbf', '2023-11-20'),
+  ],
+  [TRUE, FALSE, FALSE, TRUE],
+  'The age limit and the date from which NCDA is expected do not change',
+  $passed,
+  $failed
+);
+
+// Outside the limits, or with the feature off, no group type expects NCDA.
+foreach (array_merge(['fbf'], $no_ncda_clinic_types) as $clinic_type) {
+  assert_same(ncda_expected(child('2023-03-01'), [], $clinic_type, '2025-03-01'), FALSE, "NCDA is not expected for a child who turns 2 on the day of a $clinic_type group, as today", $passed, $failed);
+  assert_same(ncda_expected(child('2020-03-01'), [], $clinic_type, '2025-03-01'), FALSE, "NCDA is not expected for a child of 5 years at a $clinic_type group, as today", $passed, $failed);
+  assert_same(ncda_expected(child('2023-01-01'), [], $clinic_type, '2023-11-19'), FALSE, "NCDA is not expected at a $clinic_type group the day before the NCDA launch, as today", $passed, $failed);
+
+  ncda_feature(FALSE);
+  assert_same(ncda_expected(child('2024-03-01'), [], $clinic_type, '2025-03-01'), FALSE, "NCDA is not expected at a $clinic_type group when the NCDA feature is off, as today", $passed, $failed);
+  ncda_feature(TRUE);
+}
+
+// NCDA criterion 4: the other activities. Height, nutrition, photo and weight
+// always; MUAC from 6 months; Aheza (child FBF) at FBF and ACHI groups from
+// 15 Jun 2020; Next Steps from 7 Jun 2021, when an assessment was made.
+$next_steps = [
+  'contributing_factors',
+  'follow_up',
+  'group_health_education',
+  'group_send_to_hc',
+];
+$child_measurement_shapes = [
+  'no measurements' => [[], FALSE],
+  'an assessment of none' => [['nutrition' => assessed('none')], FALSE],
+  'a malnutrition assessment' => [['nutrition' => assessed('assesment-moderate-uncomplicated')], TRUE],
+  'an assessment at Follow Up only' => [['follow_up' => assessed('assesment-moderate-uncomplicated')], TRUE],
+];
+// Each age is the birth date's distance from the session, and whether MUAC
+// is taken at that age.
+$child_ages = [
+  '3 months' => FALSE,
+  '6 months' => TRUE,
+  '12 months' => TRUE,
+  '24 months' => TRUE,
+  '60 months' => TRUE,
+];
+$child_session_dates = [
+  '2020-06-14',
+  '2020-06-15',
+  '2021-06-06',
+  '2021-06-07',
+  '2023-11-19',
+  '2023-11-20',
+  '2025-03-01',
+];
+foreach (array_merge(['fbf'], $no_ncda_clinic_types) as $clinic_type) {
+  $results = [];
+  $expected_results = [];
+  foreach ($child_session_dates as $date) {
+    foreach ($child_ages as $age => $takes_muac) {
+      $birth_date = (new DateTime("$date -$age"))->format('Y-m-d');
+      foreach ($child_measurement_shapes as $shape_label => $shape) {
+        list($measurements_by_type, $assessment_made) = $shape;
+        $others = ['height', 'nutrition', 'photo', 'weight'];
+        if ($takes_muac) {
+          $others[] = 'muac';
+        }
+        if ($assessment_made && $date >= '2021-06-07') {
+          $others = array_merge($others, $next_steps);
+        }
+        if (in_array($clinic_type, ['fbf', 'achi']) && $date >= '2020-06-15') {
+          $others[] = 'child_fbf';
+        }
+        sort($others);
+        $case = "$date, a child of $age, $shape_label";
+        $expected_results[$case] = $others;
+        $results[$case] = array_values(array_diff(child_activities(child($birth_date), $measurements_by_type, $clinic_type, $date), ['group_ncda']));
+      }
+    }
+  }
+  foreach ($expected_results as $case => $others) {
+    assert_same($results[$case], $others, "The other activities expected at each type of group do not change: $clinic_type group, $case", $passed, $failed);
+  }
+}
 
 report_results('Nutrition Group completion', $passed, $failed);
