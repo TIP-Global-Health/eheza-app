@@ -4,8 +4,7 @@
 #
 # Installs the PHP libraries at the versions of composer_manager/composer.lock.
 #
-# To change one, run "composer update" in the directory below and commit its
-# composer.lock.
+# To change a library, see composer_manager/README.md.
 #
 # ---------------------------------------------------------------------------- #
 
@@ -19,4 +18,11 @@ COMPOSER_DIR=www/sites/default/files/composer
 (cd www && drush composer-json-rebuild)
 
 cp composer_manager/composer.lock "$COMPOSER_DIR"/composer.lock
+
+# "composer install" accepts some outdated lock files, and the deploy does not.
+if ! composer validate --no-check-publish --no-check-all -d "$COMPOSER_DIR"; then
+  echo "composer_manager/composer.lock does not match the composer.json files. See composer_manager/README.md." >&2
+  exit 1
+fi
+
 composer install --no-interaction -d "$COMPOSER_DIR"
