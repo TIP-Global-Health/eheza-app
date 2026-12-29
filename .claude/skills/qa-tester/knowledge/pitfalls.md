@@ -2052,3 +2052,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** `registerChild` with "Well Child Visit" timed out for the nurse.
 - **Wrong conclusion:** the encounter type is switched off.
 - **Rule:** her button is "Standard Pediatric Visit"; pass that text with the `well-child` type.
+
+## A hold row reported from the PR side alone
+
+- **Symptom:** the review sent back a server record row that named no `develop` value (PR #2797).
+- **Wrong conclusion:** equal fingerprints on the PR prove that nothing changed.
+- **Rule:** run every hold row on `develop` as well. Save its record to a file, and show both in one table.
+
+## A file format branch left out of the plan
+
+- **Symptom:** a new check for JPEG files let other files through, and no row used one (PR #2797).
+- **Wrong conclusion:** all photos are JPEGs, since the fixtures are.
+- **Rule:** read `acceptedFiles` of the photo field, and give each format the diff treats differently a row.
+
+## A tablet left over from a run with a broken photo
+
+- **Symptom:** the first sync answered HTTP 500, `Invalid data value given` for `field_photo` (PR #2797).
+- **Wrong conclusion:** the change broke the upload.
+- **Rule:** a removed photo file jams that tablet's upload queue. Start the next run with `--fresh`.
