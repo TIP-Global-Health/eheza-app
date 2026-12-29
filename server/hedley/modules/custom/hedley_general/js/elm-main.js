@@ -19810,46 +19810,6 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 				return $.groupNutritionChwData;
 			},
 			records);
-		var acuteIllnessDataNurseEncounters = A2(
-			$elm$core$List$filterMap,
-			A2(
-				$elm$core$Basics$composeR,
-				function ($) {
-					return $.acuteIllnessData;
-				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concat,
-						$elm$core$List$filter(
-							function (encounter) {
-								return A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$AcuteIllnessEncounterNurse, $author$project$Backend$Reports$Model$AcuteIllnessEncounterNurseSubsequent]));
-							})))),
-			records);
-		var acuteIllnessDataChwEncounters = A2(
-			$elm$core$List$filterMap,
-			A2(
-				$elm$core$Basics$composeR,
-				function ($) {
-					return $.acuteIllnessData;
-				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concat,
-						$elm$core$List$filter(
-							function (encounter) {
-								return !A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$AcuteIllnessEncounterNurse, $author$project$Backend$Reports$Model$AcuteIllnessEncounterNurseSubsequent]));
-							})))),
-			records);
 		var childScorecardEncountersData = A2(
 			$elm$core$List$filterMap,
 			A2(
@@ -19858,29 +19818,6 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 					return $.childScorecardData;
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
-			records);
-		var prenatalDataNurseEncounters = A2(
-			$elm$core$List$filterMap,
-			A2(
-				$elm$core$Basics$composeR,
-				function ($) {
-					return $.prenatalData;
-				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concatMap(
-							function ($) {
-								return $.encounters;
-							}),
-						$elm$core$List$filter(
-							function (encounter) {
-								return A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$NurseEncounter, $author$project$Backend$Reports$Model$NursePostpartumEncounter]));
-							})))),
 			records);
 		var tuberculosisEncountersData = A2(
 			$elm$core$List$filterMap,
@@ -19891,28 +19828,14 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
 			records);
-		var prenatalDataChwEncounters = A2(
+		var acuteIllnessEncountersData = A2(
 			$elm$core$List$filterMap,
 			A2(
 				$elm$core$Basics$composeR,
 				function ($) {
-					return $.prenatalData;
+					return $.acuteIllnessData;
 				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concatMap(
-							function ($) {
-								return $.encounters;
-							}),
-						$elm$core$List$filter(
-							function (encounter) {
-								return !A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$NurseEncounter, $author$project$Backend$Reports$Model$NursePostpartumEncounter]));
-							})))),
+				$elm$core$Maybe$map($elm$core$List$concat)),
 			records);
 		var wellChildEncountersData = A2(
 			$elm$core$List$filterMap,
@@ -19931,6 +19854,19 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 					return $.homeVisitData;
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
+			records);
+		var prenatalEncountersData = A2(
+			$elm$core$List$filterMap,
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.prenatalData;
+				},
+				$elm$core$Maybe$map(
+					$elm$core$List$concatMap(
+						function ($) {
+							return $.encounters;
+						}))),
 			records);
 		var familyNutritionEnabled = A2($Gizra$elm_all_set$EverySet$member, $author$project$App$Types$FeatureFamilyNutrition, features);
 		var familyNutritionEncountersData = familyNutritionEnabled ? A2(
@@ -19960,6 +19896,36 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
 			records);
+		var splitEncounters = F2(
+			function (nurseEncounterTypes, data) {
+				var byNurse = function (encounter) {
+					return A2($elm$core$List$member, encounter.encounterType, nurseEncounterTypes);
+				};
+				return _Utils_Tuple2(
+					A2(
+						$elm$core$List$map,
+						$elm$core$List$filter(byNurse),
+						data),
+					A2(
+						$elm$core$List$map,
+						$elm$core$List$filter(
+							A2($elm$core$Basics$composeL, $elm$core$Basics$not, byNurse)),
+						data));
+			});
+		var _v0 = A2(
+			splitEncounters,
+			_List_fromArray(
+				[$author$project$Backend$Reports$Model$NurseEncounter, $author$project$Backend$Reports$Model$NursePostpartumEncounter]),
+			prenatalEncountersData);
+		var prenatalDataNurseEncounters = _v0.a;
+		var prenatalDataChwEncounters = _v0.b;
+		var _v1 = A2(
+			splitEncounters,
+			_List_fromArray(
+				[$author$project$Backend$Reports$Model$AcuteIllnessEncounterNurse, $author$project$Backend$Reports$Model$AcuteIllnessEncounterNurseSubsequent]),
+			acuteIllnessEncountersData);
+		var acuteIllnessDataNurseEncounters = _v1.a;
+		var acuteIllnessDataChwEncounters = _v1.b;
 		var generateRow = F4(
 			function (labelTransId, all, unique, shiftLeft) {
 				return _Utils_Tuple2(
@@ -19978,10 +19944,12 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 			$elm$core$List$length);
 		var hivDataEncountersUnique = countUnique(hivEncountersData);
 		var ncdDataEncountersUnique = countUnique(ncdEncountersData);
+		var prenatalDataEncountersUnique = countUnique(prenatalEncountersData);
 		var homeVisitDataEncountersUnique = countUnique(homeVisitEncountersData);
 		var wellChildDataEncountersUnique = countUnique(wellChildEncountersData);
 		var familyNutritionEncountersUnique = countUnique(familyNutritionEncountersData);
 		var prenatalDataChwEncountersUnique = countUnique(prenatalDataChwEncounters);
+		var acuteIllnessDataEncountersUnique = countUnique(acuteIllnessEncountersData);
 		var tuberculosisDataEncountersUnique = countUnique(tuberculosisEncountersData);
 		var nutritionGroupChwEncountersUnique = countUnique(nutritionGroupChwEncountersData);
 		var nutritionGroupFbfEncountersUnique = countUnique(nutritionGroupFbfEncountersData);
@@ -19994,17 +19962,19 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 		var acuteIllnessDataNurseEncountersUnique = countUnique(acuteIllnessDataNurseEncounters);
 		var nutritionGroupSorwatheEncountersUnique = countUnique(nutritionGroupSorwatheEncountersData);
 		var overallNutritionUnique = ((((nutritionIndividualEncountersUnique + nutritionGroupPmtctEncountersUnique) + nutritionGroupFbfEncountersUnique) + nutritionGroupSorwatheEncountersUnique) + nutritionGroupChwEncountersUnique) + nutritionGroupAchiEncountersUnique;
-		var overallUnique = ((((((((((prenatalDataNurseEncountersUnique + prenatalDataChwEncountersUnique) + acuteIllnessDataNurseEncountersUnique) + acuteIllnessDataChwEncountersUnique) + wellChildDataEncountersUnique) + homeVisitDataEncountersUnique) + childScorecardDataEncountersUnique) + ncdDataEncountersUnique) + hivDataEncountersUnique) + tuberculosisDataEncountersUnique) + overallNutritionUnique) + familyNutritionEncountersUnique;
+		var overallUnique = ((((((((prenatalDataEncountersUnique + acuteIllnessDataEncountersUnique) + wellChildDataEncountersUnique) + homeVisitDataEncountersUnique) + childScorecardDataEncountersUnique) + ncdDataEncountersUnique) + hivDataEncountersUnique) + tuberculosisDataEncountersUnique) + overallNutritionUnique) + familyNutritionEncountersUnique;
 		var countTotal = A2(
 			$elm$core$Basics$composeR,
 			$elm$core$List$map($elm$core$List$length),
 			$elm$core$List$sum);
 		var hivDataEncountersTotal = countTotal(hivEncountersData);
 		var ncdDataEncountersTotal = countTotal(ncdEncountersData);
+		var prenatalDataEncountersTotal = countTotal(prenatalEncountersData);
 		var homeVisitDataEncountersTotal = countTotal(homeVisitEncountersData);
 		var wellChildDataEncountersTotal = countTotal(wellChildEncountersData);
 		var familyNutritionEncountersTotal = countTotal(familyNutritionEncountersData);
 		var prenatalDataChwEncountersTotal = countTotal(prenatalDataChwEncounters);
+		var acuteIllnessDataEncountersTotal = countTotal(acuteIllnessEncountersData);
 		var tuberculosisDataEncountersTotal = countTotal(tuberculosisEncountersData);
 		var nutritionGroupChwEncountersTotal = countTotal(nutritionGroupChwEncountersData);
 		var nutritionGroupFbfEncountersTotal = countTotal(nutritionGroupFbfEncountersData);
@@ -20017,15 +19987,15 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 		var acuteIllnessDataNurseEncountersTotal = countTotal(acuteIllnessDataNurseEncounters);
 		var nutritionGroupSorwatheEncountersTotal = countTotal(nutritionGroupSorwatheEncountersData);
 		var overallNutritionTotal = ((((nutritionIndividualEncountersTotal + nutritionGroupPmtctEncountersTotal) + nutritionGroupFbfEncountersTotal) + nutritionGroupSorwatheEncountersTotal) + nutritionGroupChwEncountersTotal) + nutritionGroupAchiEncountersTotal;
-		var overallTotal = ((((((((((prenatalDataNurseEncountersTotal + prenatalDataChwEncountersTotal) + acuteIllnessDataNurseEncountersTotal) + acuteIllnessDataChwEncountersTotal) + wellChildDataEncountersTotal) + homeVisitDataEncountersTotal) + childScorecardDataEncountersTotal) + ncdDataEncountersTotal) + hivDataEncountersTotal) + tuberculosisDataEncountersTotal) + overallNutritionTotal) + familyNutritionEncountersTotal;
+		var overallTotal = ((((((((prenatalDataEncountersTotal + acuteIllnessDataEncountersTotal) + wellChildDataEncountersTotal) + homeVisitDataEncountersTotal) + childScorecardDataEncountersTotal) + ncdDataEncountersTotal) + hivDataEncountersTotal) + tuberculosisDataEncountersTotal) + overallNutritionTotal) + familyNutritionEncountersTotal;
 		return {
 			rows: _Utils_ap(
 				_List_fromArray(
 					[
-						A4(generateRow, $author$project$Translate$ANCTotal, prenatalDataNurseEncountersTotal + prenatalDataChwEncountersTotal, prenatalDataNurseEncountersUnique + prenatalDataChwEncountersUnique, false),
+						A4(generateRow, $author$project$Translate$ANCTotal, prenatalDataEncountersTotal, prenatalDataEncountersUnique, false),
 						A4(generateRow, $author$project$Translate$HealthCenter, prenatalDataNurseEncountersTotal, prenatalDataNurseEncountersUnique, true),
 						A4(generateRow, $author$project$Translate$CHW, prenatalDataChwEncountersTotal, prenatalDataChwEncountersUnique, true),
-						A4(generateRow, $author$project$Translate$AcuteIllnessTotal, acuteIllnessDataNurseEncountersTotal + acuteIllnessDataChwEncountersTotal, acuteIllnessDataNurseEncountersUnique + acuteIllnessDataChwEncountersUnique, false),
+						A4(generateRow, $author$project$Translate$AcuteIllnessTotal, acuteIllnessDataEncountersTotal, acuteIllnessDataEncountersUnique, false),
 						A4(generateRow, $author$project$Translate$HealthCenter, acuteIllnessDataNurseEncountersTotal, acuteIllnessDataNurseEncountersUnique, true),
 						A4(generateRow, $author$project$Translate$CHW, acuteIllnessDataChwEncountersTotal, acuteIllnessDataChwEncountersUnique, true),
 						A4(generateRow, $author$project$Translate$StandardPediatricVisit, wellChildDataEncountersTotal, wellChildDataEncountersUnique, false),
