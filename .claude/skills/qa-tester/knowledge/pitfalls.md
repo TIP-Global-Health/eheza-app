@@ -2010,3 +2010,33 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** reopening the recurrent antenatal encounter from ANC Labs showed no Lab Results card (PR #2789).
 - **Wrong conclusion:** the entered result can no longer be changed.
 - **Rule:** the page may open on Completed, which can be empty. Click `#pending-tab` first; the card is there while another test still waits.
+
+## A fault that comes and goes, tested with one send
+
+- **Symptom:** every first send of a report had the right font; one of four repeats did not (PR #2797).
+- **Wrong conclusion:** the font is fixed.
+- **Rule:** when the issue says "sometimes", repeat the action at least ten times on each build and report the rate on both.
+
+## A service worker that does not serve a copied page
+
+- **Symptom:** a waiting photo, and all fonts offline, failed in the WhatsApp screenshot step but load in the app (PR #2797).
+- **Wrong conclusion:** the test's own network rules block them.
+- **Rule:** html2canvas works in an iframe the service worker does not control. Compare an image load in the page and in a fresh iframe.
+
+## Local photo addresses hide what a live site does
+
+- **Symptom:** locally an uploaded photo has the server's address, not the app's, so it fails in the sent image anyway.
+- **Wrong conclusion:** the local result holds for a live site, where both share one address.
+- **Rule:** rewrite the person's `photo` in `shards` to the app's address, forward it to the server, and say so in the report.
+
+## An upload checked by its file name
+
+- **Symptom:** the image on the server had another name than the one made on the tablet.
+- **Wrong conclusion:** the wrong image was uploaded.
+- **Rule:** the upload step makes a new random name. Compare the files' SHA-1.
+
+## A helper that opened a second visit
+
+- **Symptom:** a woman with a finished-looking antenatal visit reopened with ten activities to do.
+- **Wrong conclusion:** the visit's data was lost.
+- **Rule:** list her encounters in IndexedDB first. The script had pressed First Antenatal Encounter again and made a second one.
