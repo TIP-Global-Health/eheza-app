@@ -1531,7 +1531,7 @@ function makeProgressReportScreenshot(elementId, data) {
           var promises = [];
 
           for (var i = 0; i < styleSheets.length; i++) {
-            var styleSheet = styleSheets[i];
+            const styleSheet = styleSheets[i];
             if (styleSheet.href) {
               var promise = fetch(styleSheet.href, { cache: 'reload' })
                 .then(function(response) {
@@ -1543,7 +1543,7 @@ function makeProgressReportScreenshot(elementId, data) {
                 })
                 .then(function(cssText) {
                   var style = document.createElement('style');
-                  style.textContent = cssText;
+                  style.textContent = resolveStyleSheetUrls(cssText, styleSheet.href);
                   document.head.appendChild(style);
                 })
                 .catch(function(error) {
@@ -1603,6 +1603,18 @@ function makeProgressReportScreenshot(elementId, data) {
       }
     });
    })();
+}
+
+// Makes the relative addresses of a stylesheet absolute, so its images and
+// fonts load when the text is placed in a style element of the page.
+function resolveStyleSheetUrls(cssText, styleSheetHref) {
+  return cssText.replace(/url\(\s*(["']?)(.*?)\1\s*\)/g, function(match, quote, address) {
+    if (/^(data:|#)/.test(address)) {
+      return match;
+    }
+
+    return 'url("' + new URL(address, styleSheetHref).href + '")';
+  });
 }
 
 function reportProgressReportScreenshotResult(result) {
