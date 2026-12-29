@@ -1530,7 +1530,7 @@ function makeProgressReportScreenshot(elementId, data) {
           await copyStyleSheets(clonedDocument);
           await Promise.all([
             embedPhotos(clonedElement),
-            embedChartFonts(clonedDocument, clonedElement)
+            embedFonts(clonedDocument, clonedElement)
           ]);
         }
       });
@@ -1585,7 +1585,7 @@ function makeProgressReportScreenshot(elementId, data) {
 // Adds the text of each stylesheet to the copied page. The order of the page is
 // kept, since a later stylesheet overrides an earlier one, fonts included.
 async function copyStyleSheets(clonedDocument) {
-  const addresses = Array.from(clonedDocument.styleSheets)
+  const addresses = Array.from(document.styleSheets)
     .map(styleSheet => styleSheet.href)
     .filter(Boolean);
 
@@ -1614,7 +1614,7 @@ function embedPhotos(clonedElement) {
 
   return Promise.all(photos.map(async function(photo) {
     try {
-      photo.src = await fetchAsDataUrl(photo.src);
+      photo.src = await fetchAsDataUrl(photo.src, withoutExif);
       await photo.decode();
     }
     catch (error) {
@@ -1623,16 +1623,9 @@ function embedPhotos(clonedElement) {
   }));
 }
 
-// Places the fonts of the page inside each chart. A chart is drawn as a
-// separate picture, which can not use the fonts of the page.
-async function embedChartFonts(clonedDocument, clonedElement) {
-  const charts = Array.from(clonedElement.querySelectorAll('svg'))
-    .filter(chart => chart.querySelector('text'));
-
-  if (charts.length === 0) {
-    return;
-  }
-
+// Places the used fonts inside the copied page, whose own requests fail when
+// offline, and inside each chart, which is drawn as a separate picture.
+async function embedFonts(clonedDocument, clonedElement) {
   const fontKey = font => [font.family.replace(/["']/g, ''), font.weight, font.style].join();
   const usedFonts = new Set(
     Array.from(document.fonts).filter(font => font.status === 'loaded').map(fontKey)
@@ -1662,11 +1655,44 @@ async function embedChartFonts(clonedDocument, clonedElement) {
     }
   }));
 
-  charts.forEach(function(chart) {
-    const style = clonedDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
-    style.textContent = texts.join('\n');
-    chart.insertBefore(style, chart.firstChild);
-  });
+  const fontsStyle = clonedDocument.createElement('style');
+  fontsStyle.textContent = texts.join('\n');
+  clonedDocument.head.appendChild(fontsStyle);
+
+  Array.from(clonedElement.querySelectorAll('svg'))
+    .filter(chart => chart.querySelector('text'))
+    .forEach(function(chart) {
+      const style = clonedDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
+      style.textContent = fontsStyle.textContent;
+      chart.insertBefore(style, chart.firstChild);
+    });
+
+  // Reading the size makes the page ask for its fonts.
+  clonedElement.getBoundingClientRect();
+  await clonedDocument.fonts.ready;
+}
+
+// Removes the EXIF part of a JPEG photo. The app shows photos without the
+// rotation stored there, while the image tool applies it.
+async function withoutExif(blob) {
+  const bytes = new DataView(await blob.arrayBuffer());
+  if (bytes.byteLength < 4 || bytes.getUint16(0) !== 0xFFD8) {
+    return blob;
+  }
+
+  const parts = [blob.slice(0, 2)];
+  let position = 2;
+  // Each part before the picture data (0xFFDA) starts with a marker and a size.
+  while (position + 4 <= bytes.byteLength && bytes.getUint16(position) !== 0xFFDA) {
+    const end = position + 2 + bytes.getUint16(position + 2);
+    if (bytes.getUint16(position) !== 0xFFE1) {
+      parts.push(blob.slice(position, end));
+    }
+    position = end;
+  }
+  parts.push(blob.slice(position));
+
+  return new Blob(parts, { type: blob.type });
 }
 
 async function fetchSuccessfully(address, options) {
@@ -1678,9 +1704,9 @@ async function fetchSuccessfully(address, options) {
   return response;
 }
 
-async function fetchAsDataUrl(address) {
+async function fetchAsDataUrl(address, transform = blob => blob) {
   const response = await fetchSuccessfully(address);
-  const blob = await response.blob();
+  const blob = await transform(await response.blob());
 
   return new Promise(function(resolve, reject) {
     const reader = new FileReader();
