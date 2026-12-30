@@ -742,6 +742,9 @@ flag simply does not appear.
   "No matches found". REVIEW PRIOR DIAGNOSIS swaps in the Prior Diagnosis pane (`.pane.diagnosis button`); its back arrow
   (`.head .link-back`) returns to Active. A child's Patient Record draws the same report (`div.page-report.well-child`), on
   a full load too, so it is the way to read a child with no open visit.
+  Malnutrition is Ongoing only when it is dated the day of the latest nutrition assessment; a Follow Up counts as one, on its own day.
+  Moderate acute malnutrition at 10 months: height 72, MUAC 12, weight 8.5; normal: 73, 14, 9.2. The group report shows the same panes.
+  The WhatsApp dialog names the Active Diagnosis section "Acute Illness History".
 - A nurse visit where only head circumference is saved can be left open; a later day's "Standard Pediatric Visit Encounter" starts
   a new visit. To put an earlier visit in the past, set the visit's `field_scheduled_date` value and value2 and each measurement's
   `field_date_measured` (`field_well_child_encounter`) by drush, after upload; `drush eval "eval(base64_decode('…'));"` keeps the php quoting simple.
@@ -893,7 +896,7 @@ flag simply does not appear.
 - Group mandatory measurements are MUAC, Nutrition and Weight, not Height. A Well Child visit shows its assessment warning when the NEXT STEPS card is opened, not after the Weight save.
 - The Height activity page lists children by full name in `.participant.card`; its Save is `#save-form`.
 - A mother's FBF Mother tab shows only after Lactation is answered Yes. Tabs reachable: Family Planning, Lactation, then FBF Mother.
-- A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter.
+- A child's group Progress Report: the child's page → `Progress Report` tab → `a:has(.icon-progress-report)`. Attendance lists mothers only after "Display all mothers / caregivers" or a filter. That control is a link, not a button; for a known mother, type in the filter field.
 - `ul.links-head` (attendance, participants, activities icons) is on the Attendance, Participants and Activities pages only, not on a child's or mother's page: press `.link-back` first.
 - Attendance row: `.item` with the mother's name; `.icon-checked-in` (checked in, tap to check out) or `.link-check-in` (not checked in). The mother leaves Participants when checked out.
 - Fail one device read in the page: an init script that wraps `XMLHttpRequest.prototype.addEventListener` and, for a matching URL

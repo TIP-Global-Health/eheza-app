@@ -2076,3 +2076,15 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a row for the report with no back arrow waited 15 s after the nurse pressed Subsequent Antenatal; the visit page had opened (PR #2806, develop).
 - **Wrong conclusion:** the report no longer opens for a new visit.
 - **Rule:** only a community health worker's new antenatal visit, for a woman a nurse has seen, opens the report first (`generatePostCreateDestination`). Read who reaches a branch before building its fixture.
+
+## Editing a runner script while a chain uses it
+
+- **Symptom:** a chain stopped after its first step, and that step's reply was lost, though the child had been registered (PR #2807).
+- **Wrong conclusion:** the registration failed, so register the child again.
+- **Rule:** never edit a runner or library script while a chain runs; bash reads it as it goes. Check IndexedDB before repeating a step.
+
+## An empty Immunization History that differs between builds
+
+- **Symptom:** the pane had no vaccines on the PR and all of them on `develop`, for one child (PR #2807).
+- **Wrong conclusion:** the change broke the pane.
+- **Rule:** the vaccines are listed only once the child has a pediatric or Child Scoreboard visit. Opening a scoreboard visit between two readings changes the fixture; read both builds from the same state.
