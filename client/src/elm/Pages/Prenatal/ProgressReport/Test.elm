@@ -23,7 +23,9 @@ import Backend.Measurement.Model
         , WeightInKg(..)
         , emptyPrenatalMeasurements
         )
-import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
+import Backend.PatientRecord.Model
+import Backend.PrenatalActivity.Model
+import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), PrenatalProgressReportInitiator(..), emptyPrenatalEncounter)
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis(..))
 import Date
 import EverySet exposing (EverySet)
@@ -32,12 +34,14 @@ import Gizra.NominalDate exposing (NominalDate)
 import Html
 import Html.Attributes
 import Measurement.Utils exposing (reinforceAdherenceQuestion)
+import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification(..))
 import Pages.Prenatal.Activity.Utils exposing (weightGainStandardsByPrePregnancyClassificationHealthyStart)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
-import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
-import Pages.Prenatal.ProgressReport.Utils exposing (generateAllNurseEncountersData, gestationalAgeCountedTo, outsideCareMedicationsForReport, resolveMedicationHistoryDate, weightGainChartClassification, weightGainChartData)
+import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), Msg(..), WeightGainChartData, emptyModel)
+import Pages.Prenatal.ProgressReport.Utils exposing (generateAllNurseEncountersData, gestationalAgeCountedTo, outsideCareMedicationsForReport, resolveBackMsg, resolveMedicationHistoryDate, weightGainChartClassification, weightGainChartData)
 import Pages.Prenatal.ProgressReport.View exposing (matchCHWActivityAtEncounter, viewHeaderPane, viewPatientProgressPane, viewTreatmentForDiagnosis, viewTreatmentForOutsideCareDiagnosis)
+import Pages.Report.Model exposing (LabResultsCurrentMode(..), LabResultsHistoryMode(..), LabResultsMode(..))
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -104,6 +108,7 @@ all =
         , weightGainChartTest
         , weightGainChartDataTest
         , finishedPregnancyTest
+        , backArrowTest
         ]
 
 
@@ -1525,4 +1530,125 @@ finishedPregnancyTest =
                 )
                 shownPregnancies
             )
+        ]
+
+
+
+-- The back arrow at the top of the report. Each case states who looks at the
+-- report, where it was opened from, and what is shown when the arrow is tapped.
+
+
+backArrowTest : Test
+backArrowTest =
+    let
+        encounterId =
+            toEntityUuid "visit"
+
+        patientId =
+            toEntityUuid "patient"
+
+        showing mode =
+            { emptyModel | labResultsMode = mode }
+
+        fullList =
+            Just (LabResultsCurrent LabResultsCurrentMain)
+
+        dipstickShort =
+            Just (LabResultsCurrent LabResultsCurrentDipstickShort)
+
+        dipstickLong =
+            Just (LabResultsCurrent LabResultsCurrentDipstickLong)
+
+        -- History of a single test, opened from the given place.
+        historyOpenedFrom origin =
+            { emptyModel
+                | labResultsMode = Just (LabResultsHistory (LabResultsHistoryHemoglobin []))
+                , labResultsHistoryOrigin = origin
+            }
+
+        opens page =
+            Expect.equal (Just (SetActivePage (UserPage page)))
+
+        shows mode =
+            Expect.equal (Just (SetLabResultsMode mode))
+
+        labTechBack =
+            resolveBackMsg True False (InitiatorRecurrentEncounterPage encounterId)
+
+        reviewerBack =
+            resolveBackMsg False True (InitiatorCaseManagement encounterId)
+
+        -- The report as opened by a nurse who is not reviewing lab results.
+        reportOpenedFrom ( name, initiator, originPage ) =
+            let
+                back =
+                    resolveBackMsg False False initiator
+            in
+            describe ("The back arrow works as before for the report opened from " ++ name)
+                [ test "nothing opened: goes back to where the report was opened from" <|
+                    \_ -> back (showing Nothing) |> opens originPage
+                , test "full list of results: returns to the report" <|
+                    \_ -> back (showing fullList) |> shows Nothing
+                , test "short dipstick details: returns to the full list" <|
+                    \_ -> back (showing dipstickShort) |> shows fullList
+                , test "long dipstick details: returns to the full list" <|
+                    \_ -> back (showing dipstickLong) |> shows fullList
+                , test "history opened from the full list: returns to the full list" <|
+                    \_ -> back (historyOpenedFrom fullList) |> shows fullList
+                , test "history opened from the report: returns to the report" <|
+                    \_ -> back (historyOpenedFrom Nothing) |> shows Nothing
+                ]
+    in
+    describe "The back arrow of the report"
+        [ describe "For a nurse reviewing lab results from Case Management"
+            [ test "the back arrow on the short urine dipstick details returns to the full list of results" <|
+                \_ -> reviewerBack (showing dipstickShort) |> shows fullList
+            , test "the back arrow on the long urine dipstick details returns to the full list of results" <|
+                \_ -> reviewerBack (showing dipstickLong) |> shows fullList
+            , test "from the full list of results, the back arrow opens Case Management" <|
+                \_ -> reviewerBack (showing fullList) |> opens GlobalCaseManagementPage
+            , test "when no details were opened, the back arrow opens Case Management" <|
+                \_ -> reviewerBack (showing Nothing) |> opens GlobalCaseManagementPage
+            , test "after returning from the details, a second tap on the back arrow opens Case Management" <|
+                \_ ->
+                    -- The mode set by the first tap is what the second tap sees.
+                    case reviewerBack (showing dipstickShort) of
+                        Just (SetLabResultsMode mode) ->
+                            reviewerBack (showing mode) |> opens GlobalCaseManagementPage
+
+                        _ ->
+                            Expect.fail "The first tap does not stay on the lab results"
+            ]
+        , test "From Case Management, for a nurse who is not reviewing, with nothing opened, the back arrow opens Case Management" <|
+            \_ ->
+                resolveBackMsg False False (InitiatorCaseManagement encounterId) (showing Nothing)
+                    |> opens GlobalCaseManagementPage
+        , describe "The back arrow works as before for a lab technician"
+            [ test "nothing opened: opens the lab results activity" <|
+                \_ ->
+                    labTechBack (showing Nothing)
+                        |> opens (PrenatalRecurrentActivityPage encounterId Backend.PrenatalActivity.Model.LabResults)
+            , test "full list of results: opens the lab results activity" <|
+                \_ ->
+                    labTechBack (showing fullList)
+                        |> opens (PrenatalRecurrentActivityPage encounterId Backend.PrenatalActivity.Model.LabResults)
+            , test "short dipstick details: returns to the full list" <|
+                \_ -> labTechBack (showing dipstickShort) |> shows fullList
+            , test "long dipstick details: returns to the full list" <|
+                \_ -> labTechBack (showing dipstickLong) |> shows fullList
+            ]
+        , describe "The back arrow works as before for the report opened elsewhere"
+            (List.map reportOpenedFrom
+                [ ( "an encounter", InitiatorEncounterPage encounterId, PrenatalEncounterPage encounterId )
+                , ( "a recurrent encounter", InitiatorRecurrentEncounterPage encounterId, PrenatalRecurrentEncounterPage encounterId )
+                , ( "the Patient Record"
+                  , InitiatorPatientRecord patientId
+                  , PatientRecordPage Backend.PatientRecord.Model.InitiatorParticipantDirectory patientId
+                  )
+                ]
+            )
+        , test "The report shown when a new encounter is created has no back arrow, as before" <|
+            \_ ->
+                resolveBackMsg False False (InitiatorNewEncounter encounterId) (showing Nothing)
+                    |> Expect.equal Nothing
         ]
