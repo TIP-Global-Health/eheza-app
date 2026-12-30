@@ -2070,3 +2070,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the first sync answered HTTP 500, `Invalid data value given` for `field_photo` (PR #2797).
 - **Wrong conclusion:** the change broke the upload.
 - **Rule:** a removed photo file jams that tablet's upload queue. Start the next run with `--fresh`.
+
+## Expecting a nurse's later visit to open the report
+
+- **Symptom:** a row for the report with no back arrow waited 15 s after the nurse pressed Subsequent Antenatal; the visit page had opened (PR #2806, develop).
+- **Wrong conclusion:** the report no longer opens for a new visit.
+- **Rule:** only a community health worker's new antenatal visit, for a woman a nurse has seen, opens the report first (`generatePostCreateDestination`). Read who reaches a branch before building its fixture.

@@ -668,6 +668,8 @@ flag simply does not appear.
   no backdating is needed to reach one. A CHW viewing a pregnancy with only nurse visits
   gets the `.open-pregnancy-popup` warning; its "No - document pregnancy outcome" works only once
   a visit has ended.
+- A CHW's new antenatal visit for a woman a nurse has seen opens the progress report first, with no back arrow; Reviewed, at the bottom, opens the visit.
+  See Lab Results there has no back arrow and no button (develop, 2026-12-30): only a reload leaves it. The participant page first asks about the open pregnancy: press Yes.
 - The prenatal participant page shows no name: only "Select Antenatal Visit", the three visit buttons and Record Pregnancy Outcome.
   Each button is `div.ui.primary.button` with its text in `.button-label`; `disabled` is only a class, and the click handler stays attached, so prove
   "a tap does nothing" with `page.mouse.click` at the button's centre, not a forced click.
@@ -952,6 +954,8 @@ flag simply does not appear.
   The entry stays listed as reviewed and then opens the encounter directly; Lab Results sits under Completed.
   With only the Urine Dipstick ordered and an emergency diagnosis (severe preeclampsia at 37 w), the nurse's entry opened Lab
   Results' Next Steps directly, behind the warning, with no LAB RESULTS review page.
+  Fixture (~22 s unrecorded, 60 s recorded): no Pregnancy Dating needed; send Hepatitis B, Urine Dipstick and Hemoglobin to the lab, then enter all three as the lab technician.
+  The Submit button need not be pressed. Setting `field_review_state` of `prenatal_labs_results` to `completed` or `requested` with drush, then a sync, closes or reopens the review.
 - Lab technician and nurse share one tablet: `qa.signIn('3333', 'Nyange')`, then `qa.signIn('1234', 'Nyange')`.
 - The lab technician's "Will this test be performed today?" No offers Lack of Reagents, Lack of Other Supplies,
   Broken Equipment, No Equipment, Not Indicated, and for Partner HIV also Not Present. Any lab technician save on
