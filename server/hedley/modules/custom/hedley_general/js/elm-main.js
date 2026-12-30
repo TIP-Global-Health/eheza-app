@@ -21301,6 +21301,12 @@ var $author$project$Pages$Reports$View$generatePrenatalContactsReportData = F3(
 				_List_fromArray(
 					[indicator]));
 		};
+		var nonPostpartumEncounters = function (pregnancy) {
+			return A2(
+				$elm$core$List$filter,
+				A2($elm$core$Basics$composeR, $author$project$Pages$Reports$Utils$isPostpartumEncounter, $elm$core$Basics$not),
+				pregnancy.encounters);
+		};
 		var pregnanciesWithLMP = A2(
 			$elm$core$List$filterMap,
 			function (pregnancy) {
@@ -21355,7 +21361,7 @@ var $author$project$Pages$Reports$View$generatePrenatalContactsReportData = F3(
 									A2($justinmimbs$date$Date$compare, encounter.startDate, egaXDate),
 									$elm$core$Basics$GT);
 							},
-							pregnancy.encounters);
+							nonPostpartumEncounters(pregnancy));
 						return (!_Utils_eq(
 							A2($justinmimbs$date$Date$compare, egaXDate, limitDate),
 							$elm$core$Basics$GT)) && _Utils_eq(
@@ -21387,16 +21393,9 @@ var $author$project$Pages$Reports$View$generatePrenatalContactsReportData = F3(
 			$elm$core$List$filterMap,
 			function (_v0) {
 				var pregnancy = _v0.b;
-				if (A2($author$project$Pages$Reports$Utils$isPregnancyCompleted, limitDate, pregnancy)) {
-					var nonPostpartumEncounters = A2(
-						$elm$core$List$filter,
-						A2($elm$core$Basics$composeR, $author$project$Pages$Reports$Utils$isPostpartumEncounter, $elm$core$Basics$not),
-						pregnancy.encounters);
-					return $elm$core$Maybe$Just(
-						$elm$core$List$length(nonPostpartumEncounters));
-				} else {
-					return $elm$core$Maybe$Nothing;
-				}
+				return A2($author$project$Pages$Reports$Utils$isPregnancyCompleted, limitDate, pregnancy) ? $elm$core$Maybe$Just(
+					$elm$core$List$length(
+						nonPostpartumEncounters(pregnancy))) : $elm$core$Maybe$Nothing;
 			},
 			pregnanciesWithLMP);
 		var countNumberOfPregnanciesWithAtLeastXEncounters = function (x) {

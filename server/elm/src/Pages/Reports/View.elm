@@ -2285,6 +2285,9 @@ generatePrenatalContactsReportData language limitDate records =
                             pregnancy.eddDate
                     )
 
+        nonPostpartumEncounters pregnancy =
+            List.filter (isPostpartumEncounter >> not) pregnancy.encounters
+
         countPregnanciesByContacts ( numberOfContacts, egaWeeks ) =
             List.filter
                 (\( lmpDate, pregnancy ) ->
@@ -2294,12 +2297,12 @@ generatePrenatalContactsReportData language limitDate records =
                             Date.add Days (egaWeeks * 7) lmpDate
 
                         encountersBeforeEGAX =
-                            List.filter
-                                (\encounter ->
-                                    -- Encounter was started not after EGA date.
-                                    not <| Date.compare encounter.startDate egaXDate == GT
-                                )
-                                pregnancy.encounters
+                            nonPostpartumEncounters pregnancy
+                                |> List.filter
+                                    (\encounter ->
+                                        -- Encounter was started not after EGA date.
+                                        not <| Date.compare encounter.startDate egaXDate == GT
+                                    )
                     in
                     -- EGA X date is not after the limit date (set in filter).
                     (not <| Date.compare egaXDate limitDate == GT)
@@ -2312,11 +2315,7 @@ generatePrenatalContactsReportData language limitDate records =
             List.filterMap
                 (\( _, pregnancy ) ->
                     if isPregnancyCompleted limitDate pregnancy then
-                        let
-                            nonPostpartumEncounters =
-                                List.filter (isPostpartumEncounter >> not) pregnancy.encounters
-                        in
-                        Just <| List.length nonPostpartumEncounters
+                        Just <| List.length (nonPostpartumEncounters pregnancy)
 
                     else
                         Nothing
