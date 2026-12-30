@@ -31,7 +31,7 @@ import Backend.NutritionEncounter.Utils
         )
 import Backend.PatientRecord.Model
 import Backend.Person.Model exposing (Initiator(..), Person)
-import Backend.Person.Utils exposing (ageInMonths, getHealthCenterName, graduatingAgeInMonth)
+import Backend.Person.Utils exposing (ageInMonths, getHealthCenterName, graduatingAgeInMonth, personAgeInMonthsReached)
 import Backend.PrenatalEncounter.Utils exposing (eddToLmpDate)
 import Backend.Relationship.Model exposing (MyRelatedBy(..))
 import Backend.Utils exposing (ncdaEnabled)
@@ -768,16 +768,16 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
     let
         -- An assessment that found no malnutrition counts only when the
         -- encounter also has what it is worked out from: weight and MUAC.
-        isAssessmentComplete signsDate weightTakenOrSkipped muacTaken =
+        isAssessmentComplete resolveAge signsDate weightTakenOrSkipped muacTaken =
             weightTakenOrSkipped
                 && (muacTaken
-                        || (ageInMonths signsDate child
+                        || (resolveAge signsDate child
                                 |> Maybe.map (\ageMonths -> ageMonths < 6)
                                 |> Maybe.withDefault True
                            )
                    )
 
-        resolveAssessmentDates encounters measurementsWithDates =
+        resolveAssessmentDates resolveAge encounters measurementsWithDates =
             let
                 isWeightSkipped encounterId =
                     List.any
@@ -789,7 +789,8 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
                     getMeasurementDateMeasuredFunc measurements.nutrition
                         |> Maybe.Extra.filter
                             (\signsDate ->
-                                isAssessmentComplete signsDate
+                                isAssessmentComplete resolveAge
+                                    signsDate
                                     (isJust measurements.weight || isWeightSkipped encounterId)
                                     (isJust measurements.muac)
                             )
@@ -799,10 +800,11 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
                     (generateIndividualNutritionAssessmentEntries (getPreviousMeasurements measurementsWithDates))
 
         individualNutritionDates =
-            resolveAssessmentDates nutritionEncounters nutritionMeasurementsWithDates
+            resolveAssessmentDates ageInMonths nutritionEncounters nutritionMeasurementsWithDates
 
         wellChildDates =
-            resolveAssessmentDates wellChildEncounters wellChildMeasurementsWithDates
+            -- The Well Child form asks for MUAC by this age.
+            resolveAssessmentDates personAgeInMonthsReached wellChildEncounters wellChildMeasurementsWithDates
 
         groupNutritionDates =
             let
@@ -812,7 +814,8 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
             List.filterMap
                 (\nutrition ->
                     if
-                        isAssessmentComplete nutrition.dateMeasured
+                        isAssessmentComplete ageInMonths
+                            nutrition.dateMeasured
                             (takenAt nutrition.encounterId groupNutritionMeasurements.weights)
                             (takenAt nutrition.encounterId groupNutritionMeasurements.muacs)
                     then

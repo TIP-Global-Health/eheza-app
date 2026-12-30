@@ -1284,6 +1284,18 @@ lateFollowUpEntriesTests generateEntries =
                 , visitWith underweight Nothing secondDay
                 ]
                 |> Expect.equal [ ( firstDay, moderate ), ( secondDay, underweight ) ]
+    , test "two encounters on the same day: the entry of the day holds the malnutrition of both" <|
+        \_ ->
+            let
+                secondVisit =
+                    visitWith underweight (Just ( thirdDay, underweight )) firstDay
+            in
+            entries
+                [ visitWith moderate (Just ( secondDay, moderate )) firstDay
+                , { secondVisit | id = "second-visit" }
+                ]
+                |> List.map (Tuple.mapSecond List.length)
+                |> Expect.equal [ ( firstDay, 2 ) ]
     , test "two encounters, both follow-ups saved on a later day: one entry for each encounter" <|
         \_ ->
             entries

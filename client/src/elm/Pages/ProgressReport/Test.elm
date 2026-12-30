@@ -495,6 +495,20 @@ unfinishedAssessmentTests =
         , describe "Well Child" (unfinishedAssessmentTestsOfKind wellChildKind ++ skippedWeightTests wellChildKind)
         , describe "group" (unfinishedAssessmentTestsOfKind groupKind)
         , describe "different kinds of encounters on one day" unfinishedAcrossKindsTests
+        , test "Well Child, on the month-end day its form starts to ask for MUAC: does not count without MUAC" <|
+            \_ ->
+                let
+                    earlier =
+                        finishedVisit (Date.fromCalendarDate 2026 Time.Jan 20)
+
+                    withoutMuac =
+                        finishedVisit (Date.fromCalendarDate 2026 Time.Feb 28)
+                in
+                wellChildKind.activeDay patientRecord
+                    False
+                    (Date.fromCalendarDate 2025 Time.Aug 31)
+                    [ earlier, { withoutMuac | muac = Nothing } ]
+                    |> Expect.equal (Just (Date.fromCalendarDate 2026 Time.Jan 20))
         ]
 
 

@@ -10674,19 +10674,19 @@ mergeNutritionAssessmentEntries :
     -> List ( NominalDate, List NutritionAssessment )
     -> List ( NominalDate, List NutritionAssessment )
 mergeNutritionAssessmentEntries list1 list2 =
-    Dict.merge
-        (\date assessments -> Dict.insert date assessments)
-        (\date assessments1 assessments2 ->
-            Dict.insert date
-                ((assessments1 ++ assessments2)
-                    |> EverySet.fromList
-                    |> EverySet.toList
+    -- One list may hold a day twice, when two encounters were on the same day.
+    List.foldl
+        (\( date, assessments ) ->
+            Dict.update date
+                (\collected ->
+                    (Maybe.withDefault [] collected ++ assessments)
+                        |> EverySet.fromList
+                        |> EverySet.toList
+                        |> Just
                 )
         )
-        (\date assessments -> Dict.insert date assessments)
-        (Dict.fromList list1)
-        (Dict.fromList list2)
         Dict.empty
+        (list1 ++ list2)
         |> Dict.toList
 
 
