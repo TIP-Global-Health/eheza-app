@@ -8940,44 +8940,45 @@ function hedley_reports_prenatal_add_postpartum_unique_nurse_activities(array $e
     ['postpartum_treatment_review', 'prenatal_breastfeeding']
   );
 
-  // Expect Speciality Care logic.
-  $previous_nurse_encounters_data = $encounter_data['previous_nurse_encounters_data'];
-  foreach ($previous_nurse_encounters_data as $previous_nurse_encounter_data) {
-    $encounter = $previous_nurse_encounter_data['encounter'];
-    if (empty($encounter->field_prenatal_diagnoses) || empty($encounter->field_prenatal_diagnoses[LANGUAGE_NONE])) {
-      continue;
+  if (!empty(hedley_reports_prenatal_speciality_care_programs($encounter_data))) {
+    $expected[] = 'prenatal_speciality_care';
+  }
+}
+
+/**
+ * Tells which programs Speciality Care asks about.
+ *
+ * @param array $encounter_data
+ *   An associative array containing data about the encounter.
+ *
+ * @return array
+ *   Any of 'arv' and 'ncd', by what earlier nurse encounters found.
+ */
+function hedley_reports_prenatal_speciality_care_programs(array $encounter_data) {
+  $hiv_diagnoses = hedley_reports_prenatal_hiv_diagnoses();
+  $diabetes_diagnoses = hedley_reports_prenatal_diabetes_diagnoses();
+  $ncd_diagnoses = array_merge(
+    hedley_reports_prenatal_hypertensionlike_diagnoses(),
+    $diabetes_diagnoses
+  );
+
+  $programs = [];
+  foreach ($encounter_data['previous_nurse_encounters_data'] as $previous_encounter_data) {
+    $hiv_test_measurement = $previous_encounter_data['measurements_by_type']['prenatal_hiv_test'] ?? NULL;
+    $known_as_positive = !empty($hiv_test_measurement)
+      && $hiv_test_measurement->field_test_execution_note[LANGUAGE_NONE][0]['value'] == 'known-as-positive';
+    if ($known_as_positive || hedley_reports_prenatal_diagnosed_any_of($previous_encounter_data, $hiv_diagnoses)) {
+      $programs['arv'] = 'arv';
     }
 
-    $diagnoses = [];
-    foreach ($encounter->field_prenatal_diagnoses[LANGUAGE_NONE] as $diagnosis) {
-      if ($diagnosis['value'] != 'none') {
-        $diagnoses[] = $diagnosis;
-      }
-    }
-
-    $triggering_diagnoses = array_merge(
-      hedley_reports_prenatal_hiv_diagnoses(),
-      hedley_reports_prenatal_diabetes_diagnoses()
-    );
-    $triggering_diagnoses = array_merge(
-      $triggering_diagnoses,
-      hedley_reports_prenatal_preeclempsia_diagnoses()
-    );
-
-    if (!empty(array_intersect($triggering_diagnoses, $diagnoses))) {
-      $expected[] = 'prenatal_speciality_care';
-      return;
-    }
-
-    $hiv_test_measurement = $previous_nurse_encounter_data['measurements_by_type']['prenatal_hiv_test'];
-    if (!empty($hiv_test_measurement)) {
-      $execution_note = $hiv_test_measurement->field_test_execution_note[LANGUAGE_NONE][0]['value'];
-      if ($execution_note == 'known-as-positive') {
-        $expected[] = 'prenatal_speciality_care';
-        return;
-      }
+    // Diabetes also counts when reported from lab history.
+    if (hedley_reports_prenatal_diagnosed_any_of($previous_encounter_data, $ncd_diagnoses)
+      || array_intersect($previous_encounter_data['past_diagnoses'], $diabetes_diagnoses)) {
+      $programs['ncd'] = 'ncd';
     }
   }
+
+  return array_values($programs);
 }
 
 /**
@@ -9046,6 +9047,8 @@ function hedley_reports_prenatal_add_referral_activity_for_nurse(array $encounte
     }
   }
 
+  $speciality_care_programs = hedley_reports_prenatal_speciality_care_programs($encounter_data);
+
   // Checking referral to ARV program.
   if (!$activity_expected) {
     // First option is that HIV is diagnosed and there's an HIV
@@ -9064,52 +9067,14 @@ function hedley_reports_prenatal_add_referral_activity_for_nurse(array $encounte
 
     // Second option - EnrolledToARVProgram section appears at
     // speciality care activity, and patient is not enrolled in that program.
-    if (!$activity_expected) {
-      $section_expected = FALSE;
-      $previous_nurse_encounters_data = $encounter_data['previous_nurse_encounters_data'];
-      foreach ($previous_nurse_encounters_data as $previous_encounter_data) {
-        $hiv_test_measurement = $previous_encounter_data['measurements_by_type']['prenatal_hiv_test'];
-        if (!empty($hiv_test_measurement)) {
-          if ($hiv_test_measurement->field_test_execution_note[LANGUAGE_NONE][0]['value'] == 'known-as-positive') {
-            $section_expected = TRUE;
-            break;
-          }
-        }
-        // If not known as HIV positive, check by diagnosis.
-        $triggering_diagnoses = hedley_reports_prenatal_hiv_diagnoses();
-        if (hedley_reports_prenatal_diagnosed_any_of($previous_encounter_data, $triggering_diagnoses)) {
-          $section_expected = TRUE;
-          break;
-        }
-      }
-
-      if ($section_expected) {
-        $activity_expected = hedley_reports_prenatal_not_enrolled_in_program($encounter_data, 'arv');
-      }
+    if (!$activity_expected && in_array('arv', $speciality_care_programs)) {
+      $activity_expected = hedley_reports_prenatal_not_enrolled_in_program($encounter_data, 'arv');
     }
   }
 
   // Checking referral to NCD program.
-  if (!$activity_expected) {
-    $section_expected = FALSE;
-    $previous_nurse_encounters_data = $encounter_data['previous_nurse_encounters_data'];
-    foreach ($previous_nurse_encounters_data as $previous_encounter_data) {
-      $diabetes_diagnoses = hedley_reports_prenatal_diabetes_diagnoses();
-      $triggering_diagnoses = array_merge(
-        hedley_reports_prenatal_hypertensionlike_diagnoses(),
-        $diabetes_diagnoses
-      );
-      // Diabetes also counts when reported from lab history.
-      if (hedley_reports_prenatal_diagnosed_any_of($previous_encounter_data, $triggering_diagnoses)
-        || array_intersect($previous_encounter_data['past_diagnoses'], $diabetes_diagnoses)) {
-        $section_expected = TRUE;
-        break;
-      }
-    }
-
-    if ($section_expected) {
-      $activity_expected = hedley_reports_prenatal_not_enrolled_in_program($encounter_data, 'ncd');
-    }
+  if (!$activity_expected && in_array('ncd', $speciality_care_programs)) {
+    $activity_expected = hedley_reports_prenatal_not_enrolled_in_program($encounter_data, 'ncd');
   }
 
   // Checking referral to Ultrasound.
