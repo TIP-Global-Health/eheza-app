@@ -2,9 +2,11 @@ module Pages.ProgressReport.Test exposing (all)
 
 import AssocList as Dict
 import Backend.Entities exposing (NutritionEncounterId, WellChildEncounterId)
-import Backend.Measurement.Model exposing (ChildMeasurementList, ChildNutritionSign(..), NutritionAssessment(..), NutritionMeasurements, WeightInKg(..), WellChildMeasurements, emptyChildMeasurementList, emptyNutritionValue)
+import Backend.Measurement.Model exposing (ChildMeasurementList, ChildNutritionSign(..), MuacInCm(..), NutritionAssessment(..), NutritionMeasurements, SkippedForm(..), WeightInKg(..), WellChildMeasurements, emptyChildMeasurementList, emptyNutritionValue)
 import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
+import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..), emptyNutritionEncounter)
 import Backend.PatientRecord.Model
+import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
 import Date
 import EverySet
 import Expect
@@ -18,7 +20,7 @@ import Pages.WellChild.ProgressReport.Model exposing (WellChildProgressReportIni
 import Pages.WellChild.ProgressReport.View exposing (resolveDateOfLastNutritionAssessment)
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (emptyNutritionMeasurements, emptyWellChildMeasurements, testChild, visitSignsValue, wrapMeasurement)
+import TestFixtures exposing (VisitWithDates, emptyNutritionMeasurements, emptyWellChildMeasurements, finishedVisit, groupMeasurementsOfVisits, nutritionMeasurementsOfVisit, testChild, visitSignsValue, wellChildMeasurementsOfVisit, wrapMeasurement)
 import Time
 
 
@@ -105,17 +107,22 @@ lastAssessmentDateTests =
         lastMonth =
             Date.fromCalendarDate 2026 Time.Oct 10
 
-        nutritionOn date =
+        -- A record of the session held on the given day.
+        recordOn value date =
             ( toEntityUuid (Date.toIsoString date)
             , { dateMeasured = date
               , nurse = Nothing
               , healthCenter = Nothing
               , participantId = toEntityUuid "child"
               , deleted = False
-              , encounterId = Nothing
-              , value = emptyNutritionValue
+              , encounterId = Just (toEntityUuid ("session-" ++ Date.toIsoString date))
+              , value = value
               }
             )
+
+        recordsOn dates value =
+            List.map (recordOn value) dates
+                |> Dict.fromList
 
         lastAssessmentDate taken dates =
             resolveDateOfLastNutritionAssessment today
@@ -126,7 +133,11 @@ lastAssessmentDateTests =
                 []
                 []
                 []
-                { emptyChildMeasurementList | nutritions = Dict.fromList (List.map nutritionOn dates) }
+                { emptyChildMeasurementList
+                    | muacs = recordsOn dates (MuacInCm 14)
+                    , nutritions = recordsOn dates emptyNutritionValue
+                    , weights = recordsOn dates (WeightInKg 12)
+                }
     in
     describe "the assessment day that is Active on the group report"
         [ test "today, when today's activities are complete" <|
@@ -199,10 +210,20 @@ latestAssessmentTests =
             ( startDate, ( wellChildId startDate, measurements ) )
 
         nutritionOn date value =
-            nutritionWith date { emptyNutritionMeasurements | nutrition = wrapMeasurement date value }
+            nutritionWith date
+                { emptyNutritionMeasurements
+                    | muac = wrapMeasurement date (MuacInCm 14)
+                    , nutrition = wrapMeasurement date value
+                    , weight = wrapMeasurement date (WeightInKg 12)
+                }
 
         wellChildOn date value =
-            wellChildWith date { emptyWellChildMeasurements | nutrition = wrapMeasurement date value }
+            wellChildWith date
+                { emptyWellChildMeasurements
+                    | muac = wrapMeasurement date (MuacInCm 14)
+                    , nutrition = wrapMeasurement date value
+                    , weight = wrapMeasurement date (WeightInKg 12)
+                }
 
         followUpValue assessment =
             { options = EverySet.empty
@@ -223,10 +244,7 @@ latestAssessmentTests =
                     groupOn lastMonth moderate
             in
             { group
-                | followUp =
-                    wrapMeasurement lastWeek (followUpValue moderate.assesment)
-                        |> Maybe.map (List.singleton >> Dict.fromList)
-                        |> Maybe.withDefault Dict.empty
+                | followUp = groupRecord lastMonth lastWeek (followUpValue moderate.assesment)
             }
 
         nutritionLeftEmpty date =
@@ -239,18 +257,23 @@ latestAssessmentTests =
         noGroup =
             emptyChildMeasurementList
 
+        -- A record of the session held on the given day.
+        groupRecord sessionDate date value =
+            Dict.singleton (toEntityUuid ("group-" ++ Date.toIsoString sessionDate))
+                { dateMeasured = date
+                , nurse = Nothing
+                , healthCenter = Nothing
+                , participantId = toEntityUuid "child"
+                , deleted = False
+                , encounterId = Just (toEntityUuid ("session-" ++ Date.toIsoString sessionDate))
+                , value = value
+                }
+
         groupOn date value =
             { emptyChildMeasurementList
-                | nutritions =
-                    Dict.singleton (toEntityUuid ("group-" ++ Date.toIsoString date))
-                        { dateMeasured = date
-                        , nurse = Nothing
-                        , healthCenter = Nothing
-                        , participantId = toEntityUuid "child"
-                        , deleted = False
-                        , encounterId = Nothing
-                        , value = value
-                        }
+                | muacs = groupRecord date date (MuacInCm 14)
+                , nutritions = groupRecord date date value
+                , weights = groupRecord date date (WeightInKg 12)
             }
 
         child =
@@ -347,18 +370,18 @@ latestAssessmentTests =
                 \_ ->
                     fromWellChild False [ nutritionLeftEmpty today ] [ wellChildOn lastMonth moderate, wellChildLeftEmpty today ] noGroup
                         |> Expect.equal (Just lastMonth)
-            , test "a follow-up with an assessment, saved later than its Nutrition encounter, is the latest" <|
+            , test "a follow-up with an assessment, saved later than its Nutrition encounter, belongs to the day of the nutrition signs" <|
                 \_ ->
                     fromPatientRecord [ nutritionWithFollowUp moderate.assesment ] [] noGroup
-                        |> Expect.equal (Just lastWeek)
+                        |> Expect.equal (Just lastMonth)
             , test "a follow-up without an assessment does not count" <|
                 \_ ->
                     fromPatientRecord [ nutritionWithFollowUp EverySet.empty ] [] noGroup
                         |> Expect.equal (Just lastMonth)
-            , test "a follow-up with an assessment, saved later than its group encounter, is the latest" <|
+            , test "a follow-up with an assessment, saved later than its group encounter, belongs to the day of the nutrition signs" <|
                 \_ ->
                     fromPatientRecord [] [] groupWithFollowUp
-                        |> Expect.equal (Just lastWeek)
+                        |> Expect.equal (Just lastMonth)
             , test "an assessment is dated by the day it was measured, not by the start of its Nutrition encounter" <|
                 \_ ->
                     fromPatientRecord
@@ -456,6 +479,403 @@ latestAssessmentTests =
         ]
 
 
+{-| Which encounters count as an assessment, and of which day, when an
+encounter was left unfinished or its follow-up was saved later.
+
+The same visits are given to the report as Nutrition, Well Child and group
+encounters. Unless said otherwise the report is opened from the Patient Record,
+the child is two years old, and a finished encounter of last month found
+moderate malnutrition. "Does not count" therefore means last month's is active.
+
+-}
+unfinishedAssessmentTests : Test
+unfinishedAssessmentTests =
+    describe "an unfinished encounter or a late follow-up, and the assessment day that is Active"
+        [ describe "Nutrition" (unfinishedAssessmentTestsOfKind nutritionKind ++ skippedWeightTests nutritionKind)
+        , describe "Well Child" (unfinishedAssessmentTestsOfKind wellChildKind ++ skippedWeightTests wellChildKind)
+        , describe "group" (unfinishedAssessmentTestsOfKind groupKind)
+        , describe "different kinds of encounters on one day" unfinishedAcrossKindsTests
+        ]
+
+
+{-| Gives the visits of a child to the report as encounters of one kind.
+-}
+type alias EncounterKind =
+    { activeDay : WellChildProgressReportInitiator -> Bool -> NominalDate -> List VisitWithDates -> Maybe NominalDate }
+
+
+nutritionKind : EncounterKind
+nutritionKind =
+    { activeDay = \initiator taken birthDate visits -> activeDayOf initiator taken birthDate { noVisits | nutrition = visits } }
+
+
+wellChildKind : EncounterKind
+wellChildKind =
+    { activeDay = \initiator taken birthDate visits -> activeDayOf initiator taken birthDate { noVisits | wellChild = visits } }
+
+
+groupKind : EncounterKind
+groupKind =
+    { activeDay = \initiator taken birthDate visits -> activeDayOf initiator taken birthDate { noVisits | group = visits } }
+
+
+type alias VisitsOfKinds =
+    { group : List VisitWithDates
+    , nutrition : List VisitWithDates
+    , wellChild : List VisitWithDates
+    }
+
+
+noVisits : VisitsOfKinds
+noVisits =
+    { group = [], nutrition = [], wellChild = [] }
+
+
+activeDayOf : WellChildProgressReportInitiator -> Bool -> NominalDate -> VisitsOfKinds -> Maybe NominalDate
+activeDayOf initiator taken birthDate visits =
+    let
+        skippedForms visit =
+            EverySet.fromList visit.skippedForms
+
+        nutritionEncounter visit =
+            let
+                encounter =
+                    emptyNutritionEncounter (toEntityUuid "participant") visit.startDate NutritionEncounterNurse Nothing
+            in
+            ( toEntityUuid visit.id, { encounter | skippedForms = skippedForms visit } )
+
+        wellChildEncounter visit =
+            let
+                encounter =
+                    emptyWellChildEncounter (toEntityUuid "participant") visit.startDate PediatricCare Nothing
+            in
+            ( toEntityUuid visit.id, { encounter | skippedForms = skippedForms visit } )
+
+        withDate toMeasurements visit =
+            ( visit.startDate, ( toEntityUuid visit.id, toMeasurements visit ) )
+    in
+    resolveDateOfLastNutritionAssessment (Date.fromCalendarDate 2026 Time.Nov 9)
+        initiator
+        taken
+        (testChild birthDate)
+        (List.map nutritionEncounter visits.nutrition)
+        (List.map wellChildEncounter visits.wellChild)
+        (List.map (withDate nutritionMeasurementsOfVisit) visits.nutrition)
+        (List.map (withDate wellChildMeasurementsOfVisit) visits.wellChild)
+        (groupMeasurementsOfVisits visits.group)
+
+
+patientRecord : WellChildProgressReportInitiator
+patientRecord =
+    InitiatorPatientRecord Backend.PatientRecord.Model.InitiatorParticipantDirectory (toEntityUuid "child")
+
+
+{-| The days used below. Today is November 9th, the same as in `activeDayOf`.
+-}
+days : { lastMonth : NominalDate, lastWeek : NominalDate, yesterday : NominalDate, today : NominalDate }
+days =
+    { lastMonth = Date.fromCalendarDate 2026 Time.Oct 10
+    , lastWeek = Date.fromCalendarDate 2026 Time.Nov 2
+    , yesterday = Date.fromCalendarDate 2026 Time.Nov 8
+    , today = Date.fromCalendarDate 2026 Time.Nov 9
+    }
+
+
+{-| Birth dates around the age from which MUAC is taken, on the day of last
+week's signs. Both children are over 6 months old today.
+-}
+birthDates : { twoYears : NominalDate, sixMonthsLastWeek : NominalDate, dayShortOfSixMonthsLastWeek : NominalDate }
+birthDates =
+    { twoYears = Date.fromCalendarDate 2024 Time.Nov 9
+    , sixMonthsLastWeek = Date.fromCalendarDate 2026 Time.May 2
+    , dayShortOfSixMonthsLastWeek = Date.fromCalendarDate 2026 Time.May 3
+    }
+
+
+moderateAssessment : List NutritionAssessment
+moderateAssessment =
+    [ AssesmentAcuteMalnutritionModerate, AssesmentDangerSignsNotPresent ]
+
+
+moderateLastMonth : VisitWithDates
+moderateLastMonth =
+    let
+        visit =
+            finishedVisit days.lastMonth
+    in
+    { visit | signs = Just ( [ NormalChildNutrition ], moderateAssessment ) }
+
+
+{-| Last week's encounter, which found no malnutrition.
+-}
+normalLastWeek : VisitWithDates
+normalLastWeek =
+    finishedVisit days.lastWeek
+
+
+{-| Left after the nutrition signs were saved.
+-}
+signsOnly : VisitWithDates -> VisitWithDates
+signsOnly visit =
+    { visit | weight = Nothing, muac = Nothing, height = Nothing, headCircumference = Nothing }
+
+
+unfinishedAssessmentTestsOfKind : EncounterKind -> List Test
+unfinishedAssessmentTestsOfKind kind =
+    let
+        activeDay =
+            kind.activeDay patientRecord False birthDates.twoYears
+
+        activeDayForBirthDate =
+            kind.activeDay patientRecord False
+
+        counts =
+            Expect.equal (Just days.lastWeek)
+
+        doesNotCount =
+            Expect.equal (Just days.lastMonth)
+
+        followUpSavedOn date visit =
+            { visit | followUp = Just ( date, moderateAssessment ) }
+
+        malnutritionAlwaysCounts ( label, assessment ) =
+            describe label
+                [ test "without weight and MUAC" <|
+                    \_ ->
+                        activeDay [ moderateLastMonth, signsOnly { normalLastWeek | signs = Just assessment } ]
+                            |> counts
+                , test "without weight" <|
+                    \_ ->
+                        activeDay [ moderateLastMonth, { normalLastWeek | signs = Just assessment, weight = Nothing } ]
+                            |> counts
+                , test "without MUAC" <|
+                    \_ ->
+                        activeDay [ moderateLastMonth, { normalLastWeek | signs = Just assessment, muac = Nothing } ]
+                            |> counts
+                ]
+    in
+    [ describe "nutrition signs with no malnutrition count only when the same encounter also has the weight and the MUAC"
+        [ test "with weight and MUAC they count" <|
+            \_ ->
+                activeDay [ moderateLastMonth, normalLastWeek ]
+                    |> counts
+        , test "with weight and MUAC of a later day they count, for the day of the signs" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { normalLastWeek | measuredDate = days.yesterday } ]
+                    |> counts
+        , test "without weight and MUAC they do not count" <|
+            \_ ->
+                activeDay [ moderateLastMonth, signsOnly normalLastWeek ]
+                    |> doesNotCount
+        , test "without weight and MUAC they do not count, when the stored assessment is an empty set" <|
+            \_ ->
+                activeDay [ moderateLastMonth, signsOnly { normalLastWeek | signs = Just ( [ NormalChildNutrition ], [] ) } ]
+                    |> doesNotCount
+        , test "without weight they do not count" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { normalLastWeek | weight = Nothing } ]
+                    |> doesNotCount
+        , test "without MUAC they do not count" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { normalLastWeek | muac = Nothing } ]
+                    |> doesNotCount
+        , test "with weight and MUAC of another encounter of the same day they do not count" <|
+            \_ ->
+                activeDay
+                    [ moderateLastMonth
+                    , signsOnly normalLastWeek
+                    , { normalLastWeek | id = "same-day", signs = Nothing }
+                    ]
+                    |> doesNotCount
+        , test "an unfinished encounter that is the child's only one gives no assessment" <|
+            \_ ->
+                activeDay [ signsOnly normalLastWeek ]
+                    |> Expect.equal Nothing
+        , test "an unfinished encounter of today does not count on the Child Scoreboard report" <|
+            \_ ->
+                kind.activeDay (InitiatorChildScoreboard (toEntityUuid "scoreboard"))
+                    True
+                    birthDates.twoYears
+                    [ moderateLastMonth, signsOnly (finishedVisit days.today) ]
+                    |> doesNotCount
+        ]
+    , describe "MUAC is not needed for a child younger than 6 months on the day the signs were taken"
+        [ test "a day short of 6 months then, 6 months today: counts without MUAC" <|
+            \_ ->
+                activeDayForBirthDate birthDates.dayShortOfSixMonthsLastWeek
+                    [ moderateLastMonth, { normalLastWeek | muac = Nothing } ]
+                    |> counts
+        , test "6 months on that day: does not count without MUAC" <|
+            \_ ->
+                activeDayForBirthDate birthDates.sixMonthsLastWeek
+                    [ moderateLastMonth, { normalLastWeek | muac = Nothing } ]
+                    |> doesNotCount
+        , test "6 months on that day: counts with MUAC" <|
+            \_ ->
+                activeDayForBirthDate birthDates.sixMonthsLastWeek
+                    [ moderateLastMonth, normalLastWeek ]
+                    |> counts
+        , test "a day short of 6 months: does not count without weight" <|
+            \_ ->
+                activeDayForBirthDate birthDates.dayShortOfSixMonthsLastWeek
+                    [ moderateLastMonth, { normalLastWeek | weight = Nothing } ]
+                    |> doesNotCount
+        , test "a day short of 6 months: does not count without weight and MUAC" <|
+            \_ ->
+                activeDayForBirthDate birthDates.dayShortOfSixMonthsLastWeek
+                    [ moderateLastMonth, signsOnly normalLastWeek ]
+                    |> doesNotCount
+        ]
+    , describe "a missing height or head circumference does not matter"
+        [ test "counts without height" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { normalLastWeek | height = Nothing } ]
+                    |> counts
+        , test "counts without head circumference" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { normalLastWeek | headCircumference = Nothing } ]
+                    |> counts
+        , test "counts without both" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { normalLastWeek | height = Nothing, headCircumference = Nothing } ]
+                    |> counts
+        ]
+    , describe "an encounter that holds a malnutrition assessment always counts"
+        (List.map malnutritionAlwaysCounts
+            [ ( "malnutrition signs", ( [ Edema ], [ AssesmentMalnutritionSigns [ Edema ] ] ) )
+            , ( "moderate acute malnutrition", ( [ NormalChildNutrition ], moderateAssessment ) )
+            , ( "severe underweight", ( [ NormalChildNutrition ], [ AssesmentUnderweightSevere ] ) )
+            ]
+        )
+    , describe "a follow-up belongs to the day of its encounter's nutrition signs"
+        [ test "saved after a newer encounter that found no malnutrition: the newer encounter is the latest" <|
+            \_ ->
+                activeDay [ followUpSavedOn days.yesterday moderateLastMonth, normalLastWeek ]
+                    |> Expect.equal (Just days.lastWeek)
+        , test "saved today, on the Child Scoreboard report: the newer encounter is the latest" <|
+            \_ ->
+                kind.activeDay (InitiatorChildScoreboard (toEntityUuid "scoreboard"))
+                    True
+                    birthDates.twoYears
+                    [ followUpSavedOn days.today moderateLastMonth, normalLastWeek ]
+                    |> Expect.equal (Just days.lastWeek)
+        , test "saved later, with no newer encounter: the day of the signs" <|
+            \_ ->
+                activeDay [ followUpSavedOn days.yesterday moderateLastMonth ]
+                    |> Expect.equal (Just days.lastMonth)
+        , test "saved after a newer encounter that was left unfinished: the day of the signs" <|
+            \_ ->
+                activeDay [ followUpSavedOn days.yesterday moderateLastMonth, signsOnly normalLastWeek ]
+                    |> Expect.equal (Just days.lastMonth)
+        , test "saved on the day of the signs: that day" <|
+            \_ ->
+                activeDay [ followUpSavedOn days.lastMonth moderateLastMonth ]
+                    |> Expect.equal (Just days.lastMonth)
+        , test "without malnutrition, it does not make an unfinished encounter count" <|
+            \_ ->
+                let
+                    unfinished =
+                        signsOnly normalLastWeek
+                in
+                activeDay [ moderateLastMonth, { unfinished | followUp = Just ( days.yesterday, [ NoNutritionAssessment ] ) } ]
+                    |> doesNotCount
+        ]
+    ]
+
+
+{-| Weight can be skipped at Nutrition and Well Child encounters. A group
+session does not record that.
+-}
+skippedWeightTests : EncounterKind -> List Test
+skippedWeightTests kind =
+    let
+        activeDayForBirthDate =
+            kind.activeDay patientRecord False
+
+        activeDay =
+            activeDayForBirthDate birthDates.twoYears
+
+        counts =
+            Expect.equal (Just days.lastWeek)
+
+        doesNotCount =
+            Expect.equal (Just days.lastMonth)
+
+        withoutWeight =
+            { normalLastWeek | weight = Nothing }
+    in
+    [ describe "weight is not needed when the encounter records that it was skipped"
+        [ test "weight skipped: counts" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { withoutWeight | skippedForms = [ SkippedWeight ] } ]
+                    |> counts
+        , test "weight and height skipped: counts" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { withoutWeight | height = Nothing, skippedForms = [ SkippedHeight, SkippedWeight ] } ]
+                    |> counts
+        , test "only height skipped: does not count without weight" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { withoutWeight | height = Nothing, skippedForms = [ SkippedHeight ] } ]
+                    |> doesNotCount
+        , test "weight skipped at another encounter: does not count without weight" <|
+            \_ ->
+                activeDay [ { moderateLastMonth | weight = Nothing, skippedForms = [ SkippedWeight ] }, withoutWeight ]
+                    |> doesNotCount
+        , test "weight skipped: does not count without MUAC" <|
+            \_ ->
+                activeDay [ moderateLastMonth, { withoutWeight | muac = Nothing, skippedForms = [ SkippedWeight ] } ]
+                    |> doesNotCount
+        , test "weight skipped, a day short of 6 months: counts without MUAC" <|
+            \_ ->
+                activeDayForBirthDate birthDates.dayShortOfSixMonthsLastWeek
+                    [ moderateLastMonth, { withoutWeight | muac = Nothing, skippedForms = [ SkippedWeight ] } ]
+                    |> counts
+        ]
+    , test "the age is the one on the day of the signs, not on the day the encounter started" <|
+        \_ ->
+            activeDayForBirthDate birthDates.sixMonthsLastWeek
+                [ moderateLastMonth
+                , { normalLastWeek | startDate = Date.fromCalendarDate 2026 Time.Nov 1, muac = Nothing }
+                ]
+                |> doesNotCount
+    ]
+
+
+unfinishedAcrossKindsTests : List Test
+unfinishedAcrossKindsTests =
+    let
+        activeDay =
+            activeDayOf patientRecord False birthDates.twoYears
+
+        unfinished =
+            signsOnly normalLastWeek
+
+        measurementsOnly =
+            { normalLastWeek | id = "same-day", signs = Nothing }
+    in
+    [ test "weight and MUAC of a Well Child encounter do not finish a Nutrition encounter" <|
+        \_ ->
+            activeDay { noVisits | nutrition = [ moderateLastMonth, unfinished ], wellChild = [ measurementsOnly ] }
+                |> Expect.equal (Just days.lastMonth)
+    , test "weight and MUAC of a group encounter do not finish a Well Child encounter" <|
+        \_ ->
+            activeDay { noVisits | group = [ measurementsOnly ], wellChild = [ moderateLastMonth, unfinished ] }
+                |> Expect.equal (Just days.lastMonth)
+    , test "weight and MUAC of a Nutrition encounter do not finish a group encounter" <|
+        \_ ->
+            activeDay { noVisits | group = [ moderateLastMonth, unfinished ], nutrition = [ measurementsOnly ] }
+                |> Expect.equal (Just days.lastMonth)
+    , test "the follow-up of a Nutrition encounter, saved after a group encounter that found no malnutrition: the group encounter is the latest" <|
+        \_ ->
+            activeDay
+                { noVisits
+                    | group = [ normalLastWeek ]
+                    , nutrition = [ { moderateLastMonth | followUp = Just ( days.yesterday, moderateAssessment ) } ]
+                }
+                |> Expect.equal (Just days.lastWeek)
+    ]
+
+
 all : Test
 all =
     describe "progress report pages"
@@ -463,4 +883,5 @@ all =
         , lastAssessmentDateTests
         , latestAssessmentTests
         , sessionMeasurementsFetchTest
+        , unfinishedAssessmentTests
         ]

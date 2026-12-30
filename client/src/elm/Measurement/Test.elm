@@ -79,6 +79,7 @@ import Measurement.Utils
         , bloodGlucoseSaveMsgs
         , bornUnderweightByBirthWeight
         , creatinineResultFormWithDefault
+        , generateGroupNutritionAssessmentEntries
         , generateIndividualNutritionAssessmentEntries
         , generateVaccinationProgressDictByChildScoreboard
         , getAllDosesForVaccine
@@ -150,7 +151,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event exposing (Event)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, classes, containing, selected, tag, text)
-import TestFixtures exposing (sameListMembers, sameOutsideCare, testChild, testParticipant, wrapMeasurement)
+import TestFixtures exposing (VisitWithDates, finishedVisit, groupMeasurementsOfVisits, nutritionMeasurementsOfVisit, sameListMembers, sameOutsideCare, testChild, testParticipant, wellChildMeasurementsOfVisit, wrapMeasurement)
 import Time exposing (Month(..))
 import Translate
 import Translate.Model exposing (Language(..))
@@ -1204,6 +1205,103 @@ generateIndividualNutritionAssessmentEntriesTest =
         ]
 
 
+{-| The malnutrition entries the report lists, when the follow-up of an
+encounter was saved on a later day than its nutrition signs. The same visits
+are given as Nutrition, Well Child and group encounters.
+-}
+nutritionAssessmentEntriesOfLateFollowUpTest : Test
+nutritionAssessmentEntriesOfLateFollowUpTest =
+    describe "a follow-up belongs to the day of its encounter's nutrition signs, and the malnutrition is listed once"
+        [ describe "Nutrition" <|
+            lateFollowUpEntriesTests (List.map nutritionMeasurementsOfVisit >> generateIndividualNutritionAssessmentEntries)
+        , describe "Well Child" <|
+            lateFollowUpEntriesTests (List.map wellChildMeasurementsOfVisit >> generateIndividualNutritionAssessmentEntries)
+        , describe "group" <|
+            lateFollowUpEntriesTests (groupMeasurementsOfVisits >> generateGroupNutritionAssessmentEntries)
+        ]
+
+
+lateFollowUpEntriesTests : (List VisitWithDates -> List ( NominalDate, List NutritionAssessment )) -> List Test
+lateFollowUpEntriesTests generateEntries =
+    let
+        firstDay =
+            Date.fromCalendarDate 2026 Oct 10
+
+        secondDay =
+            Date.fromCalendarDate 2026 Nov 2
+
+        thirdDay =
+            Date.fromCalendarDate 2026 Nov 8
+
+        moderate =
+            [ AssesmentAcuteMalnutritionModerate ]
+
+        underweight =
+            [ AssesmentUnderweightModerate ]
+
+        visitWith assessment followUp date =
+            let
+                visit =
+                    finishedVisit date
+            in
+            { visit | signs = Just ( [ NormalChildNutrition ], assessment ), followUp = followUp }
+
+        entries visits =
+            generateEntries visits
+                |> List.sortBy (Tuple.first >> Date.toRataDie)
+    in
+    [ test "follow-up saved on a later day: one entry, on the day of the signs" <|
+        \_ ->
+            entries [ visitWith moderate (Just ( secondDay, moderate )) firstDay ]
+                |> Expect.equal [ ( firstDay, moderate ) ]
+    , test "follow-up saved on the day of the signs: one entry" <|
+        \_ ->
+            entries [ visitWith moderate (Just ( firstDay, moderate )) firstDay ]
+                |> Expect.equal [ ( firstDay, moderate ) ]
+    , test "no follow-up: one entry" <|
+        \_ ->
+            entries [ visitWith moderate Nothing firstDay ]
+                |> Expect.equal [ ( firstDay, moderate ) ]
+    , test "follow-up saved on a later day, without weight and MUAC: one entry, on the day of the signs" <|
+        \_ ->
+            let
+                visit =
+                    visitWith moderate (Just ( secondDay, moderate )) firstDay
+            in
+            entries [ { visit | weight = Nothing, muac = Nothing } ]
+                |> Expect.equal [ ( firstDay, moderate ) ]
+    , test "follow-up saved after a newer encounter that found no malnutrition: one entry, on the day of the signs" <|
+        \_ ->
+            entries
+                [ visitWith moderate (Just ( thirdDay, moderate )) firstDay
+                , finishedVisit secondDay
+                ]
+                |> Expect.equal [ ( firstDay, moderate ) ]
+    , test "follow-up saved on the day of a newer encounter: each encounter lists its own malnutrition" <|
+        \_ ->
+            entries
+                [ visitWith moderate (Just ( secondDay, moderate )) firstDay
+                , visitWith underweight Nothing secondDay
+                ]
+                |> Expect.equal [ ( firstDay, moderate ), ( secondDay, underweight ) ]
+    , test "two encounters, both follow-ups saved on a later day: one entry for each encounter" <|
+        \_ ->
+            entries
+                [ visitWith moderate (Just ( thirdDay, moderate )) firstDay
+                , visitWith underweight (Just ( thirdDay, underweight )) secondDay
+                ]
+                |> Expect.equal [ ( firstDay, moderate ), ( secondDay, underweight ) ]
+    , test "follow-up saved on a later day, without malnutrition: only the entry of the signs" <|
+        \_ ->
+            entries [ visitWith moderate (Just ( secondDay, [ NoNutritionAssessment ] )) firstDay ]
+                |> Expect.equal [ ( firstDay, moderate ) ]
+    , test "no malnutrition at all: no entries" <|
+        \_ ->
+            entries [ visitWith [ NoNutritionAssessment ] (Just ( secondDay, [ NoNutritionAssessment ] )) firstDay ]
+                |> Expect.equal []
+    ]
+
+
 {-| A child should have one Child Scoreboard participant, but some have two.
 A dose recorded under either one must count, or it is offered again.
 -}
@@ -1311,6 +1409,7 @@ all =
         , nutritionFeedingWaterQuestionTest
         , toNutritionFeedingValueTest
         , generateIndividualNutritionAssessmentEntriesTest
+        , nutritionAssessmentEntriesOfLateFollowUpTest
         , viewChildFormsTest
         , viewMotherFormsTest
         , viewColorAlertIndicationTest
