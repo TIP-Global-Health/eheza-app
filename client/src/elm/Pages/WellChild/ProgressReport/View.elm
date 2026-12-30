@@ -20,7 +20,6 @@ import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounte
 import Backend.Measurement.Model exposing (..)
 import Backend.Measurement.Utils exposing (getMeasurementValueFunc, headCircumferenceTakenValue, muacIndicationForChild, nutritionAssessmentToComparable)
 import Backend.Model exposing (ModelIndexedDb)
-import Backend.NutritionEncounter.Model exposing (NutritionEncounter)
 import Backend.NutritionEncounter.Utils
     exposing
         ( generateIndividualChildScoreboardMeasurementsForChild
@@ -441,12 +440,6 @@ viewContent language currentDate zscores site initiator mandatoryNutritionAssess
         reportData =
             assembleProgresReportData site ( childId, child ) db
 
-        individualWellChildMeasurements =
-            getPreviousMeasurements reportData.individualWellChildMeasurementsWithDates
-
-        individualNutritionMeasurements =
-            getPreviousMeasurements reportData.individualNutritionMeasurementsWithDates
-
         derivedContent =
             case diagnosisMode of
                 ModeActiveDiagnosis ->
@@ -500,7 +493,7 @@ viewContent language currentDate zscores site initiator mandatoryNutritionAssess
                     , growthPane
                     , viewNextAppointmentPane language
                         child
-                        individualWellChildMeasurements
+                        (getPreviousMeasurements reportData.individualWellChildMeasurementsWithDates)
                         db
                         |> showIf (showComponent Components.ReportToWhatsAppDialog.Model.ComponentWellChildNextAppointment)
                     ]
@@ -521,11 +514,10 @@ viewContent language currentDate zscores site initiator mandatoryNutritionAssess
         initiator
         mandatoryNutritionAssessmentMeasurementsTaken
         reportData.acuteIllnesses
-        reportData.nutritionEncounters
         reportData.wellChildEncounters
         reportData.groupNutritionMeasurements
-        individualNutritionMeasurements
-        individualWellChildMeasurements
+        reportData.individualNutritionMeasurementsWithDates
+        reportData.individualWellChildMeasurementsWithDates
         db
         diagnosisMode
         setActivePageMsg
@@ -620,11 +612,10 @@ viewDiagnosisPane :
     -> WellChildProgressReportInitiator
     -> Bool
     -> List ( IndividualEncounterParticipantId, IndividualEncounterParticipant )
-    -> List ( NutritionEncounterId, NutritionEncounter )
     -> List ( WellChildEncounterId, WellChildEncounter )
     -> ChildMeasurementList
-    -> List NutritionMeasurements
-    -> List WellChildMeasurements
+    -> List ( NominalDate, ( NutritionEncounterId, NutritionMeasurements ) )
+    -> List ( NominalDate, ( WellChildEncounterId, WellChildMeasurements ) )
     -> ModelIndexedDb
     -> DiagnosisMode
     -> (Page -> msg)
@@ -632,7 +623,7 @@ viewDiagnosisPane :
     -> Bool
     -> Maybe AssembledData
     -> Html msg
-viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken acuteIllnesses nutritionEncounters wellChildEncounters groupNutritionMeasurements individualNutritionMeasurements individualWellChildMeasurements db diagnosisMode setActivePageMsg setDiagnosisModeMsg viewForReportToWhatsApp maybeAssembled =
+viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken acuteIllnesses wellChildEncounters groupNutritionMeasurements individualNutritionMeasurementsWithDates individualWellChildMeasurementsWithDates db diagnosisMode setActivePageMsg setDiagnosisModeMsg viewForReportToWhatsApp maybeAssembled =
     let
         ( activeIllnesses, completedIllnesses ) =
             List.partition (Tuple.second >> isAcuteIllnessActive) acuteIllnesses
@@ -641,10 +632,10 @@ viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMea
             generateGroupNutritionAssessmentEntries groupNutritionMeasurements
 
         individualNutritionEntries =
-            generateIndividualNutritionAssessmentEntries individualNutritionMeasurements
+            generateIndividualNutritionAssessmentEntries (getPreviousMeasurements individualNutritionMeasurementsWithDates)
 
         individuaWellChildEntries =
-            generateIndividualNutritionAssessmentEntries individualWellChildMeasurements
+            generateIndividualNutritionAssessmentEntries (getPreviousMeasurements individualWellChildMeasurementsWithDates)
 
         allNutritionAssessmentEntries =
             individualNutritionEntries ++ groupNutritionEntries ++ individuaWellChildEntries
@@ -657,8 +648,8 @@ viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMea
                 currentDate
                 initiator
                 mandatoryNutritionAssessmentMeasurementsTaken
-                nutritionEncounters
-                wellChildEncounters
+                individualNutritionMeasurementsWithDates
+                individualWellChildMeasurementsWithDates
                 groupNutritionMeasurements
                 |> Maybe.map
                     (\lastNutritionAssessmentDate ->
@@ -758,11 +749,11 @@ resolveDateOfLastNutritionAssessment :
     NominalDate
     -> WellChildProgressReportInitiator
     -> Bool
-    -> List ( NutritionEncounterId, NutritionEncounter )
-    -> List ( WellChildEncounterId, WellChildEncounter )
+    -> List ( NominalDate, ( NutritionEncounterId, NutritionMeasurements ) )
+    -> List ( NominalDate, ( WellChildEncounterId, WellChildMeasurements ) )
     -> ChildMeasurementList
     -> Maybe NominalDate
-resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken nutritionEncounters wellChildEncounters groupNutritionMeasurements =
+resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken nutritionMeasurementsWithDates wellChildMeasurementsWithDates groupNutritionMeasurements =
     let
         assessedToday =
             case initiator of
@@ -782,14 +773,14 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
             ( individualNutritionFilter, individualWellChildFilter, groupNutritionFilter ) =
                 case initiator of
                     InitiatorNutritionIndividual _ ->
-                        ( Tuple.second >> .startDate >> (/=) currentDate
+                        ( Tuple.first >> (/=) currentDate
                         , always True
                         , always True
                         )
 
                     InitiatorWellChild _ ->
                         ( always True
-                        , Tuple.second >> .startDate >> (/=) currentDate
+                        , Tuple.first >> (/=) currentDate
                         , always True
                         )
 
@@ -812,18 +803,16 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
                         )
 
             lastAssessmentDatePerIndividualNutrition =
-                List.filter individualNutritionFilter nutritionEncounters
-                    -- Sort DESC
-                    |> List.sortWith sortEncounterTuplesDesc
+                List.filter individualNutritionFilter nutritionMeasurementsWithDates
+                    |> List.map Tuple.first
+                    |> List.sortWith sortDatesDesc
                     |> List.head
-                    |> Maybe.map (Tuple.second >> .startDate)
 
             lastAssessmentDatePerWellChild =
-                List.filter individualWellChildFilter wellChildEncounters
-                    -- Sort DESC
-                    |> List.sortWith (sortByDateDesc (Tuple.second >> .startDate))
+                List.filter individualWellChildFilter wellChildMeasurementsWithDates
+                    |> List.map Tuple.first
+                    |> List.sortWith sortDatesDesc
                     |> List.head
-                    |> Maybe.map (Tuple.second >> .startDate)
 
             lastAssessmentDatePerGroupNutrition =
                 Dict.values groupNutritionMeasurements.nutritions
