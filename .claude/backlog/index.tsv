@@ -753,7 +753,7 @@ B-752	4	IMPLEMENTED	LOW	2802	2807	133	Child progress report, Active Diagnosis pa
 B-753	4	IMPLEMENTED	LOW	2803	2806	134	Prenatal lab results review (from Case Management): once the nurse opens a urine dipstick's details she cannot get back 
 B-754	4	IMPLEMENTED	LOW	2804	2805	134	Admin child ledger: a group encounter where the child has a weight but no live height is not listed at all
 B-755	4	READY	LOW		2801	B-702	Prenatal Completion report: at a nurse's postpartum visit, Next Steps is expected although Speciality Care was left undo
-B-756	4	READY	LOW		2807	B-469	Child progress report, Active Diagnosis: two rare cases where the latest nutrition assessment is still picked wrong
+B-756	4	IMPLEMENTED	LOW	2808	2809	B-469	Child progress report, Active Diagnosis: two rare cases where the latest nutrition assessment is still picked wrong
 G-01		READY				16	Photo-encoder dispatch guard (CI script)
 G-02		READY				16	Elm-version lockstep guard (CI script)
 G-03		READY				16	Prune 4 STALE NoDebug.TodoOrToString waivers
