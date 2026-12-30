@@ -20,6 +20,7 @@ import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounte
 import Backend.Measurement.Model exposing (..)
 import Backend.Measurement.Utils exposing (getMeasurementDateMeasuredFunc, getMeasurementValueFunc, headCircumferenceTakenValue, muacIndicationForChild, nutritionAssessmentToComparable)
 import Backend.Model exposing (ModelIndexedDb)
+import Backend.NutritionEncounter.Model exposing (NutritionEncounter)
 import Backend.NutritionEncounter.Utils
     exposing
         ( generateIndividualChildScoreboardMeasurementsForChild
@@ -513,7 +514,9 @@ viewContent language currentDate zscores site initiator mandatoryNutritionAssess
         currentDate
         initiator
         mandatoryNutritionAssessmentMeasurementsTaken
+        child
         reportData.acuteIllnesses
+        reportData.nutritionEncounters
         reportData.wellChildEncounters
         reportData.groupNutritionMeasurements
         reportData.individualNutritionMeasurementsWithDates
@@ -611,7 +614,9 @@ viewDiagnosisPane :
     -> NominalDate
     -> WellChildProgressReportInitiator
     -> Bool
+    -> Person
     -> List ( IndividualEncounterParticipantId, IndividualEncounterParticipant )
+    -> List ( NutritionEncounterId, NutritionEncounter )
     -> List ( WellChildEncounterId, WellChildEncounter )
     -> ChildMeasurementList
     -> List ( NominalDate, ( NutritionEncounterId, NutritionMeasurements ) )
@@ -623,7 +628,7 @@ viewDiagnosisPane :
     -> Bool
     -> Maybe AssembledData
     -> Html msg
-viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken acuteIllnesses wellChildEncounters groupNutritionMeasurements individualNutritionMeasurementsWithDates individualWellChildMeasurementsWithDates db diagnosisMode setActivePageMsg setDiagnosisModeMsg viewForReportToWhatsApp maybeAssembled =
+viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken child acuteIllnesses nutritionEncounters wellChildEncounters groupNutritionMeasurements individualNutritionMeasurementsWithDates individualWellChildMeasurementsWithDates db diagnosisMode setActivePageMsg setDiagnosisModeMsg viewForReportToWhatsApp maybeAssembled =
     let
         ( activeIllnesses, completedIllnesses ) =
             List.partition (Tuple.second >> isAcuteIllnessActive) acuteIllnesses
@@ -648,6 +653,9 @@ viewDiagnosisPane language currentDate initiator mandatoryNutritionAssessmentMea
                 currentDate
                 initiator
                 mandatoryNutritionAssessmentMeasurementsTaken
+                child
+                nutritionEncounters
+                wellChildEncounters
                 individualNutritionMeasurementsWithDates
                 individualWellChildMeasurementsWithDates
                 groupNutritionMeasurements
@@ -749,11 +757,14 @@ resolveDateOfLastNutritionAssessment :
     NominalDate
     -> WellChildProgressReportInitiator
     -> Bool
+    -> Person
+    -> List ( NutritionEncounterId, NutritionEncounter )
+    -> List ( WellChildEncounterId, WellChildEncounter )
     -> List ( NominalDate, ( NutritionEncounterId, NutritionMeasurements ) )
     -> List ( NominalDate, ( WellChildEncounterId, WellChildMeasurements ) )
     -> ChildMeasurementList
     -> Maybe NominalDate
-resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken nutritionMeasurementsWithDates wellChildMeasurementsWithDates groupNutritionMeasurements =
+resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken child nutritionEncounters wellChildEncounters nutritionMeasurementsWithDates wellChildMeasurementsWithDates groupNutritionMeasurements =
     let
         -- An encounter may be left without an assessment, so its own date
         -- does not count. A follow-up holding one may be of a later day.

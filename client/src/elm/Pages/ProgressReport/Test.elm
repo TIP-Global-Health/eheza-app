@@ -18,7 +18,7 @@ import Pages.WellChild.ProgressReport.Model exposing (WellChildProgressReportIni
 import Pages.WellChild.ProgressReport.View exposing (resolveDateOfLastNutritionAssessment)
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (emptyNutritionMeasurements, emptyWellChildMeasurements, visitSignsValue, wrapMeasurement)
+import TestFixtures exposing (emptyNutritionMeasurements, emptyWellChildMeasurements, testChild, visitSignsValue, wrapMeasurement)
 import Time
 
 
@@ -121,6 +121,9 @@ lastAssessmentDateTests =
             resolveDateOfLastNutritionAssessment today
                 (InitiatorNutritionGroup (toEntityUuid "session") (toEntityUuid "child"))
                 taken
+                (testChild (Date.fromCalendarDate 2024 Time.Nov 9))
+                []
+                []
                 []
                 []
                 { emptyChildMeasurementList | nutritions = Dict.fromList (List.map nutritionOn dates) }
@@ -250,22 +253,34 @@ latestAssessmentTests =
                         }
             }
 
+        child =
+            testChild (Date.fromCalendarDate 2024 Time.Nov 9)
+
+        nutritionEncounters =
+            []
+
+        wellChildEncounters =
+            []
+
         fromChildScoreboard =
-            resolveDateOfLastNutritionAssessment today (InitiatorChildScoreboard (toEntityUuid "scoreboard")) True
+            resolveDateOfLastNutritionAssessment today (InitiatorChildScoreboard (toEntityUuid "scoreboard")) True child nutritionEncounters wellChildEncounters
 
-        fromGroup =
-            resolveDateOfLastNutritionAssessment today (InitiatorNutritionGroup (toEntityUuid "session") (toEntityUuid "child"))
+        fromGroup taken =
+            resolveDateOfLastNutritionAssessment today (InitiatorNutritionGroup (toEntityUuid "session") (toEntityUuid "child")) taken child nutritionEncounters wellChildEncounters
 
-        fromNutrition =
-            resolveDateOfLastNutritionAssessment today (InitiatorNutritionIndividual (nutritionId today))
+        fromNutrition taken =
+            resolveDateOfLastNutritionAssessment today (InitiatorNutritionIndividual (nutritionId today)) taken child nutritionEncounters wellChildEncounters
 
         fromPatientRecord =
             resolveDateOfLastNutritionAssessment today
                 (InitiatorPatientRecord Backend.PatientRecord.Model.InitiatorParticipantDirectory (toEntityUuid "child"))
                 False
+                child
+                nutritionEncounters
+                wellChildEncounters
 
-        fromWellChild =
-            resolveDateOfLastNutritionAssessment today (InitiatorWellChild (wellChildId today))
+        fromWellChild taken =
+            resolveDateOfLastNutritionAssessment today (InitiatorWellChild (wellChildId today)) taken child nutritionEncounters wellChildEncounters
     in
     describe "the assessment day that is Active"
         [ describe "on the report opened from a Child Scoreboard encounter, the latest assessment is active"
