@@ -1526,35 +1526,12 @@ function makeProgressReportScreenshot(elementId, data) {
     const canvas = await html2canvas(element, {
         width: element.clientWidth,
         windowHeight: totalHeight,
-        onclone: function(document) {
-          var styleSheets = document.styleSheets;
-          var promises = [];
-
-          for (var i = 0; i < styleSheets.length; i++) {
-            var styleSheet = styleSheets[i];
-            if (styleSheet.href) {
-              var promise = fetch(styleSheet.href, { cache: 'reload' })
-                .then(function(response) {
-                  if (response.ok) {
-                    return response.text();
-                  } else {
-                    throw new Error('Failed to fetch stylesheet: ' + response.url);
-                  }
-                })
-                .then(function(cssText) {
-                  var style = document.createElement('style');
-                  style.textContent = cssText;
-                  document.head.appendChild(style);
-                })
-                .catch(function(error) {
-                  rollbar.log('Error fetching stylesheet:', error);
-                });
-
-              promises.push(promise);
-            }
-          }
-
-          return Promise.all(promises);
+        onclone: async function(clonedDocument, clonedElement) {
+          await copyStyleSheets(clonedDocument);
+          await Promise.all([
+            embedPhotos(clonedElement),
+            embedFonts(clonedDocument, clonedElement)
+          ]);
         }
       });
 
@@ -1603,6 +1580,152 @@ function makeProgressReportScreenshot(elementId, data) {
       }
     });
    })();
+}
+
+// Adds the text of each stylesheet to the copied page. The order of the page is
+// kept, since a later stylesheet overrides an earlier one, fonts included.
+async function copyStyleSheets(clonedDocument) {
+  const addresses = Array.from(document.styleSheets)
+    .map(styleSheet => styleSheet.href)
+    .filter(Boolean);
+
+  const texts = await Promise.all(addresses.map(async function(address) {
+    try {
+      const response = await fetchSuccessfully(address, { cache: 'reload' });
+      return resolveStyleSheetUrls(await response.text(), address);
+    }
+    catch (error) {
+      rollbar.log('Error fetching stylesheet:', error);
+      return '';
+    }
+  }));
+
+  texts.forEach(function(text) {
+    const style = clonedDocument.createElement('style');
+    style.textContent = text;
+    clonedDocument.head.appendChild(style);
+  });
+}
+
+// Places photos inside the copied page. Its own requests do not reach the
+// service worker, which holds the photos, so they are read from this page.
+function embedPhotos(clonedElement) {
+  const photos = Array.from(clonedElement.querySelectorAll('img'));
+
+  return Promise.all(photos.map(async function(photo) {
+    try {
+      photo.src = await fetchAsDataUrl(photo.src, withoutExif);
+      await photo.decode();
+    }
+    catch (error) {
+      rollbar.log('Error embedding photo:', error);
+    }
+  }));
+}
+
+// Places the used fonts inside the copied page, whose own requests fail when
+// offline, and inside each chart, which is drawn as a separate picture.
+async function embedFonts(clonedDocument, clonedElement) {
+  const fontKey = font => [font.family.replace(/["']/g, ''), font.weight, font.style].join();
+  const usedFonts = new Set(
+    Array.from(document.fonts).filter(font => font.status === 'loaded').map(fontKey)
+  );
+
+  const rules = Array.from(clonedDocument.styleSheets)
+    // Only copied stylesheets hold absolute addresses.
+    .filter(styleSheet => !styleSheet.href)
+    .flatMap(styleSheet => Array.from(styleSheet.cssRules))
+    .filter(rule => rule.type === CSSRule.FONT_FACE_RULE)
+    .map(rule => ({
+      family: rule.style.getPropertyValue('font-family'),
+      weight: rule.style.getPropertyValue('font-weight') || 'normal',
+      style: rule.style.getPropertyValue('font-style') || 'normal',
+      address: (rule.style.getPropertyValue('src').match(/url\("([^"]+\.woff2)"\)/) || [])[1]
+    }))
+    .filter(font => font.address && usedFonts.has(fontKey(font)));
+
+  const texts = await Promise.all(rules.map(async function(font) {
+    try {
+      const data = await fetchAsDataUrl(font.address);
+      return `@font-face { font-family: ${font.family}; font-weight: ${font.weight}; font-style: ${font.style}; src: url("${data}") format("woff2"); }`;
+    }
+    catch (error) {
+      rollbar.log('Error embedding font:', error);
+      return '';
+    }
+  }));
+
+  const fontsStyle = clonedDocument.createElement('style');
+  fontsStyle.textContent = texts.join('\n');
+  clonedDocument.head.appendChild(fontsStyle);
+
+  Array.from(clonedElement.querySelectorAll('svg'))
+    .filter(chart => chart.querySelector('text'))
+    .forEach(function(chart) {
+      const style = clonedDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
+      style.textContent = fontsStyle.textContent;
+      chart.insertBefore(style, chart.firstChild);
+    });
+
+  // Reading the size makes the page ask for its fonts.
+  clonedElement.getBoundingClientRect();
+  await clonedDocument.fonts.ready;
+}
+
+// Removes the EXIF part of a JPEG photo. The app shows photos without the
+// rotation stored there, while the image tool applies it.
+async function withoutExif(blob) {
+  const bytes = new DataView(await blob.arrayBuffer());
+  if (bytes.byteLength < 4 || bytes.getUint16(0) !== 0xFFD8) {
+    return blob;
+  }
+
+  const parts = [blob.slice(0, 2)];
+  let position = 2;
+  // Each part before the picture data (0xFFDA) starts with a marker and a size.
+  while (position + 4 <= bytes.byteLength && bytes.getUint16(position) !== 0xFFDA) {
+    const end = position + 2 + bytes.getUint16(position + 2);
+    if (bytes.getUint16(position) !== 0xFFE1) {
+      parts.push(blob.slice(position, end));
+    }
+    position = end;
+  }
+  parts.push(blob.slice(position));
+
+  return new Blob(parts, { type: blob.type });
+}
+
+async function fetchSuccessfully(address, options) {
+  const response = await fetch(address, options);
+  if (!response.ok) {
+    throw new Error('Failed to fetch: ' + response.status);
+  }
+
+  return response;
+}
+
+async function fetchAsDataUrl(address, transform = blob => blob) {
+  const response = await fetchSuccessfully(address);
+  const blob = await transform(await response.blob());
+
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+// Makes the relative addresses of a stylesheet absolute, so its images and
+// fonts load when the text is placed in a style element of the page.
+function resolveStyleSheetUrls(cssText, styleSheetHref) {
+  return cssText.replace(/url\(\s*(["']?)(.*?)\1\s*\)/g, function(match, quote, address) {
+    if (/^(data:|#)/.test(address)) {
+      return match;
+    }
+
+    return 'url("' + new URL(address, styleSheetHref).href + '")';
+  });
 }
 
 function reportProgressReportScreenshotResult(result) {
