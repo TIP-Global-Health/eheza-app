@@ -303,7 +303,7 @@ resolveBackMsg isLabTech isResultsReviewer initiator model =
                         LabResultsCurrent currentMode ->
                             case currentMode of
                                 LabResultsCurrentMain ->
-                                    if isLabTech then
+                                    if isLabTech || isResultsReviewer then
                                         defaultAction
 
                                     else
@@ -350,7 +350,4 @@ resolveBackMsg isLabTech isResultsReviewer initiator model =
             Just <| goBackActionByLabResultsState (SetActivePage <| UserPage <| PatientRecordPage InitiatorParticipantDirectory patientId)
 
         InitiatorCaseManagement _ ->
-            Just <|
-                SetActivePage <|
-                    UserPage
-                        GlobalCaseManagementPage
+            Just <| goBackActionByLabResultsState (SetActivePage <| UserPage GlobalCaseManagementPage)
