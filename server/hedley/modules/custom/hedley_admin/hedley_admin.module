@@ -271,7 +271,7 @@ function hedley_admin_views_bulk_operations_form_alter(&$form, &$form_state, $vb
  * Implements hook_views_pre_view().
  *
  * Hides the content list's Delete link outside super user mode. Copies the
- * ledger's child argument into its other filters, so its URL is ledger/5.
+ * ledger's child argument into its other filter, so its URL is ledger/5.
  */
 function hedley_admin_views_pre_view(&$view, &$display_id) {
   if ($view->name == 'admin_views_node') {
@@ -289,15 +289,13 @@ function hedley_admin_views_pre_view(&$view, &$display_id) {
     return;
   }
   $view->args[1] = $view->args[0];
-  $view->args[2] = $view->args[0];
 }
 
 /**
  * Implements hook_views_query_alter().
  *
- * Leaves deleted content out of the admin lists and the rows they join.
- * The Nurses and general Content pages list everything. Keeps the ledger's MUAC
- * to the child's.
+ * Leaves deleted content out of the admin lists, except the Nurses and
+ * general Content pages. Keeps the ledger's height and MUAC to the child's.
  */
 function hedley_admin_views_query_alter(&$view, &$query) {
   // The lists that hide deleted content, each with the displays that do not.
@@ -353,16 +351,22 @@ function hedley_admin_views_query_alter(&$view, &$query) {
   }
 
   if ($view->name == 'ledger' && !empty($view->args[0])) {
-    // Joins only the child's own MUAC. A filter would drop the group
-    // encounters where the child has none.
-    $muac = $view->relationship['reverse_field_session_node_2']->alias;
-    $measurement = $query->table_queue[$muac]['join']->left_table;
-    $join = $query->table_queue[$measurement]['join'];
+    // Joins only the child's own height and MUAC. A filter would drop the
+    // group encounters where the child has none.
     $child = (int) $view->args[0];
-    $join->extra = array_merge((array) $join->extra, [
-      "$measurement.bundle = 'muac'",
-      "EXISTS (SELECT 1 FROM {field_data_field_person} hp WHERE hp.entity_type = 'node' AND hp.deleted = 0 AND hp.entity_id = $measurement.entity_id AND hp.field_person_target_id = $child)",
-    ]);
+    $relationships = [
+      'height' => 'reverse_field_session_node_1',
+      'muac' => 'reverse_field_session_node_2',
+    ];
+    foreach ($relationships as $bundle => $relationship) {
+      $node = $view->relationship[$relationship]->alias;
+      $measurement = $query->table_queue[$node]['join']->left_table;
+      $join = $query->table_queue[$measurement]['join'];
+      $join->extra = array_merge((array) $join->extra, [
+        "$measurement.bundle = '$bundle'",
+        "EXISTS (SELECT 1 FROM {field_data_field_person} hp WHERE hp.entity_type = 'node' AND hp.deleted = 0 AND hp.entity_id = $measurement.entity_id AND hp.field_person_target_id = $child)",
+      ]);
+    }
   }
 }
 
