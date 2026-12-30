@@ -56,7 +56,7 @@ import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (..)
 import List.Extra
-import Maybe.Extra exposing (isNothing)
+import Maybe.Extra exposing (isJust, isNothing)
 import Measurement.Model exposing (VaccinationProgressDict)
 import Measurement.Utils
     exposing
@@ -766,24 +766,62 @@ resolveDateOfLastNutritionAssessment :
     -> Maybe NominalDate
 resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken child nutritionEncounters wellChildEncounters nutritionMeasurementsWithDates wellChildMeasurementsWithDates groupNutritionMeasurements =
     let
-        -- An encounter may be left without an assessment, so its own date
-        -- does not count. A follow-up holding one may be of a later day.
-        resolveAssessmentDates measurementsWithDates =
+        -- An assessment that found no malnutrition counts only when the
+        -- encounter also has what it is worked out from: weight and MUAC.
+        isAssessmentComplete signsDate weightTakenOrSkipped muacTaken =
+            weightTakenOrSkipped
+                && (muacTaken
+                        || (ageInMonths signsDate child
+                                |> Maybe.map (\ageMonths -> ageMonths < 6)
+                                |> Maybe.withDefault True
+                           )
+                   )
+
+        resolveAssessmentDates encounters measurementsWithDates =
             let
-                measurements =
-                    getPreviousMeasurements measurementsWithDates
+                isWeightSkipped encounterId =
+                    List.any
+                        (\( id, encounter ) -> id == encounterId && EverySet.member SkippedWeight encounter.skippedForms)
+                        encounters
             in
-            List.filterMap (.nutrition >> getMeasurementDateMeasuredFunc) measurements
-                ++ List.map Tuple.first (generateIndividualNutritionAssessmentEntries measurements)
+            List.filterMap
+                (\( _, ( encounterId, measurements ) ) ->
+                    getMeasurementDateMeasuredFunc measurements.nutrition
+                        |> Maybe.Extra.filter
+                            (\signsDate ->
+                                isAssessmentComplete signsDate
+                                    (isJust measurements.weight || isWeightSkipped encounterId)
+                                    (isJust measurements.muac)
+                            )
+                )
+                measurementsWithDates
+                ++ List.map Tuple.first
+                    (generateIndividualNutritionAssessmentEntries (getPreviousMeasurements measurementsWithDates))
 
         individualNutritionDates =
-            resolveAssessmentDates nutritionMeasurementsWithDates
+            resolveAssessmentDates nutritionEncounters nutritionMeasurementsWithDates
 
         wellChildDates =
-            resolveAssessmentDates wellChildMeasurementsWithDates
+            resolveAssessmentDates wellChildEncounters wellChildMeasurementsWithDates
 
         groupNutritionDates =
-            List.map .dateMeasured (Dict.values groupNutritionMeasurements.nutritions)
+            let
+                takenAt encounterId =
+                    Dict.values >> List.any (.encounterId >> (==) encounterId)
+            in
+            List.filterMap
+                (\nutrition ->
+                    if
+                        isAssessmentComplete nutrition.dateMeasured
+                            (takenAt nutrition.encounterId groupNutritionMeasurements.weights)
+                            (takenAt nutrition.encounterId groupNutritionMeasurements.muacs)
+                    then
+                        Just nutrition.dateMeasured
+
+                    else
+                        Nothing
+                )
+                (Dict.values groupNutritionMeasurements.nutritions)
                 ++ List.map Tuple.first (generateGroupNutritionAssessmentEntries groupNutritionMeasurements)
 
         allDates =
