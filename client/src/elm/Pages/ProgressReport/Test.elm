@@ -6,6 +6,7 @@ import Backend.Measurement.Model exposing (ChildMeasurementList, ChildNutritionS
 import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..), emptyModelIndexedDb)
 import Backend.PatientRecord.Model
 import Date
+import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Pages.ChildScoreboard.ProgressReport.Fetch
@@ -200,6 +201,31 @@ latestAssessmentTests =
         wellChildOn date value =
             wellChildWith date { emptyWellChildMeasurements | nutrition = wrapMeasurement date value }
 
+        followUpValue assessment =
+            { options = EverySet.empty
+            , resolutionDate = Nothing
+            , assesment = assessment
+            }
+
+        nutritionWithFollowUp assessment =
+            nutritionWith lastMonth
+                { emptyNutritionMeasurements
+                    | nutrition = wrapMeasurement lastMonth moderate
+                    , followUp = wrapMeasurement lastWeek (followUpValue assessment)
+                }
+
+        groupWithFollowUp =
+            let
+                group =
+                    groupOn lastMonth moderate
+            in
+            { group
+                | followUp =
+                    wrapMeasurement lastWeek (followUpValue moderate.assesment)
+                        |> Maybe.map (List.singleton >> Dict.fromList)
+                        |> Maybe.withDefault Dict.empty
+            }
+
         nutritionLeftEmpty date =
             nutritionWith date emptyNutritionMeasurements
 
@@ -306,6 +332,18 @@ latestAssessmentTests =
                 \_ ->
                     fromWellChild False [ nutritionLeftEmpty today ] [ wellChildOn lastMonth moderate, wellChildLeftEmpty today ] noGroup
                         |> Expect.equal (Just lastMonth)
+            , test "a follow-up with an assessment, saved later than its Nutrition encounter, is the latest" <|
+                \_ ->
+                    fromPatientRecord [ nutritionWithFollowUp moderate.assesment ] [] noGroup
+                        |> Expect.equal (Just lastWeek)
+            , test "a follow-up without an assessment does not count" <|
+                \_ ->
+                    fromPatientRecord [ nutritionWithFollowUp EverySet.empty ] [] noGroup
+                        |> Expect.equal (Just lastMonth)
+            , test "a follow-up with an assessment, saved later than its group encounter, is the latest" <|
+                \_ ->
+                    fromPatientRecord [] [] groupWithFollowUp
+                        |> Expect.equal (Just lastWeek)
             , test "an assessment is dated by the day it was measured, not by the start of its Nutrition encounter" <|
                 \_ ->
                     fromPatientRecord

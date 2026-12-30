@@ -756,9 +756,14 @@ resolveDateOfLastNutritionAssessment :
 resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAssessmentMeasurementsTaken nutritionMeasurementsWithDates wellChildMeasurementsWithDates groupNutritionMeasurements =
     let
         -- An encounter may be left without an assessment, so its own date
-        -- does not count.
-        resolveAssessmentDates =
-            List.filterMap (Tuple.second >> Tuple.second >> .nutrition >> getMeasurementDateMeasuredFunc)
+        -- does not count. A follow-up holding one may be of a later day.
+        resolveAssessmentDates measurementsWithDates =
+            let
+                measurements =
+                    getPreviousMeasurements measurementsWithDates
+            in
+            List.filterMap (.nutrition >> getMeasurementDateMeasuredFunc) measurements
+                ++ List.map Tuple.first (generateIndividualNutritionAssessmentEntries measurements)
 
         individualNutritionDates =
             resolveAssessmentDates nutritionMeasurementsWithDates
@@ -767,8 +772,8 @@ resolveDateOfLastNutritionAssessment currentDate initiator mandatoryNutritionAss
             resolveAssessmentDates wellChildMeasurementsWithDates
 
         groupNutritionDates =
-            Dict.values groupNutritionMeasurements.nutritions
-                |> List.map .dateMeasured
+            List.map .dateMeasured (Dict.values groupNutritionMeasurements.nutritions)
+                ++ List.map Tuple.first (generateGroupNutritionAssessmentEntries groupNutritionMeasurements)
 
         allDates =
             individualNutritionDates ++ groupNutritionDates ++ wellChildDates
