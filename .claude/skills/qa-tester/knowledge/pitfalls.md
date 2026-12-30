@@ -2088,3 +2088,27 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** the pane had no vaccines on the PR and all of them on `develop`, for one child (PR #2807).
 - **Wrong conclusion:** the change broke the pane.
 - **Rule:** the vaccines are listed only once the child has a pediatric or Child Scoreboard visit. Opening a scoreboard visit between two readings changes the fixture; read both builds from the same state.
+
+## Attaching more than 50 videos to one comment
+
+- **Symptom:** `gh pr comment --attach` refused 53 videos: "accepts at most 50 values per command" (PR #2809). Nothing was posted.
+- **Wrong conclusion:** none.
+- **Rule:** split the recordings into comments headed "part 1 of 2" and "part 2 of 2", cut between two tests, and count `<video` in each.
+
+## A control on a child whose "today" row already ran
+
+- **Symptom:** none here; caught before the control chain ran (PR #2809). Tests 1 to 3 and today's visit used one child, so the control would have read a child with a complete visit today.
+- **Wrong conclusion:** a fixture that only the report reads can serve every build.
+- **Rule:** a row that enters data today ends its child for every later build. Build a second child for the controls, and run the builds so that its "today" row comes last.
+
+## Taking `develop` as the only control of a stacked PR
+
+- **Symptom:** the issue's second case (malnutrition "Ongoing" again after a late Follow Up) does not happen on `develop`, only on the parent PR's build (PR #2809).
+- **Wrong conclusion:** the issue is wrong, or the row passes on both builds.
+- **Rule:** an issue raised on a stacked PR describes the parent's build. Run the controls there, read `develop` as well, and name in the report the build of each control.
+
+## A `hasText` string that matches a button in another case
+
+- **Symptom:** a check for the "Prior Diagnosis" heading matched the "REVIEW PRIOR DIAGNOSIS" button, pressed back, and left the page; the recording was made again (PR #2809).
+- **Wrong conclusion:** the report closed by itself.
+- **Rule:** a string in `hasText` ignores case. Look for the heading's own element, or use an anchored regex.

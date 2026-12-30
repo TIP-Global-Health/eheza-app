@@ -32,6 +32,7 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   entries before the script's own arguments (read from index 2).
   The script must sit inside the project, which the container sees as `/var/www/html/…`: a scratchpad
   path fails with only `exit status 1`. Copy it into `client/qa-recordings/.driver/` (gitignored) first.
+  Give the container's full path (`/var/www/html/client/qa-recordings/.driver/<file>.php`); a path relative to the project is not found.
 - A measurement node is found by its patient: join `field_data_field_person` to the person
   node and match its title (`E2ETest <firstName>`).
 - A prenatal encounter's diagnoses on the server: `field_data_field_prenatal_diagnoses` by encounter nid; the encounter reaches the person
@@ -742,7 +743,13 @@ flag simply does not appear.
   "No matches found". REVIEW PRIOR DIAGNOSIS swaps in the Prior Diagnosis pane (`.pane.diagnosis button`); its back arrow
   (`.head .link-back`) returns to Active. A child's Patient Record draws the same report (`div.page-report.well-child`), on
   a full load too, so it is the way to read a child with no open visit.
-  Malnutrition is Ongoing only when it is dated the day of the latest nutrition assessment; a Follow Up counts as one, on its own day.
+  Malnutrition is Ongoing only when it is dated the day of the latest nutrition assessment. With #2809, signs without malnutrition count only when the same visit has
+  weight (or its skip) and, from 6 months, MUAC; a Follow Up belongs to the day of its visit's signs. Before it (#2807), signs alone count and a Follow Up counts on its own day.
+  Prior Diagnosis stays chosen after leaving the report: press its back arrow before reading Active again. `hasText: 'Prior Diagnosis'` also matches the "Review prior diagnosis" button.
+  Under 6 months: height 64, weight 5.0 gives "Severely Underweight"; 65 and 7.4 is normal. Pediatric Visit asks for MUAC on the last day of a shorter month (born 31/05, on 30/11), Nutrition a day later.
+- Weight can be skipped only on the Burundi site. On Rwanda set the visit's `field_skipped_forms` to `weight` on the server (`node->revision = TRUE`, `node_save`), sync, and read `skipped_forms` on the device row.
+- An older Nutrition visit is not offered by the menus: keep its address (`#nutrition-encounter/<uuid>`) and open it for a Follow Up saved days later. A visit left open while the clock moves takes a next-day Follow Up directly.
+- A child born on an exact date: swap `globalThis.Date` in the driver command for a class whose `new Date()` is that date, call `h.common.registerChild(… { ageMonths: 0 })`, restore it in `finally`.
   Moderate acute malnutrition at 10 months: height 72, MUAC 12, weight 8.5; normal: 73, 14, 9.2. The group report shows the same panes.
   The WhatsApp dialog names the Active Diagnosis section "Acute Illness History".
 - A nurse visit where only head circumference is saved can be left open; a later day's "Standard Pediatric Visit Encounter" starts
