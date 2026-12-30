@@ -7018,7 +7018,9 @@ function hedley_reports_ncd_add_labs_activities(array $encounter_data, DateTime 
       $date_measured = explode(' ', $urine_dipstick_test->field_date_measured[LANGUAGE_NONE][0]['value'])[0];
       $date_measured_obj = new DateTime($date_measured);
       $diff_days = $encounter_data['start_date_obj']->diff($date_measured_obj, TRUE)->days;
-      $results_exists = !empty($urine_dipstick_test->field_protein) && !empty($urine_dipstick_test->field_protein[LANGUAGE_NONE][0]['value']);
+      // A protein result of '0' is a result, though empty() takes it as none.
+      $protein = $urine_dipstick_test->field_protein[LANGUAGE_NONE][0]['value'] ?? '';
+      $results_exists = $protein !== '';
       if ($results_exists || $diff_days <= HEDLEY_GENERAL_LAB_EXPIRATION_PERIOD) {
         $tests_dates_by_lab_type['ncd_urine_dipstick_test'][] = explode(' ', $urine_dipstick_test->field_execution_date[LANGUAGE_NONE][0]['value'])[0];
       }
