@@ -96,6 +96,20 @@ abstract class HedleyRestfulActivityBase extends HedleyRestfulSyncBase {
 
   /**
    * {@inheritdoc}
+   *
+   * An emptied list is stored as no value. The parent method expects a list
+   * to have at least one item.
+   */
+  protected function propertyValuesPreprocessText($property_name, $value, $field_info) {
+    if ($value === []) {
+      return NULL;
+    }
+
+    return parent::propertyValuesPreprocessText($property_name, $value, $field_info);
+  }
+
+  /**
+   * {@inheritdoc}
    */
   protected function alterQueryForViewWithDbSelect(SelectQuery $query) {
     $query = parent::alterQueryForViewWithDbSelect($query);
