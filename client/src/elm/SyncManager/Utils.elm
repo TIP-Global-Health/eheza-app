@@ -1081,6 +1081,9 @@ getBackendAuthorityEntityIdentifier backendAuthorityEntity =
         BackendAuthorityWellChildDTPStandaloneImmunisation identifier ->
             getIdentifier identifier "well_child_dtp_sa_immunisation"
 
+        BackendAuthorityWellChildEarlierVisits identifier ->
+            getIdentifier identifier "well_child_earlier_visits"
+
         BackendAuthorityWellChildECD identifier ->
             getIdentifier identifier "well_child_ecd"
 
@@ -1896,6 +1899,9 @@ encodeBackendAuthorityEntity entity =
 
         BackendAuthorityWellChildDTPStandaloneImmunisation identifier ->
             encode Backend.Measurement.Encoder.encodeWellChildDTPStandaloneImmunisation identifier
+
+        BackendAuthorityWellChildEarlierVisits identifier ->
+            encode Backend.Measurement.Encoder.encodeWellChildEarlierVisits identifier
 
         BackendAuthorityWellChildECD identifier ->
             encode Backend.Measurement.Encoder.encodeWellChildECD identifier
@@ -2796,6 +2802,9 @@ backendAuthorityEntityToRevision backendAuthorityEntity =
 
         BackendAuthorityWellChildDTPStandaloneImmunisation identifier ->
             WellChildDTPStandaloneImmunisationRevision (toEntityUuid identifier.uuid) identifier.entity
+
+        BackendAuthorityWellChildEarlierVisits identifier ->
+            WellChildEarlierVisitsRevision (toEntityUuid identifier.uuid) identifier.entity
 
         BackendAuthorityWellChildECD identifier ->
             WellChildECDRevision (toEntityUuid identifier.uuid) identifier.entity

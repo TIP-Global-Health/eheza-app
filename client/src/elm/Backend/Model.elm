@@ -785,6 +785,7 @@ type Revision
     | WellChildContributingFactorsRevision WellChildContributingFactorsId WellChildContributingFactors
     | WellChildDTPImmunisationRevision WellChildDTPImmunisationId WellChildDTPImmunisation
     | WellChildDTPStandaloneImmunisationRevision WellChildDTPStandaloneImmunisationId WellChildDTPStandaloneImmunisation
+    | WellChildEarlierVisitsRevision WellChildEarlierVisitsId WellChildEarlierVisits
     | WellChildECDRevision WellChildECDId WellChildECD
     | WellChildEncounterRevision WellChildEncounterId WellChildEncounter
     | WellChildFeedingRevision WellChildFeedingId WellChildFeeding

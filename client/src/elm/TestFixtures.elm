@@ -663,6 +663,7 @@ emptyWellChildMeasurements =
     , hygiene = Nothing
     , foodSecurity = Nothing
     , caring = Nothing
+    , earlierVisits = Nothing
     }
 
 

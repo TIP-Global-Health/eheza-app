@@ -2,9 +2,9 @@ module Backend.WellChildEncounter.Update exposing (replaceWarnings, update)
 
 import App.Model
 import App.Utils exposing (triggerRollbarOnFailure)
-import Backend.Endpoints exposing (wellChildAlbendazoleEndpoint, wellChildBCGImmunisationEndpoint, wellChildCaringEndpoint, wellChildContributingFactorsEndpoint, wellChildDTPImmunisationEndpoint, wellChildDTPStandaloneImmunisationEndpoint, wellChildECDEndpoint, wellChildEncounterEndpoint, wellChildFeedingEndpoint, wellChildFollowUpEndpoint, wellChildFoodSecurityEndpoint, wellChildHPVImmunisationEndpoint, wellChildHeadCircumferenceEndpoint, wellChildHealthEducationEndpoint, wellChildHeightEndpoint, wellChildHygieneEndpoint, wellChildIPVImmunisationEndpoint, wellChildMRImmunisationEndpoint, wellChildMebendezoleEndpoint, wellChildMuacEndpoint, wellChildNCDAEndpoint, wellChildNextVisitEndpoint, wellChildNutritionEndpoint, wellChildOPVImmunisationEndpoint, wellChildPCV13ImmunisationEndpoint, wellChildPhotoEndpoint, wellChildPregnancySummaryEndpoint, wellChildRotarixImmunisationEndpoint, wellChildSendToHCEndpoint, wellChildSymptomsReviewEndpoint, wellChildVitalsEndpoint, wellChildVitaminAEndpoint, wellChildWeightEndpoint)
+import Backend.Endpoints exposing (wellChildAlbendazoleEndpoint, wellChildBCGImmunisationEndpoint, wellChildCaringEndpoint, wellChildContributingFactorsEndpoint, wellChildDTPImmunisationEndpoint, wellChildDTPStandaloneImmunisationEndpoint, wellChildECDEndpoint, wellChildEarlierVisitsEndpoint, wellChildEncounterEndpoint, wellChildFeedingEndpoint, wellChildFollowUpEndpoint, wellChildFoodSecurityEndpoint, wellChildHPVImmunisationEndpoint, wellChildHeadCircumferenceEndpoint, wellChildHealthEducationEndpoint, wellChildHeightEndpoint, wellChildHygieneEndpoint, wellChildIPVImmunisationEndpoint, wellChildMRImmunisationEndpoint, wellChildMebendezoleEndpoint, wellChildMuacEndpoint, wellChildNCDAEndpoint, wellChildNextVisitEndpoint, wellChildNutritionEndpoint, wellChildOPVImmunisationEndpoint, wellChildPCV13ImmunisationEndpoint, wellChildPhotoEndpoint, wellChildPregnancySummaryEndpoint, wellChildRotarixImmunisationEndpoint, wellChildSendToHCEndpoint, wellChildSymptomsReviewEndpoint, wellChildVitalsEndpoint, wellChildVitaminAEndpoint, wellChildWeightEndpoint)
 import Backend.Entities exposing (..)
-import Backend.Utils exposing (saveMeasurementCmd, sw)
+import Backend.Utils exposing (editMeasurementCmd, saveMeasurementCmd, sw)
 import Backend.WellChildEncounter.Model exposing (EncounterWarning(..), Model, Msg(..), WellChildEncounter, ecdMilestoneWarnings, hasWarningFrom, headCircumferenceWarnings)
 import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
@@ -460,6 +460,25 @@ update currentDate nurseId healthCenterId encounterId maybeEncounter msg model =
 
         HandleSavedCaring data ->
             ( { model | saveCaring = data }
+            , Cmd.none
+            , triggerRollbarOnFailure data
+            )
+
+        SaveEarlierVisits personId saved value ->
+            ( { model | saveEarlierVisits = Loading }
+              -- The record may belong to an earlier encounter. An edit keeps its
+              -- encounter, date and nurse.
+            , unwrap
+                (saveMeasurementCmd currentDate encounterId personId nurseId healthCenterId Nothing value wellChildEarlierVisitsEndpoint HandleSavedEarlierVisits)
+                (\( valueId, measurement ) ->
+                    editMeasurementCmd valueId value wellChildEarlierVisitsEndpoint HandleSavedEarlierVisits measurement
+                )
+                saved
+            , []
+            )
+
+        HandleSavedEarlierVisits data ->
+            ( { model | saveEarlierVisits = data }
             , Cmd.none
             , triggerRollbarOnFailure data
             )

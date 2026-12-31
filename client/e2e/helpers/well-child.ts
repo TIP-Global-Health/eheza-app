@@ -1056,6 +1056,7 @@ export function queryWellChildNodes(
     'well_child_muac',
     'well_child_head_circumference',
     'well_child_nutrition',
+    'well_child_earlier_visits',
     'well_child_ecd',
     'well_child_photo',
     'well_child_albendazole',

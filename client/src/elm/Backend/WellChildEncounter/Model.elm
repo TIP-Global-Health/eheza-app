@@ -152,6 +152,7 @@ type alias Model =
     , saveHygiene : WebData ()
     , saveFoodSecurity : WebData ()
     , saveCaring : WebData ()
+    , saveEarlierVisits : WebData ()
     }
 
 
@@ -190,6 +191,7 @@ emptyModel =
     , saveHygiene = NotAsked
     , saveFoodSecurity = NotAsked
     , saveCaring = NotAsked
+    , saveEarlierVisits = NotAsked
     }
 
 
@@ -265,3 +267,5 @@ type Msg
     | HandleSavedFoodSecurity (WebData ())
     | SaveCaring PersonId (Maybe WellChildCaringId) NutritionCaringValue
     | HandleSavedCaring (WebData ())
+    | SaveEarlierVisits PersonId (Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits )) (List EarlierVisit)
+    | HandleSavedEarlierVisits (WebData ())

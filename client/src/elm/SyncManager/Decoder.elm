@@ -1372,6 +1372,11 @@ decodeBackendAuthorityEntity uuidDecoder identifierDecoder =
                             Backend.Measurement.Decoder.decodeWellChildDTPStandaloneImmunisation
                             BackendAuthorityWellChildDTPStandaloneImmunisation
 
+                    "well_child_earlier_visits" ->
+                        doDecode
+                            Backend.Measurement.Decoder.decodeWellChildEarlierVisits
+                            BackendAuthorityWellChildEarlierVisits
+
                     "well_child_ecd" ->
                         doDecode
                             Backend.Measurement.Decoder.decodeWellChildECD

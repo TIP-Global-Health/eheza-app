@@ -7625,6 +7625,19 @@ handleRevision currentDate healthCenterId villageId revision (( model, recalc ) 
             , recalc
             )
 
+        WellChildEarlierVisitsRevision uuid data ->
+            ( mapWellChildMeasurements
+                data.encounterId
+                (\measurements ->
+                    { measurements
+                        | earlierVisits =
+                            resolveMeasurementSlot uuid data measurements.earlierVisits
+                    }
+                )
+                model
+            , recalc
+            )
+
         WellChildECDRevision uuid data ->
             ( mapWellChildMeasurements
                 data.encounterId
