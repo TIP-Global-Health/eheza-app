@@ -2538,6 +2538,11 @@ div.page-activity.prenatal {
   }
 }
 
+div.page-activity.well-child .ui.task.segment .ui.six.column.grid > .column {
+  padding-left: 0;
+  padding-right: 0;
+}
+
 div.page-activity.well-child .ui.full.segment.earlier-visits {
 
   .earlier-visits-list {
@@ -2551,16 +2556,25 @@ div.page-activity.well-child .ui.full.segment.earlier-visits {
     }
 
     .earlier-visits-headers {
+      font-size: 16px;
       font-weight: 700;
+      line-height: 20px;
     }
 
     .cell {
-      flex: 1;
+      flex: 3 1 0;
+      min-width: 0;
+
+      // The date, and the head circumference, whose header is long.
+      &:nth-child(1),
+      &:nth-child(4) {
+        flex-grow: 4;
+      }
     }
 
     .row-actions {
       display: flex;
-      flex: 0 0 220px;
+      flex: 0 0 205px;
       gap: 10px;
     }
 

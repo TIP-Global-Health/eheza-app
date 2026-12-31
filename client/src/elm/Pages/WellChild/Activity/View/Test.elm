@@ -6,10 +6,11 @@ import Backend.WellChildEncounter.Model
 import Date
 import EverySet
 import Expect
+import Gizra.NominalDate exposing (NominalDate)
 import Pages.WellChild.Activity.Model exposing (emptyModel)
 import Pages.WellChild.Activity.Types exposing (NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.View exposing (view)
-import RemoteData exposing (RemoteData(..))
+import RemoteData exposing (RemoteData(..), WebData)
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..), SiteFeature(..))
 import Test exposing (Test, describe, test)
@@ -24,7 +25,61 @@ import ZScore.Model
 all : Test
 all =
     describe "Pages.WellChild.Activity.View"
-        [ earlierVisitsButtonsTests ]
+        [ earlierVisitsButtonsTests
+        , nutritionAssessmentOpeningTaskTests
+        ]
+
+
+{-| Nutrition Assessment at a visit made today, for a child with one earlier
+visit at the age of a week, or none when born today.
+-}
+nutritionAssessment : { features : List SiteFeature, birthDate : NominalDate, activeTask : Maybe NutritionAssessmentTask, saveRequest : WebData () } -> Query.Single Pages.WellChild.Activity.Model.Msg
+nutritionAssessment { features, birthDate, activeTask, saveRequest } =
+    let
+        visits =
+            if birthDate == today then
+                []
+
+            else
+                [ earlierVisit (Date.add Date.Weeks 1 birthDate) (Just 3.2) Nothing Nothing ]
+
+        db =
+            dbWithWellChildVisits (toEntityUuid "child")
+                (testChild birthDate)
+                [ ( "visit"
+                  , today
+                  , { emptyWellChildMeasurements | earlierVisits = Just (earlierVisitsRecord "record" today visits) }
+                  )
+                ]
+                []
+
+        noRequests =
+            Backend.WellChildEncounter.Model.emptyModel
+
+        nutritionAssessmentData =
+            emptyModel.nutritionAssessmentData
+    in
+    view English
+        today
+        ZScore.Model.emptyModel
+        SiteRwanda
+        (EverySet.fromList features)
+        (toEntityUuid "visit")
+        False
+        WellChildNutritionAssessment
+        { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "visit") { noRequests | saveEarlierVisits = saveRequest } }
+        { emptyModel | nutritionAssessmentData = { nutritionAssessmentData | activeTask = activeTask } }
+        |> Query.fromHtml
+
+
+today : NominalDate
+today =
+    Date.fromCalendarDate 2026 Dec 21
+
+
+bornTenWeeksAgo : NominalDate
+bornTenWeeksAgo =
+    Date.add Date.Weeks -10 today
 
 
 {-| The buttons of the earlier visits task, at a visit made today.
@@ -32,47 +87,13 @@ all =
 earlierVisitsButtonsTests : Test
 earlierVisitsButtonsTests =
     let
-        today =
-            Date.fromCalendarDate 2026 Dec 21
-
-        bornTenWeeksAgo =
-            Date.add Date.Weeks -10 today
-
-        oneWeek =
-            earlierVisit (Date.add Date.Weeks 1 bornTenWeeksAgo) (Just 3.2) Nothing Nothing
-
-        nutritionAssessmentData =
-            emptyModel.nutritionAssessmentData
-
-        onEarlierVisitsTask =
-            { emptyModel | nutritionAssessmentData = { nutritionAssessmentData | activeTask = Just TaskEarlierVisits } }
-
-        section birthDate visits saveRequest =
-            let
-                db =
-                    dbWithWellChildVisits (toEntityUuid "child")
-                        (testChild birthDate)
-                        [ ( "visit"
-                          , today
-                          , { emptyWellChildMeasurements | earlierVisits = Just (earlierVisitsRecord "record" today visits) }
-                          )
-                        ]
-                        []
-
-                noRequests =
-                    Backend.WellChildEncounter.Model.emptyModel
-            in
-            view English
-                today
-                ZScore.Model.emptyModel
-                SiteRwanda
-                (EverySet.singleton FeatureHealthyStart)
-                (toEntityUuid "visit")
-                False
-                WellChildNutritionAssessment
-                { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "visit") { noRequests | saveEarlierVisits = saveRequest } }
-                onEarlierVisitsTask
-                |> Query.fromHtml
+        section birthDate saveRequest =
+            nutritionAssessment
+                { features = [ FeatureHealthyStart ]
+                , birthDate = birthDate
+                , activeTask = Just TaskEarlierVisits
+                , saveRequest = saveRequest
+                }
                 |> Query.find [ class "earlier-visits" ]
 
         expectButton label state =
@@ -89,18 +110,60 @@ earlierVisitsButtonsTests =
     describe "earlier visits task"
         [ test "Add, Edit and Remove are active when nothing is being saved" <|
             \_ ->
-                section bornTenWeeksAgo [ oneWeek ] NotAsked
+                section bornTenWeeksAgo NotAsked
                     |> expectButtons "active"
         , test "Add, Edit and Remove are disabled while a save is running" <|
             \_ ->
-                section bornTenWeeksAgo [ oneWeek ] Loading
+                section bornTenWeeksAgo Loading
                     |> expectButtons "disabled"
         , test "Add, Edit and Remove are active again once the save is done" <|
             \_ ->
-                section bornTenWeeksAgo [ oneWeek ] (Success ())
+                section bornTenWeeksAgo (Success ())
                     |> expectButtons "active"
         , test "Add is disabled for a child born today" <|
             \_ ->
-                section today [] NotAsked
+                section today NotAsked
                     |> expectButton "Add an earlier visit" "disabled"
+        ]
+
+
+{-| The task Nutrition Assessment opens on, before any task is selected.
+-}
+nutritionAssessmentOpeningTaskTests : Test
+nutritionAssessmentOpeningTaskTests =
+    let
+        opened features birthDate =
+            nutritionAssessment
+                { features = features
+                , birthDate = birthDate
+                , activeTask = Nothing
+                , saveRequest = NotAsked
+                }
+
+        expectActiveTask label =
+            Query.find [ class "link-section", class "active" ]
+                >> Query.has [ text label ]
+
+        expectNoEarlierVisits =
+            Query.findAll [ class "earlier-visits" ]
+                >> Query.count (Expect.equal 0)
+    in
+    describe "the task Nutrition Assessment opens on"
+        [ test "is Earlier Visits when it is offered, with its list on screen" <|
+            \_ ->
+                opened [ FeatureHealthyStart ] bornTenWeeksAgo
+                    |> Expect.all
+                        [ expectActiveTask "Earlier Visits"
+                        , Query.find [ class "earlier-visits" ]
+                            >> Query.findAll [ class "earlier-visit" ]
+                            >> Query.count (Expect.equal 1)
+                        ]
+        , test "is Height without healthy_start" <|
+            \_ ->
+                opened [] bornTenWeeksAgo
+                    |> Expect.all [ expectActiveTask "Height", expectNoEarlierVisits ]
+        , test "is Height from 24 months" <|
+            \_ ->
+                opened [ FeatureHealthyStart ] (Date.add Date.Months -24 today)
+                    |> Expect.all [ expectActiveTask "Height", expectNoEarlierVisits ]
         ]

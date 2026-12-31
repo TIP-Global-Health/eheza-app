@@ -776,13 +776,8 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
         tasks =
             nutritionAssessmentTasksOnDisplay currentDate features assembled
 
-        -- The task opened first is the first one here, not the first of the row.
         activeTask =
-            resolveActiveTask
-                (List.partition ((/=) TaskEarlierVisits) tasks
-                    |> (\( measurementTasks, otherTasks ) -> measurementTasks ++ otherTasks)
-                )
-                data.activeTask
+            resolveActiveTask tasks data.activeTask
 
         earlierVisitsActive =
             activeTask == Just TaskEarlierVisits
