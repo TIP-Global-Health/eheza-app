@@ -1,7 +1,7 @@
-module Pages.WellChild.Activity.Utils exposing (activityCompleted, albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, ecdSigns6To12MonthsMajors, ecdSignsFrom13Weeks, ecdSignsFrom5Weeks, expectActivity, expectImmunisationTask, expectMedicationByAge, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, expectedECDSignsOnMilestone, generateASAPImmunisationDate, generateCompletedECDSigns, generateNextDateForImmunisationVisit, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsAfterCurrentEncounter, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, immunisationTasks, immunisationTasksCompletedFromTotal, mandatoryDangerSignsTasksCompleted, mandatoryNutritionAssessmentTasksCompleted, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentRewrites, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, refreshNextVisitValue, resolveFirstEncounterDateAfterMilestone, resolveHeightLabel, resolveNextDateForECDVisit, resolveNextDateForImmunisationVisit, resolveNextDateForMedicationVisitUnderSixMonths, resolveNutritionAssessmentTasks, resolvePreviousMaybeValue, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, vaccinationFormDynamicContentAndTasks, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+module Pages.WellChild.Activity.Utils exposing (activityCompleted, albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsToSave, ecdSigns6To12MonthsMajors, ecdSignsFrom13Weeks, ecdSignsFrom5Weeks, expectActivity, expectEarlierVisits, expectImmunisationTask, expectMedicationByAge, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, expectedECDSignsOnMilestone, generateASAPImmunisationDate, generateCompletedECDSigns, generateNextDateForImmunisationVisit, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsAfterCurrentEncounter, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, immunisationTasks, immunisationTasksCompletedFromTotal, mandatoryDangerSignsTasksCompleted, mandatoryNutritionAssessmentTasksCompleted, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentRewrites, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, refreshNextVisitValue, resolveFirstEncounterDateAfterMilestone, resolveHeightLabel, resolveNextDateForECDVisit, resolveNextDateForImmunisationVisit, resolveNextDateForMedicationVisitUnderSixMonths, resolveNutritionAssessmentTasks, resolvePreviousMaybeValue, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, vaccinationFormDynamicContentAndTasks, validateEarlierVisit, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
 
 import AssocList as Dict exposing (Dict)
-import Backend.Entities exposing (WellChildFollowUpId, WellChildNutritionId)
+import Backend.Entities exposing (WellChildEarlierVisitsId, WellChildFollowUpId, WellChildNutritionId)
 import Backend.Measurement.Model exposing (..)
 import Backend.Measurement.Utils
     exposing
@@ -59,8 +59,8 @@ import Pages.Utils
         , viewPreviousMeasurement
         , viewQuestionLabel
         )
-import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, ImmunisationData, MedicationData, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WellChildECDForm, WellChildVaccinationForm, medicationTasks)
-import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
+import Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, ImmunisationData, MedicationData, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WellChildECDForm, WellChildVaccinationForm, medicationTasks)
+import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError, MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import RemoteData
 import SyncManager.Model exposing (Site(..), SiteFeature)
@@ -432,6 +432,40 @@ resolveHeightLabel features birthDate date =
 
     else
         LabelHeight
+
+
+{-| Whether to offer the list of visits made before the child came to E-Heza.
+-}
+expectEarlierVisits : NominalDate -> EverySet SiteFeature -> AssembledData -> Bool
+expectEarlierVisits =
+    \_ _ _ ->
+        False
+
+
+{-| The earlier visit a form holds, or what is wrong with it. `otherDates` are
+the dates of the child's other earlier visits.
+-}
+validateEarlierVisit :
+    Site
+    -> { birthDate : NominalDate, currentDate : NominalDate, otherDates : List NominalDate }
+    -> EarlierVisitForm
+    -> Result (List EarlierVisitError) EarlierVisit
+validateEarlierVisit =
+    \_ _ _ ->
+        Err []
+
+
+{-| The record to save the visit in, and all the visits it then holds. A
+corrected visit stays in its record; a new one goes to the oldest record.
+-}
+earlierVisitsToSave :
+    Maybe ( WellChildEarlierVisitsId, NominalDate )
+    -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+    -> EarlierVisit
+    -> ( Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits ), List EarlierVisit )
+earlierVisitsToSave =
+    \_ _ _ ->
+        ( Nothing, [] )
 
 
 expectNutritionAssessmentTask : NominalDate -> AssembledData -> NutritionAssessmentTask -> Bool

@@ -1,9 +1,20 @@
-module Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
+module Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError(..), HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
+
+import Measurement.Model exposing (RangedMeasurement)
 
 
 type DangerSignsTask
     = TaskSymptomsReview
     | TaskVitals
+
+
+type EarlierVisitError
+    = EarlierVisitDateBeforeBirth
+    | EarlierVisitDateMissing
+    | EarlierVisitDateNotBeforeToday
+    | EarlierVisitDateTaken
+    | EarlierVisitNoValues
+    | EarlierVisitOutOfRange (List RangedMeasurement)
 
 
 type NutritionAssessmentTask

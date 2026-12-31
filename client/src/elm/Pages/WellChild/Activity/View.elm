@@ -77,9 +77,9 @@ import Pages.Utils
         , viewSaveAction
         , viewTasksCount
         )
-import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, medicationTasks)
+import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, emptyEarlierVisitForm, medicationTasks)
 import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
-import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, resolveHeightLabel, resolveNutritionAssessmentTasks, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectEarlierVisits, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, resolveHeightLabel, resolveNutritionAssessmentTasks, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import Pages.WellChild.Encounter.Utils exposing (generateAssembledData)
 import SyncManager.Model exposing (Site, SiteFeature)
@@ -246,6 +246,7 @@ viewActivity language currentDate zscores site features heightLabel isChw activi
 
         WellChildNutritionAssessment ->
             viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db model.nutritionAssessmentData
+                ++ viewEarlierVisits language currentDate features assembled model.nutritionAssessmentData
 
         WellChildImmunisation ->
             viewImmunisationContent language currentDate site assembled model.immunisationData
@@ -960,6 +961,45 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
         [ div [ class "full content" ] (viewForm ++ [ actions ])
         ]
     ]
+
+
+{-| The visits made before the child came to E-Heza. They are optional, so they
+are not one of the tasks above.
+-}
+viewEarlierVisits : Language -> NominalDate -> EverySet SiteFeature -> AssembledData -> NutritionAssessmentData -> List (Html Msg)
+viewEarlierVisits language currentDate features assembled data =
+    if expectEarlierVisits currentDate features assembled then
+        let
+            viewError error =
+                div [ class "error" ] [ text <| translate language <| Translate.EarlierVisitError error ]
+
+            action =
+                if isJust data.earlierVisitForm then
+                    Maybe.map
+                        (\birthDate ->
+                            let
+                                records =
+                                    (assembled.measurements :: List.map (Tuple.second >> Tuple.second) assembled.previousMeasurementsWithDates)
+                                        |> List.filterMap .earlierVisits
+                            in
+                            viewSaveAction language (SaveEarlierVisit assembled.participant.person birthDate records) False
+                        )
+                        assembled.person.birthDate
+                        |> Maybe.withDefault emptyNode
+
+                else
+                    viewCustomAction language (SetEarlierVisitForm <| Just emptyEarlierVisitForm) False Translate.EarlierVisitAdd
+        in
+        [ div [ class "ui full segment earlier-visits" ]
+            [ div [ class "full content" ] <|
+                viewLabel language Translate.EarlierVisits
+                    :: List.map viewError data.earlierVisitErrors
+                    ++ [ action ]
+            ]
+        ]
+
+    else
+        []
 
 
 viewHeadCircumferenceForm :

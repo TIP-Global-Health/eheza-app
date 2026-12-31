@@ -1,4 +1,4 @@
-module Pages.Report.Utils exposing (altResultNormal, astResultNormal, bilirubinResultNormal, bloodSmearResultNormal, bunResultNormal, compareAcuteIllnessEncounters, compareAcuteIllnessEncountersDesc, creatinineResultNormal, diagnosisEntryStatusToString, generateBloodSmearTestResults, getAcuteIllnessDiagnosisForEncounters, getAcuteIllnessEncountersForParticipant, getRandomBloodSugarResultValue, glucoseResultNormal, hba1cResultNormal, hdlCholesterolResultNormal, hemoglobinResultNormal, hepatitisBResultNormal, hivPCRResultNormal, hivResultNormal, ketoneResultNormal, ldlCholesterolResultNormal, leukocytesResultNormal, malariaRapidTestValues, malariaResultNormal, nitriteResultNormal, partnerHIVResultNormal, phResultNormal, pregnancyResultNormal, proteinResultNormal, randomBloodSugarResultFromValue, randomBloodSugarResultNormal, rhesusResultsNormal, syphilisResultNormal, totalCholesterolResultNormal, triglyceridesResultNormal, urineHaemoglobinValueResultNormal, urobilinogenResultNormal)
+module Pages.Report.Utils exposing (altResultNormal, astResultNormal, bilirubinResultNormal, bloodSmearResultNormal, bunResultNormal, compareAcuteIllnessEncounters, compareAcuteIllnessEncountersDesc, creatinineResultNormal, diagnosisEntryStatusToString, earlierVisitsChartData, generateBloodSmearTestResults, getAcuteIllnessDiagnosisForEncounters, getAcuteIllnessEncountersForParticipant, getRandomBloodSugarResultValue, glucoseResultNormal, hba1cResultNormal, hdlCholesterolResultNormal, hemoglobinResultNormal, hepatitisBResultNormal, hivPCRResultNormal, hivResultNormal, ketoneResultNormal, ldlCholesterolResultNormal, leukocytesResultNormal, malariaRapidTestValues, malariaResultNormal, nitriteResultNormal, partnerHIVResultNormal, phResultNormal, pregnancyResultNormal, proteinResultNormal, randomBloodSugarResultFromValue, randomBloodSugarResultNormal, rhesusResultsNormal, syphilisResultNormal, totalCholesterolResultNormal, triglyceridesResultNormal, urineHaemoglobinValueResultNormal, urobilinogenResultNormal)
 
 import Backend.AcuteIllnessEncounter.Model exposing (AcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..))
@@ -13,6 +13,28 @@ import Gizra.NominalDate exposing (NominalDate)
 import Measurement.Utils exposing (bloodSmearResultNotSet, bloodSmearResultSet)
 import Pages.Report.Model exposing (PaneEntryStatus(..), RandomBloodSugarResult(..), TestReport(..))
 import Utils.NominalDate exposing (sortTuplesByDateDesc)
+import ZScore.Model exposing (Centimetres, Days, Kilograms, Length, Months)
+
+
+{-| What the growth charts plot for the earlier visits, given the child's birth
+date. A visit gives a point of weight for length only when it has both.
+-}
+earlierVisitsChartData :
+    NominalDate
+    -> List EarlierVisit
+    ->
+        { heightForAge : List ( Days, Months, Centimetres )
+        , weightForAge : List ( Days, Months, Kilograms )
+        , weightForLengthAndHeight : List ( Length, ZScore.Model.Height, Kilograms )
+        , headCircumferenceForAge : List ( Days, Centimetres )
+        }
+earlierVisitsChartData =
+    \_ _ ->
+        { heightForAge = []
+        , weightForAge = []
+        , weightForLengthAndHeight = []
+        , headCircumferenceForAge = []
+        }
 
 
 hivResultNormal : TestReport -> Bool

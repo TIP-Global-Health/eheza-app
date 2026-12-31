@@ -1,4 +1,4 @@
-module Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, emptyModel, emptyPregnancySummaryForm, medicationTasks)
+module Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, emptyEarlierVisitForm, emptyModel, emptyPregnancySummaryForm, medicationTasks)
 
 import Backend.Entities exposing (..)
 import Backend.Measurement.Model exposing (..)
@@ -8,7 +8,7 @@ import EverySet exposing (EverySet)
 import Gizra.NominalDate exposing (NominalDate)
 import Measurement.Model exposing (ContributingFactorsForm, DropZoneFile, HealthEducationForm, HeightForm, ImmunisationTask, MedicationAdministrationForm, MuacForm, NCDAData, NCDAForm, NCDAStep, NutritionCaringForm, NutritionFeedingForm, NutritionFollowUpForm, NutritionFoodSecurityForm, NutritionForm, NutritionHygieneForm, PhotoForm, RangedMeasurement, SendToHCForm, VaccinationForm, VaccinationFormViewMode, VitalsForm, WeightForm, emptyContributingFactorsForm, emptyHealthEducationForm, emptyHeightForm, emptyMedicationAdministrationForm, emptyMuacForm, emptyNCDAData, emptyNutritionCaringForm, emptyNutritionFeedingForm, emptyNutritionFollowUpForm, emptyNutritionFoodSecurityForm, emptyNutritionForm, emptyNutritionHygieneForm, emptyPhotoForm, emptySendToHCForm, emptyVaccinationForm, emptyVitalsForm, emptyWeightForm)
 import Pages.Page exposing (Page)
-import Pages.WellChild.Activity.Types exposing (DangerSignsTask, MedicationTask(..), NutritionAssessmentTask)
+import Pages.WellChild.Activity.Types exposing (DangerSignsTask, EarlierVisitError, MedicationTask(..), NutritionAssessmentTask)
 
 
 type Msg
@@ -54,6 +54,8 @@ type Msg
     | SetWeightNotTaken Bool
     | PreSaveWeight (EverySet SkippedForm) PersonId (Maybe ( WellChildWeightId, WellChildWeight )) (Maybe NutritionAssessmentTask)
     | SaveWeight (EverySet SkippedForm) PersonId (Maybe ( WellChildWeightId, WellChildWeight )) (Maybe NutritionAssessmentTask)
+    | SetEarlierVisitForm (Maybe EarlierVisitForm)
+    | SaveEarlierVisit PersonId NominalDate (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
       -- IMMUNISATION
     | SetActiveImmunisationTask ImmunisationTask
     | SetVaccinationFormViewMode WellChildVaccineType VaccinationFormViewMode
@@ -246,6 +248,8 @@ type alias NutritionAssessmentData =
     , muacForm : MuacForm
     , nutritionForm : NutritionForm
     , weightForm : WeightForm
+    , earlierVisitForm : Maybe EarlierVisitForm
+    , earlierVisitErrors : List EarlierVisitError
     , activeTask : Maybe NutritionAssessmentTask
     }
 
@@ -257,7 +261,32 @@ emptyNutritionAssessmentData =
     , muacForm = emptyMuacForm
     , nutritionForm = emptyNutritionForm
     , weightForm = emptyWeightForm
+    , earlierVisitForm = Nothing
+    , earlierVisitErrors = []
     , activeTask = Nothing
+    }
+
+
+{-| `editing` is the entry being corrected: its record, and its date there.
+-}
+type alias EarlierVisitForm =
+    { date : Maybe NominalDate
+    , dateSelectorPopupState : Maybe (DateSelectorConfig Msg)
+    , weight : Maybe Float
+    , height : Maybe Float
+    , headCircumference : Maybe Float
+    , editing : Maybe ( WellChildEarlierVisitsId, NominalDate )
+    }
+
+
+emptyEarlierVisitForm : EarlierVisitForm
+emptyEarlierVisitForm =
+    { date = Nothing
+    , dateSelectorPopupState = Nothing
+    , weight = Nothing
+    , height = Nothing
+    , headCircumference = Nothing
+    , editing = Nothing
     }
 
 

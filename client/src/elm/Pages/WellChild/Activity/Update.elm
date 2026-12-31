@@ -24,7 +24,7 @@ import Measurement.Utils exposing (contributingFactorsFormWithDefault, heightFor
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (insertIntoSet, saveMeasurementMsgs, setMuacValueForSite, setMultiSelectInputValue)
 import Pages.WellChild.Activity.Model exposing (Model, Msg(..), WarningPopupType(..))
-import Pages.WellChild.Activity.Utils exposing (getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType)
+import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -780,6 +780,55 @@ update currentDate site id db msg model =
             , appMsgs
             )
                 |> sequenceExtra (update currentDate site id db) extraMsgs
+
+        SetEarlierVisitForm form ->
+            let
+                updatedData =
+                    model.nutritionAssessmentData
+                        |> (\data -> { data | earlierVisitForm = form, earlierVisitErrors = [] })
+            in
+            ( { model | nutritionAssessmentData = updatedData }
+            , Cmd.none
+            , []
+            )
+
+        SaveEarlierVisit personId birthDate saved ->
+            let
+                data =
+                    model.nutritionAssessmentData
+            in
+            unwrap ( model, Cmd.none, [] )
+                (\form ->
+                    let
+                        otherDates =
+                            List.concatMap
+                                (\( recordId, record ) ->
+                                    List.map .date record.value
+                                        |> List.filter (\date -> form.editing /= Just ( recordId, date ))
+                                )
+                                saved
+                    in
+                    case validateEarlierVisit site { birthDate = birthDate, currentDate = currentDate, otherDates = otherDates } form of
+                        Ok visit ->
+                            let
+                                ( record, visits ) =
+                                    earlierVisitsToSave form.editing saved visit
+                            in
+                            ( { model | nutritionAssessmentData = { data | earlierVisitForm = Nothing, earlierVisitErrors = [] } }
+                            , Cmd.none
+                            , [ Backend.WellChildEncounter.Model.SaveEarlierVisits personId record visits
+                                    |> Backend.Model.MsgWellChildEncounter id
+                                    |> App.Model.MsgIndexedDb
+                              ]
+                            )
+
+                        Err errors ->
+                            ( { model | nutritionAssessmentData = { data | earlierVisitErrors = errors } }
+                            , Cmd.none
+                            , []
+                            )
+                )
+                data.earlierVisitForm
 
         SetActiveImmunisationTask task ->
             let

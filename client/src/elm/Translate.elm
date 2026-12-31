@@ -670,6 +670,9 @@ type TranslationId
     | DueDate
     | DuplicateSuspectMessage String String
     | DueTo
+    | EarlierVisitAdd
+    | EarlierVisitError Pages.WellChild.Activity.Types.EarlierVisitError
+    | EarlierVisits
     | EarlyMastitisOrEngorgmentReliefMethod EarlyMastitisOrEngorgmentReliefMethod
     | EarlyChildhoodDevelopment
     | Eclampsia
@@ -6099,6 +6102,64 @@ translationSet trans =
                     , kirundi = Just "Kubandanya wonsa umwana canke ukoreshe ukuboka ukuremwo amata"
                     , somali = Nothing
                     }
+
+        EarlierVisitAdd ->
+            { english = "Add an earlier visit"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitError error ->
+            case error of
+                Pages.WellChild.Activity.Types.EarlierVisitDateBeforeBirth ->
+                    { english = "The date of the visit is before the child was born."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitDateMissing ->
+                    { english = "Enter the date of the visit."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitDateNotBeforeToday ->
+                    { english = "The visit must have been before today."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitDateTaken ->
+                    { english = "Another earlier visit already has this date."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitNoValues ->
+                    { english = "Enter at least one measurement."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitOutOfRange _ ->
+                    { english = "One of the measurements is out of range."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+        EarlierVisits ->
+            { english = "Earlier visits (outside E-Heza)"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
 
         EarlyChildhoodDevelopment ->
             { english = "Early Childhood Development"

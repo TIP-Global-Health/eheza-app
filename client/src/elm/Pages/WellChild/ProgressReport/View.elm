@@ -18,7 +18,7 @@ import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), 
 import Backend.Entities exposing (..)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (..)
-import Backend.Measurement.Utils exposing (getMeasurementDateMeasuredFunc, getMeasurementValueFunc, headCircumferenceTakenValue, muacIndicationForChild, nutritionAssessmentToComparable)
+import Backend.Measurement.Utils exposing (getMeasurementDateMeasuredFunc, getMeasurementValueFunc, headCircumferenceTakenValue, mergeEarlierVisits, muacIndicationForChild, nutritionAssessmentToComparable)
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Model exposing (NutritionEncounter)
 import Backend.NutritionEncounter.Utils
@@ -77,6 +77,7 @@ import Pages.Report.Model exposing (DiagnosisMode(..), PaneEntryStatus(..), Repo
 import Pages.Report.Utils
     exposing
         ( diagnosisEntryStatusToString
+        , earlierVisitsChartData
         , getAcuteIllnessEncountersForParticipant
         )
 import Pages.Report.View exposing (viewAcuteIllnessDiagnosisEntry, viewEntries)
@@ -1281,14 +1282,22 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                         weightValues =
                             Dict.values weightValuesBySession ++ Dict.values weightValuesByEncounter
 
+                        earlierVisitsData =
+                            List.map (Tuple.second >> Tuple.second) wellChildMeasurements
+                                |> mergeEarlierVisits
+                                |> earlierVisitsChartData birthDate
+
                         heightForAgeData =
                             List.filterMap (chartHeightForAge child) heightValues
+                                ++ earlierVisitsData.heightForAge
 
                         weightForAgeData =
                             List.filterMap (chartWeightForAge child) weightValues
+                                ++ earlierVisitsData.weightForAge
 
                         weightForLengthAndHeightData =
                             List.filterMap (chartWeightForLengthAndHeight heightValues) weightValues
+                                ++ earlierVisitsData.weightForLengthAndHeight
 
                         headCircumferenceValuesByEncounter =
                             valuesIndexedByEncounter .headCircumference wellChildMeasurements
@@ -1328,6 +1337,7 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
 
                         headCircumferenceForAgeData =
                             List.filterMap (chartHeadCircumferenceForAge child) headCircumferenceValues
+                                ++ earlierVisitsData.headCircumferenceForAge
 
                         childAgeInMonths =
                             diffMonths birthDate currentDate
