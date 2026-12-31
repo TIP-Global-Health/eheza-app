@@ -6,6 +6,7 @@ import { drushEnv } from './device';
 import {
   WAIT,
   answerYesNo,
+  backdateEncounter,
   clickSubTaskTab,
   expectMeasurementsOutOfRangeRefused,
   fillMeasurement,
@@ -1315,15 +1316,40 @@ export function queryWellChildVitalsValues(
   return last;
 }
 
+/**
+ * Move the child's Standard Pediatric Visit, and the earlier visits recorded
+ * at it, to `daysAgo` days ago, so that another visit can be started today.
+ */
+export function backdateStandardPediatricVisit(personName: string, daysAgo: number) {
+  backdateEncounter(personName, 'well_child_encounter', daysAgo);
+
+  const { drushCmd, cwd } = drushEnv();
+  const personNid = findPersonNid(personName);
+  const php = `
+    \\$q = new EntityFieldQuery();
+    \\$r = \\$q->entityCondition('entity_type', 'node')
+      ->propertyCondition('type', 'well_child_earlier_visits')
+      ->fieldCondition('field_person', 'target_id', ${personNid})
+      ->execute();
+    foreach (node_load_multiple(array_keys(\\$r['node'])) as \\$node) {
+      \\$node->field_date_measured[LANGUAGE_NONE][0]['value'] = date('Y-m-d 00:00:00', strtotime('-${daysAgo} days'));
+      node_save(\\$node);
+    }
+  `;
+  execSync(`${drushCmd} eval "${php}"`, { cwd, timeout: 30000, encoding: 'utf-8', stdio: 'pipe' });
+}
+
 export interface EarlierVisitsRecord {
   /** The encounter the record points at. */
   encounter: number;
+  /** The day the record was measured, as YYYY-MM-DD. */
+  dateMeasured: string;
   /** The stored visits, in their stored order. */
   values: string[];
 }
 
 /**
- * The child's encounters and `well_child_earlier_visits` records on the
+ * The child's encounters, oldest first, and `well_child_earlier_visits` records on the
  * backend. Retries until exactly one record holds `expectedValues`, or the
  * attempts run out, and returns what was last read.
  */
@@ -1351,6 +1377,7 @@ export function queryEarlierVisits(
       }
       \\$records[] = array(
         'encounter' => \\$encounter ? (int) \\$encounter[0]['target_id'] : 0,
+        'dateMeasured' => substr(\\$node->field_date_measured[LANGUAGE_NONE][0]['value'], 0, 10),
         'values' => \\$values,
       );
     }
@@ -1368,6 +1395,7 @@ export function queryEarlierVisits(
         ->fieldCondition('field_individual_participant', 'target_id', array_keys(\\$pr['node']), 'IN')
         ->execute();
       \\$encounters = empty(\\$er['node']) ? array() : array_keys(\\$er['node']);
+      sort(\\$encounters);
     }
     echo json_encode(array('encounters' => \\$encounters, 'records' => \\$records));
   `;

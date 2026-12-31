@@ -1,12 +1,13 @@
 import { expect, Page, test } from '@playwright/test';
 import { setupDevice } from './helpers/auth';
-import { fillMeasurement, saveSubTask, syncAndWait } from './helpers/common';
+import { fillMeasurement, reloadAndSignIn, saveSubTask, syncAndWait } from './helpers/common';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
 import { readFeatureFlag, setFeatureFlag } from './helpers/features';
 import { closeReport, openReport } from './helpers/progress-report';
 import {
   addEarlierVisit,
+  backdateStandardPediatricVisit,
   completeDangerSigns,
   completeECD,
   completeImmunisation,
@@ -69,6 +70,16 @@ function atAgeInDays(age: number): Date {
   const date = new Date();
   date.setDate(date.getDate() - TEN_WEEKS + age);
   return date;
+}
+
+/** The text the backend stores for a visit. */
+function storedValue(visit: EarlierVisit): string {
+  return [
+    visit.date.toISOString().slice(0, 10),
+    visit.weight ?? '',
+    visit.height ?? '',
+    visit.headCircumference ?? '',
+  ].join('[&]');
 }
 
 async function expectListed(page: Page, visits: EarlierVisit[]) {
@@ -150,18 +161,11 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
 
     await syncAndWait(page);
 
-    const expectedValues = visits.map((visit: EarlierVisit) =>
-      [
-        visit.date.toISOString().slice(0, 10),
-        visit.weight ?? '',
-        visit.height ?? '',
-        visit.headCircumference ?? '',
-      ].join('[&]'),
-    );
+    const expectedValues = visits.map(storedValue);
     const { encounters, records } = queryEarlierVisits(fullName, expectedValues);
     expect(encounters, 'the child should have one encounter').toHaveLength(1);
     expect(records, 'one record should hold all visits, on that encounter').toEqual([
-      { encounter: encounters[0], values: expectedValues },
+      { encounter: encounters[0], dateMeasured: expect.any(String), values: expectedValues },
     ]);
     expect(
       queryWellChildNodes(fullName, ['well_child_height'])['well_child_height'],
@@ -181,6 +185,47 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     } finally {
       await secondContext.close();
     }
+  });
+
+  // Scenario: an earlier visit entered at one Standard Pediatric Visit, and
+  // corrected at another one a week later.
+  // Backend: the same record holds the correction, and it still belongs to the
+  // first encounter and to the day of that encounter.
+  test('an earlier visit is corrected at a later Standard Pediatric Visit, and stays with the first one', async ({
+    page,
+  }) => {
+    const entered = { date: atAgeInDays(14), weight: '3.6', height: '51' };
+    const corrected = { ...entered, weight: '3.8' };
+
+    const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
+    await openNutritionAssessment(page);
+    await addEarlierVisit(page, entered);
+    await expectListed(page, [entered]);
+    await syncAndWait(page);
+    expect(queryEarlierVisits(fullName, [storedValue(entered)]).records).toHaveLength(1);
+
+    backdateStandardPediatricVisit(fullName, 7);
+    const first = queryEarlierVisits(fullName, [storedValue(entered)]);
+    expect(first.encounters).toHaveLength(1);
+    expect(first.records[0].dateMeasured).not.toBe(new Date().toISOString().slice(0, 10));
+    await syncAndWait(page);
+    // Reload so the app reads the backdated encounter.
+    await reloadAndSignIn(page, '1234', HEALTH_CENTER);
+
+    await openStandardPediatricVisit(page, fullName);
+    await openNutritionAssessment(page);
+    await expectListed(page, [entered]);
+    await openListedEarlierVisitForm(page, 0);
+    await fillEarlierVisitValue(page, 'weight', corrected.weight);
+    await pressEarlierVisitButton(page, 'Save');
+    await expectListed(page, [corrected]);
+    await syncAndWait(page);
+
+    const { encounters, records } = queryEarlierVisits(fullName, [storedValue(corrected)]);
+    expect(encounters, 'the child should have a second encounter').toHaveLength(2);
+    expect(records, 'the record should keep its encounter and date').toEqual([
+      { ...first.records[0], values: [storedValue(corrected)] },
+    ]);
   });
 
   // Scenario: a child of ten weeks whose nurse enters no earlier visit.
