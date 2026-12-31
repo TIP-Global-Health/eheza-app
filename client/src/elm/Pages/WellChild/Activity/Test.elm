@@ -2924,9 +2924,9 @@ heightLabelTests =
             \_ ->
                 resolveHeightLabel healthyStart Nothing (monthsOld 23)
                     |> Expect.equal LabelHeight
-        , -- One child, measured at three visits. Each measurement keeps the
-          -- word of the age it was taken at, whatever the child's age now.
-          test "the progress report uses the word for the child's age at each measurement" <|
+        , -- One child, on four dates. The word depends only on the child's age
+          -- on the date given.
+          test "the word follows the child's age on the date given: Length at 6 and 23 months, Height at 24 and 30" <|
             \_ ->
                 [ monthsOld 6, monthsOld 23, monthsOld 24, monthsOld 30 ]
                     |> List.map (labelOn healthyStart)
