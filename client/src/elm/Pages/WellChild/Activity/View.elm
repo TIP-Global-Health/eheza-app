@@ -1064,10 +1064,12 @@ viewEarlierVisits language currentDate heightLabel db assembled =
                     ]
                 ]
     in
-    [ viewCustomLabel language Translate.EarlierVisits "" "label"
-    , showIf (not <| List.isEmpty visits) <|
-        div [ class "earlier-visits-list" ]
-            (viewHeaders :: List.map viewVisit visits)
+    [ div [ class "ui form" ]
+        [ viewCustomLabel language Translate.EarlierVisits "" "label"
+        , showIf (not <| List.isEmpty visits) <|
+            div [ class "earlier-visits-list" ]
+                (viewHeaders :: List.map viewVisit visits)
+        ]
     , viewCustomAction language
         (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
         (saving || bornToday)
