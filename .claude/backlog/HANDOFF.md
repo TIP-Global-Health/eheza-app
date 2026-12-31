@@ -10,6 +10,10 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
+🛠 **Feature in flight since 2026-12-31: HealthyStart pediatric visit** (epics #2810 and #2385; not backlog items). Feature branch `2810-healthy-start-pediatric-visit`; item PRs use it as base. Order: #2813, #2811, #2812, #2386, #2387, #2388. #2389 waits for the feature and for #2237. Every step runs in Opus sub-agents (user). Details in memory `healthy-start-pediatric-visit-feature`.
+
+🔨 **#2814 open** (issue #2813, "Length" under 24 months; base is the feature branch; blind tests on `2813-tests`, 10 of them failed on the seam `26ace593a`, none edited). Review round 1 running 2026-12-31. Open question for the user: the progress report has no per-measurement height label, so that criterion changes nothing there.
+
 ✅ **MERGED 2026-12-30** (batch of 2026-12-29, one tier 3 and four tier 4; user: "Merge #2796, #2797, #2798, #2799 and #2801"), merge commits, CI green: #2796 `21b10049b` (B-445, issue #2792, no QA; contact rows keep counting exactly N visits, B-641 🅿 parked), #2797 `2bc0d7a2b` (B-651, #2793, Approved by QA), #2798 `574f1c035` (B-748, #2794, no QA), #2799 `68a3978a4` (B-747, #2795, no QA), #2801 `1d9528c87` (B-702, #2800, no QA). Fix and `-tests` branches deleted. **Post-deploy:** #2798 and #2801 joined the completion step in release PR #2654. Issues stay open until the release sweep. B-728 and B-730 left out, nobody affected on live. No open backlog PRs.
 
 ✅ **MERGED 2026-12-31** (batch of 2026-12-30, one tier 3 and four tier 4; user: "yes" to merging all four), merge commits, CI green: #2805 `82e30f884` (B-754, issue #2804, no QA), #2806 `759c09119` (B-753, #2803, Approved by QA), #2807 `5f6d0bd6e` (B-469 + B-752, #2802, Approved by QA), #2809 `5b0c55c9d` (B-756, #2808, Approved by QA). Fix and `-tests` branches deleted. No post-deploy steps. Issues stay open until the release sweep. B-751 (at most 20 children on Rwanda, none on vhw) and B-489 (no stuck messages on Rwanda) left out. No open backlog PRs.
