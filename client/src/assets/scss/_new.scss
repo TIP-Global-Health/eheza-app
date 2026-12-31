@@ -167,6 +167,27 @@
   }
 }
 
+// The coloured buttons beside a listed entry, such as a previous dose.
+@mixin update-delete-buttons {
+
+  .update,
+  .delete {
+    border-radius: 3px;
+    color: $color-white;
+    font-size: 17px;
+    padding: 0 20px;
+    text-transform: uppercase;
+  }
+
+  .update {
+    background: $color-primary;
+  }
+
+  .delete {
+    background: $color-velvet;
+  }
+}
+
 @mixin ncda-vaccination {
 
   .ui.form.vaccination .header.icon-label {
@@ -222,22 +243,7 @@
       width: 150px;
     }
 
-    .update,
-    .delete {
-      border-radius: 3px;
-      color: $color-white;
-      font-size: 17px;
-      padding: 0 20px;
-      text-transform: uppercase;
-    }
-
-    .update {
-      background: $color-primary;
-    }
-
-    .delete {
-      background: $color-velvet;
-    }
+    @include update-delete-buttons;
   }
 
   .ui.form.vaccination .update.actions,
@@ -2538,50 +2544,57 @@ div.page-activity.prenatal {
   }
 }
 
-div.page-activity.well-child .ui.task.segment .ui.six.column.grid > .column {
-  padding-left: 0;
-  padding-right: 0;
-}
-
 div.page-activity.well-child .ui.full.segment.earlier-visits {
 
+  // A table, so that a header and the values under it share a column width.
   .earlier-visits-list {
+    display: table;
     margin-bottom: 30px;
+    width: 100%;
 
     .earlier-visit,
     .earlier-visits-headers {
-      align-items: center;
-      display: flex;
-      padding: 10px 0;
+      display: table-row;
+    }
+
+    .cell,
+    .row-actions {
+      display: table-cell;
+      padding: 10px 5px;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .earlier-visit {
+      font-size: 20px;
+      white-space: nowrap;
     }
 
     .earlier-visits-headers {
-      font-size: 16px;
+      font-size: 22px;
       font-weight: 700;
-      line-height: 20px;
-    }
-
-    .cell {
-      flex: 3 1 0;
-      min-width: 0;
-
-      // The date, and the head circumference, whose header is long.
-      &:nth-child(1),
-      &:nth-child(4) {
-        flex-grow: 4;
-      }
+      line-height: 26px;
     }
 
     .row-actions {
-      display: flex;
-      flex: 0 0 205px;
-      gap: 10px;
-    }
-
-    .button {
-      margin: 0;
-      padding-left: 0;
       padding-right: 0;
+      text-align: right;
+
+      @include update-delete-buttons;
+
+      button {
+        border: 0;
+        cursor: pointer;
+        font-family: inherit;
+        font-weight: normal;
+        line-height: 31px;
+        margin-left: 10px;
+
+        &.disabled {
+          cursor: default;
+          opacity: 0.45;
+        }
+      }
     }
   }
 

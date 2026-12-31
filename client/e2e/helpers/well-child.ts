@@ -459,7 +459,7 @@ export function earlierVisitsTask(page: Page) {
   return page.locator('.link-section:has(.icon-activity-task.icon-history)');
 }
 
-/** Open the Earlier Visits task, unless Nutrition Assessment is on it already. */
+/** Open the Earlier Visits task, unless it is open already. */
 export async function openEarlierVisitsTask(page: Page) {
   await clickSubTaskTab(page, 'history');
   await earlierVisitsSection(page).waitFor({ timeout: 5000 });

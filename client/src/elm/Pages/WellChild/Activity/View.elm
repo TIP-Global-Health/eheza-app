@@ -782,13 +782,6 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
         earlierVisitsActive =
             activeTask == Just TaskEarlierVisits
 
-        columns =
-            if List.length tasks > 5 then
-                "six"
-
-            else
-                "five"
-
         viewTask task =
             let
                 iconClass =
@@ -989,7 +982,7 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
                 |> Maybe.withDefault emptyNode
     in
     [ div [ class "ui task segment blue", Html.Attributes.id tasksBarId ]
-        [ div [ class <| "ui " ++ columns ++ " column grid" ] <|
+        [ div [ class "ui five column grid" ] <|
             List.map viewTask tasks
         ]
     , showIf (not earlierVisitsActive) <|
@@ -1036,6 +1029,16 @@ viewEarlierVisits language currentDate heightLabel db assembled =
                 viewValue unit value =
                     unwrap "–" (\number -> String.fromFloat number ++ " " ++ translate language unit) value
                         |> viewCell
+
+                viewButton buttonClass msg label =
+                    button
+                        (if saving then
+                            [ class <| buttonClass ++ " disabled" ]
+
+                         else
+                            [ class <| buttonClass ++ " active", onClick msg ]
+                        )
+                        [ text <| translate language label ]
             in
             div [ class "earlier-visit" ]
                 [ viewCell <| formatDDMMYYYY visit.date
@@ -1043,8 +1046,7 @@ viewEarlierVisits language currentDate heightLabel db assembled =
                 , viewValue Translate.UnitCentimeter <| Maybe.map getHeightValue visit.height
                 , viewValue Translate.UnitCentimeter <| Maybe.map headCircumferenceValueFunc visit.headCircumference
                 , div [ class "row-actions" ]
-                    [ customButton language
-                        (not saving)
+                    [ viewButton "update"
                         (SetEarlierVisitForm <|
                             Just
                                 { emptyEarlierVisitForm
@@ -1056,8 +1058,7 @@ viewEarlierVisits language currentDate heightLabel db assembled =
                                 }
                         )
                         Translate.EarlierVisitEdit
-                    , customButton language
-                        (not saving)
+                    , viewButton "delete"
                         (SetWarningPopupState <| Just <| PopupRemoveEarlierVisit ( recordId, visit.date ))
                         Translate.EarlierVisitRemove
                     ]

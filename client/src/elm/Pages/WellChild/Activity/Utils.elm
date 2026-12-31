@@ -650,7 +650,7 @@ nutritionAssessmentTasksOnDisplay currentDate features assembled =
             resolveMandatoryNutritionAssessmentTasks currentDate assembled
     in
     if expectEarlierVisits currentDate features assembled then
-        TaskEarlierVisits :: measurementTasks
+        measurementTasks ++ [ TaskEarlierVisits ]
 
     else
         measurementTasks

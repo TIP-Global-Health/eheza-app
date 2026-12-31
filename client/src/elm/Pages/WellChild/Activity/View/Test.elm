@@ -178,14 +178,13 @@ nutritionAssessmentOpeningTaskTests =
                 >> Query.count (Expect.equal 0)
     in
     describe "the task Nutrition Assessment opens on"
-        [ test "is Earlier Visits when it is offered, with its list on screen" <|
+        [ test "is Length when Earlier Visits is offered" <|
             \_ ->
                 opened [ FeatureHealthyStart ] bornTenWeeksAgo
                     |> Expect.all
-                        [ expectActiveTask "Earlier Visits"
-                        , Query.find [ class "earlier-visits" ]
-                            >> Query.findAll [ class "earlier-visit" ]
-                            >> Query.count (Expect.equal 1)
+                        [ expectActiveTask "Length"
+                        , expectNoEarlierVisits
+                        , Query.has [ text "Earlier Visits" ]
                         ]
         , test "is Height without healthy_start" <|
             \_ ->
@@ -215,12 +214,14 @@ nutritionAssessmentTasksRowTests =
             Query.findAll [ class "tasks-count" ]
                 >> Query.count (Expect.equal expected)
 
-        expectRow columns tasksCount =
-            Query.find [ id "tasks-bar" ]
+        expectRow labels =
+            Query.find [ id "tasks-bar", classes [ "ui", "task", "segment" ] ]
+                >> Query.find [ classes [ "ui", "five", "column", "grid" ] ]
+                >> Query.findAll [ class "link-section" ]
                 >> Expect.all
-                    [ Query.find [ class "grid" ] >> Query.has [ classes [ columns, "column" ] ]
-                    , Query.findAll [ class "link-section" ] >> Query.count (Expect.equal tasksCount)
-                    ]
+                    (Query.count (Expect.equal (List.length labels))
+                        :: List.indexedMap (\index label -> Query.index index >> Query.has [ exactText label ]) labels
+                    )
     in
     describe "the row of Nutrition Assessment tasks"
         [ test "has no count of completed tasks under it on Earlier Visits" <|
@@ -231,12 +232,12 @@ nutritionAssessmentTasksRowTests =
             \_ ->
                 page bornTenWeeksAgo TaskWeight
                     |> expectTasksCounts 1
-        , test "has five columns for five tasks" <|
+        , test "ends with Earlier Visits, and has the immunisation row's columns" <|
             \_ ->
                 page bornTenWeeksAgo TaskEarlierVisits
-                    |> expectRow "five" 5
-        , test "has six columns for six tasks, from 6 months" <|
+                    |> expectRow [ "Length", "Head Circumference", "Nutrition", "Weight", "Earlier Visits" ]
+        , test "keeps those columns with a sixth task, from 6 months" <|
             \_ ->
                 page (Date.add Date.Months -8 today) TaskEarlierVisits
-                    |> expectRow "six" 6
+                    |> expectRow [ "Length", "Head Circumference", "MUAC", "Nutrition", "Weight", "Earlier Visits" ]
         ]
