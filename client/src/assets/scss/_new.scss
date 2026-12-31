@@ -2571,7 +2571,7 @@ div.page-activity.well-child .ui.full.segment.earlier-visits {
     }
 
     .earlier-visits-headers {
-      font-size: 22px;
+      font-size: 18px;
       font-weight: 700;
       line-height: 26px;
     }
@@ -2581,6 +2581,11 @@ div.page-activity.well-child .ui.full.segment.earlier-visits {
       text-align: right;
 
       @include update-delete-buttons;
+
+      .update,
+      .delete {
+        font-size: 14px;
+      }
 
       button {
         border: 0;
