@@ -1263,4 +1263,12 @@ previousMeasurementFromEarlierVisitsTests =
                     []
                     |> generateNutritionAssessment currentDate ZScore.Model.emptyModel childId Nothing Nothing (Just 10) True
                     |> expectNotMember AssesmentConsecutiveWeightLoss
+        , test "earlier visits are not among the weights that set the RUTF sachets per day" <|
+            \_ ->
+                dbWithWellChildVisits childId
+                    child
+                    [ ( "first", march1, measured march1 4 52 36 ), todayWith [ fullVisit april1 ] ]
+                    []
+                    |> resolveAllWeightMeasurementsForChild childId
+                    |> Expect.equal [ ( march1, 4 ) ]
         ]
