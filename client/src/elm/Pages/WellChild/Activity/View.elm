@@ -83,7 +83,7 @@ import Pages.Utils
         )
 import Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, emptyEarlierVisitForm, medicationTasks)
 import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError, HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
-import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsRecords, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, firstStandardPediatricVisitDate, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, pregnancySummaryFormWithDefault, resolveHeightLabel, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsRecords, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, firstStandardPediatricVisitDate, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, pregnancySummaryFormWithDefault, resolveHeightLabel, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault, wellChildEncountersLoaded)
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import Pages.WellChild.Encounter.Utils exposing (generateAssembledData)
 import RemoteData
@@ -884,12 +884,15 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
                     let
                         firstVisitDate =
                             firstStandardPediatricVisitDate currentDate db assembled
+
+                        encountersLoaded =
+                            wellChildEncountersLoaded db assembled
                     in
                     -- An open form is shown in place of the list.
-                    Maybe.map2 (viewEarlierVisitForm language firstVisitDate heightLabel assembled data.earlierVisitErrors)
+                    Maybe.map2 (viewEarlierVisitForm language firstVisitDate encountersLoaded heightLabel assembled data.earlierVisitErrors)
                         assembled.person.birthDate
                         data.earlierVisitForm
-                        |> Maybe.withDefault (viewEarlierVisits language firstVisitDate heightLabel db assembled)
+                        |> Maybe.withDefault (viewEarlierVisits language firstVisitDate encountersLoaded heightLabel db assembled)
 
                 Just TaskHeadCircumference ->
                     viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
@@ -999,8 +1002,8 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
 
 {-| The visits made outside E-Heza, and the buttons that change them.
 -}
-viewEarlierVisits : Language -> NominalDate -> HeightLabel -> ModelIndexedDb -> AssembledData -> List (Html Msg)
-viewEarlierVisits language firstVisitDate heightLabel db assembled =
+viewEarlierVisits : Language -> NominalDate -> Bool -> HeightLabel -> ModelIndexedDb -> AssembledData -> List (Html Msg)
+viewEarlierVisits language firstVisitDate encountersLoaded heightLabel db assembled =
     let
         -- The next change is made to the saved list, so it waits for the save.
         saving =
@@ -1076,7 +1079,7 @@ viewEarlierVisits language firstVisitDate heightLabel db assembled =
         ]
     , viewCustomAction language
         (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
-        (saving || noDateAllowed)
+        (saving || noDateAllowed || not encountersLoaded)
         Translate.EarlierVisitAdd
     ]
 
@@ -1084,13 +1087,14 @@ viewEarlierVisits language firstVisitDate heightLabel db assembled =
 viewEarlierVisitForm :
     Language
     -> NominalDate
+    -> Bool
     -> HeightLabel
     -> AssembledData
     -> List EarlierVisitError
     -> NominalDate
     -> EarlierVisitForm
     -> List (Html Msg)
-viewEarlierVisitForm language firstVisitDate heightLabel assembled errors birthDate form =
+viewEarlierVisitForm language firstVisitDate encountersLoaded heightLabel assembled errors birthDate form =
     let
         dateTo =
             Date.add Days -1 firstVisitDate
@@ -1144,7 +1148,7 @@ viewEarlierVisitForm language firstVisitDate heightLabel assembled errors birthD
         [ customButton language True (SetEarlierVisitForm Nothing) Translate.Cancel
         , earlierVisitsRecords assembled
             |> SaveEarlierVisit assembled.participant.person { birthDate = birthDate, firstVisitDate = firstVisitDate }
-            |> saveButton language True
+            |> saveButton language encountersLoaded
         ]
     ]
 

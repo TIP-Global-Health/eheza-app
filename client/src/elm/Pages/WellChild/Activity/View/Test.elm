@@ -2,12 +2,14 @@ module Pages.WellChild.Activity.View.Test exposing (all)
 
 import AssocList as Dict
 import Backend.Measurement.Model exposing (EarlierVisit)
+import Backend.Model exposing (ModelIndexedDb)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model
 import Date
 import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
+import Http
 import Pages.WellChild.Activity.Model exposing (Msg(..), NutritionAssessmentData, emptyEarlierVisitForm, emptyModel)
 import Pages.WellChild.Activity.Types exposing (NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.View exposing (view)
@@ -31,6 +33,7 @@ all =
         , earlierVisitsColumnsTests
         , earlierVisitsDatesTests
         , earlierVisitsEditTests
+        , earlierVisitsLoadingTests
         , earlierVisitsOrderTests
         , nutritionAssessmentOpeningTaskTests
         , nutritionAssessmentTasksRowTests
@@ -71,7 +74,19 @@ viewWith :
     -> { config | features : List SiteFeature, birthDate : NominalDate, saveRequest : WebData () }
     -> (NutritionAssessmentData -> NutritionAssessmentData)
     -> Query.Single Pages.WellChild.Activity.Model.Msg
-viewWith encounters { features, birthDate, saveRequest } updateData =
+viewWith =
+    viewWithDb identity
+
+
+{-| `viewWith`, with the stored data changed before it is shown.
+-}
+viewWithDb :
+    (ModelIndexedDb -> ModelIndexedDb)
+    -> List ( String, NominalDate, List EarlierVisit )
+    -> { config | features : List SiteFeature, birthDate : NominalDate, saveRequest : WebData () }
+    -> (NutritionAssessmentData -> NutritionAssessmentData)
+    -> Query.Single Pages.WellChild.Activity.Model.Msg
+viewWithDb updateDb encounters { features, birthDate, saveRequest } updateData =
     let
         db =
             dbWithWellChildVisits (toEntityUuid "child")
@@ -98,7 +113,7 @@ viewWith encounters { features, birthDate, saveRequest } updateData =
         (toEntityUuid "visit")
         False
         WellChildNutritionAssessment
-        { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "visit") { noRequests | saveEarlierVisits = saveRequest } }
+        (updateDb { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "visit") { noRequests | saveEarlierVisits = saveRequest } })
         { emptyModel | nutritionAssessmentData = updateData emptyModel.nutritionAssessmentData }
         |> Query.fromHtml
 
@@ -289,6 +304,48 @@ earlierVisitsEditTests =
             \_ ->
                 expectForm (earlierVisit oneWeek Nothing (Just 50) (Just 35))
                     { emptyEarlierVisitForm | height = Just 50, headCircumference = Just 35 }
+        ]
+
+
+{-| The task while the child's encounters, which give the first visit, are not
+all loaded.
+-}
+earlierVisitsLoadingTests : Test
+earlierVisitsLoadingTests =
+    let
+        task updateDb form =
+            viewWithDb updateDb
+                [ ( "previous", Date.add Date.Weeks -2 today, [] ), ( "visit", today, [] ) ]
+                { features = [ FeatureHealthyStart ], birthDate = bornTenWeeksAgo, saveRequest = NotAsked }
+                (\data -> { data | activeTask = Just TaskEarlierVisits, earlierVisitForm = form })
+                |> Query.find [ class "earlier-visits" ]
+
+        expectButton label state =
+            Query.find [ tag "button", containing [ text label ] ]
+                >> Query.has [ class state ]
+
+        expectButtons state updateDb =
+            Expect.all
+                [ \_ -> task updateDb Nothing |> expectButton "Add an earlier visit" state
+                , \_ -> task updateDb (Just emptyEarlierVisitForm) |> expectButton "Save" state
+                ]
+                ()
+
+        withEncounters data db =
+            { db | wellChildEncountersByParticipant = Dict.map (\_ _ -> data) db.wellChildEncountersByParticipant }
+
+        withParticipants data db =
+            { db | individualParticipantsByPerson = Dict.map (\_ _ -> data) db.individualParticipantsByPerson }
+    in
+    describe "Add and Save of the earlier visits task"
+        [ test "are active when the child's encounters are loaded" <|
+            \_ -> expectButtons "active" identity
+        , test "are disabled while the encounters are loading" <|
+            \_ -> expectButtons "disabled" (withEncounters Loading)
+        , test "are disabled when the encounters failed to load" <|
+            \_ -> expectButtons "disabled" (withEncounters (Failure Http.NetworkError))
+        , test "are disabled while the child's participants are loading" <|
+            \_ -> expectButtons "disabled" (withParticipants Loading)
         ]
 
 
