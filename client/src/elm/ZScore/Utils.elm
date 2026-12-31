@@ -3,8 +3,10 @@ module ZScore.Utils exposing
     , valueForZScore
     , viewZScore
     , zScoreBmiForAge
+    , zScoreForHeightOrLength
     , zScoreHeadCircumferenceForAge
     , zScoreLengthHeightForAge
+    , zScoreMuacForAge
     , zScoreWeightForAge
     , zScoreWeightForHeight
     , zScoreWeightForLength
@@ -19,7 +21,7 @@ import Maybe.Extra exposing (orElseLazy)
 import RemoteData
 import Round
 import Utils.AllDict as AllDict exposing (AllDict)
-import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height, Kilograms(..), Length, MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
+import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
 
 
 selectGender : Gender -> MaleAndFemale a -> a
@@ -83,6 +85,18 @@ zScoreHeadCircumferenceForAge model age gender cm =
     model.headCircumferenceForAge
         |> RemoteData.toMaybe
         |> Maybe.andThen (selectGender gender >> zScoreForDays NoClamp (\(Centimetres x) -> x) age cm)
+
+
+{-| Calculates the ZScore from the provided data.
+
+Returns a `Maybe` in case the age is out of the range of our data.
+
+-}
+zScoreMuacForAge : Model -> Days -> Gender -> Centimetres -> Maybe ZScore
+zScoreMuacForAge model age gender cm =
+    model.muacForAge
+        |> RemoteData.toMaybe
+        |> Maybe.andThen (selectGender gender >> zScoreForDays Clamp (\(Centimetres x) -> x) age cm)
 
 
 zScoreForAge : Clamp -> (value -> Float) -> (Float -> value) -> Days -> Gender -> value -> MaleAndFemale (ByDaysAndMonths value) -> Maybe ZScore
@@ -206,6 +220,18 @@ zScoreWeightForLength model length gender kg =
     model.weightForLength
         |> RemoteData.toMaybe
         |> Maybe.andThen (zScoreForCm length gender kg)
+
+
+{-| Weight for length under 2 years of age, and weight for height from then on.
+The weight is in kg.
+-}
+zScoreForHeightOrLength : Model -> Days -> Centimetres -> Gender -> Float -> Maybe ZScore
+zScoreForHeightOrLength model (Days days) (Centimetres cm) gender weight =
+    if days < 731 then
+        zScoreWeightForLength model (Length cm) gender (Kilograms weight)
+
+    else
+        zScoreWeightForHeight model (Height cm) gender (Kilograms weight)
 
 
 zScoreForCm : key -> Gender -> Kilograms -> MaleAndFemale (AllDict key (ZScoreEntry Kilograms) Int) -> Maybe ZScore

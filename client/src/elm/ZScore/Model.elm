@@ -1,4 +1,4 @@
-module ZScore.Model exposing (BMI(..), BmiForAgeTables, ByDaysAndMonths, Centimetres(..), ChartAgeRange(..), Days(..), HeadCircumferenceForAgeTables, Height(..), Kilograms(..), Length(..), LengthHeightForAgeTables, MaleAndFemale, Model, Months(..), Msg(..), WeightForAgeTables, WeightForHeightTables, WeightForLengthTables, ZScore, ZScoreEntry, emptyModel)
+module ZScore.Model exposing (BMI(..), BmiForAgeTables, ByDaysAndMonths, Centimetres(..), ChartAgeRange(..), Days(..), HeadCircumferenceForAgeTables, Height(..), Kilograms(..), Length(..), LengthHeightForAgeTables, MaleAndFemale, Model, Months(..), Msg(..), MuacForAgeTables, WeightForAgeTables, WeightForHeightTables, WeightForLengthTables, ZScore, ZScoreEntry, emptyModel)
 
 import RemoteData exposing (RemoteData(..), WebData)
 import Utils.AllDict exposing (AllDict)
@@ -20,6 +20,7 @@ type alias Model =
     , weightForHeight : WebData WeightForHeightTables
     , weightForLength : WebData WeightForLengthTables
     , headCircumferenceForAge : WebData HeadCircumferenceForAgeTables
+    , muacForAge : WebData MuacForAgeTables
     }
 
 
@@ -31,6 +32,7 @@ emptyModel =
     , weightForHeight = NotAsked
     , weightForLength = NotAsked
     , headCircumferenceForAge = NotAsked
+    , muacForAge = NotAsked
     }
 
 
@@ -41,12 +43,14 @@ type Msg
     = FetchAllTables
     | FetchBmiForAgeTables
     | FetchLengthHeightForAgeTables
+    | FetchMuacForAgeTables
     | FetchWeightForAgeTables
     | FetchWeightForHeightTables
     | FetchWeightForLengthTables
     | FetchHeadCircumferenceForAgeTables
     | HandleBmiForAgeTables (WebData BmiForAgeTables)
     | HandleLengthHeightForAgeTables (WebData LengthHeightForAgeTables)
+    | HandleMuacForAgeTables (WebData MuacForAgeTables)
     | HandleWeightForAgeTables (WebData WeightForAgeTables)
     | HandleWeightForHeightTables (WebData WeightForHeightTables)
     | HandleWeightForLengthTables (WebData WeightForLengthTables)
@@ -148,6 +152,10 @@ type alias WeightForHeightTables =
 
 
 type alias HeadCircumferenceForAgeTables =
+    MaleAndFemale (AllDict Days (ZScoreEntry Centimetres) Int)
+
+
+type alias MuacForAgeTables =
     MaleAndFemale (AllDict Days (ZScoreEntry Centimetres) Int)
 
 

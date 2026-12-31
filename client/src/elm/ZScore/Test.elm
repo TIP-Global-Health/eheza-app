@@ -21,7 +21,8 @@ import ZScore.Fixture.Weianthro
 import ZScore.Fixture.Wfawho2007
 import ZScore.Fixture.Wfhanthro
 import ZScore.Fixture.Wflanthro
-import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
+import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), Msg(..), ZScore, ZScoreEntry, emptyModel)
+import ZScore.Update exposing (update)
 import ZScore.Utils exposing (zScoreBmiForAge, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
 import ZScore.View exposing (PlotConfig, fromFiveYears, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotChildDataPoints, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
 
@@ -63,6 +64,7 @@ testModel =
     , weightForHeight = fetchForHeight ZScore.Fixture.Wfhanthro.json
     , weightForLength = fetchForLength ZScore.Fixture.Wflanthro.json
     , headCircumferenceForAge = NotAsked
+    , muacForAge = NotAsked
     }
 
 
@@ -2691,11 +2693,61 @@ all =
     describe "ZScore"
         [ calculateZScoreTest
         , childPointsTest
+        , fetchAllTablesTest
+        , handleForAgeTablesTest
         , unchangedChartsGridTest
         , weightForAge0To2GridTest
         , xAxisLinesOverFiveTest
         , yAxisLinesTest
         , zeroToTwoChartsTest
+        ]
+
+
+fetchAllTablesTest : Test
+fetchAllTablesTest =
+    let
+        ( fetching, _ ) =
+            update FetchAllTables emptyModel
+    in
+    describe "FetchAllTables"
+        [ test "requests every table" <|
+            \_ ->
+                fetching
+                    |> Expect.equal
+                        { bmiForAge = Loading
+                        , headCircumferenceForAge = Loading
+                        , lengthHeightForAge = Loading
+                        , muacForAge = Loading
+                        , weightForAge = Loading
+                        , weightForHeight = Loading
+                        , weightForLength = Loading
+                        }
+        ]
+
+
+handleForAgeTablesTest : Test
+handleForAgeTablesTest =
+    let
+        table =
+            [ ( Days 274, { l = 1, m = Centimetres 14, s = 0.1 } ) ]
+                |> Utils.AllDict.fromList (\(Days days) -> days)
+
+        loaded =
+            Success { male = table, female = table }
+
+        afterHandling msg =
+            update msg emptyModel
+                |> Tuple.first
+    in
+    describe "A loaded table is stored as its own measurement's table only"
+        [ test "MUAC for age" <|
+            \_ ->
+                afterHandling (HandleMuacForAgeTables loaded)
+                    |> Expect.equal { emptyModel | muacForAge = loaded }
+        , test "head circumference for age" <|
+            \_ ->
+                afterHandling (HandleHeadCircumferenceForAgeTables loaded)
+                    |> Expect.equal { emptyModel | headCircumferenceForAge = loaded }
         ]
 
 

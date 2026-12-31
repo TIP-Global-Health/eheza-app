@@ -40,7 +40,7 @@ import Maybe.Extra
 import Pages.Utils exposing (ifEverySetEmpty)
 import RemoteData exposing (RemoteData(..), WebData)
 import SyncManager.Model exposing (Site)
-import Utils.NominalDate exposing (sortTuplesByDateDesc)
+import Utils.NominalDate exposing (latestBefore, sortTuplesByDateDesc)
 import ZScore.Model exposing (Kilograms(..))
 import ZScore.Utils exposing (diffDays, zScoreWeightForAge)
 
@@ -581,9 +581,7 @@ instead of the latest.)
 -}
 resolveLatestValue : NominalDate -> List ( NominalDate, a ) -> Maybe a
 resolveLatestValue currentDate =
-    List.filter (\( dateMeasured, _ ) -> Date.compare dateMeasured currentDate == LT)
-        >> List.sortWith sortTuplesByDateDesc
-        >> List.head
+    latestBefore currentDate
         >> Maybe.map Tuple.second
 
 

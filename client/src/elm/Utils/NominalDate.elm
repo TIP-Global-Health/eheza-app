@@ -201,6 +201,16 @@ sortTuplesByDateDesc =
     sortByDateDesc Tuple.first
 
 
+{-| The most recent dated value from before the given date. The list may be in
+any order.
+-}
+latestBefore : NominalDate -> List ( NominalDate, a ) -> Maybe ( NominalDate, a )
+latestBefore limitDate =
+    List.filter (\( date, _ ) -> Date.compare date limitDate == LT)
+        >> List.sortWith sortTuplesByDateDesc
+        >> List.head
+
+
 sortEncounterTuples : ( id, { e | startDate : NominalDate } ) -> ( id, { e | startDate : NominalDate } ) -> Order
 sortEncounterTuples =
     sortByDate (Tuple.second >> .startDate)

@@ -52,6 +52,11 @@ headCircumferenceForAgePath =
     "assets/z-score/hcanthro.json"
 
 
+muacForAgePath : String
+muacForAgePath =
+    "assets/z-score/acanthro.json"
+
+
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
@@ -60,6 +65,7 @@ update msg model =
                 |> sequence update
                     [ FetchBmiForAgeTables
                     , FetchLengthHeightForAgeTables
+                    , FetchMuacForAgeTables
                     , FetchWeightForAgeTables
                     , FetchWeightForHeightTables
                     , FetchWeightForLengthTables
@@ -79,6 +85,15 @@ update msg model =
             if isNotAsked model.lengthHeightForAge then
                 ( { model | lengthHeightForAge = Loading }
                 , fetchForAge lengthHeightForAgePaths Centimetres HandleLengthHeightForAgeTables
+                )
+
+            else
+                ( model, Cmd.none )
+
+        FetchMuacForAgeTables ->
+            if isNotAsked model.muacForAge then
+                ( { model | muacForAge = Loading }
+                , fetchForAgeByDays muacForAgePath Centimetres HandleMuacForAgeTables
                 )
 
             else
@@ -127,6 +142,11 @@ update msg model =
 
         HandleLengthHeightForAgeTables data ->
             ( { model | lengthHeightForAge = data }
+            , Cmd.none
+            )
+
+        HandleMuacForAgeTables data ->
+            ( { model | muacForAge = data }
             , Cmd.none
             )
 
