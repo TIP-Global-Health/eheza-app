@@ -2,6 +2,7 @@ module Pages.WellChild.Activity.Test exposing (all)
 
 import App.Model
 import AssocList as Dict
+import Backend.Entities exposing (WellChildEarlierVisitsId)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
 import Backend.Measurement.Model
     exposing
@@ -21,28 +22,33 @@ import Backend.Measurement.Model
         , VaccineDose(..)
         , WeightInGrm(..)
         , WeightInKg(..)
+        , WellChildEarlierVisits
         , WellChildVaccineType(..)
         )
 import Backend.Measurement.Utils exposing (getMeasurementValueFunc, mergeEarlierVisits)
-import Backend.Model exposing (emptyModelIndexedDb)
+import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.NutritionEncounter.Utils exposing (resolvePreviousValuesSetForChild)
+import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonthsReached)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..))
 import Date exposing (Date)
-import EverySet
+import EverySet exposing (EverySet)
 import Expect
 import Html exposing (div)
+import Http
 import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyVaccinationForm, emptyWeightForm)
 import Measurement.Utils exposing (toVaccinationValueWithDefault, vaccinationFormWithDefault)
 import Pages.Report.Utils exposing (earlierVisitsChartData)
 import Pages.Utils exposing (maybeToBoolTask, resolveTasksCompletedFromTotal)
-import Pages.WellChild.Activity.Model exposing (Msg(..), PregnancySummaryForm, WarningPopupType(..), emptyEarlierVisitForm, emptyModel, emptyPregnancySummaryForm)
+import Pages.WellChild.Activity.Model exposing (Model, Msg(..), PregnancySummaryForm, WarningPopupType(..), emptyEarlierVisitForm, emptyModel, emptyPregnancySummaryForm)
 import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..), MedicationTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.Update exposing (update)
 import Pages.WellChild.Activity.Utils
     exposing
-        ( earlierVisitsToSave
+        ( activityCompleted
+        , earlierVisitsAfterRemoval
+        , earlierVisitsToSave
         , expectEarlierVisits
         , expectMedicationByAge
         , expectedECDSignsOnMilestone
@@ -53,7 +59,11 @@ import Pages.WellChild.Activity.Utils
         , headCircumferenceFormAndTasks
         , headCircumferenceFormWithDefault
         , immunisationTasksCompletedFromTotal
+        , mandatoryNutritionAssessmentTasksCompleted
         , nextVisitFormWithDefault
+        , nutritionAssessmentTaskCompleted
+        , nutritionAssessmentTasksCompletedFromTotal
+        , nutritionAssessmentTasksOnDisplay
         , pregnancySummaryFormWithDefault
         , pregnancySummaryMeasurementsOutOfRange
         , refreshNextVisitValue
@@ -67,18 +77,21 @@ import Pages.WellChild.Activity.Utils
         , validateEarlierVisit
         )
 import Pages.WellChild.Activity.View
-import Pages.WellChild.Encounter.Utils
+import Pages.WellChild.Encounter.Model exposing (AssembledData)
+import Pages.WellChild.Encounter.Utils exposing (allowEndingEncounter)
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..), SiteFeature(..))
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (class, classes, text)
+import Test.Html.Selector exposing (class, classes, containing, tag, text)
 import TestFixtures
     exposing
         ( WeightPlace(..)
         , childWeight
         , dbWithChildWeights
+        , dbWithWellChildVisits
         , earlierVisit
         , earlierVisitsRecord
         , emptyNutritionAssessmentVisit
@@ -139,6 +152,11 @@ all =
         , validateEarlierVisitTests
         , earlierVisitsToSaveTests
         , fourEarlierVisitsTests
+        , earlierVisitsTaskInRowTests
+        , earlierVisitsTaskIsOptionalTests
+        , earlierVisitsTaskOnScreenTests
+        , earlierVisitsAfterRemovalTests
+        , correctOrRemoveEarlierVisitTests
         ]
 
 
@@ -3089,6 +3107,38 @@ heightWordingOnScreenTests =
         ]
 
 
+{-| The data of an encounter of the given type, on the given day, with nothing
+measured and no encounters before it.
+-}
+assembledOn : Date -> WellChildEncounterType -> Person -> AssembledData
+assembledOn date encounterType person =
+    { id = toEntityUuid "encounter"
+    , encounter =
+        Backend.WellChildEncounter.Model.emptyWellChildEncounter
+            (toEntityUuid "participant")
+            date
+            encounterType
+            Nothing
+    , participant = testParticipant date WellChildEncounter
+    , person = person
+    , measurements = emptyWellChildMeasurements
+    , previousMeasurementsWithDates = []
+    , vaccinationHistory = Dict.empty
+    , vaccinationProgress = Dict.empty
+    }
+
+
+{-| The page's model with the given Nutrition Assessment task selected.
+-}
+modelWithActiveTask : Maybe NutritionAssessmentTask -> Model
+modelWithActiveTask activeTask =
+    let
+        data =
+            emptyModel.nutritionAssessmentData
+    in
+    { emptyModel | nutritionAssessmentData = { data | activeTask = activeTask } }
+
+
 {-| Earlier visits are offered at a nurse's Standard Pediatric Visit, on a site
 with healthy\_start, for a child under 24 months.
 -}
@@ -3100,22 +3150,6 @@ expectEarlierVisitsTests =
 
         healthyStart =
             EverySet.singleton FeatureHealthyStart
-
-        assembledOn date encounterType person =
-            { id = toEntityUuid "encounter"
-            , encounter =
-                Backend.WellChildEncounter.Model.emptyWellChildEncounter
-                    (toEntityUuid "participant")
-                    date
-                    encounterType
-                    Nothing
-            , participant = testParticipant date WellChildEncounter
-            , person = person
-            , measurements = emptyWellChildMeasurements
-            , previousMeasurementsWithDates = []
-            , vaccinationHistory = Dict.empty
-            , vaccinationProgress = Dict.empty
-            }
 
         offeredOn date features encounterType person =
             assembledOn date encounterType person
@@ -3146,7 +3180,7 @@ expectEarlierVisitsTests =
                     (testChild birthDate)
                     [ childWeight WellChildEncounterWeight "visit" tenWeeksOld 5 ]
                 )
-                emptyModel
+                (modelWithActiveTask (Just TaskEarlierVisits))
                 |> Query.fromHtml
                 |> Query.findAll [ class "earlier-visits" ]
     in
@@ -3202,9 +3236,9 @@ expectEarlierVisitsTests =
                 ]
                     |> List.map (expectEarlierVisits tenWeeksOld healthyStart)
                     |> Expect.equal [ True, True ]
-        , test "the page shows the earlier visits section with healthy_start" <|
+        , test "with their task selected, the page shows the earlier visits section with healthy_start" <|
             \_ -> page healthyStart |> Query.count (Expect.equal 1)
-        , test "the page does not show the earlier visits section without healthy_start" <|
+        , test "with their task selected, the page does not show the earlier visits section without healthy_start" <|
             \_ -> page EverySet.empty |> Query.count (Expect.equal 0)
         ]
 
@@ -3615,3 +3649,780 @@ fourEarlierVisitsTests =
                     |> List.map .weight
                     |> Expect.equal [ Just (WeightInKg 3.1), Just (WeightInKg 3.2), Just (WeightInKg 3.5), Just (WeightInKg 4.6) ]
         ]
+
+
+{-| The tasks in the row of Nutrition Assessment. A child under 6 months has no
+MUAC task, and one of 3 years or more has no Head Circumference task.
+-}
+earlierVisitsTaskInRowTests : Test
+earlierVisitsTaskInRowTests =
+    let
+        today =
+            dateOn 2026 Time.Dec 24
+
+        healthyStart =
+            EverySet.singleton FeatureHealthyStart
+
+        aged unit number =
+            testChild (Date.add unit -number today)
+
+        row features encounterType person =
+            assembledOn today encounterType person
+                |> nutritionAssessmentTasksOnDisplay today features
+
+        withRecord =
+            { emptyWellChildMeasurements
+                | earlierVisits = Just (earlierVisitsRecord "record" today [ earlierVisit (Date.add Date.Weeks -9 today) (Just 3.2) Nothing Nothing ])
+            }
+    in
+    describe "Earlier visits is the first task of Nutrition Assessment"
+        [ test "at 10 weeks, before Length, Head Circumference, Nutrition and Weight" <|
+            \_ ->
+                row healthyStart PediatricCare (aged Date.Weeks 10)
+                    |> Expect.equal [ TaskEarlierVisits, TaskHeight, TaskHeadCircumference, TaskNutrition, TaskWeight ]
+        , test "at 10 months, before Length, Head Circumference, MUAC, Nutrition and Weight" <|
+            \_ ->
+                row healthyStart PediatricCare (aged Date.Months 10)
+                    |> Expect.equal [ TaskEarlierVisits, TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+        , test "for a child born today" <|
+            \_ ->
+                row healthyStart PediatricCare (testChild today)
+                    |> List.head
+                    |> Expect.equal (Just TaskEarlierVisits)
+        , test "when healthy_start is one of several features of the site" <|
+            \_ ->
+                row (EverySet.fromList [ FeatureNCDA, FeatureHealthyStart ]) PediatricCare (aged Date.Weeks 10)
+                    |> List.head
+                    |> Expect.equal (Just TaskEarlierVisits)
+        , test "until the day before the child is 24 months, and not from that day" <|
+            \_ ->
+                let
+                    birthDate =
+                        dateOn 2024 Time.Mar 15
+                in
+                [ dateOn 2026 Time.Mar 14, dateOn 2026 Time.Mar 15 ]
+                    |> List.map
+                        (\date ->
+                            assembledOn date PediatricCare (testChild birthDate)
+                                |> nutritionAssessmentTasksOnDisplay date healthyStart
+                        )
+                    |> Expect.equal
+                        [ [ TaskEarlierVisits, TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+                        , [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+                        ]
+        , test "it stays first once a visit was entered, during the same visit or a later one" <|
+            \_ ->
+                let
+                    assembled =
+                        assembledOn today PediatricCare (aged Date.Weeks 10)
+                in
+                [ { assembled | measurements = withRecord }
+                , { assembled | previousMeasurementsWithDates = [ ( Date.add Date.Weeks -4 today, ( toEntityUuid "previous", withRecord ) ) ] }
+                ]
+                    |> List.map (nutritionAssessmentTasksOnDisplay today healthyStart >> List.head)
+                    |> Expect.equal [ Just TaskEarlierVisits, Just TaskEarlierVisits ]
+        , describe "when it is not offered, the row is what it was"
+            [ test "on a site without healthy_start" <|
+                \_ ->
+                    [ EverySet.empty, EverySet.fromList [ FeatureNCDA, FeatureGroupEducation ] ]
+                        |> List.map (\features -> row features PediatricCare (aged Date.Months 10))
+                        |> Expect.equal
+                            (List.repeat 2 [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ])
+            , test "at a CHW visit" <|
+                \_ ->
+                    row healthyStart PediatricCareChw (aged Date.Weeks 10)
+                        |> Expect.equal [ TaskHeight, TaskHeadCircumference, TaskNutrition, TaskWeight ]
+            , test "at a newborn exam" <|
+                \_ ->
+                    row healthyStart NewbornExam (aged Date.Weeks 1)
+                        |> Expect.equal [ TaskHeadCircumference, TaskNutrition, TaskWeight ]
+            , test "for a child of 3 years" <|
+                \_ ->
+                    row healthyStart PediatricCare (aged Date.Months 36)
+                        |> Expect.equal [ TaskHeight, TaskMuac, TaskNutrition, TaskWeight ]
+            , test "for a child with no birth date" <|
+                \_ ->
+                    row healthyStart PediatricCare { testPerson | birthDate = Nothing }
+                        |> Expect.equal [ TaskHeight, TaskNutrition, TaskWeight ]
+            ]
+        ]
+
+
+{-| A child of 10 months at a Standard Pediatric Visit on a healthy\_start site,
+where all six tasks are in the row.
+-}
+earlierVisitsTaskIsOptionalTests : Test
+earlierVisitsTaskIsOptionalTests =
+    let
+        today =
+            dateOn 2026 Time.Dec 24
+
+        healthyStart =
+            EverySet.singleton FeatureHealthyStart
+
+        otherTasksDone =
+            { emptyWellChildMeasurements
+                | height = wrapMeasurement today (HeightInCm 72)
+                , headCircumference =
+                    wrapMeasurement today
+                        { headCircumference = HeadCircumferenceInCm 45, notes = EverySet.singleton NoMeasurementNotes }
+                , muac = wrapMeasurement today (MuacInCm 14)
+                , nutrition =
+                    wrapMeasurement today
+                        { signs = EverySet.singleton NormalChildNutrition, assesment = EverySet.empty }
+                , weight = wrapMeasurement today (WeightInKg 8.5)
+            }
+
+        record visits =
+            Just (earlierVisitsRecord "record" today visits)
+
+        aVisit =
+            earlierVisit (dateOn 2026 Time.Jun 1) (Just 6) Nothing Nothing
+
+        assembledWith measurements =
+            let
+                assembled =
+                    assembledOn today PediatricCare (testChild (Date.add Date.Months -10 today))
+            in
+            { assembled | measurements = measurements }
+
+        withPrevious measurementsList assembled =
+            { assembled
+                | previousMeasurementsWithDates =
+                    List.indexedMap
+                        (\index measurements ->
+                            ( Date.add Date.Months -(index + 1) today
+                            , ( toEntityUuid ("previous-" ++ String.fromInt index), measurements )
+                            )
+                        )
+                        measurementsList
+            }
+
+        -- None entered, entered at this visit, entered at a previous one, and
+        -- a record left with no visits.
+        anyEarlierVisits measurements =
+            [ assembledWith measurements
+            , assembledWith { measurements | earlierVisits = record [ aVisit ] }
+            , assembledWith measurements |> withPrevious [ { emptyWellChildMeasurements | earlierVisits = record [ aVisit ] } ]
+            , assembledWith { measurements | earlierVisits = record [] }
+            ]
+
+        activityDone assembled =
+            activityCompleted today
+                ZScore.Model.emptyModel
+                SiteRwanda
+                healthyStart
+                False
+                assembled
+                emptyModelIndexedDb
+                WellChildNutritionAssessment
+
+        -- Nutrition Assessment is the only activity that may be pending.
+        canEnd assembled =
+            allowEndingEncounter today
+                (if activityDone assembled then
+                    []
+
+                 else
+                    [ WellChildNutritionAssessment ]
+                )
+                assembled
+
+        oneTaskMissing =
+            [ { otherTasksDone | height = Nothing }
+            , { otherTasksDone | headCircumference = Nothing }
+            , { otherTasksDone | muac = Nothing }
+            , { otherTasksDone | nutrition = Nothing }
+            , { otherTasksDone | weight = Nothing }
+            ]
+
+        taskDone assembled =
+            nutritionAssessmentTaskCompleted today assembled TaskEarlierVisits
+
+        nutritionAssessmentData =
+            emptyModel.nutritionAssessmentData
+
+        count data assembled task =
+            nutritionAssessmentTasksCompletedFromTotal today ZScore.Model.emptyModel SiteRwanda False assembled data task
+    in
+    describe "Nutrition Assessment is complete when its other tasks are, whether or not any earlier visit is entered"
+        [ test "the activity is complete once the other tasks are" <|
+            \_ ->
+                anyEarlierVisits otherTasksDone
+                    |> List.map activityDone
+                    |> Expect.equal [ True, True, True, True ]
+        , test "the mandatory tasks are complete once the other tasks are" <|
+            \_ ->
+                anyEarlierVisits otherTasksDone
+                    |> List.map (mandatoryNutritionAssessmentTasksCompleted today)
+                    |> Expect.equal [ True, True, True, True ]
+        , test "the visit can be ended once the other tasks are complete" <|
+            \_ ->
+                anyEarlierVisits otherTasksDone
+                    |> List.map canEnd
+                    |> Expect.equal [ True, True, True, True ]
+        , test "an earlier visit does not stand in for any of the other tasks" <|
+            \_ ->
+                oneTaskMissing
+                    |> List.concatMap anyEarlierVisits
+                    |> List.map (\assembled -> ( activityDone assembled, mandatoryNutritionAssessmentTasksCompleted today assembled, canEnd assembled ))
+                    |> Expect.equal (List.repeat 20 ( False, False, False ))
+        , test "the task adds nothing to the count of tasks completed, or to the total" <|
+            \_ ->
+                [ nutritionAssessmentData
+                , { nutritionAssessmentData | earlierVisitForm = Just emptyEarlierVisitForm }
+                ]
+                    |> List.concatMap (\data -> List.map (\assembled -> count data assembled TaskEarlierVisits) (anyEarlierVisits otherTasksDone))
+                    |> Expect.equal (List.repeat 8 ( 0, 0 ))
+        , test "the counts of the other tasks do not depend on earlier visits" <|
+            \_ ->
+                let
+                    counts assembled =
+                        List.map (count nutritionAssessmentData assembled)
+                            [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+                in
+                [ emptyWellChildMeasurements, otherTasksDone ]
+                    |> List.map
+                        (\measurements ->
+                            let
+                                expected =
+                                    counts (assembledWith measurements)
+                            in
+                            anyEarlierVisits measurements
+                                |> List.all (counts >> (==) expected)
+                        )
+                    |> Expect.equal [ True, True ]
+        , describe "the task shows as completed when the child has at least one earlier visit"
+            [ test "recorded at this visit" <|
+                \_ ->
+                    assembledWith { emptyWellChildMeasurements | earlierVisits = record [ aVisit ] }
+                        |> taskDone
+                        |> Expect.equal True
+            , test "recorded at the previous visit, or the one before it" <|
+                \_ ->
+                    [ [ { emptyWellChildMeasurements | earlierVisits = record [ aVisit ] }, emptyWellChildMeasurements ]
+                    , [ emptyWellChildMeasurements, { emptyWellChildMeasurements | earlierVisits = record [ aVisit ] } ]
+                    ]
+                        |> List.map (\previous -> withPrevious previous (assembledWith emptyWellChildMeasurements) |> taskDone)
+                        |> Expect.equal [ True, True ]
+            , test "recorded at a previous visit, when the record of this visit has none left" <|
+                \_ ->
+                    assembledWith { emptyWellChildMeasurements | earlierVisits = record [] }
+                        |> withPrevious [ { emptyWellChildMeasurements | earlierVisits = record [ aVisit ] } ]
+                        |> taskDone
+                        |> Expect.equal True
+            , test "it is not completed when the child has none, even with the other tasks done" <|
+                \_ ->
+                    [ emptyWellChildMeasurements, otherTasksDone ]
+                        |> List.map (assembledWith >> withPrevious [ otherTasksDone ] >> taskDone)
+                        |> Expect.equal [ False, False ]
+            , test "it is not completed when every record has no visits left" <|
+                \_ ->
+                    assembledWith { otherTasksDone | earlierVisits = record [] }
+                        |> withPrevious [ { emptyWellChildMeasurements | earlierVisits = record [] } ]
+                        |> taskDone
+                        |> Expect.equal False
+            ]
+        ]
+
+
+{-| The day of the visit the tests below are made at.
+-}
+earlierVisitsPageToday : Date
+earlierVisitsPageToday =
+    dateOn 2026 Time.Dec 24
+
+
+{-| A child of the given age in months, seen today and three weeks ago, with the
+record of earlier visits each of the two holds.
+-}
+dbWithEarlierVisitsRecords :
+    Int
+    ->
+        { previous : Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+        , today : Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+        }
+    -> ModelIndexedDb
+dbWithEarlierVisitsRecords ageMonths records =
+    dbWithWellChildVisits (toEntityUuid "child")
+        (testChild (Date.add Date.Months -ageMonths earlierVisitsPageToday))
+        [ ( "previous", Date.add Date.Weeks -3 earlierVisitsPageToday, { emptyWellChildMeasurements | earlierVisits = records.previous } )
+        , ( "today", earlierVisitsPageToday, { emptyWellChildMeasurements | earlierVisits = records.today } )
+        ]
+        []
+
+
+{-| The Nutrition Assessment page of today's visit.
+-}
+earlierVisitsPage : EverySet SiteFeature -> ModelIndexedDb -> Model -> Query.Single Msg
+earlierVisitsPage features db model =
+    Pages.WellChild.Activity.View.view English
+        earlierVisitsPageToday
+        ZScore.Model.emptyModel
+        SiteRwanda
+        features
+        (toEntityUuid "today")
+        False
+        WellChildNutritionAssessment
+        db
+        model
+        |> Query.fromHtml
+
+
+{-| What the page shows of earlier visits, by the task that is selected. The
+children are under 24 months unless a test says otherwise.
+-}
+earlierVisitsTaskOnScreenTests : Test
+earlierVisitsTaskOnScreenTests =
+    let
+        healthyStart =
+            EverySet.singleton FeatureHealthyStart
+
+        twoVisits =
+            Just <|
+                earlierVisitsRecord "record"
+                    earlierVisitsPageToday
+                    [ earlierVisit (dateOn 2026 Time.Jun 1) (Just 6) (Just 60) (Just 40)
+                    , earlierVisit (dateOn 2026 Time.Jul 1) (Just 6.5) Nothing Nothing
+                    ]
+
+        dbAt ageMonths =
+            dbWithEarlierVisitsRecords ageMonths { previous = Nothing, today = twoVisits }
+
+        withOpenForm model =
+            let
+                data =
+                    model.nutritionAssessmentData
+            in
+            { model | nutritionAssessmentData = { data | earlierVisitForm = Just emptyEarlierVisitForm } }
+
+        page features ageMonths model =
+            earlierVisitsPage features (dbAt ageMonths) model
+
+        section =
+            Query.findAll [ class "earlier-visits" ]
+
+        -- The section with the task selected, for a child of 10 months.
+        list =
+            page healthyStart 10 (modelWithActiveTask (Just TaskEarlierVisits))
+                |> Query.find [ class "earlier-visits" ]
+
+        firstInRow =
+            Query.findAll [ class "link-section" ] >> Query.first
+
+        expectNoEarlierVisits =
+            Expect.all
+                [ section >> Query.count (Expect.equal 0)
+                , Query.hasNot [ text "Add an earlier visit" ]
+                ]
+
+        buttons label =
+            Query.findAll [ tag "button", containing [ text label ] ]
+
+        otherTasks =
+            [ ( "Length", TaskHeight )
+            , ( "Head Circumference", TaskHeadCircumference )
+            , ( "MUAC", TaskMuac )
+            , ( "Nutrition", TaskNutrition )
+            , ( "Weight", TaskWeight )
+            ]
+
+        withSaveRequest request =
+            let
+                db =
+                    dbAt 10
+
+                noRequests =
+                    Backend.WellChildEncounter.Model.emptyModel
+            in
+            earlierVisitsPage healthyStart
+                { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "today") { noRequests | saveEarlierVisits = request } }
+                (modelWithActiveTask (Just TaskEarlierVisits))
+                |> Query.find [ class "earlier-visits" ]
+
+        -- Whether a tap on the first button with this label does anything.
+        respondsToTap label =
+            buttons label
+                >> Query.first
+                >> Event.simulate Event.click
+                >> Event.toResult
+                >> resultIsOk
+
+        resultIsOk result =
+            case result of
+                Ok _ ->
+                    True
+
+                Err _ ->
+                    False
+    in
+    describe "earlier visits on the Nutrition Assessment page"
+        [ test "the first task in the row is Earlier Visits" <|
+            \_ ->
+                page healthyStart 10 (modelWithActiveTask (Just TaskWeight))
+                    |> firstInRow
+                    |> Query.has [ text "Earlier Visits" ]
+        , test "in the row it is completed once the child has an earlier visit" <|
+            \_ ->
+                page healthyStart 10 (modelWithActiveTask (Just TaskWeight))
+                    |> firstInRow
+                    |> Query.has [ text "Earlier Visits", class "completed" ]
+        , test "in the row it is not completed while the child has none" <|
+            \_ ->
+                earlierVisitsPage healthyStart
+                    (dbWithEarlierVisitsRecords 10 { previous = Nothing, today = Nothing })
+                    (modelWithActiveTask (Just TaskWeight))
+                    |> firstInRow
+                    |> Expect.all [ Query.has [ text "Earlier Visits" ], Query.hasNot [ class "completed" ] ]
+        , test "with the task selected, its list is shown" <|
+            \_ ->
+                page healthyStart 10 (modelWithActiveTask (Just TaskEarlierVisits))
+                    |> Expect.all
+                        [ Query.find [ classes [ "link-section", "active" ] ] >> Query.has [ text "Earlier Visits" ]
+                        , section >> Query.count (Expect.equal 1)
+                        , Query.has [ text "Add an earlier visit" ]
+                        ]
+        , test "with the task selected and the form open, the form is shown" <|
+            \_ ->
+                page healthyStart 10 (modelWithActiveTask (Just TaskEarlierVisits) |> withOpenForm)
+                    |> section
+                    |> Expect.all
+                        [ Query.count (Expect.equal 1)
+                        , Query.first >> Query.findAll [ tag "input" ] >> Query.count (Expect.equal 3)
+                        ]
+        , describe "none of the other tasks shows its list or form" <|
+            List.map
+                (\( label, task ) ->
+                    test label <|
+                        \_ ->
+                            [ modelWithActiveTask (Just task), modelWithActiveTask (Just task) |> withOpenForm ]
+                                |> List.map (page healthyStart 10)
+                                |> List.map
+                                    (\shown () ->
+                                        Expect.all
+                                            [ expectNoEarlierVisits
+                                            , Query.find [ classes [ "link-section", "active" ] ] >> Query.has [ text label ]
+                                            ]
+                                            shown
+                                    )
+                                |> (\expectations -> Expect.all expectations ())
+                )
+                otherTasks
+        , describe "when they are not offered, no selected task shows them" <|
+            List.map
+                (\( label, features, ageMonths ) ->
+                    test label <|
+                        \_ ->
+                            Nothing
+                                :: List.map Just (TaskEarlierVisits :: List.map Tuple.second otherTasks)
+                                |> List.concatMap (modelWithActiveTask >> (\model -> [ model, withOpenForm model ]))
+                                |> List.map
+                                    (\model () ->
+                                        page features ageMonths model
+                                            |> Expect.all [ expectNoEarlierVisits, Query.hasNot [ text "Earlier Visits" ] ]
+                                    )
+                                |> (\expectations -> Expect.all expectations ())
+                )
+                [ ( "on a site without healthy_start", EverySet.empty, 10 )
+                , ( "for a child of 24 months", healthyStart, 24 )
+                ]
+        , describe "The list of earlier visits has a header for each column"
+            [ test "Date, Weight, Length and Head Circumference" <|
+                \_ ->
+                    list
+                        |> Query.has [ text "Date", text "Weight", text "Length", text "Head Circumference" ]
+            , test "each once, above the two visits rather than in each" <|
+                \_ ->
+                    [ "Date", "Weight", "Length", "Head Circumference" ]
+                        |> List.map (\header () -> list |> Query.findAll [ text header ] |> Query.count (Expect.equal 1))
+                        |> (\expectations -> Expect.all expectations ())
+            , test "the length column has the word the visit uses under 24 months, not Height" <|
+                \_ -> list |> Expect.all [ Query.has [ text "Length" ], Query.hasNot [ text "Height" ] ]
+            ]
+        , test "each row has an Edit and a Remove button" <|
+            \_ ->
+                list
+                    |> Expect.all
+                        [ buttons "Edit" >> Query.count (Expect.equal 2)
+                        , buttons "Remove" >> Query.count (Expect.equal 2)
+                        ]
+        , describe "Add, Edit and Remove are not available while a save is running"
+            [ test "while it is running" <|
+                \_ ->
+                    List.map (\label -> respondsToTap label (withSaveRequest Loading)) [ "Add an earlier visit", "Edit" ]
+                        |> Expect.equal [ False, False ]
+            , test "Remove, while it is running" <|
+                \_ ->
+                    withSaveRequest Loading
+                        |> Expect.all
+                            [ buttons "Remove" >> Query.count (Expect.equal 2)
+                            , respondsToTap "Remove" >> Expect.equal False
+                            ]
+            , test "they are available before a save and once it is done or has failed" <|
+                \_ ->
+                    [ NotAsked, Success (), Failure Http.NetworkError ]
+                        |> List.map
+                            (\request ->
+                                List.map (\label -> respondsToTap label (withSaveRequest request)) [ "Add an earlier visit", "Edit", "Remove" ]
+                            )
+                        |> Expect.equal (List.repeat 3 [ True, True, True ])
+            ]
+        ]
+
+
+{-| The record an earlier visit is removed from, and what it then holds.
+-}
+earlierVisitsAfterRemovalTests : Test
+earlierVisitsAfterRemovalTests =
+    let
+        november day =
+            dateOn 2026 Time.Nov day
+
+        visitOn day =
+            earlierVisit (november day) (Just (3 + toFloat day / 10)) (Just 50) Nothing
+
+        first =
+            earlierVisitsRecord "first" (dateOn 2026 Time.Dec 1) [ visitOn 2, visitOn 9, visitOn 20 ]
+
+        second =
+            earlierVisitsRecord "second" (dateOn 2026 Time.Dec 10) [ visitOn 5, visitOn 9 ]
+
+        remove ( recordId, _ ) day =
+            earlierVisitsAfterRemoval ( recordId, november day )
+
+        -- The child's records once the result is saved.
+        recordsAfter record day records =
+            case remove record day records of
+                Just ( ( savedId, _ ), visits ) ->
+                    List.map
+                        (\( id, value ) ->
+                            if id == savedId then
+                                ( id, { value | value = visits } )
+
+                            else
+                                ( id, value )
+                        )
+                        records
+
+                Nothing ->
+                    records
+
+        measurementsOf =
+            List.map (\record -> { emptyWellChildMeasurements | earlierVisits = Just record })
+    in
+    describe "removing an earlier visit"
+        [ test "takes it out of its record, leaving the record's other visits as they were" <|
+            \_ ->
+                [ 2, 9, 20 ]
+                    |> List.map (\day -> remove first day [ first ])
+                    |> Expect.equal
+                        [ Just ( first, [ visitOn 9, visitOn 20 ] )
+                        , Just ( first, [ visitOn 2, visitOn 20 ] )
+                        , Just ( first, [ visitOn 2, visitOn 9 ] )
+                        ]
+        , test "from the record that holds it, whatever the order of the records" <|
+            \_ ->
+                [ [ first, second ], [ second, first ] ]
+                    |> List.map (remove second 5)
+                    |> Expect.equal [ Just ( second, [ visitOn 9 ] ), Just ( second, [ visitOn 9 ] ) ]
+        , test "when two records hold a visit on that date, only from the one chosen" <|
+            \_ ->
+                -- Entered on two offline devices.
+                [ remove first 9 [ first, second ], remove second 9 [ first, second ] ]
+                    |> Expect.equal
+                        [ Just ( first, [ visitOn 2, visitOn 20 ] )
+                        , Just ( second, [ visitOn 5 ] )
+                        ]
+        , test "the last visit of a record leaves the record with no visits" <|
+            \_ ->
+                let
+                    only =
+                        earlierVisitsRecord "only" (dateOn 2026 Time.Dec 1) [ visitOn 2 ]
+                in
+                [ [ only ], [ first, only ] ]
+                    |> List.map (remove only 2)
+                    |> Expect.equal [ Just ( only, [] ), Just ( only, [] ) ]
+        , describe "a visit that is no longer there changes nothing"
+            [ test "when its record no longer holds that date" <|
+                \_ -> remove first 3 [ first, second ] |> Expect.equal Nothing
+            , test "when only another record holds that date" <|
+                \_ -> remove first 5 [ first, second ] |> Expect.equal Nothing
+            , test "when its record holds no visits" <|
+                \_ ->
+                    let
+                        empty =
+                            earlierVisitsRecord "empty" (dateOn 2026 Time.Dec 1) []
+                    in
+                    remove empty 5 [ empty, second ] |> Expect.equal Nothing
+            , test "when its record is not among the child's records" <|
+                \_ -> remove first 9 [ second ] |> Expect.equal Nothing
+            , test "when the child has no records" <|
+                \_ -> remove first 9 [] |> Expect.equal Nothing
+            , test "when it was already removed" <|
+                \_ ->
+                    let
+                        afterFirstRemoval =
+                            recordsAfter first 2 [ first ]
+                    in
+                    ( List.map (Tuple.second >> .value) afterFirstRemoval, remove first 2 afterFirstRemoval )
+                        |> Expect.equal ( [ [ visitOn 9, visitOn 20 ] ], Nothing )
+            ]
+        , describe "After removal the visit is gone for every reader"
+            [ test "the visits of all the child's records" <|
+                \_ ->
+                    recordsAfter first 20 [ first, earlierVisitsRecord "other" (dateOn 2026 Time.Dec 10) [ visitOn 5, visitOn 12 ] ]
+                        |> measurementsOf
+                        |> mergeEarlierVisits
+                        |> List.map .date
+                        |> Expect.equal [ november 2, november 5, november 9, november 12 ]
+            , test "the growth charts" <|
+                \_ ->
+                    -- Born on November 1.
+                    recordsAfter first 20 [ first ]
+                        |> measurementsOf
+                        |> mergeEarlierVisits
+                        |> earlierVisitsChartData (november 1)
+                        |> .weightForAge
+                        |> List.map (\( ZScore.Model.Days days, _, _ ) -> days)
+                        |> Expect.equal [ 1, 8 ]
+            , test "the previous measurement, which is then the visit before it, or none after the last removal" <|
+                \_ ->
+                    [ recordsAfter first 20 [ first ]
+                    , recordsAfter first 20 [ first ] |> recordsAfter first 9 |> recordsAfter first 2
+                    ]
+                        |> List.map
+                            (\records ->
+                                dbWithEarlierVisitsRecords 10 { previous = Nothing, today = List.head records }
+                                    |> resolvePreviousValuesSetForChild earlierVisitsPageToday SiteRwanda (toEntityUuid "child")
+                                    |> (\values -> ( values.weight, values.height ))
+                            )
+                        |> Expect.equal [ ( Just 3.9, Just 50 ), ( Nothing, Nothing ) ]
+            ]
+        ]
+
+
+{-| The nurse taps the buttons of the earlier visits task, on the page of
+today's visit. Each tap sends its message through the page's own `update`.
+-}
+correctOrRemoveEarlierVisitTests : Test
+correctOrRemoveEarlierVisitTests =
+    let
+        june =
+            earlierVisit (dateOn 2026 Time.Jun 1) (Just 6) (Just 60) (Just 40)
+
+        july =
+            earlierVisit (dateOn 2026 Time.Jul 1) (Just 6.5) Nothing Nothing
+
+        record =
+            earlierVisitsRecord "record" (Date.add Date.Weeks -3 earlierVisitsPageToday) [ june, july ]
+
+        -- The record was saved at today's visit, or at the previous one.
+        scenarios =
+            [ ( "during the same visit", dbWithEarlierVisitsRecords 10 { previous = Nothing, today = Just record } )
+            , ( "during a later visit", dbWithEarlierVisitsRecords 10 { previous = Just record, today = Nothing } )
+            ]
+
+        send db msg ( model, sent ) =
+            let
+                ( updated, _, appMsgs ) =
+                    update earlierVisitsPageToday SiteRwanda (toEntityUuid "today") db msg model
+            in
+            ( updated, sent ++ appMsgs )
+
+        -- A tap on the button with the given label, inside the given part of
+        -- the page; the first one when there are several.
+        tap db findPart label =
+            Result.andThen
+                (\( model, sent ) ->
+                    earlierVisitsPage (EverySet.singleton FeatureHealthyStart) db model
+                        |> findPart
+                        |> Query.findAll [ tag "button", containing [ text label ] ]
+                        |> Query.first
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map (\msg -> send db msg ( model, sent ))
+                )
+
+        section =
+            Query.find [ class "earlier-visits" ]
+
+        start =
+            Ok ( modelWithActiveTask (Just TaskEarlierVisits), [] )
+
+        saveMsg visits =
+            Backend.WellChildEncounter.Model.SaveEarlierVisits (toEntityUuid "child") (Just record) visits
+                |> Backend.Model.MsgWellChildEncounter (toEntityUuid "today")
+                |> App.Model.MsgIndexedDb
+
+        expectSent expected result =
+            Result.map Tuple.second result
+                |> Expect.equal (Ok expected)
+
+        removalMessage =
+            "The earlier visit of 01/06/2026 will be removed."
+
+        expectOnPage db expectation result =
+            case result of
+                Ok ( model, _ ) ->
+                    earlierVisitsPage (EverySet.singleton FeatureHealthyStart) db model
+                        |> expectation
+
+                Err error ->
+                    Expect.fail error
+    in
+    describe "An earlier visit can be corrected or removed during the same SPV or a later one"
+        (List.map
+            (\( name, db ) ->
+                describe name
+                    [ test "Edit, then Save, saves the corrected visit in its record" <|
+                        \_ ->
+                            start
+                                |> tap db section "Edit"
+                                |> Result.map (send db (UpdateEarlierVisitForm (\form -> { form | weight = Just 6.2 })))
+                                |> tap db section "Save"
+                                |> expectSent [ saveMsg [ { june | weight = Just (WeightInKg 6.2) }, july ] ]
+                    , test "Remove asks first, and saves nothing until the nurse confirms" <|
+                        \_ ->
+                            start
+                                |> tap db section "Remove"
+                                |> Expect.all
+                                    [ expectSent []
+                                    , expectOnPage db (Query.has [ text removalMessage ])
+                                    ]
+                    , test "confirming saves the record without the visit, and closes the question" <|
+                        \_ ->
+                            start
+                                |> tap db section "Remove"
+                                |> tap db identity "Continue"
+                                |> Expect.all
+                                    [ expectSent [ saveMsg [ july ] ]
+                                    , expectOnPage db (Query.hasNot [ text removalMessage ])
+                                    ]
+                    , test "cancelling removes nothing" <|
+                        \_ ->
+                            start
+                                |> tap db section "Remove"
+                                |> tap db identity "Cancel"
+                                |> Expect.all
+                                    [ expectSent []
+                                    , expectOnPage db (Query.hasNot [ text removalMessage ])
+                                    , expectOnPage db (section >> Query.has [ text "01/06/2026" ])
+                                    ]
+                    ]
+            )
+            scenarios
+            ++ [ test "a removal that finds the visit gone saves nothing" <|
+                    \_ ->
+                        let
+                            ( recordId, _ ) =
+                                record
+
+                            db =
+                                dbWithEarlierVisitsRecords 10 { previous = Nothing, today = Just record }
+                        in
+                        ( modelWithActiveTask (Just TaskEarlierVisits), [] )
+                            |> send db (RemoveEarlierVisit (toEntityUuid "child") ( recordId, dateOn 2026 Time.Jun 2 ) [ record ])
+                            |> Tuple.second
+                            |> Expect.equal []
+               ]
+        )
