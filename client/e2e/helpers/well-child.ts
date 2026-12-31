@@ -9,6 +9,7 @@ import {
   clickSubTaskTab,
   expectMeasurementsOutOfRangeRefused,
   fillMeasurement,
+  findPersonNid,
   formInput,
   openActivity as openActivityBase,
   queryMeasurementNodes,
@@ -80,6 +81,8 @@ async function openActivity(page: Page, activityIcon: string) {
 export async function createChildAndStartWellChildEncounter(
   page: Page,
   options?: {
+    /** Age in days, for a child too young to describe in months. */
+    ageDays?: number;
     ageMonths?: number;
     firstName?: string;
     isChw?: boolean;
@@ -125,7 +128,11 @@ export async function createChildAndStartWellChildEncounter(
 
   // Set date of birth.
   const dob = new Date();
-  dob.setMonth(dob.getMonth() - ageMonths);
+  if (options?.ageDays === undefined) {
+    dob.setMonth(dob.getMonth() - ageMonths);
+  } else {
+    dob.setDate(dob.getDate() - options.ageDays);
+  }
   await setDate(page, dob, '.date-input');
 
   // Select gender.
@@ -431,6 +438,142 @@ export async function completeNutritionAssessment(
   await page.waitForTimeout(WAIT.elmRerender);
   // Double-check — the popup may appear after a re-render.
   await dismissPopup(page);
+}
+
+// ---------------------------------------------------------------------------
+// Earlier visits, inside Nutrition Assessment (Healthy Start, nurse only)
+// ---------------------------------------------------------------------------
+
+export interface EarlierVisit {
+  date: Date;
+  weight?: string;
+  height?: string;
+  headCircumference?: string;
+}
+
+const EARLIER_VISIT_FORM = '.ui.form.earlier-visit';
+
+/** The box that lists the earlier visits, and holds their form while open. */
+export function earlierVisitsSection(page: Page) {
+  return page.locator('div.page-activity.well-child .earlier-visits');
+}
+
+/** The listed visits, one row each. */
+export function earlierVisitRows(page: Page) {
+  return earlierVisitsSection(page).locator('.earlier-visits-list .earlier-visit');
+}
+
+/** What the row of a visit shows, cell by cell. */
+export function earlierVisitCells(visit: EarlierVisit): string[] {
+  const [year, month, day] = visit.date.toISOString().slice(0, 10).split('-');
+  const cell = (value: string | undefined, unit: string) => (value ? `${value} ${unit}` : '–');
+  return [
+    `${day}/${month}/${year}`,
+    cell(visit.weight, 'kg'),
+    cell(visit.height, 'cm'),
+    cell(visit.headCircumference, 'cm'),
+  ];
+}
+
+export async function openNutritionAssessment(page: Page) {
+  await openActivity(page, 'nutrition-assessment');
+}
+
+/** Go back from the activity to the encounter it belongs to. */
+export async function leaveActivity(page: Page) {
+  await click(page.locator('div.page-activity.well-child .link-back .icon-back'), page);
+  await page.locator('div.page-encounter.well-child').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(WAIT.elmRerender);
+}
+
+/**
+ * Open the form of a new visit. The button has no action while an earlier
+ * save is running, so wait for it to be active.
+ */
+export async function openNewEarlierVisitForm(page: Page) {
+  const addButton = earlierVisitsSection(page).locator('button.active', {
+    hasText: 'Add an earlier visit',
+  });
+  await addButton.waitFor({ timeout: 10000 });
+  await click(addButton, page);
+  await page.locator(EARLIER_VISIT_FORM).waitFor({ timeout: 5000 });
+}
+
+/** Open the form of the visit listed at `index`, counting from 0. */
+export async function openListedEarlierVisitForm(page: Page, index: number) {
+  const editButton = earlierVisitRows(page).nth(index).locator('button.active', { hasText: 'Edit' });
+  await editButton.waitFor({ timeout: 10000 });
+  await click(editButton, page);
+  await page.locator(EARLIER_VISIT_FORM).waitFor({ timeout: 5000 });
+}
+
+export async function pickEarlierVisitDate(page: Page, date: Date) {
+  await setDate(page, date, `${EARLIER_VISIT_FORM} .form-input.date`);
+}
+
+/**
+ * Fill one value of the form. Scoped to the form, since the inputs of the
+ * tasks have the same classes.
+ */
+export async function fillEarlierVisitValue(
+  page: Page,
+  id: 'weight' | 'height' | 'head-circumference',
+  value: string,
+) {
+  await page
+    .locator(`${EARLIER_VISIT_FORM} .form-input.measurement.${id} input[type="number"]`)
+    .fill(value);
+}
+
+/** Press one of the two buttons under the form. */
+export async function pressEarlierVisitButton(page: Page, label: 'Cancel' | 'Save') {
+  await click(
+    earlierVisitsSection(page).locator('.actions.two button', { hasText: label }),
+    page,
+  );
+}
+
+export async function addEarlierVisit(page: Page, visit: EarlierVisit) {
+  await openNewEarlierVisitForm(page);
+  await pickEarlierVisitDate(page, visit.date);
+  if (visit.weight) await fillEarlierVisitValue(page, 'weight', visit.weight);
+  if (visit.height) await fillEarlierVisitValue(page, 'height', visit.height);
+  if (visit.headCircumference) {
+    await fillEarlierVisitValue(page, 'head-circumference', visit.headCircumference);
+  }
+  await pressEarlierVisitButton(page, 'Save');
+  await page.locator(EARLIER_VISIT_FORM).waitFor({ state: 'hidden', timeout: 5000 });
+}
+
+/**
+ * Go to the open Standard Pediatric Visit of a child registered on another
+ * device: Dashboard → Clinical → Individual Encounter → search → encounter.
+ */
+export async function openStandardPediatricVisit(page: Page, fullName: string) {
+  await click(page.locator('.icon-task-clinical'), page);
+  await page.locator('div.page-clinical').waitFor({ timeout: 10000 });
+  await click(page.locator('button.individual-assessment'), page);
+  await page.locator('div.page-encounter-types').waitFor({ timeout: 10000 });
+  await click(
+    page.locator('button.encounter-type', { hasText: 'Standard Pediatric Visit' }),
+    page,
+  );
+  await page.locator('div.page-participants').waitFor({ timeout: 10000 });
+
+  const searchInput = page.getByPlaceholder('Enter participant name here');
+  await searchInput.waitFor({ timeout: 5000 });
+  await searchInput.fill(fullName);
+  const child = page.locator('.item.participant-view', { hasText: fullName }).first();
+  await child.waitFor({ timeout: 10000 });
+  await click(child.locator('.action-icon.forward'), page);
+
+  await page.locator('div.page-participant.individual.well-child').waitFor({ timeout: 15000 });
+  await click(
+    page.locator('div.ui.primary.button', { hasText: 'Standard Pediatric Visit Encounter' }),
+    page,
+  );
+  await page.locator('div.page-encounter.well-child').waitFor({ timeout: 30000 });
+  await page.waitForTimeout(WAIT.sectionTransition);
 }
 
 // ---------------------------------------------------------------------------
@@ -1168,6 +1311,81 @@ export function queryWellChildVitalsValues(
       console.log(`queryWellChildVitalsValues attempt ${attempt + 1}: error`, err);
       if (attempt < 9) execSync('sleep 5');
     }
+  }
+  return last;
+}
+
+export interface EarlierVisitsRecord {
+  /** The encounter the record points at. */
+  encounter: number;
+  /** The stored visits, in their stored order. */
+  values: string[];
+}
+
+/**
+ * The child's encounters and `well_child_earlier_visits` records on the
+ * backend. Retries until exactly one record holds `expectedValues`, or the
+ * attempts run out, and returns what was last read.
+ */
+export function queryEarlierVisits(
+  personName: string,
+  expectedValues: string[],
+): { encounters: number[]; records: EarlierVisitsRecord[] } {
+  const { drushCmd, cwd } = drushEnv();
+  const personNid = findPersonNid(personName);
+
+  const php = `
+    \\$records = array();
+    \\$q = new EntityFieldQuery();
+    \\$r = \\$q->entityCondition('entity_type', 'node')
+      ->propertyCondition('type', 'well_child_earlier_visits')
+      ->fieldCondition('field_person', 'target_id', ${personNid})
+      ->execute();
+    \\$nids = empty(\\$r['node']) ? array() : array_keys(\\$r['node']);
+    foreach (node_load_multiple(\\$nids) as \\$node) {
+      \\$encounter = field_get_items('node', \\$node, 'field_well_child_encounter');
+      \\$visits = field_get_items('node', \\$node, 'field_earlier_visits');
+      \\$values = array();
+      foreach (\\$visits ? \\$visits : array() as \\$visit) {
+        \\$values[] = \\$visit['value'];
+      }
+      \\$records[] = array(
+        'encounter' => \\$encounter ? (int) \\$encounter[0]['target_id'] : 0,
+        'values' => \\$values,
+      );
+    }
+
+    \\$encounters = array();
+    \\$pq = new EntityFieldQuery();
+    \\$pr = \\$pq->entityCondition('entity_type', 'node')
+      ->propertyCondition('type', 'individual_participant')
+      ->fieldCondition('field_person', 'target_id', ${personNid})
+      ->execute();
+    if (!empty(\\$pr['node'])) {
+      \\$eq = new EntityFieldQuery();
+      \\$er = \\$eq->entityCondition('entity_type', 'node')
+        ->propertyCondition('type', 'well_child_encounter')
+        ->fieldCondition('field_individual_participant', 'target_id', array_keys(\\$pr['node']), 'IN')
+        ->execute();
+      \\$encounters = empty(\\$er['node']) ? array() : array_keys(\\$er['node']);
+    }
+    echo json_encode(array('encounters' => \\$encounters, 'records' => \\$records));
+  `;
+
+  let last: { encounters: number[]; records: EarlierVisitsRecord[] } = { encounters: [], records: [] };
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const output = execSync(`${drushCmd} eval "${php}"`, {
+      cwd, timeout: 30000, encoding: 'utf-8', stdio: 'pipe',
+    }).trim();
+    last = JSON.parse(output);
+    if (
+      last.records.length === 1
+      && JSON.stringify(last.records[0].values) === JSON.stringify(expectedValues)
+    ) {
+      return last;
+    }
+    console.log(`queryEarlierVisits attempt ${attempt + 1}: ${output}`);
+    if (attempt < 9) execSync('sleep 5');
   }
   return last;
 }
