@@ -65,11 +65,11 @@ update msg model =
                 |> sequence update
                     [ FetchBmiForAgeTables
                     , FetchLengthHeightForAgeTables
+                    , FetchMuacForAgeTables
                     , FetchWeightForAgeTables
                     , FetchWeightForHeightTables
                     , FetchWeightForLengthTables
                     , FetchHeadCircumferenceForAgeTables
-                    , FetchMuacForAgeTables
                     ]
 
         FetchBmiForAgeTables ->
@@ -85,6 +85,15 @@ update msg model =
             if isNotAsked model.lengthHeightForAge then
                 ( { model | lengthHeightForAge = Loading }
                 , fetchForAge lengthHeightForAgePaths Centimetres HandleLengthHeightForAgeTables
+                )
+
+            else
+                ( model, Cmd.none )
+
+        FetchMuacForAgeTables ->
+            if isNotAsked model.muacForAge then
+                ( { model | muacForAge = Loading }
+                , fetchForAgeByDays muacForAgePath Centimetres HandleMuacForAgeTables
                 )
 
             else
@@ -126,15 +135,6 @@ update msg model =
             else
                 ( model, Cmd.none )
 
-        FetchMuacForAgeTables ->
-            if isNotAsked model.muacForAge then
-                ( { model | muacForAge = Loading }
-                , fetchForAgeByDays muacForAgePath Centimetres HandleMuacForAgeTables
-                )
-
-            else
-                ( model, Cmd.none )
-
         HandleBmiForAgeTables data ->
             ( { model | bmiForAge = data }
             , Cmd.none
@@ -142,6 +142,11 @@ update msg model =
 
         HandleLengthHeightForAgeTables data ->
             ( { model | lengthHeightForAge = data }
+            , Cmd.none
+            )
+
+        HandleMuacForAgeTables data ->
+            ( { model | muacForAge = data }
             , Cmd.none
             )
 
@@ -162,11 +167,6 @@ update msg model =
 
         HandleHeadCircumferenceForAgeTables data ->
             ( { model | headCircumferenceForAge = data }
-            , Cmd.none
-            )
-
-        HandleMuacForAgeTables data ->
-            ( { model | muacForAge = data }
             , Cmd.none
             )
 

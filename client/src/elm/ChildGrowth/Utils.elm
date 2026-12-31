@@ -4,12 +4,11 @@ import Backend.Measurement.Model exposing (Gender)
 import Backend.Person.Utils exposing (ageInMonthsReached)
 import ChildGrowth.Model exposing (AttainedFlag(..), AttainedGrowth, AttainedMeasurements, AttainedZScores, Child, ExpectedGain, FlagLevel(..), Gain, GrowthMeasure(..), HeadCircumferenceResult(..), IncrementTable(..), ZScoreLabel(..))
 import ChildGrowth.Standards exposing (lengthIncrements, weightIncrements)
-import Date
 import Gizra.NominalDate exposing (NominalDate, diffDays)
 import List.Extra
 import Maybe.Extra
 import Round
-import Utils.NominalDate exposing (sortTuplesByDateDesc)
+import Utils.NominalDate exposing (latestBefore)
 import ZScore.Model exposing (Centimetres(..), Days(..), Kilograms(..), ZScore)
 import ZScore.Utils exposing (zScoreForHeightOrLength, zScoreHeadCircumferenceForAge, zScoreLengthHeightForAge, zScoreMuacForAge, zScoreWeightForAge)
 
@@ -98,7 +97,7 @@ resolveGain measure child ( previousDate, previousValue ) ( date, value ) =
         days =
             diffDays previousDate date
     in
-    if days < 1 || not (isUnderTwoYears child date) then
+    if days < 1 || not (isUnderTwoYears (ageInMonthsReached child.birthDate date)) then
         Nothing
 
     else
@@ -149,9 +148,7 @@ may be in any order, and may include the current measurement and later ones.
 resolveGainSincePrevious : GrowthMeasure -> Child -> List ( NominalDate, Float ) -> ( NominalDate, Float ) -> Maybe Gain
 resolveGainSincePrevious measure child history current =
     history
-        |> List.filter (\( date, _ ) -> Date.compare date (Tuple.first current) == LT)
-        |> List.sortWith sortTuplesByDateDesc
-        |> List.head
+        |> latestBefore (Tuple.first current)
         |> Maybe.andThen (\previous -> resolveGain measure child previous current)
 
 
@@ -258,11 +255,14 @@ MUAC counts from 6 months.
 resolveAttainedGrowth : ZScore.Model.Model -> Child -> NominalDate -> AttainedMeasurements -> AttainedGrowth
 resolveAttainedGrowth zscores child date measurements =
     let
+        ageInMonths =
+            ageInMonthsReached child.birthDate date
+
         assessed =
-            if isUnderTwoYears child date then
+            if isUnderTwoYears ageInMonths then
                 { measurements
                     | muac =
-                        if ageInMonthsReached child.birthDate date < 6 then
+                        if ageInMonths < 6 then
                             Nothing
 
                         else
@@ -280,9 +280,9 @@ resolveAttainedGrowth zscores child date measurements =
         |> classifyAttainedGrowth assessed.muac
 
 
-isUnderTwoYears : Child -> NominalDate -> Bool
-isUnderTwoYears child date =
-    ageInMonthsReached child.birthDate date < 24
+isUnderTwoYears : Int -> Bool
+isUnderTwoYears ageInMonths =
+    ageInMonths < 24
 
 
 {-| The label of a z-score, rounded to two decimals as it is on screen.
