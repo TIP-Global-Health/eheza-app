@@ -10,13 +10,13 @@ import Backend.Session.Model exposing (OfflineSession)
 import Backend.Utils exposing (ncdaEnabled)
 import Date
 import EverySet exposing (EverySet)
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, formatYYYYMMDD)
 import LocalData
 import Maybe.Extra exposing (isJust)
 import RemoteData exposing (RemoteData(..), WebData)
 import Restful.Endpoint exposing (EntityUuid)
 import SyncManager.Model exposing (Site(..), SiteFeature)
-import Utils.NominalDate exposing (sortTuplesByDateDesc)
+import Utils.NominalDate exposing (sortByDate, sortTuplesByDateDesc)
 
 
 {-| Measurements of the encounters of given participants, most recent first.
@@ -679,25 +679,58 @@ circumference, always four parts. For example, `2026-10-18[&]3.2[&][&]` has
 only a weight. Nothing when it can not be read.
 -}
 earlierVisitFromString : String -> Maybe EarlierVisit
-earlierVisitFromString =
-    \_ ->
-        Nothing
+earlierVisitFromString data =
+    let
+        -- Nothing when the part can not be read, Just Nothing when it is empty.
+        readValue wrap part =
+            if String.isEmpty part then
+                Just Nothing
+
+            else
+                String.toFloat part
+                    |> Maybe.map (wrap >> Just)
+    in
+    case String.split earlierVisitSeparator data of
+        [ date, weight, height, headCircumference ] ->
+            Maybe.map4 EarlierVisit
+                (Date.fromIsoString date |> Result.toMaybe)
+                (readValue WeightInKg weight)
+                (readValue HeightInCm height)
+                (readValue HeadCircumferenceInCm headCircumference)
+
+        _ ->
+            Nothing
 
 
 {-| Writes one earlier visit the way `earlierVisitFromString` reads it.
 -}
 earlierVisitToString : EarlierVisit -> String
-earlierVisitToString =
-    \_ ->
-        ""
+earlierVisitToString visit =
+    let
+        writeValue valueFunc =
+            Maybe.map (valueFunc >> String.fromFloat)
+                >> Maybe.withDefault ""
+    in
+    [ formatYYYYMMDD visit.date
+    , writeValue weightValueFunc visit.weight
+    , writeValue getHeightValue visit.height
+    , writeValue headCircumferenceValueFunc visit.headCircumference
+    ]
+        |> String.join earlierVisitSeparator
+
+
+earlierVisitSeparator : String
+earlierVisitSeparator =
+    "[&]"
 
 
 {-| The earlier visits of all the child's records, oldest visit first.
 -}
 mergeEarlierVisits : List WellChildMeasurements -> List EarlierVisit
 mergeEarlierVisits =
-    \_ ->
-        []
+    List.filterMap .earlierVisits
+        >> List.concatMap (Tuple.second >> .value)
+        >> List.sortWith (sortByDate .date)
 
 
 vaccineDoseFromString : String -> Maybe VaccineDose

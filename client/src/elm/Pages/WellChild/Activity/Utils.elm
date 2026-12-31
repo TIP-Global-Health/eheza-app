@@ -26,7 +26,7 @@ import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (..)
 import List.Extra
-import Maybe.Extra exposing (andMap, isJust, or, unwrap)
+import Maybe.Extra exposing (andMap, isJust, isNothing, or, unwrap)
 import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), InvokationModule(..), MedicationAdministrationFormConfig, RangedMeasurement(..), VitalsFormConfig, VitalsFormMode(..))
 import Measurement.Utils exposing (behindOnVaccinationsByHistory, contributingFactorsFormWithDefault, expectVaccineDoseForPerson, generateFutureVaccinationsData, getAllDosesForVaccine, getIntervalForVaccine, getPreviousMeasurements, healthEducationFormWithDefault, heightFormWithDefault, immunisationTaskToVaccineType, initialOpvAdministeredOnVaccinationForm, initialVaccinationDateByBirthDate, isBehindOnVaccinationsByProgress, measurementOutOfRange, medicationAdministrationFormInputsAndTasks, medicationAdministrationFormWithDefault, muacFormWithDefault, nextVaccinationDataForVaccine, nutritionFollowUpFormWithDefault, nutritionFormWithDefault, outOfRange, sendToHCFormWithDefault, vaccinationFormWithDefault, vaccineDoseToComparable, vitalsFormWithDefault, weightFormWithDefault)
 import Measurement.View
@@ -60,12 +60,13 @@ import Pages.Utils
         , viewQuestionLabel
         )
 import Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, ImmunisationData, MedicationData, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WellChildECDForm, WellChildVaccinationForm, medicationTasks)
-import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError, MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
+import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import RemoteData
 import SyncManager.Model exposing (Site(..), SiteFeature)
 import Translate exposing (translate)
 import Translate.Model exposing (Language(..))
+import Utils.NominalDate exposing (sortByDate)
 import ZScore.Model
 import ZScore.Utils exposing (viewZScore)
 
@@ -422,24 +423,25 @@ sites say "Length" for children under 24 months.
 -}
 resolveHeightLabel : EverySet SiteFeature -> Maybe NominalDate -> NominalDate -> HeightLabel
 resolveHeightLabel features birthDate date =
-    let
-        underTwoYears =
-            Maybe.map (\birthDate_ -> ageInMonthsReached birthDate_ date < 24) birthDate
-                |> Maybe.withDefault False
-    in
-    if healthyStartEnabled features && underTwoYears then
+    if healthyStartEnabled features && unwrap False (isUnderTwoYears date) birthDate then
         LabelLength
 
     else
         LabelHeight
 
 
+isUnderTwoYears : NominalDate -> NominalDate -> Bool
+isUnderTwoYears date birthDate =
+    ageInMonthsReached birthDate date < 24
+
+
 {-| Whether to offer the list of visits made before the child came to E-Heza.
 -}
 expectEarlierVisits : NominalDate -> EverySet SiteFeature -> AssembledData -> Bool
-expectEarlierVisits =
-    \_ _ _ ->
-        False
+expectEarlierVisits currentDate features assembled =
+    (assembled.encounter.encounterType == PediatricCare)
+        && healthyStartEnabled features
+        && unwrap False (isUnderTwoYears currentDate) assembled.person.birthDate
 
 
 {-| The earlier visit a form holds, or what is wrong with it. `otherDates` are
@@ -450,9 +452,53 @@ validateEarlierVisit :
     -> { birthDate : NominalDate, currentDate : NominalDate, otherDates : List NominalDate }
     -> EarlierVisitForm
     -> Result (List EarlierVisitError) EarlierVisit
-validateEarlierVisit =
-    \_ _ _ ->
-        Err []
+validateEarlierVisit site { birthDate, currentDate, otherDates } form =
+    let
+        dateErrors =
+            case form.date of
+                Nothing ->
+                    [ EarlierVisitDateMissing ]
+
+                Just date ->
+                    if Date.compare date birthDate == LT then
+                        [ EarlierVisitDateBeforeBirth ]
+
+                    else if Date.compare date currentDate /= LT then
+                        [ EarlierVisitDateNotBeforeToday ]
+
+                    else if List.member date otherDates then
+                        [ EarlierVisitDateTaken ]
+
+                    else
+                        []
+
+        valueErrors =
+            if List.all isNothing [ form.weight, form.height, form.headCircumference ] then
+                [ EarlierVisitNoValues ]
+
+            else
+                case
+                    outOfRange site MeasurementWeight form.weight
+                        ++ outOfRange site MeasurementHeight form.height
+                        ++ outOfRange site MeasurementHeadCircumference form.headCircumference
+                of
+                    [] ->
+                        []
+
+                    measurements ->
+                        [ EarlierVisitOutOfRange measurements ]
+    in
+    case ( form.date, dateErrors ++ valueErrors ) of
+        ( Just date, [] ) ->
+            Ok
+                { date = date
+                , weight = Maybe.map WeightInKg form.weight
+                , height = Maybe.map HeightInCm form.height
+                , headCircumference = Maybe.map HeadCircumferenceInCm form.headCircumference
+                }
+
+        ( _, errors ) ->
+            Err errors
 
 
 {-| The record to save the visit in, and all the visits it then holds. A
@@ -463,9 +509,26 @@ earlierVisitsToSave :
     -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
     -> EarlierVisit
     -> ( Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits ), List EarlierVisit )
-earlierVisitsToSave =
-    \_ _ _ ->
-        ( Nothing, [] )
+earlierVisitsToSave editing records visit =
+    let
+        recordHoldingEdited =
+            Maybe.andThen
+                (\( recordId, editedDate ) ->
+                    List.Extra.find (Tuple.first >> (==) recordId) records
+                        |> Maybe.map (\record -> ( record, List.filter (.date >> (/=) editedDate) (Tuple.second record).value ))
+                )
+                editing
+
+        oldestRecord =
+            List.sortWith (sortByDate (Tuple.second >> .dateMeasured)) records
+                |> List.head
+                |> Maybe.map (\record -> ( record, (Tuple.second record).value ))
+    in
+    or recordHoldingEdited oldestRecord
+        |> unwrap ( Nothing, [ visit ] )
+            (\( record, otherVisits ) ->
+                ( Just record, List.sortWith (sortByDate .date) (visit :: otherVisits) )
+            )
 
 
 expectNutritionAssessmentTask : NominalDate -> AssembledData -> NutritionAssessmentTask -> Bool

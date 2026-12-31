@@ -9,11 +9,12 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
 import Date
 import EverySet
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, diffMonths)
 import Measurement.Utils exposing (bloodSmearResultNotSet, bloodSmearResultSet)
 import Pages.Report.Model exposing (PaneEntryStatus(..), RandomBloodSugarResult(..), TestReport(..))
 import Utils.NominalDate exposing (sortTuplesByDateDesc)
-import ZScore.Model exposing (Centimetres, Days, Kilograms, Length, Months)
+import ZScore.Model exposing (Centimetres(..), Days, Kilograms(..), Length(..), Months(..))
+import ZScore.Utils exposing (diffDays)
 
 
 {-| What the growth charts plot for the earlier visits, given the child's birth
@@ -28,13 +29,42 @@ earlierVisitsChartData :
         , weightForLengthAndHeight : List ( Length, ZScore.Model.Height, Kilograms )
         , headCircumferenceForAge : List ( Days, Centimetres )
         }
-earlierVisitsChartData =
-    \_ _ ->
-        { heightForAge = []
-        , weightForAge = []
-        , weightForLengthAndHeight = []
-        , headCircumferenceForAge = []
-        }
+earlierVisitsChartData birthDate visits =
+    let
+        ageInDays visit =
+            diffDays birthDate visit.date
+
+        ageInMonths visit =
+            diffMonths birthDate visit.date |> Months
+    in
+    { heightForAge =
+        List.filterMap
+            (\visit ->
+                Maybe.map (\(HeightInCm cm) -> ( ageInDays visit, ageInMonths visit, Centimetres cm )) visit.height
+            )
+            visits
+    , weightForAge =
+        List.filterMap
+            (\visit ->
+                Maybe.map (\(WeightInKg kg) -> ( ageInDays visit, ageInMonths visit, Kilograms kg )) visit.weight
+            )
+            visits
+    , weightForLengthAndHeight =
+        List.filterMap
+            (\visit ->
+                Maybe.map2
+                    (\(HeightInCm cm) (WeightInKg kg) -> ( Length cm, ZScore.Model.Height cm, Kilograms kg ))
+                    visit.height
+                    visit.weight
+            )
+            visits
+    , headCircumferenceForAge =
+        List.filterMap
+            (\visit ->
+                Maybe.map (\(HeadCircumferenceInCm cm) -> ( ageInDays visit, Centimetres cm )) visit.headCircumference
+            )
+            visits
+    }
 
 
 hivResultNormal : TestReport -> Bool

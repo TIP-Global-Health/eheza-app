@@ -15,6 +15,7 @@ import Backend.Measurement.Utils
         ( getHeightValue
         , getMeasurementValueFunc
         , headCircumferenceTakenValue
+        , headCircumferenceValueFunc
         , malnutritionSignsForAssessment
         , mergeEarlierVisits
         , muacIndicationForChild
@@ -480,8 +481,20 @@ resolvePreviousMeasurementsSetForChild childId db =
 value recorded in E-Heza on the same date is the one shown.
 -}
 addEarlierVisits : List EarlierVisit -> PreviousMeasurementsSet -> PreviousMeasurementsSet
-addEarlierVisits =
-    \_ measurementsSet -> measurementsSet
+addEarlierVisits visits measurementsSet =
+    let
+        datedValues valueFunc =
+            List.filterMap
+                (\visit -> valueFunc visit |> Maybe.map (Tuple.pair visit.date))
+                visits
+    in
+    { measurementsSet
+        | heights = measurementsSet.heights ++ datedValues (.height >> Maybe.map getHeightValue)
+        , weights = measurementsSet.weights ++ datedValues (.weight >> Maybe.map weightValueFunc)
+        , headCircumferences =
+            measurementsSet.headCircumferences
+                ++ datedValues (.headCircumference >> Maybe.map headCircumferenceValueFunc)
+    }
 
 
 resolveNCDANeverFilled :
