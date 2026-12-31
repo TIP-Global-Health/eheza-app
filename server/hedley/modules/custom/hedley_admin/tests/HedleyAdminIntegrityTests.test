@@ -170,6 +170,7 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
     $this->checkMothersListCountsEachChildOnce();
     $this->checkDeletedLinkAddsNoMeasurementRow();
     $this->checkLedgerShowsOnlyTheChildsOwnMuac();
+    $this->checkLedgerListsEncountersWithoutHeight();
     $this->checkNameSearchCsvMatchesPage();
 
     // 7. Nutrition assessment repair.
@@ -874,6 +875,77 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
   }
 
   /**
+   * A child's ledger lists every group encounter where the child was weighed.
+   *
+   * The child is measured at five group encounters, and has a height at one
+   * only. Another child has a height at all of them. At the last encounter the
+   * child has a height and a MUAC, but no weight.
+   */
+  protected function checkLedgerListsEncountersWithoutHeight() {
+    $label = '[Ledger height]';
+    $clinic = $this->createClinic($this->createHealthCenter());
+    $measured = strtotime('2025-06-15 12:00:00');
+
+    $children = [];
+    foreach (['child', 'other'] as $key) {
+      $mother = $this->createNamedPerson('Mheight' . $this->randomName(8), 'female', '1995-03-10');
+      $children[$key] = $this->createNamedPerson('Cheight' . $this->randomName(8), 'male', '2024-01-15');
+      $this->createRelationship($mother, $children[$key], HEDLEY_PERSON_RELATED_BY_PARENT_OF);
+    }
+
+    // The weight, height and MUAC of the child, then those of the other one.
+    $encounters = [
+      'complete' => [
+        [9.11, 71.12, 13.21],
+        [10.11, 81.12, 14.21],
+      ],
+      'no_height' => [
+        [9.22, NULL, 13.32],
+        [10.22, 82.23, 14.32],
+      ],
+      'deleted_height' => [
+        [9.33, 73.34, 13.43],
+        [10.33, 83.34, 14.43],
+      ],
+      'weight_only' => [
+        [9.44, NULL, NULL],
+        [10.44, 84.45, 14.54],
+      ],
+      'no_weight' => [
+        [NULL, 75.56, 13.65],
+        [10.55, 85.56, 14.65],
+      ],
+    ];
+    foreach ($encounters as $key => $values) {
+      $session = $this->createSession($clinic);
+      foreach (array_values($children) as $index => $child) {
+        list($weight, $height, $muac) = $values[$index];
+        if ($weight) {
+          $this->createWeight('weight', $session, $child, $weight, $measured);
+        }
+        if ($height) {
+          $height_id = $this->createHeight('height', $session, $child, $height, $measured);
+          if ($key == 'deleted_height' && $index == 0) {
+            $this->setDeletedFlag($height_id, TRUE);
+          }
+        }
+        if ($muac) {
+          $this->createMuac('muac', $session, $child, $muac, $measured);
+        }
+      }
+    }
+
+    $columns = ['weight', 'height', 'muac'];
+    $rows = $this->ledgerValues($children['child'], $columns);
+    $this->assertTrue(in_array(['9.11', '71.12', '13.21'], $rows), "$label A group encounter with all measurements is listed with their values.");
+    $this->assertTrue(in_array(['9.22', '', '13.32'], $rows), "$label A group encounter without a height is listed, with the height empty.");
+    $this->assertTrue(in_array(['9.33', '', '13.43'], $rows), "$label A group encounter whose height is marked deleted is listed, with the height empty.");
+    $this->assertTrue(in_array(['9.44', '', ''], $rows), "$label A group encounter with a weight only is listed, with the height and the MUAC empty.");
+    $this->assertEqual(count($rows), 4, "$label Each group encounter with a weight is listed once, and the one without a weight is not.");
+    $this->assertEqual(count($this->ledgerValues($children['other'], $columns)), 5, "$label Every group encounter of the other child is listed once.");
+  }
+
+  /**
    * Reads the weight and MUAC of every row of a child's ledger.
    *
    * @param int $child
@@ -884,10 +956,26 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *   empty string.
    */
   protected function ledgerMuacsByWeight($child) {
+    return $this->ledgerValues($child, ['weight', 'muac']);
+  }
+
+  /**
+   * Reads measurements from every row of a child's ledger.
+   *
+   * @param int $child
+   *   The child's node ID.
+   * @param array $columns
+   *   The measurements to read.
+   *
+   * @return array
+   *   The values of the measurements per row, sorted by the first of them. A
+   *   missing value is an empty string.
+   */
+  protected function ledgerValues($child, array $columns) {
     $this->drupalGet('admin/ledger/' . $child);
 
     $values = [];
-    foreach (['weight', 'muac'] as $column) {
+    foreach ($columns as $column) {
       $cells = $this->xpath('//td[contains(concat(" ", normalize-space(@class), " "), " views-field-field-' . $column . ' ")]');
       foreach ($cells ?: [] as $row => $cell) {
         preg_match('/\d+(\.\d+)?/', strip_tags($cell->asXML()), $match);
@@ -1139,9 +1227,8 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
    *
    * Measurements of child_measured, all dated 2025-06-15 so that the
    * historical child page's default date range shows them. The ledger
-   * groups by group encounter and joins exactly one weight, one height and
-   * one MUAC to each, so each of session_2 .. session_4 has one of the three
-   * deleted and the others live:
+   * lists the group encounters with a live weight. Each of
+   * session_2 .. session_4 has one measurement deleted and the others live:
    *
    *   - session_1: weight 16.21 (no flag row), height 71.43, MUAC 13.71.
    *   - session_2: weight 17.93 DELETED, height 72.57, MUAC 13.84.
@@ -1263,9 +1350,16 @@ class HedleyAdminIntegrityTests extends HedleyWebTestBase {
       '74.81',
     ];
     $fixture['deleted_values'] = ['17.93', '73.69', '14.29'];
-    // Only session_1 has all three measurements live, so only its row is
-    // sure to stay in the ledger.
-    $fixture['ledger_live_values'] = ['16.21', '71.43', '13.71'];
+    // Only session_2 is not in the ledger, since its weight is deleted.
+    $fixture['ledger_live_values'] = [
+      '16.21',
+      '71.43',
+      '13.71',
+      '16.48',
+      '13.96',
+      '16.75',
+      '74.81',
+    ];
 
     // People marked deleted. The cascade deletes their links too; the links
     // meant to stay live are set back.
