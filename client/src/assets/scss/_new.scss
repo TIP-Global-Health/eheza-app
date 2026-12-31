@@ -167,6 +167,27 @@
   }
 }
 
+// The coloured buttons beside a listed entry, such as a previous dose.
+@mixin update-delete-buttons {
+
+  .update,
+  .delete {
+    border-radius: 3px;
+    color: $color-white;
+    font-size: 17px;
+    padding: 0 20px;
+    text-transform: uppercase;
+  }
+
+  .update {
+    background: $color-primary;
+  }
+
+  .delete {
+    background: $color-velvet;
+  }
+}
+
 @mixin ncda-vaccination {
 
   .ui.form.vaccination .header.icon-label {
@@ -222,22 +243,7 @@
       width: 150px;
     }
 
-    .update,
-    .delete {
-      border-radius: 3px;
-      color: $color-white;
-      font-size: 17px;
-      padding: 0 20px;
-      text-transform: uppercase;
-    }
-
-    .update {
-      background: $color-primary;
-    }
-
-    .delete {
-      background: $color-velvet;
-    }
+    @include update-delete-buttons;
   }
 
   .ui.form.vaccination .update.actions,
@@ -2538,6 +2544,72 @@ div.page-activity.prenatal {
   }
 }
 
+div.page-activity.well-child .ui.full.segment.earlier-visits {
+
+  // A table, so that a header and the values under it share a column width.
+  .earlier-visits-list {
+    display: table;
+    margin-bottom: 30px;
+    width: 100%;
+
+    .earlier-visit,
+    .earlier-visits-headers {
+      display: table-row;
+    }
+
+    .cell,
+    .row-actions {
+      display: table-cell;
+      padding: 10px 5px;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .earlier-visit {
+      font-size: 20px;
+      font-weight: 300;
+      white-space: nowrap;
+    }
+
+    .earlier-visits-headers {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 26px;
+    }
+
+    .row-actions {
+      padding-right: 0;
+      text-align: right;
+
+      @include update-delete-buttons;
+
+      .update,
+      .delete {
+        font-size: 14px;
+      }
+
+      button {
+        border: 0;
+        cursor: pointer;
+        font-family: inherit;
+        font-weight: normal;
+        line-height: 31px;
+        margin-left: 10px;
+
+        &.disabled {
+          cursor: default;
+          opacity: 0.45;
+        }
+      }
+    }
+  }
+
+  .error {
+    color: $color-red;
+    margin-bottom: 10px;
+  }
+}
+
 div.page-activity.ncd,
 div.page-activity.well-child,
 div.page-activity.tuberculosis,
@@ -4651,6 +4723,20 @@ div.page-report.family-nutrition {
       margin-bottom: 30px;
       margin-left: -30px;
       margin-right: -30px;
+
+      .growth-legend {
+        margin-left: 57px;
+
+        .hollow-point {
+          background: $color-white;
+          border: 2px solid $color-primary;
+          border-radius: 50%;
+          display: inline-block;
+          height: 12px;
+          margin-right: 10px;
+          width: 12px;
+        }
+      }
     }
 
     .growth-photos {

@@ -1,7 +1,7 @@
-module Pages.WellChild.Activity.Utils exposing (activityCompleted, albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, ecdSigns6To12MonthsMajors, ecdSignsFrom13Weeks, ecdSignsFrom5Weeks, expectActivity, expectImmunisationTask, expectMedicationByAge, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, expectedECDSignsOnMilestone, generateASAPImmunisationDate, generateCompletedECDSigns, generateNextDateForImmunisationVisit, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsAfterCurrentEncounter, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, immunisationTasks, immunisationTasksCompletedFromTotal, mandatoryDangerSignsTasksCompleted, mandatoryNutritionAssessmentTasksCompleted, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentRewrites, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, refreshNextVisitValue, resolveFirstEncounterDateAfterMilestone, resolveHeightLabel, resolveNextDateForECDVisit, resolveNextDateForImmunisationVisit, resolveNextDateForMedicationVisitUnderSixMonths, resolveNutritionAssessmentTasks, resolvePreviousMaybeValue, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, vaccinationFormDynamicContentAndTasks, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+module Pages.WellChild.Activity.Utils exposing (activityCompleted, albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsAfterRemoval, earlierVisitsRecords, earlierVisitsToSave, ecdSigns6To12MonthsMajors, ecdSignsFrom13Weeks, ecdSignsFrom5Weeks, expectActivity, expectEarlierVisits, expectImmunisationTask, expectMedicationByAge, expectMedicationTask, expectNextStepsTask, expectedECDSignsOnMilestone, firstStandardPediatricVisitDate, generateASAPImmunisationDate, generateCompletedECDSigns, generateNextDateForImmunisationVisit, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsAfterCurrentEncounter, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, immunisationTasks, immunisationTasksCompletedFromTotal, mandatoryDangerSignsTasksCompleted, mandatoryNutritionAssessmentTasksCompleted, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentRewrites, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, refreshNextVisitValue, resolveFirstEncounterDateAfterMilestone, resolveHeightLabel, resolveNextDateForECDVisit, resolveNextDateForImmunisationVisit, resolveNextDateForMedicationVisitUnderSixMonths, resolvePreviousMaybeValue, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, vaccinationFormDynamicContentAndTasks, validateEarlierVisit, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault, wellChildEncountersLoaded)
 
 import AssocList as Dict exposing (Dict)
-import Backend.Entities exposing (WellChildFollowUpId, WellChildNutritionId)
+import Backend.Entities exposing (WellChildEarlierVisitsId, WellChildFollowUpId, WellChildNutritionId)
 import Backend.Measurement.Model exposing (..)
 import Backend.Measurement.Utils
     exposing
@@ -15,7 +15,7 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
 import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonthsReached, personAgeInMonthsReached)
-import Backend.Utils exposing (healthyStartEnabled)
+import Backend.Utils exposing (healthyStartEnabled, resolveIndividualParticipantWithDuplicates)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..))
 import Date exposing (Unit(..))
@@ -26,7 +26,7 @@ import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (..)
 import List.Extra
-import Maybe.Extra exposing (andMap, isJust, or, unwrap)
+import Maybe.Extra exposing (andMap, isJust, isNothing, or, unwrap)
 import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), InvokationModule(..), MedicationAdministrationFormConfig, RangedMeasurement(..), VitalsFormConfig, VitalsFormMode(..))
 import Measurement.Utils exposing (behindOnVaccinationsByHistory, contributingFactorsFormWithDefault, expectVaccineDoseForPerson, generateFutureVaccinationsData, getAllDosesForVaccine, getIntervalForVaccine, getPreviousMeasurements, healthEducationFormWithDefault, heightFormWithDefault, immunisationTaskToVaccineType, initialOpvAdministeredOnVaccinationForm, initialVaccinationDateByBirthDate, isBehindOnVaccinationsByProgress, measurementOutOfRange, medicationAdministrationFormInputsAndTasks, medicationAdministrationFormWithDefault, muacFormWithDefault, nextVaccinationDataForVaccine, nutritionFollowUpFormWithDefault, nutritionFormWithDefault, outOfRange, sendToHCFormWithDefault, vaccinationFormWithDefault, vaccineDoseToComparable, vitalsFormWithDefault, weightFormWithDefault)
 import Measurement.View
@@ -59,13 +59,14 @@ import Pages.Utils
         , viewPreviousMeasurement
         , viewQuestionLabel
         )
-import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, ImmunisationData, MedicationData, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WellChildECDForm, WellChildVaccinationForm, medicationTasks)
-import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
+import Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, ImmunisationData, MedicationData, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WellChildECDForm, WellChildVaccinationForm, medicationTasks)
+import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import RemoteData
 import SyncManager.Model exposing (Site(..), SiteFeature)
 import Translate exposing (translate)
 import Translate.Model exposing (Language(..))
+import Utils.NominalDate exposing (sortByDate)
 import ZScore.Model
 import ZScore.Utils exposing (viewZScore)
 
@@ -122,8 +123,7 @@ activityCompleted currentDate zscores site features isChw assembled db activity 
                 || (isJust measurements.symptomsReview && isJust measurements.vitals)
 
         WellChildNutritionAssessment ->
-            resolveNutritionAssessmentTasks assembled
-                |> List.all (nutritionAssessmentTaskCompleted currentDate assembled)
+            mandatoryNutritionAssessmentTasksCompleted currentDate assembled
 
         WellChildECD ->
             (not <| activityExpected WellChildECD) || isJust measurements.ecd
@@ -397,13 +397,17 @@ nutritionAssessmentTaskCompleted currentDate assembled task =
             expectNutritionAssessmentTask currentDate assembled
     in
     case task of
+        TaskEarlierVisits ->
+            earlierVisitsRecords assembled
+                |> List.any (Tuple.second >> .value >> List.isEmpty >> not)
+
+        TaskHeadCircumference ->
+            (not <| taskExpected TaskHeadCircumference) || isJust measurements.headCircumference
+
         TaskHeight ->
             (not <| taskExpected TaskHeight)
                 || isJust measurements.height
                 || EverySet.member SkippedHeight assembled.encounter.skippedForms
-
-        TaskHeadCircumference ->
-            (not <| taskExpected TaskHeadCircumference) || isJust measurements.headCircumference
 
         TaskMuac ->
             (not <| taskExpected TaskMuac) || isJust measurements.muac
@@ -422,16 +426,184 @@ sites say "Length" for children under 24 months.
 -}
 resolveHeightLabel : EverySet SiteFeature -> Maybe NominalDate -> NominalDate -> HeightLabel
 resolveHeightLabel features birthDate date =
-    let
-        underTwoYears =
-            Maybe.map (\birthDate_ -> ageInMonthsReached birthDate_ date < 24) birthDate
-                |> Maybe.withDefault False
-    in
-    if healthyStartEnabled features && underTwoYears then
+    if healthyStartEnabled features && unwrap False (isUnderTwoYears date) birthDate then
         LabelLength
 
     else
         LabelHeight
+
+
+isUnderTwoYears : NominalDate -> NominalDate -> Bool
+isUnderTwoYears date birthDate =
+    ageInMonthsReached birthDate date < 24
+
+
+{-| Whether to offer the list of visits made outside E-Heza.
+-}
+expectEarlierVisits : NominalDate -> EverySet SiteFeature -> AssembledData -> Bool
+expectEarlierVisits currentDate features assembled =
+    (assembled.encounter.encounterType == PediatricCare)
+        && healthyStartEnabled features
+        && unwrap False (isUnderTwoYears currentDate) assembled.person.birthDate
+
+
+{-| The day of the child's first Standard Pediatric Visit, or the given date when
+there is none. Newborn exams and CHW visits do not count.
+-}
+firstStandardPediatricVisitDate : NominalDate -> ModelIndexedDb -> AssembledData -> NominalDate
+firstStandardPediatricVisitDate currentDate db assembled =
+    resolveIndividualParticipantWithDuplicates assembled.encounter.participant db
+        |> List.concatMap (Backend.NutritionEncounter.Utils.getWellChildEncountersForParticipant db)
+        |> List.map Tuple.second
+        |> List.filter (.encounterType >> (==) PediatricCare)
+        |> List.map .startDate
+        |> List.Extra.minimumWith Date.compare
+        |> Maybe.withDefault currentDate
+
+
+{-| Whether all the child's Well Child encounters are loaded. Until they are, the
+first Standard Pediatric Visit is not known.
+-}
+wellChildEncountersLoaded : ModelIndexedDb -> AssembledData -> Bool
+wellChildEncountersLoaded db assembled =
+    let
+        loaded key =
+            Dict.get key >> unwrap False RemoteData.isSuccess
+    in
+    loaded assembled.participant.person db.individualParticipantsByPerson
+        && (resolveIndividualParticipantWithDuplicates assembled.encounter.participant db
+                |> List.all (\participantId -> loaded participantId db.wellChildEncountersByParticipant)
+           )
+
+
+{-| The earlier visit a form holds, or what is wrong with it. `otherDates` are
+the dates of the child's other earlier visits.
+-}
+validateEarlierVisit :
+    Site
+    -> { birthDate : NominalDate, firstVisitDate : NominalDate, otherDates : List NominalDate }
+    -> EarlierVisitForm
+    -> Result (List EarlierVisitError) EarlierVisit
+validateEarlierVisit site { birthDate, firstVisitDate, otherDates } form =
+    let
+        dateErrors =
+            case form.date of
+                Nothing ->
+                    [ EarlierVisitDateMissing ]
+
+                Just date ->
+                    if Date.compare date birthDate == LT then
+                        [ EarlierVisitDateBeforeBirth ]
+
+                    else if Date.compare date firstVisitDate /= LT then
+                        [ EarlierVisitDateNotBeforeFirstVisit ]
+
+                    else if List.member date otherDates then
+                        [ EarlierVisitDateTaken ]
+
+                    else
+                        []
+
+        valueErrors =
+            if List.all isNothing [ form.weight, form.height, form.headCircumference ] then
+                [ EarlierVisitNoValues ]
+
+            else
+                case
+                    outOfRange site MeasurementWeight form.weight
+                        ++ outOfRange site MeasurementHeight form.height
+                        ++ outOfRange site MeasurementHeadCircumference form.headCircumference
+                of
+                    [] ->
+                        []
+
+                    measurements ->
+                        [ EarlierVisitOutOfRange measurements ]
+    in
+    case ( form.date, dateErrors ++ valueErrors ) of
+        ( Just date, [] ) ->
+            Ok
+                { date = date
+                , weight = Maybe.map WeightInKg form.weight
+                , height = Maybe.map HeightInCm form.height
+                , headCircumference = Maybe.map HeadCircumferenceInCm form.headCircumference
+                }
+
+        ( _, errors ) ->
+            Err errors
+
+
+{-| The records of the child's earlier visits, from this visit and those before.
+-}
+earlierVisitsRecords : AssembledData -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+earlierVisitsRecords assembled =
+    assembled.measurements
+        :: getPreviousMeasurements assembled.previousMeasurementsWithDates
+        |> List.filterMap .earlierVisits
+
+
+{-| The dates a visit may not take. Two devices can record the same visit, so
+the date of the corrected entry stays allowed even when another record holds it.
+-}
+otherEarlierVisitsDates :
+    Maybe ( WellChildEarlierVisitsId, NominalDate )
+    -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+    -> List NominalDate
+otherEarlierVisitsDates editing records =
+    List.concatMap (Tuple.second >> .value >> List.map .date) records
+        |> List.filter (\date -> Maybe.map Tuple.second editing /= Just date)
+
+
+{-| The record to save the visit in, and the visits it then holds, one per date.
+The record is the corrected visit's one, or else the oldest.
+-}
+earlierVisitsToSave :
+    Maybe ( WellChildEarlierVisitsId, NominalDate )
+    -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+    -> EarlierVisit
+    -> ( Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits ), List EarlierVisit )
+earlierVisitsToSave editing records visit =
+    let
+        recordHoldingEdited =
+            Maybe.andThen (\edited -> recordWithoutVisit edited records) editing
+
+        oldestRecord =
+            List.sortWith (sortByDate (Tuple.second >> .dateMeasured)) records
+                |> List.head
+                |> Maybe.map (\record -> ( record, (Tuple.second record).value ))
+    in
+    or recordHoldingEdited oldestRecord
+        |> unwrap ( Nothing, [ visit ] )
+            (\( record, otherVisits ) ->
+                ( Just record
+                , List.filter (.date >> (/=) visit.date) otherVisits
+                    |> (::) visit
+                    |> List.sortWith (sortByDate .date)
+                )
+            )
+
+
+{-| The record to save once a visit is removed from it, and the visits it then
+holds. Nothing when the record does not hold the visit.
+-}
+earlierVisitsAfterRemoval :
+    ( WellChildEarlierVisitsId, NominalDate )
+    -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+    -> Maybe ( ( WellChildEarlierVisitsId, WellChildEarlierVisits ), List EarlierVisit )
+earlierVisitsAfterRemoval removed records =
+    recordWithoutVisit removed records
+        |> Maybe.Extra.filter (\( ( _, record ), visits ) -> visits /= record.value)
+
+
+{-| The record with the given id, and its visits except the one on that date.
+-}
+recordWithoutVisit :
+    ( WellChildEarlierVisitsId, NominalDate )
+    -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+    -> Maybe ( ( WellChildEarlierVisitsId, WellChildEarlierVisits ), List EarlierVisit )
+recordWithoutVisit ( recordId, date ) records =
+    List.Extra.find (Tuple.first >> (==) recordId) records
+        |> Maybe.map (\record -> ( record, List.filter (.date >> (/=) date) (Tuple.second record).value ))
 
 
 expectNutritionAssessmentTask : NominalDate -> AssembledData -> NutritionAssessmentTask -> Bool
@@ -490,27 +662,27 @@ resolveMandatoryNutritionAssessmentTasks currentDate assembled =
     List.filter (expectNutritionAssessmentTask currentDate assembled) <|
         case assembled.encounter.encounterType of
             NewbornExam ->
+                -- Height and Muac are not here, because Newborn Exam
+                -- is done for children that are less than 2 months old.
                 [ TaskHeadCircumference, TaskNutrition, TaskWeight ]
 
             _ ->
-                allNutritionAssessmentTasks
+                [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
 
 
-resolveNutritionAssessmentTasks : AssembledData -> List NutritionAssessmentTask
-resolveNutritionAssessmentTasks assembled =
-    case assembled.encounter.encounterType of
-        NewbornExam ->
-            -- Height and Muac are not here, because Newborn Exam
-            -- is done for children that are less than 2 months old.
-            [ TaskHeadCircumference, TaskNutrition, TaskWeight ]
+{-| The tasks shown in Nutrition Assessment, in the order of their row.
+-}
+nutritionAssessmentTasksOnDisplay : NominalDate -> EverySet SiteFeature -> AssembledData -> List NutritionAssessmentTask
+nutritionAssessmentTasksOnDisplay currentDate features assembled =
+    let
+        measurementTasks =
+            resolveMandatoryNutritionAssessmentTasks currentDate assembled
+    in
+    if expectEarlierVisits currentDate features assembled then
+        measurementTasks ++ [ TaskEarlierVisits ]
 
-        _ ->
-            allNutritionAssessmentTasks
-
-
-allNutritionAssessmentTasks : List NutritionAssessmentTask
-allNutritionAssessmentTasks =
-    [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+    else
+        measurementTasks
 
 
 nutritionAssessmentTasksCompletedFromTotal :
@@ -529,6 +701,16 @@ nutritionAssessmentTasksCompletedFromTotal currentDate zscores site isChw assemb
 
         ( _, tasks ) =
             case task of
+                TaskEarlierVisits ->
+                    ( [], [] )
+
+                TaskHeadCircumference ->
+                    getMeasurementValueFunc measurements.headCircumference
+                        |> headCircumferenceFormWithDefault data.headCircumferenceForm
+                        |> headCircumferenceFormAndTasks English
+                            Nothing
+                            Nothing
+
                 TaskHeight ->
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
@@ -542,13 +724,6 @@ nutritionAssessmentTasksCompletedFromTotal currentDate zscores site isChw assemb
                             Nothing
                             SetHeight
                             SetHeightNotTaken
-
-                TaskHeadCircumference ->
-                    getMeasurementValueFunc measurements.headCircumference
-                        |> headCircumferenceFormWithDefault data.headCircumferenceForm
-                        |> headCircumferenceFormAndTasks English
-                            Nothing
-                            Nothing
 
                 TaskMuac ->
                     getMeasurementValueFunc measurements.muac

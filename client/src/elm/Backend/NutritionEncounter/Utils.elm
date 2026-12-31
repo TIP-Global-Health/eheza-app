@@ -1,4 +1,4 @@
-module Backend.NutritionEncounter.Utils exposing (assessmentRewritesFor, calculateZScoreWeightForAge, generateIndividualChildScoreboardMeasurementsForChild, generateIndividualNutritionMeasurementsForChild, generateIndividualWellChildMeasurementsForChild, generateNutritionAssessment, getAcuteIllnessEncountersForParticipant, getChildScoreboardEncountersForParticipant, getChildScoreboardEncountersForPerson, getHIVEncountersForParticipant, getHomeVisitEncountersForParticipant, getHomeVisitEncountersForPerson, getNCDEncountersForParticipant, getNCDEncountersForPerson, getNewbornExamPregnancySummary, getNutritionEncountersForParticipant, getNutritionEncountersForPerson, getParticipantEncountersByEncounterType, getPrenatalEncountersForParticipant, getTuberculosisEncountersForParticipant, getWellChildEncountersForParticipant, getWellChildEncountersForPerson, nutritionAssessmentForBackend, resolveAllWeightMeasurementsForChild, resolveLatestValue, resolveNCDANeverFilled, resolveNCDANotFilledAfterAgeOfSixMonths, resolvePreviousValuesSetForChild, zScoreWeightForAgeModerate, zScoreWeightForAgeSevere)
+module Backend.NutritionEncounter.Utils exposing (addEarlierVisits, assessmentRewritesFor, calculateZScoreWeightForAge, generateIndividualChildScoreboardMeasurementsForChild, generateIndividualNutritionMeasurementsForChild, generateIndividualWellChildMeasurementsForChild, generateNutritionAssessment, getAcuteIllnessEncountersForParticipant, getChildScoreboardEncountersForParticipant, getChildScoreboardEncountersForPerson, getHIVEncountersForParticipant, getHomeVisitEncountersForParticipant, getHomeVisitEncountersForPerson, getNCDEncountersForParticipant, getNCDEncountersForPerson, getNewbornExamPregnancySummary, getNutritionEncountersForParticipant, getNutritionEncountersForPerson, getParticipantEncountersByEncounterType, getPrenatalEncountersForParticipant, getTuberculosisEncountersForParticipant, getWellChildEncountersForParticipant, getWellChildEncountersForPerson, nutritionAssessmentForBackend, resolveAllWeightMeasurementsForChild, resolveLatestValue, resolveNCDANeverFilled, resolveNCDANotFilledAfterAgeOfSixMonths, resolvePreviousValuesSetForChild, zScoreWeightForAgeModerate, zScoreWeightForAgeSevere)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (AcuteIllnessEncounter)
@@ -15,7 +15,9 @@ import Backend.Measurement.Utils
         ( getHeightValue
         , getMeasurementValueFunc
         , headCircumferenceTakenValue
+        , headCircumferenceValueFunc
         , malnutritionSignsForAssessment
+        , mergeEarlierVisits
         , muacIndicationForChild
         , muacValueForSite
         , muacValueFunc
@@ -468,6 +470,30 @@ resolvePreviousMeasurementsSetForChild childId db =
     , muacs = nutritionMuacs ++ wellChildMuacs ++ groupMuacs
     , weights = nutritionWeights ++ wellChildWeights ++ groupWeights
     , headCircumferences = wellChildHeadCircumferences
+    }
+        |> addEarlierVisits
+            (List.map (Tuple.second >> Tuple.second) individualWellChildMeasurements
+                |> mergeEarlierVisits
+            )
+
+
+{-| Adds the values of the earlier visits after those recorded in E-Heza, so a
+value recorded in E-Heza on the same date is the one shown.
+-}
+addEarlierVisits : List EarlierVisit -> PreviousMeasurementsSet -> PreviousMeasurementsSet
+addEarlierVisits visits measurementsSet =
+    let
+        datedValues valueFunc =
+            List.filterMap
+                (\visit -> valueFunc visit |> Maybe.map (Tuple.pair visit.date))
+                visits
+    in
+    { measurementsSet
+        | heights = measurementsSet.heights ++ datedValues (.height >> Maybe.map getHeightValue)
+        , weights = measurementsSet.weights ++ datedValues (.weight >> Maybe.map weightValueFunc)
+        , headCircumferences =
+            measurementsSet.headCircumferences
+                ++ datedValues (.headCircumference >> Maybe.map headCircumferenceValueFunc)
     }
 
 

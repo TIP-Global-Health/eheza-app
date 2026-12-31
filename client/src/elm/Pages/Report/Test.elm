@@ -23,15 +23,16 @@ import Date
 import Expect exposing (Expectation)
 import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Pages.Report.Model exposing (LabResultsCurrentMode(..), LabResultsMode(..), LabsResultsDisplayConfig, LabsResultsValues)
-import Pages.Report.Utils exposing (generateBloodSmearTestResults, malariaRapidTestValues)
+import Pages.Report.Utils exposing (earlierVisitsChartData, generateBloodSmearTestResults, malariaRapidTestValues)
 import Pages.Report.View exposing (viewLabResultsPane)
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, containing, exactText)
-import TestFixtures exposing (emptyLabsResultsValues, urineGlucoseValue)
+import TestFixtures exposing (earlierVisit, emptyLabsResultsValues, urineGlucoseValue)
 import Time
 import Translate.Model exposing (Language(..))
+import ZScore.Model exposing (Centimetres(..), Days(..), Kilograms(..), Length(..), Months(..))
 
 
 
@@ -711,6 +712,14 @@ detailsPageTest row =
 
 all : Test
 all =
+    describe "Progress report"
+        [ labResultsTests
+        , earlierVisitsChartDataTest
+        ]
+
+
+labResultsTests : Test
+labResultsTests =
     describe "Progress report lab results"
         [ bloodSmearTestResultsTest
         , combinedDipsticksTest
@@ -723,4 +732,78 @@ all =
         , summaryRowTest lipidPanel
         , summaryRowTest longDipstick
         , summaryRowTest shortDipstick
+        ]
+
+
+{-| Where visits made outside E-Heza appear on the growth charts, by the child's
+age at the visit. The order of the points is not checked.
+-}
+earlierVisitsChartDataTest : Test
+earlierVisitsChartDataTest =
+    let
+        birthDate =
+            Date.fromCalendarDate 2026 Time.Oct 15
+
+        aged days =
+            earlierVisit (Date.add Date.Days days birthDate)
+
+        points visits =
+            earlierVisitsChartData birthDate visits
+                |> (\data ->
+                        { heightForAge =
+                            List.map (\( Days days, Months months, Centimetres cm ) -> ( days, months, cm )) data.heightForAge
+                                |> List.sort
+                        , weightForAge =
+                            List.map (\( Days days, Months months, Kilograms kg ) -> ( days, months, kg )) data.weightForAge
+                                |> List.sort
+                        , weightForLengthAndHeight =
+                            List.map (\( Length length, ZScore.Model.Height height, Kilograms kg ) -> ( length, height, kg )) data.weightForLengthAndHeight
+                                |> List.sort
+                        , headCircumferenceForAge =
+                            List.map (\( Days days, Centimetres cm ) -> ( days, cm )) data.headCircumferenceForAge
+                                |> List.sort
+                        }
+                   )
+
+        fourVisits =
+            [ aged 2 (Just 3.1) (Just 49) (Just 34.5)
+            , aged 7 (Just 3.2) (Just 50) (Just 35)
+            , aged 14 (Just 3.5) (Just 51) (Just 35.5)
+            , aged 42 (Just 4.6) (Just 55) (Just 38)
+            ]
+
+        fourVisitsPoints =
+            { heightForAge = [ ( 2, 0, 49 ), ( 7, 0, 50 ), ( 14, 0, 51 ), ( 42, 1, 55 ) ]
+            , weightForAge = [ ( 2, 0, 3.1 ), ( 7, 0, 3.2 ), ( 14, 0, 3.5 ), ( 42, 1, 4.6 ) ]
+            , weightForLengthAndHeight = [ ( 49, 49, 3.1 ), ( 50, 50, 3.2 ), ( 51, 51, 3.5 ), ( 55, 55, 4.6 ) ]
+            , headCircumferenceForAge = [ ( 2, 34.5 ), ( 7, 35 ), ( 14, 35.5 ), ( 42, 38 ) ]
+            }
+
+        noPoints =
+            { heightForAge = [], weightForAge = [], weightForLengthAndHeight = [], headCircumferenceForAge = [] }
+    in
+    describe "Earlier visits on the growth charts"
+        [ test "all four earlier visits appear at the right ages on the growth charts" <|
+            \_ -> points fourVisits |> Expect.equal fourVisitsPoints
+        , test "whatever the order of the visits" <|
+            \_ -> points (List.reverse fourVisits) |> Expect.equal fourVisitsPoints
+        , test "with no earlier visits there are no points" <|
+            \_ -> points [] |> Expect.equal noPoints
+        , test "a visit on the day of birth is at age 0" <|
+            \_ ->
+                points [ aged 0 (Just 3) Nothing Nothing ]
+                    |> Expect.equal { noPoints | weightForAge = [ ( 0, 0, 3 ) ] }
+        , test "a visit at 23 months is at 23 months" <|
+            \_ ->
+                -- 2028-09-15, 701 days after the birth.
+                points [ earlierVisit (Date.add Date.Months 23 birthDate) Nothing (Just 84) Nothing ]
+                    |> Expect.equal { noPoints | heightForAge = [ ( 701, 23, 84 ) ] }
+        , test "a visit with only a head circumference appears only on that chart" <|
+            \_ ->
+                points [ aged 7 Nothing Nothing (Just 35) ]
+                    |> Expect.equal { noPoints | headCircumferenceForAge = [ ( 7, 35 ) ] }
+        , test "a weight and a length from different visits give no weight-for-length point" <|
+            \_ ->
+                points [ aged 7 (Just 3.2) Nothing Nothing, aged 14 Nothing (Just 51) Nothing ]
+                    |> Expect.equal { noPoints | weightForAge = [ ( 7, 0, 3.2 ) ], heightForAge = [ ( 14, 0, 51 ) ] }
         ]

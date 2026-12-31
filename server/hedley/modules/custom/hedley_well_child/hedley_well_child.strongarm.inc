@@ -56,6 +56,13 @@ function hedley_well_child_strongarm() {
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
   $strongarm->api_version = 1;
+  $strongarm->name = 'auto_entitylabel_node_well_child_earlier_visits';
+  $strongarm->value = '1';
+  $export['auto_entitylabel_node_well_child_earlier_visits'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
   $strongarm->name = 'auto_entitylabel_node_well_child_ecd';
   $strongarm->value = '1';
   $export['auto_entitylabel_node_well_child_ecd'] = $strongarm;
@@ -287,6 +294,13 @@ function hedley_well_child_strongarm() {
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
   $strongarm->api_version = 1;
+  $strongarm->name = 'auto_entitylabel_pattern_node_well_child_earlier_visits';
+  $strongarm->value = '[node:content-type] - [node:field-person:title] - [node:field-date-measured:custom:Y-m-d] ';
+  $export['auto_entitylabel_pattern_node_well_child_earlier_visits'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
   $strongarm->name = 'auto_entitylabel_pattern_node_well_child_ecd';
   $strongarm->value = '[node:content-type] - [node:field-person:title] - [node:field-date-measured:custom:Y-m-d] ';
   $export['auto_entitylabel_pattern_node_well_child_ecd'] = $strongarm;
@@ -514,6 +528,13 @@ function hedley_well_child_strongarm() {
   $strongarm->name = 'auto_entitylabel_php_node_well_child_dtp_sa_immunisation';
   $strongarm->value = 0;
   $export['auto_entitylabel_php_node_well_child_dtp_sa_immunisation'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
+  $strongarm->name = 'auto_entitylabel_php_node_well_child_earlier_visits';
+  $strongarm->value = 0;
+  $export['auto_entitylabel_php_node_well_child_earlier_visits'] = $strongarm;
 
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
@@ -805,6 +826,23 @@ function hedley_well_child_strongarm() {
     'view_modes' => array(),
   );
   $export['field_bundle_settings_node__well_child_dtp_sa_immunisation'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
+  $strongarm->name = 'field_bundle_settings_node__well_child_earlier_visits';
+  $strongarm->value = array(
+    'extra_fields' => array(
+      'display' => array(),
+      'form' => array(
+        'title' => array(
+          'weight' => '-5',
+        ),
+      ),
+    ),
+    'view_modes' => array(),
+  );
+  $export['field_bundle_settings_node__well_child_earlier_visits'] = $strongarm;
 
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
@@ -1322,6 +1360,15 @@ function hedley_well_child_strongarm() {
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
   $strongarm->api_version = 1;
+  $strongarm->name = 'menu_options_well_child_earlier_visits';
+  $strongarm->value = array(
+    0 => 'main-menu',
+  );
+  $export['menu_options_well_child_earlier_visits'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
   $strongarm->name = 'menu_options_well_child_ecd';
   $strongarm->value = array(
     0 => 'main-menu',
@@ -1607,6 +1654,13 @@ function hedley_well_child_strongarm() {
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
   $strongarm->api_version = 1;
+  $strongarm->name = 'menu_parent_well_child_earlier_visits';
+  $strongarm->value = 'main-menu:0';
+  $export['menu_parent_well_child_earlier_visits'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
   $strongarm->name = 'menu_parent_well_child_ecd';
   $strongarm->value = 'main-menu:0';
   $export['menu_parent_well_child_ecd'] = $strongarm;
@@ -1852,6 +1906,16 @@ function hedley_well_child_strongarm() {
     1 => 'promote',
   );
   $export['node_options_well_child_dtp_sa_immunisation'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
+  $strongarm->name = 'node_options_well_child_earlier_visits';
+  $strongarm->value = array(
+    0 => 'status',
+    1 => 'promote',
+  );
+  $export['node_options_well_child_earlier_visits'] = $strongarm;
 
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
@@ -2168,6 +2232,13 @@ function hedley_well_child_strongarm() {
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
   $strongarm->api_version = 1;
+  $strongarm->name = 'node_preview_well_child_earlier_visits';
+  $strongarm->value = '1';
+  $export['node_preview_well_child_earlier_visits'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
   $strongarm->name = 'node_preview_well_child_ecd';
   $strongarm->value = '1';
   $export['node_preview_well_child_ecd'] = $strongarm;
@@ -2395,6 +2466,13 @@ function hedley_well_child_strongarm() {
   $strongarm->name = 'node_submitted_well_child_dtp_sa_immunisation';
   $strongarm->value = 1;
   $export['node_submitted_well_child_dtp_sa_immunisation'] = $strongarm;
+
+  $strongarm = new stdClass();
+  $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */
+  $strongarm->api_version = 1;
+  $strongarm->name = 'node_submitted_well_child_earlier_visits';
+  $strongarm->value = 1;
+  $export['node_submitted_well_child_earlier_visits'] = $strongarm;
 
   $strongarm = new stdClass();
   $strongarm->disabled = FALSE; /* Edit this to true to make a default strongarm disabled initially */

@@ -855,6 +855,9 @@ viewAuthorityEntity backendAuthorityEntity =
             BackendAuthorityWellChildDTPStandaloneImmunisation identifier ->
                 viewMeasurement identifier "Well Child DTP standalone Immunisation"
 
+            BackendAuthorityWellChildEarlierVisits identifier ->
+                viewMeasurement identifier "Well Child Earlier Visits"
+
             BackendAuthorityWellChildECD identifier ->
                 viewMeasurement identifier "Well Child ECD"
 

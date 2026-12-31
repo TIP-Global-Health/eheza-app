@@ -24,7 +24,8 @@ import Measurement.Utils exposing (contributingFactorsFormWithDefault, heightFor
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (insertIntoSet, saveMeasurementMsgs, setMuacValueForSite, setMultiSelectInputValue)
 import Pages.WellChild.Activity.Model exposing (Model, Msg(..), WarningPopupType(..))
-import Pages.WellChild.Activity.Utils exposing (getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType)
+import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..))
+import Pages.WellChild.Activity.Utils exposing (earlierVisitsAfterRemoval, earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -780,6 +781,107 @@ update currentDate site id db msg model =
             , appMsgs
             )
                 |> sequenceExtra (update currentDate site id db) extraMsgs
+
+        SetEarlierVisitForm form ->
+            let
+                updatedData =
+                    model.nutritionAssessmentData
+                        |> (\data -> { data | earlierVisitForm = form, earlierVisitErrors = [] })
+            in
+            ( { model | nutritionAssessmentData = updatedData }
+            , Cmd.none
+            , []
+            )
+
+        UpdateEarlierVisitForm updateFunc ->
+            let
+                updatedData =
+                    model.nutritionAssessmentData
+                        |> (\data -> { data | earlierVisitForm = Maybe.map updateFunc data.earlierVisitForm, earlierVisitErrors = [] })
+            in
+            ( { model | nutritionAssessmentData = updatedData }
+            , Cmd.none
+            , []
+            )
+
+        SetEarlierVisitDateSelectorState state ->
+            let
+                updatedData =
+                    model.nutritionAssessmentData
+                        |> (\data ->
+                                { data | earlierVisitForm = Maybe.map (\form -> { form | dateSelectorPopupState = state }) data.earlierVisitForm }
+                           )
+            in
+            ( { model | nutritionAssessmentData = updatedData }
+            , Cmd.none
+            , [ focusOnCalendarMsg ]
+            )
+
+        SaveEarlierVisit personId { birthDate, firstVisitDate } saved ->
+            let
+                data =
+                    model.nutritionAssessmentData
+            in
+            unwrap ( model, Cmd.none, [] )
+                (\form ->
+                    case
+                        validateEarlierVisit site
+                            { birthDate = birthDate
+                            , firstVisitDate = firstVisitDate
+                            , otherDates = otherEarlierVisitsDates form.editing saved
+                            }
+                            form
+                    of
+                        Ok visit ->
+                            let
+                                ( record, visits ) =
+                                    earlierVisitsToSave form.editing saved visit
+                            in
+                            ( { model | nutritionAssessmentData = { data | earlierVisitForm = Nothing, earlierVisitErrors = [] } }
+                            , Cmd.none
+                            , [ Backend.WellChildEncounter.Model.SaveEarlierVisits personId record visits
+                                    |> Backend.Model.MsgWellChildEncounter id
+                                    |> App.Model.MsgIndexedDb
+                              ]
+                            )
+
+                        Err errors ->
+                            let
+                                warningPopupState =
+                                    List.filterMap
+                                        (\error ->
+                                            case error of
+                                                EarlierVisitOutOfRange measurements ->
+                                                    Just <| PopupMeasurementOutOfRange measurements
+
+                                                _ ->
+                                                    Nothing
+                                        )
+                                        errors
+                                        |> List.head
+                            in
+                            ( { model
+                                | nutritionAssessmentData = { data | earlierVisitErrors = errors }
+                                , warningPopupState = warningPopupState
+                              }
+                            , Cmd.none
+                            , []
+                            )
+                )
+                data.earlierVisitForm
+
+        RemoveEarlierVisit personId removed saved ->
+            ( { model | warningPopupState = Nothing }
+            , Cmd.none
+            , earlierVisitsAfterRemoval removed saved
+                |> unwrap []
+                    (\( record, visits ) ->
+                        [ Backend.WellChildEncounter.Model.SaveEarlierVisits personId (Just record) visits
+                            |> Backend.Model.MsgWellChildEncounter id
+                            |> App.Model.MsgIndexedDb
+                        ]
+                    )
+            )
 
         SetActiveImmunisationTask task ->
             let

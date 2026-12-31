@@ -308,6 +308,7 @@ function hedley_user_create_entity_by_sync_incident_data($data) {
       case 'list_integer':
       case 'list_float':
       case 'list_text':
+      case 'text':
         if (is_array($value)) {
           foreach ($value as $item) {
             $entity[$name][LANGUAGE_NONE][] = ['value' => $item];

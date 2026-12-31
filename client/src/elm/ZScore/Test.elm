@@ -9,8 +9,12 @@ import Http
 import Json.Decode exposing (Decoder, decodeString)
 import RemoteData exposing (RemoteData(..), WebData)
 import Round
+import Svg.Attributes
 import Test exposing (Test, describe, test)
+import Test.Html.Query as Query
+import Test.Html.Selector as Selector
 import Time exposing (Month(..))
+import Translate.Model exposing (Language(..))
 import Utils.AllDict exposing (AllDict)
 import ZScore.Decoder exposing (decodeForAge, decodeForCentimetres)
 import ZScore.Fixture.Bfawho2007
@@ -23,7 +27,7 @@ import ZScore.Fixture.Wfhanthro
 import ZScore.Fixture.Wflanthro
 import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
 import ZScore.Utils exposing (zScoreBmiForAge, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
-import ZScore.View exposing (PlotConfig, fromFiveYears, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotChildDataPoints, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
+import ZScore.View exposing (PlotConfig, fromFiveYears, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotChildDataPoints, plotPoints, viewWeightForAgeBoys, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
 
 
 type alias MonthsAndDays a =
@@ -2690,6 +2694,7 @@ all : Test
 all =
     describe "ZScore"
         [ calculateZScoreTest
+        , childLineTest
         , childPointsTest
         , unchangedChartsGridTest
         , weightForAge0To2GridTest
@@ -3107,6 +3112,34 @@ yearLinePosition config year =
         |> List.head
         |> Maybe.map .position
         |> Maybe.withDefault -1
+
+
+{-| The line of the child on a growth chart passes through every measurement in
+order of age, whether it was taken in E-Heza or outside it.
+-}
+childLineTest : Test
+childLineTest =
+    let
+        outside =
+            [ ( Days 42, Kilograms 4.6 ), ( Days 2, Kilograms 3.1 ) ]
+
+        inEHeza =
+            [ ( Days 70, Kilograms 5.1 ), ( Days 30, Kilograms 4 ) ]
+
+        expectedPoints =
+            [ ( 2, 3.1 ), ( 30, 4 ), ( 42, 4.6 ), ( 70, 5.1 ) ]
+                |> List.map (\( x, y ) -> { x = x, y = y })
+                |> plotPoints weightForAgeConfig
+                |> List.map (\( x, y ) -> Round.round 1 x ++ "," ++ Round.round 1 y)
+                |> String.join " "
+    in
+    test "The line on the weight-for-age chart joins the measurements taken outside E-Heza and in it, in order of age" <|
+        \_ ->
+            { recordedInEHeza = inEHeza, recordedOutside = outside }
+                |> viewWeightForAgeBoys English testModel
+                |> Query.fromHtml
+                |> Query.find [ Selector.class "child-data" ]
+                |> Query.has [ Selector.attribute (Svg.Attributes.points expectedPoints) ]
 
 
 {-| The points the progress report draws for the child on each growth chart:

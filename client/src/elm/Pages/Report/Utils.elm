@@ -1,4 +1,4 @@
-module Pages.Report.Utils exposing (altResultNormal, astResultNormal, bilirubinResultNormal, bloodSmearResultNormal, bunResultNormal, compareAcuteIllnessEncounters, compareAcuteIllnessEncountersDesc, creatinineResultNormal, diagnosisEntryStatusToString, generateBloodSmearTestResults, getAcuteIllnessDiagnosisForEncounters, getAcuteIllnessEncountersForParticipant, getRandomBloodSugarResultValue, glucoseResultNormal, hba1cResultNormal, hdlCholesterolResultNormal, hemoglobinResultNormal, hepatitisBResultNormal, hivPCRResultNormal, hivResultNormal, ketoneResultNormal, ldlCholesterolResultNormal, leukocytesResultNormal, malariaRapidTestValues, malariaResultNormal, nitriteResultNormal, partnerHIVResultNormal, phResultNormal, pregnancyResultNormal, proteinResultNormal, randomBloodSugarResultFromValue, randomBloodSugarResultNormal, rhesusResultsNormal, syphilisResultNormal, totalCholesterolResultNormal, triglyceridesResultNormal, urineHaemoglobinValueResultNormal, urobilinogenResultNormal)
+module Pages.Report.Utils exposing (altResultNormal, astResultNormal, bilirubinResultNormal, bloodSmearResultNormal, bunResultNormal, compareAcuteIllnessEncounters, compareAcuteIllnessEncountersDesc, creatinineResultNormal, diagnosisEntryStatusToString, earlierVisitsChartData, generateBloodSmearTestResults, getAcuteIllnessDiagnosisForEncounters, getAcuteIllnessEncountersForParticipant, getRandomBloodSugarResultValue, glucoseResultNormal, growthChartsPlotEarlierVisits, hba1cResultNormal, hdlCholesterolResultNormal, hemoglobinResultNormal, hepatitisBResultNormal, hivPCRResultNormal, hivResultNormal, ketoneResultNormal, ldlCholesterolResultNormal, leukocytesResultNormal, malariaRapidTestValues, malariaResultNormal, nitriteResultNormal, partnerHIVResultNormal, phResultNormal, pregnancyResultNormal, proteinResultNormal, randomBloodSugarResultFromValue, randomBloodSugarResultNormal, rhesusResultsNormal, syphilisResultNormal, totalCholesterolResultNormal, triglyceridesResultNormal, urineHaemoglobinValueResultNormal, urobilinogenResultNormal)
 
 import Backend.AcuteIllnessEncounter.Model exposing (AcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..))
@@ -9,10 +9,75 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
 import Date
 import EverySet
-import Gizra.NominalDate exposing (NominalDate)
+import Gizra.NominalDate exposing (NominalDate, diffMonths)
+import Maybe.Extra exposing (isJust)
 import Measurement.Utils exposing (bloodSmearResultNotSet, bloodSmearResultSet)
 import Pages.Report.Model exposing (PaneEntryStatus(..), RandomBloodSugarResult(..), TestReport(..))
 import Utils.NominalDate exposing (sortTuplesByDateDesc)
+import ZScore.Model exposing (Centimetres(..), Days, Kilograms(..), Length(..), Months(..))
+import ZScore.Utils exposing (diffDays)
+
+
+{-| What the growth charts plot for the earlier visits, given the child's birth
+date. A visit gives a point of weight for length only when it has both.
+-}
+earlierVisitsChartData :
+    NominalDate
+    -> List EarlierVisit
+    ->
+        { heightForAge : List ( Days, Months, Centimetres )
+        , weightForAge : List ( Days, Months, Kilograms )
+        , weightForLengthAndHeight : List ( Length, ZScore.Model.Height, Kilograms )
+        , headCircumferenceForAge : List ( Days, Centimetres )
+        }
+earlierVisitsChartData birthDate visits =
+    let
+        ageInDays visit =
+            diffDays birthDate visit.date
+
+        ageInMonths visit =
+            diffMonths birthDate visit.date |> Months
+    in
+    { heightForAge =
+        List.filterMap
+            (\visit ->
+                Maybe.map (\(HeightInCm cm) -> ( ageInDays visit, ageInMonths visit, Centimetres cm )) visit.height
+            )
+            visits
+    , weightForAge =
+        List.filterMap
+            (\visit ->
+                Maybe.map (\(WeightInKg kg) -> ( ageInDays visit, ageInMonths visit, Kilograms kg )) visit.weight
+            )
+            visits
+    , weightForLengthAndHeight =
+        List.filterMap
+            (\visit ->
+                Maybe.map2
+                    (\(HeightInCm cm) (WeightInKg kg) -> ( Length cm, ZScore.Model.Height cm, Kilograms kg ))
+                    visit.height
+                    visit.weight
+            )
+            visits
+    , headCircumferenceForAge =
+        List.filterMap
+            (\visit ->
+                Maybe.map (\(HeadCircumferenceInCm cm) -> ( ageInDays visit, Centimetres cm )) visit.headCircumference
+            )
+            visits
+    }
+
+
+{-| Whether any growth chart on the progress report has a point from the earlier
+visits. From five years, only the head circumference chart starts at birth.
+-}
+growthChartsPlotEarlierVisits : Bool -> List EarlierVisit -> Bool
+growthChartsPlotEarlierVisits underFiveYears visits =
+    if underFiveYears then
+        not <| List.isEmpty visits
+
+    else
+        List.any (.headCircumference >> isJust) visits
 
 
 hivResultNormal : TestReport -> Bool

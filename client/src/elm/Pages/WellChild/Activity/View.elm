@@ -3,7 +3,7 @@ module Pages.WellChild.Activity.View exposing (view, viewVaccinationOverview)
 import AssocList as Dict
 import Backend.Entities exposing (..)
 import Backend.Measurement.Model exposing (..)
-import Backend.Measurement.Utils exposing (getMeasurementValueFunc)
+import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, headCircumferenceValueFunc, weightValueFunc)
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
     exposing
@@ -24,7 +24,7 @@ import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (..)
-import Maybe.Extra exposing (isJust)
+import Maybe.Extra exposing (isJust, isNothing, unwrap)
 import Measurement.Model
     exposing
         ( HeightLabel
@@ -60,16 +60,20 @@ import Pages.Nutrition.Activity.View exposing (viewPhotoForm, warningPopup)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils
     exposing
-        ( isTaskCompleted
+        ( customButton
+        , isTaskCompleted
         , maybeToBoolTask
         , resolveActiveTask
         , resolveNextTask
         , resolveTasksCompletedFromTotal
+        , saveButton
         , taskCompleted
         , tasksBarId
         , viewBoolInput
         , viewCheckBoxMultipleSelectInput
+        , viewConfirmationDialog
         , viewCustomAction
+        , viewCustomLabel
         , viewLabel
         , viewMeasurementInput
         , viewPersonDetailsExtended
@@ -77,14 +81,16 @@ import Pages.Utils
         , viewSaveAction
         , viewTasksCount
         )
-import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, medicationTasks)
-import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
-import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, resolveHeightLabel, resolveNutritionAssessmentTasks, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+import Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, emptyEarlierVisitForm, medicationTasks)
+import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError, HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
+import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsRecords, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, firstStandardPediatricVisitDate, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, pregnancySummaryFormWithDefault, resolveHeightLabel, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault, wellChildEncountersLoaded)
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import Pages.WellChild.Encounter.Utils exposing (generateAssembledData)
+import RemoteData
 import SyncManager.Model exposing (Site, SiteFeature)
 import Translate exposing (Language, TranslationId, translate)
 import Utils.Html exposing (viewModal)
+import Utils.NominalDate exposing (sortByDate)
 import Utils.WebData exposing (viewWebData)
 import ZScore.Model exposing (Centimetres(..))
 import ZScore.Utils exposing (diffDays, zScoreHeadCircumferenceForAge)
@@ -138,7 +144,7 @@ viewHeaderAndContent language currentDate zscores site features id isChw activit
         [ header
         , content
         , viewModal <|
-            viewWarningPopup language site heightLabel model.warningPopupState
+            viewWarningPopup language site heightLabel assembled model.warningPopupState
         ]
 
 
@@ -178,8 +184,8 @@ viewContent language currentDate zscores site features heightLabel isChw activit
         |> div [ class "ui unstackable items" ]
 
 
-viewWarningPopup : Language -> Site -> HeightLabel -> Maybe WarningPopupType -> Maybe (Html Msg)
-viewWarningPopup language site heightLabel warningPopupState =
+viewWarningPopup : Language -> Site -> HeightLabel -> AssembledData -> Maybe WarningPopupType -> Maybe (Html Msg)
+viewWarningPopup language site heightLabel assembled warningPopupState =
     warningPopupState
         |> Maybe.andThen
             (\popupType ->
@@ -198,6 +204,14 @@ viewWarningPopup language site heightLabel warningPopupState =
                         warningPopup language
                             (SetWarningPopupState Nothing)
                             assessment
+
+                    PopupRemoveEarlierVisit (( _, date ) as removed) ->
+                        Just <|
+                            viewConfirmationDialog language
+                                Translate.Warning
+                                (Translate.EarlierVisitRemoveMessage date)
+                                (RemoveEarlierVisit assembled.participant.person removed <| earlierVisitsRecords assembled)
+                                (SetWarningPopupState Nothing)
             )
 
 
@@ -245,7 +259,7 @@ viewActivity language currentDate zscores site features heightLabel isChw activi
             viewDangerSignsContent language currentDate isChw assembled model.dangerSignsData
 
         WellChildNutritionAssessment ->
-            viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db model.nutritionAssessmentData
+            viewNutritionAssessmenContent language currentDate site features heightLabel zscores isChw assembled db model.nutritionAssessmentData
 
         WellChildImmunisation ->
             viewImmunisationContent language currentDate site assembled model.immunisationData
@@ -746,6 +760,7 @@ viewNutritionAssessmenContent :
     Language
     -> NominalDate
     -> Site
+    -> EverySet SiteFeature
     -> HeightLabel
     -> ZScore.Model.Model
     -> Bool
@@ -753,27 +768,32 @@ viewNutritionAssessmenContent :
     -> ModelIndexedDb
     -> NutritionAssessmentData
     -> List (Html Msg)
-viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db data =
+viewNutritionAssessmenContent language currentDate site features heightLabel zscores isChw assembled db data =
     let
         measurements =
             assembled.measurements
 
         tasks =
-            resolveNutritionAssessmentTasks assembled
-                |> List.filter (expectNutritionAssessmentTask currentDate assembled)
+            nutritionAssessmentTasksOnDisplay currentDate features assembled
 
         activeTask =
             resolveActiveTask tasks data.activeTask
+
+        earlierVisitsActive =
+            activeTask == Just TaskEarlierVisits
 
         viewTask task =
             let
                 iconClass =
                     case task of
-                        TaskHeight ->
-                            "height"
+                        TaskEarlierVisits ->
+                            "history"
 
                         TaskHeadCircumference ->
                             "head-circumference"
+
+                        TaskHeight ->
+                            "height"
 
                         TaskMuac ->
                             "muac"
@@ -860,6 +880,25 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
 
         viewForm =
             case activeTask of
+                Just TaskEarlierVisits ->
+                    let
+                        -- Not known until all the child's encounters are loaded.
+                        firstVisitDate =
+                            if wellChildEncountersLoaded db assembled then
+                                Just <| firstStandardPediatricVisitDate currentDate db assembled
+
+                            else
+                                Nothing
+                    in
+                    -- An open form is shown in place of the list.
+                    Maybe.map2 (viewEarlierVisitForm language firstVisitDate heightLabel assembled data.earlierVisitErrors)
+                        assembled.person.birthDate
+                        data.earlierVisitForm
+                        |> Maybe.withDefault (viewEarlierVisits language firstVisitDate heightLabel db assembled)
+
+                Just TaskHeadCircumference ->
+                    viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
+
                 Just TaskHeight ->
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
@@ -872,9 +911,6 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
                             previousValuesSet.height
                             SetHeight
                             SetHeightNotTaken
-
-                Just TaskHeadCircumference ->
-                    viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
 
                 Just TaskMuac ->
                     getMeasurementValueFunc measurements.muac
@@ -923,14 +959,17 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
 
                         saveMsg =
                             case task of
-                                TaskHeight ->
-                                    PreSaveHeight assembled.encounter.skippedForms personId measurements.height nextTask
+                                TaskEarlierVisits ->
+                                    Nothing
 
                                 TaskHeadCircumference ->
-                                    PreSaveHeadCircumference personId headCircumferenceZScore measurements.headCircumference nextTask
+                                    Just <| PreSaveHeadCircumference personId headCircumferenceZScore measurements.headCircumference nextTask
+
+                                TaskHeight ->
+                                    Just <| PreSaveHeight assembled.encounter.skippedForms personId measurements.height nextTask
 
                                 TaskMuac ->
-                                    PreSaveMuac personId measurements.muac nextTask
+                                    Just <| PreSaveMuac personId measurements.muac nextTask
 
                                 TaskNutrition ->
                                     let
@@ -938,15 +977,15 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
                                             generateNutritionAssessment currentDate zscores db assembled
                                                 |> nutritionAssessmentForBackend
                                     in
-                                    SaveNutrition personId measurements.nutrition assessment nextTask
+                                    Just <| SaveNutrition personId measurements.nutrition assessment nextTask
 
                                 TaskWeight ->
-                                    PreSaveWeight assembled.encounter.skippedForms personId measurements.weight nextTask
+                                    Just <| PreSaveWeight assembled.encounter.skippedForms personId measurements.weight nextTask
 
                         disabled =
                             tasksCompleted /= totalTasks
                     in
-                    viewSaveAction language saveMsg disabled
+                    unwrap emptyNode (\msg -> viewSaveAction language msg disabled) saveMsg
                 )
                 activeTask
                 |> Maybe.withDefault emptyNode
@@ -955,11 +994,179 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
         [ div [ class "ui five column grid" ] <|
             List.map viewTask tasks
         ]
-    , viewTasksCount language tasksCompleted totalTasks
-    , div [ class "ui full segment" ]
+    , showIf (not earlierVisitsActive) <|
+        viewTasksCount language tasksCompleted totalTasks
+    , div [ classList [ ( "ui full segment", True ), ( "earlier-visits", earlierVisitsActive ) ] ]
         [ div [ class "full content" ] (viewForm ++ [ actions ])
         ]
     ]
+
+
+{-| The visits made outside E-Heza, and the buttons that change them.
+-}
+viewEarlierVisits : Language -> Maybe NominalDate -> HeightLabel -> ModelIndexedDb -> AssembledData -> List (Html Msg)
+viewEarlierVisits language firstVisitDate heightLabel db assembled =
+    let
+        -- The next change is made to the saved list, so it waits for the save.
+        saving =
+            Dict.get assembled.id db.wellChildEncounterRequests
+                |> unwrap False (.saveEarlierVisits >> RemoteData.isLoading)
+
+        visits =
+            earlierVisitsRecords assembled
+                |> List.concatMap (\( recordId, record ) -> List.map (Tuple.pair recordId) record.value)
+                |> List.sortWith (sortByDate (Tuple.second >> .date))
+
+        dateAllowed =
+            Maybe.map2 (\birthDate date -> Date.compare birthDate date == LT) assembled.person.birthDate firstVisitDate
+                |> Maybe.withDefault False
+
+        viewCell value =
+            div [ class "cell" ] [ text value ]
+
+        viewHeaders =
+            List.map (translate language >> viewCell)
+                [ Translate.Date
+                , Translate.Weight
+                , Translate.HeightLabel heightLabel
+                , Translate.NutritionAssessmentTask TaskHeadCircumference
+                ]
+                ++ [ div [ class "row-actions" ] [] ]
+                |> div [ class "earlier-visits-headers" ]
+
+        viewVisit ( recordId, visit ) =
+            let
+                viewValue unit value =
+                    unwrap "–" (\number -> String.fromFloat number ++ " " ++ translate language unit) value
+                        |> viewCell
+
+                viewButton buttonClass msg label =
+                    button
+                        (if saving then
+                            [ class <| buttonClass ++ " disabled" ]
+
+                         else
+                            [ class <| buttonClass ++ " active", onClick msg ]
+                        )
+                        [ text <| translate language label ]
+            in
+            div [ class "earlier-visit" ]
+                [ viewCell <| formatDDMMYYYY visit.date
+                , viewValue Translate.KilogramShorthand <| Maybe.map weightValueFunc visit.weight
+                , viewValue Translate.UnitCentimeter <| Maybe.map getHeightValue visit.height
+                , viewValue Translate.UnitCentimeter <| Maybe.map headCircumferenceValueFunc visit.headCircumference
+                , div [ class "row-actions" ]
+                    [ viewButton "update"
+                        (SetEarlierVisitForm <|
+                            Just
+                                { emptyEarlierVisitForm
+                                    | date = Just visit.date
+                                    , weight = Maybe.map weightValueFunc visit.weight
+                                    , height = Maybe.map getHeightValue visit.height
+                                    , headCircumference = Maybe.map headCircumferenceValueFunc visit.headCircumference
+                                    , editing = Just ( recordId, visit.date )
+                                }
+                        )
+                        Translate.EarlierVisitEdit
+                    , viewButton "delete"
+                        (SetWarningPopupState <| Just <| PopupRemoveEarlierVisit ( recordId, visit.date ))
+                        Translate.EarlierVisitRemove
+                    ]
+                ]
+    in
+    [ div [ class "ui form" ]
+        [ viewCustomLabel language Translate.EarlierVisits "" "label"
+        , viewVisitsNotLoaded language firstVisitDate
+        , showIf (not <| List.isEmpty visits) <|
+            div [ class "earlier-visits-list" ]
+                (viewHeaders :: List.map viewVisit visits)
+        ]
+    , viewCustomAction language
+        (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
+        (saving || not dateAllowed)
+        Translate.EarlierVisitAdd
+    ]
+
+
+viewEarlierVisitForm :
+    Language
+    -> Maybe NominalDate
+    -> HeightLabel
+    -> AssembledData
+    -> List EarlierVisitError
+    -> NominalDate
+    -> EarlierVisitForm
+    -> List (Html Msg)
+viewEarlierVisitForm language firstVisitDate heightLabel assembled errors birthDate form =
+    let
+        lastDate =
+            Maybe.map (Date.add Days -1) firstVisitDate
+
+        -- The calendar opens with no day selected when the date is not allowed.
+        allowedDate =
+            Maybe.andThen (\dateTo -> Maybe.Extra.filter (Date.isBetween birthDate dateTo) form.date) lastDate
+
+        dateSelectorConfig dateTo =
+            { select = \date -> UpdateEarlierVisitForm (\form_ -> { form_ | date = Just date })
+            , close = SetEarlierVisitDateSelectorState Nothing
+            , dateFrom = birthDate
+            , dateTo = dateTo
+            , dateDefault = Nothing
+            }
+
+        viewError error =
+            div [ class "error" ] [ text <| translate language <| Translate.EarlierVisitError error ]
+    in
+    [ div [ class "ui form earlier-visit" ]
+        [ viewCustomLabel language Translate.EarlierVisits "" "label"
+        , viewVisitsNotLoaded language firstVisitDate
+        , viewLabel language Translate.Date
+        , div
+            (class "form-input date"
+                :: unwrap [] (\date -> [ onClick <| SetEarlierVisitDateSelectorState (Just <| dateSelectorConfig date) ]) lastDate
+            )
+            [ text <| unwrap "" formatDDMMYYYY form.date ]
+        , viewModal <| viewCalendarPopup language form.dateSelectorPopupState allowedDate
+        , viewLabel language Translate.Weight
+        , viewMeasurementInput language
+            form.weight
+            (\value -> UpdateEarlierVisitForm (\form_ -> { form_ | weight = String.toFloat value }))
+            "weight"
+            Translate.KilogramShorthand
+        , viewLabel language <| Translate.HeightLabel heightLabel
+        , viewMeasurementInput language
+            form.height
+            (\value -> UpdateEarlierVisitForm (\form_ -> { form_ | height = String.toFloat value }))
+            "height"
+            Translate.UnitCentimeter
+        , viewLabel language <| Translate.NutritionAssessmentTask TaskHeadCircumference
+        , viewMeasurementInput language
+            form.headCircumference
+            (\value -> UpdateEarlierVisitForm (\form_ -> { form_ | headCircumference = String.toFloat value }))
+            "head-circumference"
+            Translate.UnitCentimeter
+        , List.map viewError errors
+            |> div [ class "errors" ]
+        ]
+    , div [ class "actions two" ]
+        [ customButton language True (SetEarlierVisitForm Nothing) Translate.Cancel
+        , firstVisitDate
+            |> unwrap NoOp
+                (\date ->
+                    earlierVisitsRecords assembled
+                        |> SaveEarlierVisit assembled.participant.person { birthDate = birthDate, firstVisitDate = date }
+                )
+            |> saveButton language (isJust firstVisitDate)
+        ]
+    ]
+
+
+{-| Says why nothing can be added or saved while the first visit is not known.
+-}
+viewVisitsNotLoaded : Language -> Maybe NominalDate -> Html any
+viewVisitsNotLoaded language firstVisitDate =
+    showIf (isNothing firstVisitDate) <|
+        viewCustomLabel language Translate.EarlierVisitsNotLoaded "" "helper"
 
 
 viewHeadCircumferenceForm :

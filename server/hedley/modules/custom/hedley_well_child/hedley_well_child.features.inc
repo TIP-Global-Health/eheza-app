@@ -68,6 +68,14 @@ Protects against five potential killers – Diptheria, Tetanus, Pertusis, Hib, a
       'title_label' => t('Title'),
       'help' => '',
     ),
+    'well_child_earlier_visits' => array(
+      'name' => t('Well Child Earlier Visits'),
+      'base' => 'node_content',
+      'description' => t('Measurements taken outside E-Heza before the visit'),
+      'has_title' => '1',
+      'title_label' => t('Title'),
+      'help' => '',
+    ),
     'well_child_ecd' => array(
       'name' => t('Well Child ECD'),
       'base' => 'node_content',

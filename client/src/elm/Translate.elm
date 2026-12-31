@@ -670,6 +670,13 @@ type TranslationId
     | DueDate
     | DuplicateSuspectMessage String String
     | DueTo
+    | EarlierVisitAdd
+    | EarlierVisitEdit
+    | EarlierVisitError Pages.WellChild.Activity.Types.EarlierVisitError
+    | EarlierVisitRemove
+    | EarlierVisitRemoveMessage NominalDate
+    | EarlierVisits
+    | EarlierVisitsNotLoaded
     | EarlyMastitisOrEngorgmentReliefMethod EarlyMastitisOrEngorgmentReliefMethod
     | EarlyChildhoodDevelopment
     | Eclampsia
@@ -1533,6 +1540,7 @@ type TranslationId
     | RecommendedTreatmentSignLabel RecommendedTreatmentSign
     | RecommendedTreatmentSignLabelForProgressReport RecommendedTreatmentSign
     | RecordAcuteIllnessOutcome
+    | RecordedOutsideEHeza
     | RecordGroupEducation
     | RecordPregnancyOutcome
     | RectalHemorrhoids
@@ -6099,6 +6107,92 @@ translationSet trans =
                     , kirundi = Just "Kubandanya wonsa umwana canke ukoreshe ukuboka ukuremwo amata"
                     , somali = Nothing
                     }
+
+        EarlierVisitAdd ->
+            { english = "Add an earlier visit"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitEdit ->
+            { english = "Edit"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitError error ->
+            case error of
+                Pages.WellChild.Activity.Types.EarlierVisitDateBeforeBirth ->
+                    { english = "The date of the visit is before the child was born."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitDateMissing ->
+                    { english = "Enter the date of the visit."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitDateNotBeforeFirstVisit ->
+                    { english = "The visit must have been before the first Standard Pediatric Visit."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitDateTaken ->
+                    { english = "Another earlier visit already has this date."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitNoValues ->
+                    { english = "Enter at least one measurement."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Pages.WellChild.Activity.Types.EarlierVisitOutOfRange _ ->
+                    { english = "One of the measurements is out of range."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+        EarlierVisitRemove ->
+            { english = "Remove"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitRemoveMessage date ->
+            { english = "The earlier visit of " ++ formatDDMMYYYY date ++ " will be removed."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisits ->
+            { english = "Earlier visits (outside E-Heza)"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitsNotLoaded ->
+            { english = "The child's visits are not loaded yet. Earlier visits can be added and saved once they are."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
 
         EarlyChildhoodDevelopment ->
             { english = "Early Childhood Development"
@@ -15401,8 +15495,12 @@ translationSet trans =
 
         NutritionAssessmentTask task ->
             case task of
-                TaskHeight ->
-                    translationSet Height
+                TaskEarlierVisits ->
+                    { english = "Earlier Visits"
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
 
                 TaskHeadCircumference ->
                     { english = "Head Circumference"
@@ -15410,6 +15508,9 @@ translationSet trans =
                     , kirundi = Just "Intikuro y'umutwe"
                     , somali = Nothing
                     }
+
+                TaskHeight ->
+                    translationSet Height
 
                 TaskMuac ->
                     translationSet MUAC
@@ -20851,6 +20952,13 @@ translationSet trans =
             , kinyarwanda = Just "Andika iherezo ry'indwara ifatiyeho"
             , kirundi = Just "Andika inyishu z'ingwara ikomeye"
             , somali = Just "Qor Natiijada Xanuun soo Bood ah"
+            }
+
+        RecordedOutsideEHeza ->
+            { english = "Recorded outside E-Heza"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
             }
 
         RecordGroupEducation ->

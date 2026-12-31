@@ -18,7 +18,7 @@ import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), 
 import Backend.Entities exposing (..)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (..)
-import Backend.Measurement.Utils exposing (getMeasurementDateMeasuredFunc, getMeasurementValueFunc, headCircumferenceTakenValue, muacIndicationForChild, nutritionAssessmentToComparable)
+import Backend.Measurement.Utils exposing (getMeasurementDateMeasuredFunc, getMeasurementValueFunc, headCircumferenceTakenValue, mergeEarlierVisits, muacIndicationForChild, nutritionAssessmentToComparable)
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Model exposing (NutritionEncounter)
 import Backend.NutritionEncounter.Utils
@@ -77,7 +77,9 @@ import Pages.Report.Model exposing (DiagnosisMode(..), PaneEntryStatus(..), Repo
 import Pages.Report.Utils
     exposing
         ( diagnosisEntryStatusToString
+        , earlierVisitsChartData
         , getAcuteIllnessEncountersForParticipant
+        , growthChartsPlotEarlierVisits
         )
 import Pages.Report.View exposing (viewAcuteIllnessDiagnosisEntry, viewEntries)
 import Pages.Utils
@@ -1281,6 +1283,31 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                         weightValues =
                             Dict.values weightValuesBySession ++ Dict.values weightValuesByEncounter
 
+                        chartData toPoint recordedInEHeza recordedOutside =
+                            { recordedInEHeza = List.map toPoint recordedInEHeza
+                            , recordedOutside = List.map toPoint recordedOutside
+                            }
+
+                        earlierVisits =
+                            getPreviousMeasurements wellChildMeasurements
+                                |> mergeEarlierVisits
+
+                        earlierVisitsData =
+                            earlierVisitsChartData birthDate earlierVisits
+
+                        childAgeInMonths =
+                            diffMonths birthDate currentDate
+
+                        underFiveYears =
+                            childAgeInMonths < 60
+
+                        legend =
+                            showIf (growthChartsPlotEarlierVisits underFiveYears earlierVisits) <|
+                                div [ class "growth-legend" ]
+                                    [ span [ class "hollow-point" ] []
+                                    , text <| translate language Translate.RecordedOutsideEHeza
+                                    ]
+
                         heightForAgeData =
                             List.filterMap (chartHeightForAge child) heightValues
 
@@ -1327,18 +1354,15 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                                     }
 
                         headCircumferenceForAgeData =
-                            List.filterMap (chartHeadCircumferenceForAge child) headCircumferenceValues
-
-                        childAgeInMonths =
-                            diffMonths birthDate currentDate
+                            chartData identity
+                                (List.filterMap (chartHeadCircumferenceForAge child) headCircumferenceValues)
+                                earlierVisitsData.headCircumferenceForAge
 
                         weightForAgeDaysData =
-                            weightForAgeData
-                                |> List.map (\( days, _, weight ) -> ( days, weight ))
+                            chartData (\( days, _, weight ) -> ( days, weight )) weightForAgeData earlierVisitsData.weightForAge
 
                         heightForAgeDaysData =
-                            heightForAgeData
-                                |> List.map (\( days, _, height ) -> ( days, height ))
+                            chartData (\( days, _, height ) -> ( days, height )) heightForAgeData earlierVisitsData.heightForAge
                     in
                     -- With exception of Sortwathe, children graduate from all
                     -- groups at the age of 26 month. Therefore, we will show
@@ -1358,44 +1382,47 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                                     zScoreViewCharts.headCircumferenceForAge0To2 language zscores headCircumferenceForAgeData
 
                             weightForLengthData =
-                                weightForLengthAndHeightData
-                                    |> List.map (\( length, _, weight ) -> ( length, weight ))
+                                chartData (\( length, _, weight ) -> ( length, weight ))
+                                    weightForLengthAndHeightData
+                                    earlierVisitsData.weightForLengthAndHeight
                         in
                         [ ZScore.View.viewMarkers
                         , zScoreViewCharts.heightForAge language zscores heightForAgeDaysData
                         , zScoreViewCharts.weightForAge language zscores weightForAgeDaysData
                         , zScoreViewCharts.weightForHeight language zscores weightForLengthData
                         , headCircumferenceChart
+                        , legend
                         ]
 
-                    else if childAgeInMonths < 60 then
+                    else if underFiveYears then
                         let
                             weightForHeightData =
-                                weightForLengthAndHeightData
-                                    |> List.map (\( _, height, weight ) -> ( height, weight ))
+                                chartData (\( _, height, weight ) -> ( height, weight ))
+                                    weightForLengthAndHeightData
+                                    earlierVisitsData.weightForLengthAndHeight
                         in
                         [ ZScore.View.viewMarkers
                         , zScoreViewCharts.heightForAge0To5 language zscores heightForAgeDaysData
                         , zScoreViewCharts.weightForAge0To5 language zscores weightForAgeDaysData
                         , zScoreViewCharts.weightForHeight0To5 language zscores weightForHeightData
                         , zScoreViewCharts.headCircumferenceForAge0To5 language zscores headCircumferenceForAgeData
+                        , legend
                         ]
 
                     else
                         let
                             weightForAgeMonthsData =
-                                weightForAgeData
-                                    |> List.map (\( _, month, weight ) -> ( month, weight ))
+                                chartData (\( _, month, weight ) -> ( month, weight )) weightForAgeData earlierVisitsData.weightForAge
 
                             heightForAgeMonthsData =
-                                heightForAgeData
-                                    |> List.map (\( _, month, height ) -> ( month, height ))
+                                chartData (\( _, month, height ) -> ( month, height )) heightForAgeData earlierVisitsData.heightForAge
                         in
                         -- Child is older than 5 years.
                         [ ZScore.View.viewMarkers
                         , zScoreViewCharts.heightForAge5To19 language zscores heightForAgeMonthsData
                         , zScoreViewCharts.weightForAge5To10 language zscores weightForAgeMonthsData
                         , zScoreViewCharts.headCircumferenceForAge0To5 language zscores headCircumferenceForAgeData
+                        , legend
                         ]
                 )
                 child.birthDate

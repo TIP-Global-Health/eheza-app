@@ -6,6 +6,9 @@ import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounte
 import Backend.Measurement.Model
     exposing
         ( ChildNutritionSign(..)
+        , HeadCircumferenceInCm(..)
+        , HeightInCm(..)
+        , MeasurementNote(..)
         , MuacInCm(..)
         , NutritionAssessment(..)
         , NutritionMeasurements
@@ -16,9 +19,11 @@ import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..), emptyNutritionEncounter)
 import Backend.NutritionEncounter.Utils
     exposing
-        ( generateNutritionAssessment
+        ( addEarlierVisits
+        , generateNutritionAssessment
         , resolveAllWeightMeasurementsForChild
         , resolveLatestValue
+        , resolvePreviousValuesSetForChild
         , zScoreWeightForAgeModerate
         , zScoreWeightForAgeSevere
         )
@@ -30,6 +35,7 @@ import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
+import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
 import TestFixtures
     exposing
@@ -37,8 +43,13 @@ import TestFixtures
         , WeightPlace(..)
         , childWeight
         , dbWithChildWeights
+        , dbWithWellChildVisits
+        , earlierVisit
+        , earlierVisitsRecord
+        , emptyWellChildMeasurements
         , linearWeightForAgeZScores
         , testChild
+        , wrapMeasurement
         )
 import Time
 import ZScore.Model
@@ -456,6 +467,8 @@ all =
         , earlierDayWithTwoWeightsTests
         , editedOlderEncounterTests
         , wellChildAssessedAsTodayTests
+        , addEarlierVisitsTests
+        , previousMeasurementFromEarlierVisitsTests
         ]
 
 
@@ -1008,4 +1021,254 @@ wellChildAssessedAsTodayTests =
                     7.5
                     [ wellChildWeight "well-child-today" currentDate 7.5 ]
                     |> expectMember AssesmentUnderweightModerate
+        ]
+
+
+{-| Adding the values of visits made outside E-Heza to those measured in E-Heza.
+The order within a list is not checked, since the latest value is found by date.
+-}
+addEarlierVisitsTests : Test
+addEarlierVisitsTests =
+    let
+        inEHeza =
+            { heights = [ ( may1, 60 ) ]
+            , muacs = [ ( may1, 13 ) ]
+            , weights = [ ( may1, 6 ) ]
+            , headCircumferences = [ ( may1, 40 ) ]
+            }
+
+        byDate =
+            List.sortBy (Tuple.first >> Date.toRataDie)
+
+        added visits =
+            addEarlierVisits visits inEHeza
+                |> (\set ->
+                        { heights = byDate set.heights
+                        , muacs = byDate set.muacs
+                        , weights = byDate set.weights
+                        , headCircumferences = byDate set.headCircumferences
+                        }
+                   )
+    in
+    describe "adding earlier visits to the previous measurements"
+        [ test "with no earlier visits nothing changes" <|
+            \_ -> added [] |> Expect.equal inEHeza
+        , test "weight, length and head circumference are added with the visit's date, and MUAC is not affected" <|
+            \_ ->
+                added [ earlierVisit march1 (Just 4) (Just 52) (Just 36) ]
+                    |> Expect.equal
+                        { heights = [ ( march1, 52 ), ( may1, 60 ) ]
+                        , muacs = [ ( may1, 13 ) ]
+                        , weights = [ ( march1, 4 ), ( may1, 6 ) ]
+                        , headCircumferences = [ ( march1, 36 ), ( may1, 40 ) ]
+                        }
+        , test "a value not taken at the visit is not added" <|
+            \_ ->
+                added
+                    [ earlierVisit march1 (Just 4) Nothing Nothing
+                    , earlierVisit april1 Nothing Nothing (Just 38)
+                    ]
+                    |> Expect.equal
+                        { heights = [ ( may1, 60 ) ]
+                        , muacs = [ ( may1, 13 ) ]
+                        , weights = [ ( march1, 4 ), ( may1, 6 ) ]
+                        , headCircumferences = [ ( april1, 38 ), ( may1, 40 ) ]
+                        }
+        ]
+
+
+{-| The previous measurement shown to the nurse during a Standard Pediatric
+Visit made today, for a child who also had visits outside E-Heza.
+-}
+previousMeasurementFromEarlierVisitsTests : Test
+previousMeasurementFromEarlierVisitsTests =
+    let
+        child =
+            testChild (Date.fromCalendarDate 2020 Time.Feb 15)
+
+        withRecord id savedOn visits measurements =
+            { measurements | earlierVisits = Just (earlierVisitsRecord id savedOn visits) }
+
+        measured date weight height headCircumference =
+            { emptyWellChildMeasurements
+                | weight = wrapMeasurement date (WeightInKg weight)
+                , height = wrapMeasurement date (HeightInCm height)
+                , headCircumference =
+                    wrapMeasurement date
+                        { headCircumference = HeadCircumferenceInCm headCircumference
+                        , notes = EverySet.singleton NoMeasurementNotes
+                        }
+            }
+
+        previousAt site visits weights =
+            dbWithWellChildVisits childId child visits weights
+                |> resolvePreviousValuesSetForChild currentDate site childId
+
+        previous =
+            previousAt SiteRwanda
+
+        -- Today's visit holds the record, saved today.
+        todayWith visits =
+            ( "today", currentDate, withRecord "record" currentDate visits emptyWellChildMeasurements )
+
+        values weight height headCircumference =
+            { height = height, muac = Nothing, weight = weight, headCircumference = headCircumference }
+
+        fullVisit date =
+            earlierVisit date (Just 5) (Just 55) (Just 37)
+    in
+    describe "The most recent earlier value is shown as the previous measurement"
+        [ test "at the first visit in E-Heza, for weight, length and head circumference" <|
+            \_ ->
+                previous
+                    [ todayWith
+                        [ earlierVisit march1 (Just 4) (Just 52) (Just 36)
+                        , earlierVisit april1 (Just 5) (Just 55) (Just 37)
+                        ]
+                    ]
+                    []
+                    |> Expect.equal (values (Just 5) (Just 55) (Just 37))
+        , test "whatever the order in storage" <|
+            \_ ->
+                previous
+                    [ todayWith
+                        [ earlierVisit april1 (Just 5) (Just 55) (Just 37)
+                        , earlierVisit may1 (Just 6) (Just 58) (Just 39)
+                        , earlierVisit march1 (Just 4) (Just 52) (Just 36)
+                        ]
+                    ]
+                    []
+                    |> Expect.equal (values (Just 6) (Just 58) (Just 39))
+        , test "each measurement comes from the last visit where it was taken" <|
+            \_ ->
+                previous
+                    [ todayWith
+                        [ earlierVisit march1 (Just 4) (Just 52) (Just 36)
+                        , earlierVisit april1 (Just 5) (Just 55) Nothing
+                        , earlierVisit may1 (Just 6) Nothing Nothing
+                        ]
+                    ]
+                    []
+                    |> Expect.equal (values (Just 6) (Just 55) (Just 36))
+        , test "a measurement never taken has no previous value" <|
+            \_ ->
+                previous [ todayWith [ earlierVisit may1 (Just 6) Nothing Nothing ] ] []
+                    |> Expect.equal (values (Just 6) Nothing Nothing)
+        , test "today's own measurements are not shown as the previous ones" <|
+            \_ ->
+                previous
+                    [ ( "today"
+                      , currentDate
+                      , measured currentDate 7 62 41
+                            |> withRecord "record" currentDate [ fullVisit april1 ]
+                      )
+                    ]
+                    []
+                    |> Expect.equal (values (Just 5) (Just 55) (Just 37))
+        , test "at a later visit, from the record saved at the first one" <|
+            \_ ->
+                -- The first visit in E-Heza took no measurements itself.
+                previous
+                    [ ( "first", may1, withRecord "record" may1 [ fullVisit april1 ] emptyWellChildMeasurements )
+                    , ( "today", currentDate, emptyWellChildMeasurements )
+                    ]
+                    []
+                    |> Expect.equal (values (Just 5) (Just 55) (Just 37))
+        , test "a more recent value measured in E-Heza is shown instead" <|
+            \_ ->
+                previous
+                    [ ( "first", may1, measured may1 6 58 39 |> withRecord "record" may1 [ fullVisit april1 ] ) ]
+                    []
+                    |> Expect.equal (values (Just 6) (Just 58) (Just 39))
+        , test "an older value measured in E-Heza is not" <|
+            \_ ->
+                previous
+                    [ ( "first", march1, measured march1 4 52 36 )
+                    , todayWith [ fullVisit april1 ]
+                    ]
+                    []
+                    |> Expect.equal (values (Just 5) (Just 55) (Just 37))
+        , test "from two records, the most recent of all their visits" <|
+            \_ ->
+                previous
+                    [ ( "first", may1, withRecord "a" may1 [ earlierVisit march1 (Just 4) (Just 52) (Just 36) ] emptyWellChildMeasurements )
+                    , ( "today", currentDate, withRecord "b" currentDate [ earlierVisit april1 (Just 5) Nothing Nothing ] emptyWellChildMeasurements )
+                    ]
+                    []
+                    |> Expect.equal (values (Just 5) (Just 52) (Just 36))
+        , describe "on the same date, the value measured in E-Heza is shown"
+            [ test "at a Well Child encounter" <|
+                \_ ->
+                    previous
+                        [ ( "first", april1, measured april1 5.5 56 38 )
+                        , todayWith [ earlierVisit march1 (Just 4) (Just 52) (Just 36), fullVisit april1 ]
+                        ]
+                        []
+                        |> Expect.equal (values (Just 5.5) (Just 56) (Just 38))
+            , test "at a Nutrition encounter, and the values not taken there come from the earlier visit" <|
+                \_ ->
+                    previous [ todayWith [ fullVisit april1 ] ] [ nutritionWeight "nutrition" april1 5.5 ]
+                        |> Expect.equal (values (Just 5.5) (Just 55) (Just 37))
+            , test "at a group session, and the values not taken there come from the earlier visit" <|
+                \_ ->
+                    previous [ todayWith [ fullVisit april1 ] ] [ groupWeight "group" april1 5.5 ]
+                        |> Expect.equal (values (Just 5.5) (Just 55) (Just 37))
+            , test "but a head circumference that was not taken in E-Heza does not hide the earlier visit's" <|
+                \_ ->
+                    -- "Not taken" is stored as 0 cm with a note.
+                    previous
+                        [ ( "first"
+                          , april1
+                          , { emptyWellChildMeasurements
+                                | headCircumference =
+                                    wrapMeasurement april1
+                                        { headCircumference = HeadCircumferenceInCm 0, notes = EverySet.singleton NoteNotTaken }
+                            }
+                          )
+                        , todayWith [ fullVisit april1 ]
+                        ]
+                        []
+                        |> .headCircumference
+                        |> Expect.equal (Just 37)
+            ]
+        , test "the previous MUAC is still the one measured in E-Heza, in the unit of the site" <|
+            \_ ->
+                [ SiteRwanda, SiteBurundi ]
+                    |> List.map
+                        (\site ->
+                            previousAt site
+                                [ ( "first", march1, { emptyWellChildMeasurements | muac = wrapMeasurement march1 (MuacInCm 12.5) } )
+                                , todayWith [ fullVisit april1 ]
+                                ]
+                                []
+                                |> .muac
+                        )
+                    |> Expect.equal [ Just 12.5, Just 125 ]
+        , test "with no earlier visits, the previous values are those measured in E-Heza" <|
+            \_ ->
+                previous [ ( "first", march1, measured march1 4 52 36 ), todayWith [] ] []
+                    |> Expect.equal (values (Just 4) (Just 52) (Just 36))
+        , test "earlier visits do not take part in the malnutrition check" <|
+            \_ ->
+                -- Three losses of 0.6 kg in a row, had these been weights the
+                -- check compares with.
+                dbWithWellChildVisits childId
+                    (childAgedMonths 12)
+                    [ todayWith
+                        [ earlierVisit march1 (Just 11.8) Nothing Nothing
+                        , earlierVisit april1 (Just 11.2) Nothing Nothing
+                        , earlierVisit may1 (Just 10.6) Nothing Nothing
+                        ]
+                    ]
+                    []
+                    |> generateNutritionAssessment currentDate ZScore.Model.emptyModel childId Nothing Nothing (Just 10) True
+                    |> expectNotMember AssesmentConsecutiveWeightLoss
+        , test "earlier visits are not among the weights that set the RUTF sachets per day" <|
+            \_ ->
+                dbWithWellChildVisits childId
+                    child
+                    [ ( "first", march1, measured march1 4 52 36 ), todayWith [ fullVisit april1 ] ]
+                    []
+                    |> resolveAllWeightMeasurementsForChild childId
+                    |> Expect.equal [ ( march1, 4 ) ]
         ]

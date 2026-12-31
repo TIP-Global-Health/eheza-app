@@ -240,6 +240,7 @@ type BackendAuthorityEntity
     | BackendAuthorityWellChildContributingFactors (BackendEntity WellChildContributingFactors)
     | BackendAuthorityWellChildDTPImmunisation (BackendEntity WellChildDTPImmunisation)
     | BackendAuthorityWellChildDTPStandaloneImmunisation (BackendEntity WellChildDTPStandaloneImmunisation)
+    | BackendAuthorityWellChildEarlierVisits (BackendEntity WellChildEarlierVisits)
     | BackendAuthorityWellChildECD (BackendEntity WellChildECD)
     | BackendAuthorityWellChildEncounter (BackendEntity WellChildEncounter)
     | BackendAuthorityWellChildFeeding (BackendEntity WellChildFeeding)

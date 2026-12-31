@@ -39,12 +39,16 @@ $encounter_types = hedley_general_get_encounter_types();
 // field_person is the patient. Reviving either means keying it here first.
 $person_bundles = $fields['field_person']['bundles']['node'];
 
+// Each record of these bundles is a list. Two devices can start a list each
+// at the same encounter, with different entries, so neither is a duplicate.
+$list_bundles = ['well_child_earlier_visits'];
+
 $total_deleted = 0;
 
 foreach ($encounter_types as $encounter_type) {
   drush_print("Deleting duplicates for $encounter_type encounter...");
   $deleted_for_encounter = 0;
-  $bundles = $fields["field_$encounter_type"]['bundles']['node'];
+  $bundles = array_diff($fields["field_$encounter_type"]['bundles']['node'], $list_bundles);
   foreach ($bundles as $bundle) {
     $group_by_person = in_array($bundle, $person_bundles);
     $query = db_select("field_data_field_$encounter_type", 'et');

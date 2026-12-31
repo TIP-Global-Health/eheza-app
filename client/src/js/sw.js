@@ -223,6 +223,7 @@ var tableForType = {
     well_child_contributing_factors: 'shards',
     well_child_dtp_immunisation: 'shards',
     well_child_dtp_sa_immunisation: 'shards',
+    well_child_earlier_visits: 'shards',
     well_child_ecd: 'shards',
     well_child_encounter: 'shards',
     well_child_feeding: 'shards',
