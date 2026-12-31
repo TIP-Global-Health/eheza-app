@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 22c76e76-f9f5-4533-a397-165b05cb4aee
-  modified: 2026-12-31T09:16:39.932Z
+  modified: 2026-12-31T09:25:55.429Z
 ---
 
 Feature started 2026-12-31. Adam (adamhstewart) assigned #2385–#2389 (growth velocity epic, rewritten
@@ -19,8 +19,12 @@ Feature started 2026-12-31. Adam (adamhstewart) assigned #2385–#2389 (growth v
 - "Development cycle is the same as we do for backlog items, and all steps should be done by Opus 5.6
   sub-agents" — implementation, blind tests, both review rounds and their fixes run in `Agent` calls
   with `model: "opus"`; the main session only briefs, checks and reports.
-- Order: #2813 (wording) → #2811 (birth history) → #2812 (earlier measurements) → #2386
-  (calculation) → #2387 (report tables and charts) → #2388 (next steps).
+- Order, revised 2026-12-31 (user: "yes"): #2813 (wording, PR #2814) first; then two lanes —
+  the lane needing the shared app: #2812 (earlier measurements), then #2811 (birth history); the
+  lane needing no app: #2386 (calculation). Last: #2387 (report tables and charts), #2388 (next
+  steps). #2811 and #2812 are not run together: same Well Child pages, same nurse e2e spec.
+- #2812's branch is stacked on `2813-length-under-24-months`; its PR base is that branch until
+  #2814 merges. #2813's progress-report criterion was carried over to #2387.
 - #2389 is NOT part of this feature: it belongs to eHS Dashboards (#2237, branch
   `2230-dashboards-scaffold`) and is built only after this feature is merged.
 - #2812 storage: one new measurement holding a list of earlier visits, no new encounter type; stored
