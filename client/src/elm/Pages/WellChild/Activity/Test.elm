@@ -37,6 +37,7 @@ import EverySet exposing (EverySet)
 import Expect
 import Html exposing (div)
 import Http
+import List.Extra
 import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyVaccinationForm, emptyWeightForm)
 import Measurement.Utils exposing (toVaccinationValueWithDefault, vaccinationFormWithDefault)
 import Pages.Report.Utils exposing (earlierVisitsChartData)
@@ -3675,24 +3676,24 @@ earlierVisitsTaskInRowTests =
                 | earlierVisits = Just (earlierVisitsRecord "record" today [ earlierVisit (Date.add Date.Weeks -9 today) (Just 3.2) Nothing Nothing ])
             }
     in
-    describe "Earlier visits is the first task of Nutrition Assessment"
-        [ test "at 10 weeks, before Length, Head Circumference, Nutrition and Weight" <|
+    describe "Earlier visits is the last task of Nutrition Assessment"
+        [ test "at 10 weeks, after Length, Head Circumference, Nutrition and Weight" <|
             \_ ->
                 row healthyStart PediatricCare (aged Date.Weeks 10)
-                    |> Expect.equal [ TaskEarlierVisits, TaskHeight, TaskHeadCircumference, TaskNutrition, TaskWeight ]
-        , test "at 10 months, before Length, Head Circumference, MUAC, Nutrition and Weight" <|
+                    |> Expect.equal [ TaskHeight, TaskHeadCircumference, TaskNutrition, TaskWeight, TaskEarlierVisits ]
+        , test "at 10 months, after Length, Head Circumference, MUAC, Nutrition and Weight" <|
             \_ ->
                 row healthyStart PediatricCare (aged Date.Months 10)
-                    |> Expect.equal [ TaskEarlierVisits, TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+                    |> Expect.equal [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight, TaskEarlierVisits ]
         , test "for a child born today" <|
             \_ ->
                 row healthyStart PediatricCare (testChild today)
-                    |> List.head
+                    |> List.Extra.last
                     |> Expect.equal (Just TaskEarlierVisits)
         , test "when healthy_start is one of several features of the site" <|
             \_ ->
                 row (EverySet.fromList [ FeatureNCDA, FeatureHealthyStart ]) PediatricCare (aged Date.Weeks 10)
-                    |> List.head
+                    |> List.Extra.last
                     |> Expect.equal (Just TaskEarlierVisits)
         , test "until the day before the child is 24 months, and not from that day" <|
             \_ ->
@@ -3707,10 +3708,10 @@ earlierVisitsTaskInRowTests =
                                 |> nutritionAssessmentTasksOnDisplay date healthyStart
                         )
                     |> Expect.equal
-                        [ [ TaskEarlierVisits, TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
+                        [ [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight, TaskEarlierVisits ]
                         , [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
                         ]
-        , test "it stays first once a visit was entered, during the same visit or a later one" <|
+        , test "it stays last once a visit was entered, during the same visit or a later one" <|
             \_ ->
                 let
                     assembled =
@@ -3719,7 +3720,7 @@ earlierVisitsTaskInRowTests =
                 [ { assembled | measurements = withRecord }
                 , { assembled | previousMeasurementsWithDates = [ ( Date.add Date.Weeks -4 today, ( toEntityUuid "previous", withRecord ) ) ] }
                 ]
-                    |> List.map (nutritionAssessmentTasksOnDisplay today healthyStart >> List.head)
+                    |> List.map (nutritionAssessmentTasksOnDisplay today healthyStart >> List.Extra.last)
                     |> Expect.equal [ Just TaskEarlierVisits, Just TaskEarlierVisits ]
         , describe "when it is not offered, the row is what it was"
             [ test "on a site without healthy_start" <|
@@ -4007,8 +4008,32 @@ earlierVisitsTaskOnScreenTests =
             page healthyStart 10 (modelWithActiveTask (Just TaskEarlierVisits))
                 |> Query.find [ class "earlier-visits" ]
 
+        row =
+            Query.findAll [ class "link-section" ]
+
         firstInRow =
-            Query.findAll [ class "link-section" ] >> Query.first
+            row >> Query.first
+
+        lastInRow =
+            row >> Query.index -1
+
+        -- The page as it is when the activity was just opened: no task is
+        -- selected yet. The first task of the row is the only one shown as
+        -- selected, it is the length / height task, and nothing of earlier
+        -- visits is on screen. That task is named Length on a site with
+        -- healthy_start under 24 months, and Height otherwise.
+        expectOpensOnFirstTask label =
+            Expect.all
+                [ firstInRow >> Query.has [ class "active", class "icon-height", text label ]
+                , Query.findAll [ classes [ "link-section", "active" ] ] >> Query.count (Expect.equal 1)
+                , expectNoEarlierVisits
+                ]
+
+        noneEntered ageMonths =
+            dbWithEarlierVisitsRecords ageMonths { previous = Nothing, today = Nothing }
+
+        enteredPreviously ageMonths =
+            dbWithEarlierVisitsRecords ageMonths { previous = twoVisits, today = Nothing }
 
         expectNoEarlierVisits =
             Expect.all
@@ -4057,22 +4082,22 @@ earlierVisitsTaskOnScreenTests =
                     False
     in
     describe "earlier visits on the Nutrition Assessment page"
-        [ test "the first task in the row is Earlier Visits" <|
+        [ test "the last task in the row is Earlier Visits" <|
             \_ ->
                 page healthyStart 10 (modelWithActiveTask (Just TaskWeight))
-                    |> firstInRow
+                    |> lastInRow
                     |> Query.has [ text "Earlier Visits" ]
         , test "in the row it is completed once the child has an earlier visit" <|
             \_ ->
                 page healthyStart 10 (modelWithActiveTask (Just TaskWeight))
-                    |> firstInRow
+                    |> lastInRow
                     |> Query.has [ text "Earlier Visits", class "completed" ]
         , test "in the row it is not completed while the child has none" <|
             \_ ->
                 earlierVisitsPage healthyStart
-                    (dbWithEarlierVisitsRecords 10 { previous = Nothing, today = Nothing })
+                    (noneEntered 10)
                     (modelWithActiveTask (Just TaskWeight))
-                    |> firstInRow
+                    |> lastInRow
                     |> Expect.all [ Query.has [ text "Earlier Visits" ], Query.hasNot [ class "completed" ] ]
         , test "with the task selected, its list is shown" <|
             \_ ->
@@ -4090,6 +4115,34 @@ earlierVisitsTaskOnScreenTests =
                         [ Query.count (Expect.equal 1)
                         , Query.first >> Query.findAll [ tag "input" ] >> Query.count (Expect.equal 3)
                         ]
+        , describe "Nutrition Assessment opens on its first task"
+            [ test "at 10 months, it is Length and not Earlier Visits, with no earlier visit entered, or some at this visit or a previous one" <|
+                \_ ->
+                    [ noneEntered 10, dbAt 10, enteredPreviously 10 ]
+                        |> List.map
+                            (\db () ->
+                                earlierVisitsPage healthyStart db (modelWithActiveTask Nothing)
+                                    |> expectOpensOnFirstTask "Length"
+                            )
+                        |> (\expectations -> Expect.all expectations ())
+            , test "at 2 months, with no MUAC task, it is Length and not Earlier Visits" <|
+                \_ ->
+                    page healthyStart 2 (modelWithActiveTask Nothing)
+                        |> expectOpensOnFirstTask "Length"
+            , test "on a site without healthy_start, it is the same task, named Height" <|
+                \_ ->
+                    [ 2, 10 ]
+                        |> List.map
+                            (\ageMonths () ->
+                                page EverySet.empty ageMonths (modelWithActiveTask Nothing)
+                                    |> expectOpensOnFirstTask "Height"
+                            )
+                        |> (\expectations -> Expect.all expectations ())
+            , test "for a child of 24 months, who is not offered earlier visits, it is the same task, named Height" <|
+                \_ ->
+                    page healthyStart 24 (modelWithActiveTask Nothing)
+                        |> expectOpensOnFirstTask "Height"
+            ]
         , describe "none of the other tasks shows its list or form" <|
             List.map
                 (\( label, task ) ->
