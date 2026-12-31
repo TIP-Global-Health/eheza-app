@@ -15,7 +15,7 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
 import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonthsReached, personAgeInMonthsReached)
-import Backend.Utils exposing (healthyStartEnabled)
+import Backend.Utils exposing (healthyStartEnabled, resolveIndividualParticipantWithDuplicates)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..))
 import Date exposing (Unit(..))
@@ -447,12 +447,19 @@ expectEarlierVisits currentDate features assembled =
         && unwrap False (isUnderTwoYears currentDate) assembled.person.birthDate
 
 
-{-| The day an earlier visit has to be before. For now it is the given date,
-which is today.
+{-| The day of the child's first Standard Pediatric Visit, or the given date when
+there is none. Newborn exams and CHW visits do not count.
 -}
 firstStandardPediatricVisitDate : NominalDate -> ModelIndexedDb -> AssembledData -> NominalDate
-firstStandardPediatricVisitDate =
-    \currentDate _ _ -> currentDate
+firstStandardPediatricVisitDate currentDate db assembled =
+    resolveIndividualParticipantWithDuplicates assembled.encounter.participant db
+        |> List.concatMap (Backend.NutritionEncounter.Utils.getWellChildEncountersForParticipant db)
+        |> List.map Tuple.second
+        |> (::) assembled.encounter
+        |> List.filter (.encounterType >> (==) PediatricCare)
+        |> List.map .startDate
+        |> List.Extra.minimumWith Date.compare
+        |> Maybe.withDefault currentDate
 
 
 {-| The earlier visit a form holds, or what is wrong with it. `otherDates` are

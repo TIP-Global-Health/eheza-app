@@ -881,11 +881,15 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
         viewForm =
             case activeTask of
                 Just TaskEarlierVisits ->
+                    let
+                        firstVisitDate =
+                            firstStandardPediatricVisitDate currentDate db assembled
+                    in
                     -- An open form is shown in place of the list.
-                    Maybe.map2 (viewEarlierVisitForm language currentDate heightLabel db assembled data.earlierVisitErrors)
+                    Maybe.map2 (viewEarlierVisitForm language firstVisitDate heightLabel assembled data.earlierVisitErrors)
                         assembled.person.birthDate
                         data.earlierVisitForm
-                        |> Maybe.withDefault (viewEarlierVisits language currentDate heightLabel db assembled)
+                        |> Maybe.withDefault (viewEarlierVisits language firstVisitDate heightLabel db assembled)
 
                 Just TaskHeadCircumference ->
                     viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
@@ -996,7 +1000,7 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
 {-| The visits made outside E-Heza, and the buttons that change them.
 -}
 viewEarlierVisits : Language -> NominalDate -> HeightLabel -> ModelIndexedDb -> AssembledData -> List (Html Msg)
-viewEarlierVisits language currentDate heightLabel db assembled =
+viewEarlierVisits language firstVisitDate heightLabel db assembled =
     let
         -- The next change is made to the saved list, so it waits for the save.
         saving =
@@ -1008,8 +1012,8 @@ viewEarlierVisits language currentDate heightLabel db assembled =
                 |> List.concatMap (\( recordId, record ) -> List.map (Tuple.pair recordId) record.value)
                 |> List.sortWith (sortByDate (Tuple.second >> .date))
 
-        bornToday =
-            assembled.person.birthDate == Just currentDate
+        noDateAllowed =
+            unwrap False (\birthDate -> Date.compare birthDate firstVisitDate /= LT) assembled.person.birthDate
 
         viewCell value =
             div [ class "cell" ] [ text value ]
@@ -1072,7 +1076,7 @@ viewEarlierVisits language currentDate heightLabel db assembled =
         ]
     , viewCustomAction language
         (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
-        (saving || bornToday)
+        (saving || noDateAllowed)
         Translate.EarlierVisitAdd
     ]
 
@@ -1081,22 +1085,25 @@ viewEarlierVisitForm :
     Language
     -> NominalDate
     -> HeightLabel
-    -> ModelIndexedDb
     -> AssembledData
     -> List EarlierVisitError
     -> NominalDate
     -> EarlierVisitForm
     -> List (Html Msg)
-viewEarlierVisitForm language currentDate heightLabel db assembled errors birthDate form =
+viewEarlierVisitForm language firstVisitDate heightLabel assembled errors birthDate form =
     let
-        firstVisitDate =
-            firstStandardPediatricVisitDate currentDate db assembled
+        dateTo =
+            Date.add Days -1 firstVisitDate
+
+        -- The calendar opens with no day selected when the date is not allowed.
+        allowedDate =
+            Maybe.Extra.filter (Date.isBetween birthDate dateTo) form.date
 
         dateSelectorConfig =
             { select = \date -> UpdateEarlierVisitForm (\form_ -> { form_ | date = Just date })
             , close = SetEarlierVisitDateSelectorState Nothing
             , dateFrom = birthDate
-            , dateTo = Date.add Days -1 firstVisitDate
+            , dateTo = dateTo
             , dateDefault = Nothing
             }
 
@@ -1111,7 +1118,7 @@ viewEarlierVisitForm language currentDate heightLabel db assembled errors birthD
             , onClick <| SetEarlierVisitDateSelectorState (Just dateSelectorConfig)
             ]
             [ text <| unwrap "" formatDDMMYYYY form.date ]
-        , viewModal <| viewCalendarPopup language form.dateSelectorPopupState form.date
+        , viewModal <| viewCalendarPopup language form.dateSelectorPopupState allowedDate
         , viewLabel language Translate.Weight
         , viewMeasurementInput language
             form.weight

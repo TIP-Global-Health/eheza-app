@@ -8,7 +8,7 @@ import Date
 import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
-import Pages.WellChild.Activity.Model exposing (Msg(..), emptyEarlierVisitForm, emptyModel)
+import Pages.WellChild.Activity.Model exposing (Msg(..), NutritionAssessmentData, emptyEarlierVisitForm, emptyModel)
 import Pages.WellChild.Activity.Types exposing (NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.View exposing (view)
 import RemoteData exposing (RemoteData(..), WebData)
@@ -29,6 +29,7 @@ all =
     describe "Pages.WellChild.Activity.View"
         [ earlierVisitsButtonsTests
         , earlierVisitsColumnsTests
+        , earlierVisitsDatesTests
         , earlierVisitsEditTests
         , earlierVisitsOrderTests
         , nutritionAssessmentOpeningTaskTests
@@ -59,7 +60,18 @@ nutritionAssessmentWith :
     List ( String, NominalDate, List EarlierVisit )
     -> { features : List SiteFeature, birthDate : NominalDate, activeTask : Maybe NutritionAssessmentTask, saveRequest : WebData () }
     -> Query.Single Pages.WellChild.Activity.Model.Msg
-nutritionAssessmentWith encounters { features, birthDate, activeTask, saveRequest } =
+nutritionAssessmentWith encounters config =
+    viewWith encounters config (\data -> { data | activeTask = config.activeTask })
+
+
+{-| The page of the encounter "visit", with its state changed from the empty one.
+-}
+viewWith :
+    List ( String, NominalDate, List EarlierVisit )
+    -> { config | features : List SiteFeature, birthDate : NominalDate, saveRequest : WebData () }
+    -> (NutritionAssessmentData -> NutritionAssessmentData)
+    -> Query.Single Pages.WellChild.Activity.Model.Msg
+viewWith encounters { features, birthDate, saveRequest } updateData =
     let
         db =
             dbWithWellChildVisits (toEntityUuid "child")
@@ -77,9 +89,6 @@ nutritionAssessmentWith encounters { features, birthDate, activeTask, saveReques
 
         noRequests =
             Backend.WellChildEncounter.Model.emptyModel
-
-        nutritionAssessmentData =
-            emptyModel.nutritionAssessmentData
     in
     view English
         today
@@ -90,7 +99,7 @@ nutritionAssessmentWith encounters { features, birthDate, activeTask, saveReques
         False
         WellChildNutritionAssessment
         { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "visit") { noRequests | saveEarlierVisits = saveRequest } }
-        { emptyModel | nutritionAssessmentData = { nutritionAssessmentData | activeTask = activeTask } }
+        { emptyModel | nutritionAssessmentData = updateData emptyModel.nutritionAssessmentData }
         |> Query.fromHtml
 
 
@@ -188,6 +197,66 @@ earlierVisitsListWith encounters =
         , saveRequest = NotAsked
         }
         |> Query.find [ class "earlier-visits-list" ]
+
+
+{-| The dates the task offers at a visit two weeks after the first one.
+-}
+earlierVisitsDatesTests : Test
+earlierVisitsDatesTests =
+    let
+        firstVisitDate =
+            Date.add Date.Weeks -2 today
+
+        task birthDate form =
+            viewWith [ ( "previous", firstVisitDate, [] ), ( "visit", today, [] ) ]
+                { features = [ FeatureHealthyStart ], birthDate = birthDate, saveRequest = NotAsked }
+                (\data -> { data | activeTask = Just TaskEarlierVisits, earlierVisitForm = form })
+
+        expectAdd state =
+            Query.find [ tag "button", containing [ text "Add an earlier visit" ] ]
+                >> Query.has [ class state ]
+
+        -- The calendar of the form, opened by a tap on its date.
+        calendarConfig =
+            task bornTenWeeksAgo (Just emptyEarlierVisitForm)
+                |> Query.find [ classes [ "form-input", "date" ] ]
+                |> Event.simulate Event.click
+                |> Event.toResult
+
+        expectSelectedDays expected date =
+            case calendarConfig of
+                Ok (SetEarlierVisitDateSelectorState state) ->
+                    task bornTenWeeksAgo (Just { emptyEarlierVisitForm | date = Just date, dateSelectorPopupState = state })
+                        |> Query.find [ class "calendar" ]
+                        |> Query.findAll [ class "date-selector--selected" ]
+                        |> Query.count (Expect.equal expected)
+
+                _ ->
+                    Expect.fail "a tap on the date should open the calendar"
+    in
+    describe "the dates of an earlier visit, at a visit after the first one"
+        [ test "Add is active when the child was born before the first visit" <|
+            \_ ->
+                task (Date.add Date.Days -1 firstVisitDate) Nothing
+                    |> expectAdd "active"
+        , test "Add is disabled when the first visit was on the birth date" <|
+            \_ ->
+                task firstVisitDate Nothing
+                    |> expectAdd "disabled"
+        , test "the calendar goes from the birth date to the day before the first visit" <|
+            \_ ->
+                case calendarConfig of
+                    Ok (SetEarlierVisitDateSelectorState (Just config)) ->
+                        ( config.dateFrom, config.dateTo )
+                            |> Expect.equal ( bornTenWeeksAgo, Date.add Date.Days -1 firstVisitDate )
+
+                    _ ->
+                        Expect.fail "a tap on the date should open the calendar"
+        , test "the calendar opens on the date in the form, up to the last one allowed" <|
+            \_ -> Date.add Date.Days -1 firstVisitDate |> expectSelectedDays 1
+        , test "the calendar opens with no day selected when the date in the form is not allowed" <|
+            \_ -> firstVisitDate |> expectSelectedDays 0
+        ]
 
 
 {-| What the form holds when it is opened with Edit.
