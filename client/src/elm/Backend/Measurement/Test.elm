@@ -1,9 +1,9 @@
 module Backend.Measurement.Test exposing (all)
 
-import Backend.Measurement.Decoder exposing (decodeHIVTestValue, decodeNutritionAssessment, decodePartnerHIVTestValue)
-import Backend.Measurement.Encoder exposing (encodeHIVTestValue, encodeMedicalHistoryValue, encodeNCDSocialHistoryValue, encodePartnerHIVTestValue)
+import Backend.Measurement.Decoder exposing (decodeHIVTestValue, decodeNutritionAssessment, decodePartnerHIVTestValue, decodeWellChildEarlierVisits)
+import Backend.Measurement.Encoder exposing (encodeHIVTestValue, encodeMedicalHistoryValue, encodeNCDSocialHistoryValue, encodePartnerHIVTestValue, encodeWellChildEarlierVisits)
 import Backend.Measurement.Model exposing (ChildNutritionSign(..), ColorAlertIndication(..), FoodGroup(..), GlucoseValue(..), HeadCircumferenceInCm(..), LaboratoryTest(..), MuacInCm(..), NCDSocialHistorySign(..), NutritionAssessment(..), OccursInFamilySign(..), PrenatalHIVSign(..), RandomBloodSugarTestValue, TestExecutionNote(..), TestPrerequisite(..), TestResult(..))
-import Backend.Measurement.Utils exposing (diabetesBySugarCount, diabetesByUrineGlucose, headCircumferenceIndication, labsResultsTestAddedMsgs, muacIndicationForAdult, muacIndicationForChild, muacValueFuncForSite)
+import Backend.Measurement.Utils exposing (diabetesBySugarCount, diabetesByUrineGlucose, earlierVisitFromString, earlierVisitToString, headCircumferenceIndication, labsResultsTestAddedMsgs, mergeEarlierVisits, muacIndicationForAdult, muacIndicationForChild, muacValueFuncForSite)
 import Date
 import EverySet
 import Expect
@@ -11,7 +11,7 @@ import Json.Decode
 import Json.Encode
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (urineGlucoseValue)
+import TestFixtures exposing (earlierVisit, earlierVisitsRecord, emptyWellChildMeasurements, urineGlucoseValue)
 import Time
 
 
@@ -330,6 +330,9 @@ all =
         , muacValueFuncForSiteTest
         , labsResultsTestAddedMsgsTest
         , hivTestSignsRoundTripTest
+        , earlierVisitTextTest
+        , earlierVisitsRecordJsonTest
+        , mergeEarlierVisitsTest
         ]
 
 
@@ -403,4 +406,150 @@ labsResultsTestAddedMsgsTest =
             \_ ->
                 savesAfter TestHIV False Nothing
                     |> Expect.equal []
+        ]
+
+
+{-| A visit made outside E-Heza is stored as one text of four parts: date,
+weight, length and head circumference. A value not taken is an empty part.
+-}
+earlierVisitTextTest : Test
+earlierVisitTextTest =
+    let
+        visitOn =
+            earlierVisit (Date.fromCalendarDate 2026 Time.Oct 18)
+
+        -- What is stored for each combination of values taken.
+        stored =
+            [ ( "all three values", visitOn (Just 3.2) (Just 49.5) (Just 34), "2026-10-18[&]3.2[&]49.5[&]34" )
+            , ( "only a weight", visitOn (Just 3.2) Nothing Nothing, "2026-10-18[&]3.2[&][&]" )
+            , ( "only a length", visitOn Nothing (Just 49.5) Nothing, "2026-10-18[&][&]49.5[&]" )
+            , ( "only a head circumference", visitOn Nothing Nothing (Just 34.5), "2026-10-18[&][&][&]34.5" )
+            , ( "no length", visitOn (Just 3.2) Nothing (Just 34.5), "2026-10-18[&]3.2[&][&]34.5" )
+            , ( "a one digit day and month", earlierVisit (Date.fromCalendarDate 2026 Time.Mar 5) (Just 4) Nothing Nothing, "2026-03-05[&]4[&][&]" )
+            ]
+
+        unreadable =
+            [ ( "empty text", "" )
+            , ( "a date alone", "2026-10-18" )
+            , ( "three parts", "2026-10-18[&]3.2[&]49.5" )
+            , ( "five parts", "2026-10-18[&]3.2[&]49.5[&]34[&]14" )
+            , ( "no date", "[&]3.2[&]49.5[&]34" )
+            , ( "a date that does not exist", "2026-02-30[&]3.2[&]49.5[&]34" )
+            , ( "a weight that is not a number", "2026-10-18[&]abc[&]49.5[&]34" )
+            , ( "a length that is not a number", "2026-10-18[&]3.2[&]abc[&]34" )
+            , ( "a head circumference that is not a number", "2026-10-18[&]3.2[&]49.5[&]abc" )
+            ]
+    in
+    describe "The stored text of an earlier visit"
+        [ describe "is written as four parts" <|
+            List.map
+                (\( name, visit, text ) ->
+                    test name <|
+                        \_ -> earlierVisitToString visit |> Expect.equal text
+                )
+                stored
+        , describe "is read back as it was entered" <|
+            List.map
+                (\( name, visit, text ) ->
+                    test name <|
+                        \_ -> earlierVisitFromString text |> Expect.equal (Just visit)
+                )
+                stored
+        , describe "gives nothing when it cannot be read" <|
+            List.map
+                (\( name, text ) ->
+                    test name <|
+                        \_ -> earlierVisitFromString text |> Expect.equal Nothing
+                )
+                unreadable
+        ]
+
+
+{-| The record as it is sent to the server and to a second device.
+-}
+earlierVisitsRecordJsonTest : Test
+earlierVisitsRecordJsonTest =
+    let
+        visits =
+            [ earlierVisit (Date.fromCalendarDate 2026 Time.Oct 17) (Just 3.1) (Just 49) (Just 34.5)
+            , earlierVisit (Date.fromCalendarDate 2026 Time.Oct 22) (Just 3.2) Nothing Nothing
+            ]
+
+        ( _, record ) =
+            earlierVisitsRecord "record" (Date.fromCalendarDate 2026 Time.Dec 24) visits
+
+        encoded =
+            encodeWellChildEarlierVisits record
+
+        -- The record, with its list replaced by what the server sent.
+        decodeWith received =
+            List.filter (\( key, _ ) -> key /= "earlier_visits") encoded
+                |> (::) ( "earlier_visits", received )
+                |> Json.Encode.object
+                |> Json.Decode.decodeValue decodeWellChildEarlierVisits
+                |> Result.map .value
+    in
+    describe "A record of earlier visits syncs to a second device"
+        [ test "it is read back as it was saved" <|
+            \_ ->
+                Json.Encode.object encoded
+                    |> Json.Decode.decodeValue decodeWellChildEarlierVisits
+                    |> Expect.equal (Ok record)
+        , test "each visit is sent as its text" <|
+            \_ ->
+                Json.Encode.object encoded
+                    |> Json.Decode.decodeValue (Json.Decode.field "earlier_visits" (Json.Decode.list Json.Decode.string))
+                    |> Expect.equal (Ok [ "2026-10-17[&]3.1[&]49[&]34.5", "2026-10-22[&]3.2[&][&]" ])
+        , test "a visit that cannot be read is skipped, and the others still load" <|
+            \_ ->
+                [ "2026-10-17[&]3.1[&]49[&]34.5", "not a visit", "2026-10-22[&]3.2[&][&]" ]
+                    |> Json.Encode.list Json.Encode.string
+                    |> decodeWith
+                    |> Expect.equal (Ok visits)
+        , test "null is a record with no visits" <|
+            \_ ->
+                decodeWith Json.Encode.null
+                    |> Expect.equal (Ok [])
+        ]
+
+
+{-| The earlier visits of a child, from the measurements of each of the child's
+Well Child encounters.
+-}
+mergeEarlierVisitsTest : Test
+mergeEarlierVisitsTest =
+    let
+        visitOn day =
+            earlierVisit (Date.fromCalendarDate 2026 Time.Nov day) (Just (3 + toFloat day / 10)) Nothing Nothing
+
+        encounterWith id visits =
+            { emptyWellChildMeasurements
+                | earlierVisits = Just (earlierVisitsRecord id (Date.fromCalendarDate 2026 Time.Dec 24) visits)
+            }
+    in
+    describe "The earlier visits of all of a child's records"
+        [ test "a child with no encounters has none" <|
+            \_ -> mergeEarlierVisits [] |> Expect.equal []
+        , test "encounters without a record, or with an empty one, give none" <|
+            \_ ->
+                mergeEarlierVisits [ emptyWellChildMeasurements, encounterWith "a" [] ]
+                    |> Expect.equal []
+        , test "one record's visits are given oldest first, whatever their order in storage" <|
+            \_ ->
+                mergeEarlierVisits [ encounterWith "a" [ visitOn 9, visitOn 2, visitOn 20, visitOn 5 ] ]
+                    |> Expect.equal [ visitOn 2, visitOn 5, visitOn 9, visitOn 20 ]
+        , test "the record is found on any of the encounters" <|
+            \_ ->
+                mergeEarlierVisits [ emptyWellChildMeasurements, encounterWith "a" [ visitOn 2 ], emptyWellChildMeasurements ]
+                    |> Expect.equal [ visitOn 2 ]
+        , test "the visits of two records are given together, oldest first" <|
+            \_ ->
+                [ [ encounterWith "a" [ visitOn 2, visitOn 20 ], encounterWith "b" [ visitOn 9, visitOn 1 ] ]
+                , [ encounterWith "b" [ visitOn 9, visitOn 1 ], encounterWith "a" [ visitOn 2, visitOn 20 ] ]
+                ]
+                    |> List.map mergeEarlierVisits
+                    |> Expect.equal
+                        [ [ visitOn 1, visitOn 2, visitOn 9, visitOn 20 ]
+                        , [ visitOn 1, visitOn 2, visitOn 9, visitOn 20 ]
+                        ]
         ]

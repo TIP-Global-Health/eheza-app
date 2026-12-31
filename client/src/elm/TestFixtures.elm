@@ -8,6 +8,9 @@ module TestFixtures exposing
     , afterReloadOn
     , childWeight
     , dbWithChildWeights
+    , dbWithWellChildVisits
+    , earlierVisit
+    , earlierVisitsRecord
     , emptyAcuteIllnessMeasurements
     , emptyHIVMeasurements
     , emptyLabsResultsValues
@@ -52,7 +55,7 @@ module TestFixtures exposing
 -}
 
 import AssocList as Dict exposing (Dict)
-import Backend.Entities exposing (PersonId)
+import Backend.Entities exposing (PersonId, WellChildEarlierVisitsId)
 import Backend.Fetch
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType(..))
 import Backend.Measurement.Model
@@ -60,6 +63,7 @@ import Backend.Measurement.Model
         ( AcuteIllnessMeasurements
         , ChildMeasurementList
         , ChildNutritionSign(..)
+        , EarlierVisit
         , FollowUpOption(..)
         , Gender(..)
         , GlucoseValue
@@ -83,6 +87,7 @@ import Backend.Measurement.Model
         , UrineDipstickTestValue
         , VitalsValue
         , WeightInKg(..)
+        , WellChildEarlierVisits
         , WellChildMeasurements
         , emptyChildMeasurementList
         )
@@ -1170,3 +1175,53 @@ linearWeightForAgeZScores =
             ZScore.Model.emptyModel
     in
     { emptyModel | weightForAge = RemoteData.Success { male = table, female = table } }
+
+
+{-| A visit made outside E-Heza: its date, then weight in kg, length in cm and
+head circumference in cm.
+-}
+earlierVisit : NominalDate -> Maybe Float -> Maybe Float -> Maybe Float -> EarlierVisit
+earlierVisit date weight height headCircumference =
+    { date = date
+    , weight = Maybe.map WeightInKg weight
+    , height = Maybe.map HeightInCm height
+    , headCircumference = Maybe.map HeadCircumferenceInCm headCircumference
+    }
+
+
+{-| A child's record of earlier visits, with the given id, saved on the given
+date.
+-}
+earlierVisitsRecord : String -> NominalDate -> List EarlierVisit -> ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+earlierVisitsRecord id dateMeasured visits =
+    ( toEntityUuid id
+    , { dateMeasured = dateMeasured
+      , nurse = Nothing
+      , healthCenter = Nothing
+      , participantId = toEntityUuid "child"
+      , deleted = False
+      , encounterId = Just (toEntityUuid "well-child-encounter")
+      , value = visits
+      }
+    )
+
+
+{-| `dbWithChildWeights`, where the child also had the given Well Child visits.
+Each one is its name, the day it started and what was measured there. The
+weights are those taken elsewhere: Nutrition encounters and group sessions.
+-}
+dbWithWellChildVisits : PersonId -> Person -> List ( String, NominalDate, WellChildMeasurements ) -> List ChildWeight -> ModelIndexedDb
+dbWithWellChildVisits childId child visits weights =
+    let
+        -- A weight for each visit gives it an encounter. The measurements are
+        -- then replaced with those of the visit.
+        db =
+            weights
+                ++ List.map (\( visit, date, _ ) -> childWeight WellChildEncounterWeight visit date 1) visits
+                |> dbWithChildWeights childId child
+    in
+    { db
+        | wellChildMeasurements =
+            List.map (\( visit, _, measurements ) -> ( toEntityUuid visit, RemoteData.Success measurements )) visits
+                |> Dict.fromList
+    }
