@@ -25,7 +25,7 @@ import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (insertIntoSet, saveMeasurementMsgs, setMuacValueForSite, setMultiSelectInputValue)
 import Pages.WellChild.Activity.Model exposing (Model, Msg(..), WarningPopupType(..))
 import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..))
-import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
+import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -824,16 +824,14 @@ update currentDate site id db msg model =
             in
             unwrap ( model, Cmd.none, [] )
                 (\form ->
-                    let
-                        otherDates =
-                            List.concatMap
-                                (\( recordId, record ) ->
-                                    List.map .date record.value
-                                        |> List.filter (\date -> form.editing /= Just ( recordId, date ))
-                                )
-                                saved
-                    in
-                    case validateEarlierVisit site { birthDate = birthDate, currentDate = currentDate, otherDates = otherDates } form of
+                    case
+                        validateEarlierVisit site
+                            { birthDate = birthDate
+                            , currentDate = currentDate
+                            , otherDates = otherEarlierVisitsDates form.editing saved
+                            }
+                            form
+                    of
                         Ok visit ->
                             let
                                 ( record, visits ) =

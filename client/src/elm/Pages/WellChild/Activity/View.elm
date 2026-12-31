@@ -254,23 +254,18 @@ viewActivity language currentDate zscores site features heightLabel isChw activi
                 data =
                     model.nutritionAssessmentData
 
-                -- Shown in place of the tasks while it is open.
-                earlierVisitForm =
-                    if expectEarlierVisits currentDate features assembled then
-                        Maybe.map2 (viewEarlierVisitForm language currentDate heightLabel assembled data.earlierVisitErrors)
-                            assembled.person.birthDate
-                            data.earlierVisitForm
-
-                    else
-                        Nothing
-            in
-            case earlierVisitForm of
-                Just content ->
-                    content
-
-                Nothing ->
+                tasks =
                     viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db data
-                        ++ viewEarlierVisits language currentDate features db assembled
+            in
+            if expectEarlierVisits currentDate features assembled then
+                -- An open form is shown in place of the tasks.
+                Maybe.map2 (viewEarlierVisitForm language currentDate heightLabel assembled data.earlierVisitErrors)
+                    assembled.person.birthDate
+                    data.earlierVisitForm
+                    |> Maybe.withDefault (tasks ++ viewEarlierVisits language currentDate db assembled)
+
+            else
+                tasks
 
         WellChildImmunisation ->
             viewImmunisationContent language currentDate site assembled model.immunisationData
@@ -990,65 +985,61 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
 {-| The visits made before the child came to E-Heza. They are optional, so they
 are not one of the tasks above.
 -}
-viewEarlierVisits : Language -> NominalDate -> EverySet SiteFeature -> ModelIndexedDb -> AssembledData -> List (Html Msg)
-viewEarlierVisits language currentDate features db assembled =
-    if expectEarlierVisits currentDate features assembled then
-        let
-            -- The next change is made to the saved list, so it waits for the save.
-            saving =
-                Dict.get assembled.id db.wellChildEncounterRequests
-                    |> unwrap False (.saveEarlierVisits >> RemoteData.isLoading)
+viewEarlierVisits : Language -> NominalDate -> ModelIndexedDb -> AssembledData -> List (Html Msg)
+viewEarlierVisits language currentDate db assembled =
+    let
+        -- The next change is made to the saved list, so it waits for the save.
+        saving =
+            Dict.get assembled.id db.wellChildEncounterRequests
+                |> unwrap False (.saveEarlierVisits >> RemoteData.isLoading)
 
-            bornToday =
-                assembled.person.birthDate == Just currentDate
+        bornToday =
+            assembled.person.birthDate == Just currentDate
 
-            viewVisit ( recordId, visit ) =
-                let
-                    viewValue unit value =
-                        unwrap "–" (\number -> String.fromFloat number ++ " " ++ translate language unit) value
-                            |> viewCell
+        viewVisit ( recordId, visit ) =
+            let
+                viewValue unit value =
+                    unwrap "–" (\number -> String.fromFloat number ++ " " ++ translate language unit) value
+                        |> viewCell
 
-                    viewCell value =
-                        div [ class "cell" ] [ text value ]
-                in
-                div [ class "earlier-visit" ]
-                    [ viewCell <| formatDDMMYYYY visit.date
-                    , viewValue Translate.KilogramShorthand <| Maybe.map weightValueFunc visit.weight
-                    , viewValue Translate.UnitCentimeter <| Maybe.map getHeightValue visit.height
-                    , viewValue Translate.UnitCentimeter <| Maybe.map headCircumferenceValueFunc visit.headCircumference
-                    , customButton language
-                        (not saving)
-                        (SetEarlierVisitForm <|
-                            Just
-                                { emptyEarlierVisitForm
-                                    | date = Just visit.date
-                                    , weight = Maybe.map weightValueFunc visit.weight
-                                    , height = Maybe.map getHeightValue visit.height
-                                    , headCircumference = Maybe.map headCircumferenceValueFunc visit.headCircumference
-                                    , editing = Just ( recordId, visit.date )
-                                }
-                        )
-                        Translate.EarlierVisitEdit
-                    ]
-        in
-        [ div [ class "ui full segment earlier-visits" ]
-            [ div [ class "full content" ]
-                [ viewCustomLabel language Translate.EarlierVisits "" "label"
-                , earlierVisitsRecords assembled
-                    |> List.concatMap (\( recordId, record ) -> List.map (Tuple.pair recordId) record.value)
-                    |> List.sortWith (sortByDate (Tuple.second >> .date))
-                    |> List.map viewVisit
-                    |> div [ class "earlier-visits-list" ]
-                , viewCustomAction language
-                    (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
-                    (saving || bornToday)
-                    Translate.EarlierVisitAdd
+                viewCell value =
+                    div [ class "cell" ] [ text value ]
+            in
+            div [ class "earlier-visit" ]
+                [ viewCell <| formatDDMMYYYY visit.date
+                , viewValue Translate.KilogramShorthand <| Maybe.map weightValueFunc visit.weight
+                , viewValue Translate.UnitCentimeter <| Maybe.map getHeightValue visit.height
+                , viewValue Translate.UnitCentimeter <| Maybe.map headCircumferenceValueFunc visit.headCircumference
+                , customButton language
+                    (not saving)
+                    (SetEarlierVisitForm <|
+                        Just
+                            { emptyEarlierVisitForm
+                                | date = Just visit.date
+                                , weight = Maybe.map weightValueFunc visit.weight
+                                , height = Maybe.map getHeightValue visit.height
+                                , headCircumference = Maybe.map headCircumferenceValueFunc visit.headCircumference
+                                , editing = Just ( recordId, visit.date )
+                            }
+                    )
+                    Translate.EarlierVisitEdit
                 ]
+    in
+    [ div [ class "ui full segment earlier-visits" ]
+        [ div [ class "full content" ]
+            [ viewCustomLabel language Translate.EarlierVisits "" "label"
+            , earlierVisitsRecords assembled
+                |> List.concatMap (\( recordId, record ) -> List.map (Tuple.pair recordId) record.value)
+                |> List.sortWith (sortByDate (Tuple.second >> .date))
+                |> List.map viewVisit
+                |> div [ class "earlier-visits-list" ]
+            , viewCustomAction language
+                (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
+                (saving || bornToday)
+                Translate.EarlierVisitAdd
             ]
         ]
-
-    else
-        []
+    ]
 
 
 earlierVisitsRecords : AssembledData -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
