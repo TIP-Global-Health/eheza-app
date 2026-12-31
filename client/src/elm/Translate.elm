@@ -75,6 +75,7 @@ import Measurement.Model
     exposing
         ( FloatInputConstraints
         , GroupOfFoods(..)
+        , HeightLabel(..)
         , LaboratoryTask(..)
         , NCDAStep(..)
         , NextStepsTask(..)
@@ -830,6 +831,7 @@ type TranslationId
     | HeartRateNotAudible
     | Height
     | HeightActivityHelper
+    | HeightLabel HeightLabel
     | HemoglobinTestHistory
     | High
     | HighRiskCase
@@ -8129,6 +8131,18 @@ translationSet trans =
             , kirundi = Just "Saba umuvyeyi afatire umutwe w'umwana wiwe ku mpera z'urubahu gw'ipimiro. Egereza akanyerezo ku gitsintsiri c'umwana hama ukwege ukuguru rimwe na rimwe."
             , somali = Just "U sheeg hooyada in qabato madaxa canuga oo ku aadiso dhinaca dambe ee xariga. Ku gee xariga ilaa ciribta lugtana ay tahay mid toosan."
             }
+
+        HeightLabel label ->
+            case label of
+                LabelHeight ->
+                    translationSet Height
+
+                LabelLength ->
+                    { english = "Length"
+                    , kinyarwanda = Just "Uburebure"
+                    , kirundi = Just "Uburebure"
+                    , somali = Just "Dherer"
+                    }
 
         HemoglobinTestHistory ->
             { english = "Hemoglobin Test History"
