@@ -417,8 +417,8 @@ nutritionAssessmentTaskCompleted currentDate assembled task =
                 || EverySet.member SkippedWeight assembled.encounter.skippedForms
 
 
-{-| The word to show for the child's height, given the date of the visit or of
-the measurement. Healthy Start sites say "Length" for children under 24 months.
+{-| The word to show for the child's height on the given date. Healthy Start
+sites say "Length" for children under 24 months.
 -}
 resolveHeightLabel : EverySet SiteFeature -> Maybe NominalDate -> NominalDate -> HeightLabel
 resolveHeightLabel features birthDate date =
