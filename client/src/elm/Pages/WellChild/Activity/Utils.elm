@@ -15,6 +15,7 @@ import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils
 import Backend.Person.Model exposing (Person)
 import Backend.Person.Utils exposing (ageInMonthsReached, personAgeInMonthsReached)
+import Backend.Utils exposing (healthyStartEnabled)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..))
 import Date exposing (Unit(..))
@@ -417,11 +418,20 @@ nutritionAssessmentTaskCompleted currentDate assembled task =
 
 
 {-| The word to show for the child's height, given the date of the visit or of
-the measurement.
+the measurement. Healthy Start sites say "Length" for children under 24 months.
 -}
 resolveHeightLabel : EverySet SiteFeature -> Maybe NominalDate -> NominalDate -> HeightLabel
-resolveHeightLabel =
-    always <| always <| always LabelHeight
+resolveHeightLabel features birthDate date =
+    let
+        underTwoYears =
+            Maybe.map (\birthDate_ -> ageInMonthsReached birthDate_ date < 24) birthDate
+                |> Maybe.withDefault False
+    in
+    if healthyStartEnabled features && underTwoYears then
+        LabelLength
+
+    else
+        LabelHeight
 
 
 expectNutritionAssessmentTask : NominalDate -> AssembledData -> NutritionAssessmentTask -> Bool
@@ -522,7 +532,9 @@ nutritionAssessmentTasksCompletedFromTotal currentDate zscores site isChw assemb
                 TaskHeight ->
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
+                        -- Only the tasks are used, so the label is not shown.
                         |> heightFormAndTasks English
+                            LabelHeight
                             currentDate
                             zscores
                             isChw

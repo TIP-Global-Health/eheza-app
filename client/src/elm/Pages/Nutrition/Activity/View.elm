@@ -30,6 +30,7 @@ import Measurement.Decoder exposing (decodeDropZoneFile)
 import Measurement.Model
     exposing
         ( DropZoneFile
+        , HeightLabel(..)
         , NCDAData
         , NextStepsTask(..)
         )
@@ -251,7 +252,7 @@ viewHeightContent language currentDate zscores isChw assembled data previousValu
                 |> heightFormWithDefault assembled.encounter.skippedForms data.form
 
         ( formForView, tasks ) =
-            heightFormAndTasks language currentDate zscores isChw assembled.person previousValue SetHeight SetHeightNotTaken form
+            heightFormAndTasks language LabelHeight currentDate zscores isChw assembled.person previousValue SetHeight SetHeightNotTaken form
 
         totalTasks =
             List.length tasks

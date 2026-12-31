@@ -1,4 +1,4 @@
-module Measurement.View exposing (FloatFormConfig, birthWeightInputsAndTasks, contributingFactorsFormInputsAndTasks, followUpFormInputsAndTasks, healthEducationFormInputsAndTasks, heightFormAndTasks, measurementOutOfRangePopup, muacFormInputsAndTasks, nutritionCaringInputsAndTasks, nutritionFeedingInputsAndTasks, nutritionFoodSecurityInputsAndTasks, nutritionFormInputsAndTasks, nutritionHygieneInputsAndTasks, referToProgramFormInputsAndTasks, sendToFacilityInputsAndTasks, viewActionTakenLabel, viewChild, viewColorAlertIndication, viewContributingFactorsForm, viewCorePhysicalExamForm, viewFamilyPlanningForm, viewFamilyPlanningInput, viewFollowUpForm, viewHealthEducationForm, viewHeightForm, viewMeasurementFloatDiff, viewMedicationAdministrationForm, viewMother, viewMuacForm, viewMultipleTreatmentWithDosage, viewNCDAContent, viewNutritionFollowUpForm, viewNutritionForm, viewReferToProgramForm, viewSendToHealthCenterForm, viewSendToHospitalForm, viewTreatmentOptionWithDosage, viewVitalsForm, viewWeightForm, vitalsFormInputsAndTasks, weightFormAndTasks)
+module Measurement.View exposing (FloatFormConfig, birthWeightInputsAndTasks, contributingFactorsFormInputsAndTasks, followUpFormInputsAndTasks, healthEducationFormInputsAndTasks, heightFormAndTasks, measurementOutOfRangePopup, measurementOutOfRangePopupWithHeightLabel, muacFormInputsAndTasks, nutritionCaringInputsAndTasks, nutritionFeedingInputsAndTasks, nutritionFoodSecurityInputsAndTasks, nutritionFormInputsAndTasks, nutritionHygieneInputsAndTasks, referToProgramFormInputsAndTasks, sendToFacilityInputsAndTasks, viewActionTakenLabel, viewChild, viewColorAlertIndication, viewContributingFactorsForm, viewCorePhysicalExamForm, viewFamilyPlanningForm, viewFamilyPlanningInput, viewFollowUpForm, viewHealthEducationForm, viewHeightForm, viewMeasurementFloatDiff, viewMedicationAdministrationForm, viewMother, viewMuacForm, viewMultipleTreatmentWithDosage, viewNCDAContent, viewNutritionFollowUpForm, viewNutritionForm, viewReferToProgramForm, viewSendToHealthCenterForm, viewSendToHospitalForm, viewTreatmentOptionWithDosage, viewVitalsForm, viewWeightForm, vitalsFormInputsAndTasks, weightFormAndTasks)
 
 {-| This module provides a form for entering measurements.
 -}
@@ -46,7 +46,7 @@ import Json.Decode
 import List.Extra exposing (greedyGroupsOf)
 import Maybe.Extra exposing (isJust)
 import Measurement.Decoder exposing (decodeDropZoneFile)
-import Measurement.Model exposing (ContributingFactorsForm, CorePhysicalExamForm, CorePhysicalExamFormConfig, FamilyPlanningForm, FbfForm, GroupOfFoods(..), HealthEducationForm, HeightForm, InvokationModule(..), MedicationAdministrationForm, MedicationAdministrationFormConfig, ModelChild, ModelMother, MsgChild(..), MsgMother(..), MuacForm, NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), NutritionCaringForm, NutritionFeedingForm, NutritionFollowUpForm, NutritionFoodSecurityForm, NutritionForm, NutritionHygieneForm, OutMsgChild(..), OutMsgMother(..), ParticipantFormUI, RangedMeasurement(..), SendToHCForm, VitalsForm, VitalsFormConfig, VitalsFormMode(..), WeightForm, emptyParticipantFormProgress)
+import Measurement.Model exposing (ContributingFactorsForm, CorePhysicalExamForm, CorePhysicalExamFormConfig, FamilyPlanningForm, FbfForm, GroupOfFoods(..), HealthEducationForm, HeightForm, HeightLabel(..), InvokationModule(..), MedicationAdministrationForm, MedicationAdministrationFormConfig, ModelChild, ModelMother, MsgChild(..), MsgMother(..), MuacForm, NCDAContentConfig, NCDAData, NCDAForm, NCDAStep(..), NutritionCaringForm, NutritionFeedingForm, NutritionFollowUpForm, NutritionFoodSecurityForm, NutritionForm, NutritionHygieneForm, OutMsgChild(..), OutMsgMother(..), ParticipantFormUI, RangedMeasurement(..), SendToHCForm, VitalsForm, VitalsFormConfig, VitalsFormMode(..), WeightForm, emptyParticipantFormProgress)
 import Measurement.Utils exposing (ancVisitDateForMonth, bornUnderweightByBirthWeight, contributingFactorsFormWithDefault, fbfFormToValue, getInputConstraintsHeight, getInputConstraintsMuac, getInputConstraintsWeight, healthEducationFormWithDefault, isBehindOnVaccinationsByProgress, lactationFormToSigns, measurementConstraints, medicationAdministrationFormInputsAndTasks, muacMeasurementIsOff, ncdaFormWithDefault, ncdaMeasurementsOutOfRange, ncdaMuacAsked, nutritionFollowUpFormWithDefault, outOfRangeAsEntered, pregnancyMonthOfDate, renderDatePart, resoloveLastScheduledImmunizationVisitDate, resolveChildANCPregnancyData, resolveNCDASteps, sendToHCFormWithDefault, showNCDAQuestionsByNewbornExam, toContributingFactorsValueWithDefault, toHealthEducationValueWithDefault, toNCDAValueWithDefault, toNutritionFollowUpValueWithDefault, toSendToHCValueWithDefault)
 import Pages.Utils
     exposing
@@ -168,7 +168,7 @@ heightFormConfig =
     { blockName = "height"
     , activity = ChildActivity Height
     , placeholderText = Translate.PlaceholderEnterHeight
-    , zScoreLabelForAge = Translate.ZScoreHeightForAge
+    , zScoreLabelForAge = Translate.ZScoreHeightForAge LabelHeight
     , zScoreForAge = Just <| \model age gender height -> zScoreLengthHeightForAge model age gender (Centimetres height)
     , zScoreForHeightOrLength = Nothing
     , measurement = MeasurementHeight
@@ -3670,7 +3670,12 @@ tiresome.
 
 -}
 measurementOutOfRangePopup : Language -> Site -> List RangedMeasurement -> msg -> Html msg
-measurementOutOfRangePopup language site measurements closeMsg =
+measurementOutOfRangePopup language site =
+    measurementOutOfRangePopupWithHeightLabel language site LabelHeight
+
+
+measurementOutOfRangePopupWithHeightLabel : Language -> Site -> HeightLabel -> List RangedMeasurement -> msg -> Html msg
+measurementOutOfRangePopupWithHeightLabel language site heightLabel measurements closeMsg =
     Pages.Utils.customPopup language
         True
         Translate.Close
@@ -3693,7 +3698,7 @@ measurementOutOfRangePopup language site measurements closeMsg =
                     -- said elsewhere in the app, which is already translated.
                     div [ class "out-of-range-measurement" ] <|
                         List.map (\sentence -> p [] [ text <| translate language sentence ])
-                            (Translate.MeasurementOutOfRangeWarning site measurement
+                            (Translate.MeasurementOutOfRangeWarning site heightLabel measurement
                                 :: hint
                                 ++ [ Translate.AllowedValuesRangeHelper (measurementConstraints site measurement) ]
                             )
@@ -4280,6 +4285,7 @@ nutritionFoodSecurityInputsAndTasks language setFoodSecurityBoolInputMsg setMain
 
 viewHeightForm :
     Language
+    -> HeightLabel
     -> NominalDate
     -> ZScore.Model.Model
     -> Bool
@@ -4289,16 +4295,17 @@ viewHeightForm :
     -> (Bool -> msg)
     -> HeightForm
     -> List (Html msg)
-viewHeightForm language currentDate zscores isChw person previousValue setHeightMsg setHeightNotTakenMsg form =
+viewHeightForm language heightLabel currentDate zscores isChw person previousValue setHeightMsg setHeightNotTakenMsg form =
     let
         ( formForView, _ ) =
-            heightFormAndTasks language currentDate zscores isChw person previousValue setHeightMsg setHeightNotTakenMsg form
+            heightFormAndTasks language heightLabel currentDate zscores isChw person previousValue setHeightMsg setHeightNotTakenMsg form
     in
     formForView
 
 
 heightFormAndTasks :
     Language
+    -> HeightLabel
     -> NominalDate
     -> ZScore.Model.Model
     -> Bool
@@ -4308,7 +4315,7 @@ heightFormAndTasks :
     -> (Bool -> msg)
     -> HeightForm
     -> ( List (Html msg), List (Maybe Bool) )
-heightFormAndTasks language currentDate zscores isChw person previousValue setHeightMsg setHeightNotTakenMsg form =
+heightFormAndTasks language heightLabel currentDate zscores isChw person previousValue setHeightMsg setHeightNotTakenMsg form =
     let
         activity =
             Backend.NutritionActivity.Model.Height
@@ -4360,7 +4367,7 @@ heightFormAndTasks language currentDate zscores isChw person previousValue setHe
                     ]
                 , Pages.Utils.viewPreviousMeasurement language previousValue Translate.UnitCentimeter
                 , div [ class "ui large header z-score age" ]
-                    [ text <| translate language Translate.ZScoreHeightForAge
+                    [ text <| translate language <| Translate.ZScoreHeightForAge heightLabel
                     , span [ class "sub header" ]
                         [ text zScoreText ]
                     ]
@@ -4385,7 +4392,7 @@ heightFormAndTasks language currentDate zscores isChw person previousValue setHe
                 emptyNode
     in
     ( [ div [ class "ui form height" ] <|
-            [ viewLabel language <| Translate.NutritionActivityTitle activity
+            [ viewLabel language <| Translate.HeightLabel heightLabel
             , p [ class "activity-helper" ] [ text <| translate language <| Translate.NutritionActivityHelper activity ]
             ]
                 ++ inputsSection

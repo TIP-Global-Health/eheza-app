@@ -1104,7 +1104,7 @@ type TranslationId
     | MastitisRecommendedTreatmentHeader Bool
     | MastitisRecommendedTreatmentHelper
     | MeasurementNotTaken
-    | MeasurementOutOfRangeWarning Site Measurement.Model.RangedMeasurement
+    | MeasurementOutOfRangeWarning Site HeightLabel Measurement.Model.RangedMeasurement
     | MedicationCausingHypertension MedicationCausingHypertension
     | MedicationCausingHypertensionQuestion
     | MedicalCondition MedicalCondition
@@ -2324,7 +2324,7 @@ type TranslationId
     | YesSometimes
     | Zone
     | ZScoreHeadCircumferenceForAge
-    | ZScoreHeightForAge
+    | ZScoreHeightForAge HeightLabel
     | ZScoreMuacForAge
     | ZScoreWeightForAge
     | ZScoreWeightForHeight
@@ -12274,7 +12274,7 @@ translationSet trans =
             , somali = Just "Lama awoodo in la qaado cabirka, ka bood qeybtan"
             }
 
-        MeasurementOutOfRangeWarning site measurement ->
+        MeasurementOutOfRangeWarning site heightLabel measurement ->
             case measurement of
                 Measurement.Model.MeasurementApgarFiveMinutes ->
                     { english = "The Apgar score at five minutes is a score out of 10, not a measurement."
@@ -12333,11 +12333,20 @@ translationSet trans =
                     }
 
                 Measurement.Model.MeasurementHeight ->
-                    { english = "Height is recorded in centimetres."
-                    , kinyarwanda = Nothing
-                    , kirundi = Nothing
-                    , somali = Nothing
-                    }
+                    case heightLabel of
+                        LabelHeight ->
+                            { english = "Height is recorded in centimetres."
+                            , kinyarwanda = Nothing
+                            , kirundi = Nothing
+                            , somali = Nothing
+                            }
+
+                        LabelLength ->
+                            { english = "Length is recorded in centimetres."
+                            , kinyarwanda = Nothing
+                            , kirundi = Nothing
+                            , somali = Nothing
+                            }
 
                 Measurement.Model.MeasurementMuac ->
                     case site of
@@ -28647,12 +28656,21 @@ translationSet trans =
             , somali = Just "Z-Iskoor Madax Wareega iyo Da`da:"
             }
 
-        ZScoreHeightForAge ->
-            { english = "Z-Score Height for Age: "
-            , kinyarwanda = Just "Z-score Uburebure ku myaka: "
-            , kirundi = Just "Uburebure bwa Score-Z ku myaka: "
-            , somali = Just "Z-Iskoor Dhirir iyo Da`da:"
-            }
+        ZScoreHeightForAge heightLabel ->
+            case heightLabel of
+                LabelHeight ->
+                    { english = "Z-Score Height for Age: "
+                    , kinyarwanda = Just "Z-score Uburebure ku myaka: "
+                    , kirundi = Just "Uburebure bwa Score-Z ku myaka: "
+                    , somali = Just "Z-Iskoor Dhirir iyo Da`da:"
+                    }
+
+                LabelLength ->
+                    { english = "Z-Score Length for Age: "
+                    , kinyarwanda = Just "Z-score Uburebure ku myaka: "
+                    , kirundi = Just "Uburebure bwa Score-Z ku myaka: "
+                    , somali = Just "Z-Iskoor Dherer iyo Da`da:"
+                    }
 
         ZScoreMuacForAge ->
             { english = "MUAC for Age: "
