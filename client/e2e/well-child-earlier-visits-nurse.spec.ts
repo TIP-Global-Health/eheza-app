@@ -98,6 +98,22 @@ async function expectListed(page: Page, visits: EarlierVisit[]) {
   }
 }
 
+/**
+ * In the calendar of the open form, no day after the selected one can be picked.
+ * The month of the selected day is shown with at least five days after it.
+ */
+async function expectNoLaterDateOffered(page: Page) {
+  await earlierVisitsSection(page).locator('.form-input.date').click();
+  const calendar = page.locator('.ui.active.modal.calendar-popup');
+  await expect(calendar.locator('td.date-selector--selected')).toHaveCount(1);
+  const classes = await calendar.locator('td').evaluateAll((days) => days.map((day) => day.className));
+  const later = classes.slice(classes.indexOf('date-selector--selected') + 1);
+  expect(later.length).toBeGreaterThanOrEqual(5);
+  expect(new Set(later)).toEqual(new Set(['date-selector--disabled']));
+  await calendar.locator('div.ui.button').click();
+  await calendar.waitFor({ state: 'hidden', timeout: 5000 });
+}
+
 test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
   test.describe.configure({ timeout: 900000 });
 
@@ -210,26 +226,32 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     }
   });
 
-  // Scenario: an earlier visit entered at one Standard Pediatric Visit, and
-  // corrected at another one a week later.
-  // Backend: the same record holds the correction, and it still belongs to the
+  // Scenario: two earlier visits entered at the first Standard Pediatric Visit,
+  // which is then moved to a day between them. Another one follows it today.
+  // Conditions: at the later visit both are listed. An earlier visit has to be
+  // before the first Standard Pediatric Visit, so the second one is refused as
+  // it is, and the calendar ends the day before.
+  // Backend: the same record holds the changes, and it still belongs to the
   // first encounter and to the day of that encounter.
-  test('an earlier visit is corrected at a later Standard Pediatric Visit, and stays with the first one', async ({
+  test('at a later Standard Pediatric Visit, earlier visits are corrected and added with dates before the first one', async ({
     page,
   }) => {
-    const entered = { date: atAgeInDays(14), weight: '3.6', height: '51' };
-    const corrected = { ...entered, weight: '3.8' };
+    const twoWeeks = { date: atAgeInDays(14), weight: '3.6', height: '51' };
+    const sixtyDays = { date: atAgeInDays(60), weight: '5.1' };
 
     const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
     await openNutritionAssessment(page);
     await openEarlierVisitsTask(page);
-    await addEarlierVisit(page, entered);
-    await expectListed(page, [entered]);
+    await addEarlierVisit(page, twoWeeks);
+    await expectListed(page, [twoWeeks]);
+    await addEarlierVisit(page, sixtyDays);
+    await expectListed(page, [twoWeeks, sixtyDays]);
     await syncAndWait(page);
-    expect(queryEarlierVisits(fullName, [storedValue(entered)]).records).toHaveLength(1);
+    const entered = [twoWeeks, sixtyDays].map(storedValue);
+    expect(queryEarlierVisits(fullName, entered).records).toHaveLength(1);
 
-    backdateStandardPediatricVisit(fullName, 7);
-    const first = queryEarlierVisits(fullName, [storedValue(entered)]);
+    backdateStandardPediatricVisit(fullName, 14);
+    const first = queryEarlierVisits(fullName, entered);
     expect(first.encounters).toHaveLength(1);
     expect(first.records[0].dateMeasured).not.toBe(new Date().toISOString().slice(0, 10));
     await syncAndWait(page);
@@ -241,17 +263,39 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     await openStandardPediatricVisit(page, fullName);
     await openNutritionAssessment(page);
     await openEarlierVisitsTask(page);
-    await expectListed(page, [entered]);
+    await expectListed(page, [twoWeeks, sixtyDays]);
+
+    // Another value of the first one is corrected.
+    const correctedWeight = { ...twoWeeks, weight: '3.8' };
     await openListedEarlierVisitForm(page, 0);
-    await fillEarlierVisitValue(page, 'weight', corrected.weight);
+    await fillEarlierVisitValue(page, 'weight', correctedWeight.weight);
     await pressEarlierVisitButton(page, 'Save');
-    await expectListed(page, [corrected]);
+    await expectListed(page, [correctedWeight, sixtyDays]);
+
+    // The second one is refused until it has a date before the first visit.
+    const dayBeforeFirstVisit = new Date(first.records[0].dateMeasured);
+    dayBeforeFirstVisit.setUTCDate(dayBeforeFirstVisit.getUTCDate() - 1);
+    const correctedDate = { ...sixtyDays, date: dayBeforeFirstVisit };
+    await openListedEarlierVisitForm(page, 1);
+    await pressEarlierVisitButton(page, 'Save');
+    await expect(earlierVisitsSection(page).locator('.error')).toHaveText(
+      'The visit must have been before the first Standard Pediatric Visit.',
+    );
+    await pickEarlierVisitDate(page, correctedDate.date);
+    await expectNoLaterDateOffered(page);
+    await pressEarlierVisitButton(page, 'Save');
+    await expectListed(page, [correctedWeight, correctedDate]);
+
+    const thirtyDays = { date: atAgeInDays(30), weight: '4.2', height: '53' };
+    await addEarlierVisit(page, thirtyDays);
+    await expectListed(page, [correctedWeight, thirtyDays, correctedDate]);
     await syncAndWait(page);
 
-    const { encounters, records } = queryEarlierVisits(fullName, [storedValue(corrected)]);
+    const expectedValues = [correctedWeight, thirtyDays, correctedDate].map(storedValue);
+    const { encounters, records } = queryEarlierVisits(fullName, expectedValues);
     expect(encounters, 'the child should have a second encounter').toHaveLength(2);
     expect(records, 'the record should keep its encounter and date').toEqual([
-      { ...first.records[0], values: [storedValue(corrected)] },
+      { ...first.records[0], values: expectedValues },
     ]);
   });
 
