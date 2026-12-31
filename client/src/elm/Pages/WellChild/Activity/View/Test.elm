@@ -1,19 +1,21 @@
 module Pages.WellChild.Activity.View.Test exposing (all)
 
 import AssocList as Dict
+import Backend.Measurement.Model exposing (EarlierVisit)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model
 import Date
 import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
-import Pages.WellChild.Activity.Model exposing (emptyModel)
+import Pages.WellChild.Activity.Model exposing (Msg(..), emptyEarlierVisitForm, emptyModel)
 import Pages.WellChild.Activity.Types exposing (NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.View exposing (view)
 import RemoteData exposing (RemoteData(..), WebData)
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..), SiteFeature(..))
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, classes, containing, exactText, id, tag, text)
 import TestFixtures exposing (dbWithWellChildVisits, earlierVisit, earlierVisitsRecord, emptyWellChildMeasurements, testChild)
@@ -27,6 +29,8 @@ all =
     describe "Pages.WellChild.Activity.View"
         [ earlierVisitsButtonsTests
         , earlierVisitsColumnsTests
+        , earlierVisitsEditTests
+        , earlierVisitsOrderTests
         , nutritionAssessmentOpeningTaskTests
         , nutritionAssessmentTasksRowTests
         ]
@@ -36,23 +40,39 @@ all =
 visit at the age of a week, or none when born today.
 -}
 nutritionAssessment : { features : List SiteFeature, birthDate : NominalDate, activeTask : Maybe NutritionAssessmentTask, saveRequest : WebData () } -> Query.Single Pages.WellChild.Activity.Model.Msg
-nutritionAssessment { features, birthDate, activeTask, saveRequest } =
+nutritionAssessment config =
     let
         visits =
-            if birthDate == today then
+            if config.birthDate == today then
                 []
 
             else
-                [ earlierVisit (Date.add Date.Weeks 1 birthDate) (Just 3.2) (Just 50) (Just 35) ]
+                [ earlierVisit (Date.add Date.Weeks 1 config.birthDate) (Just 3.2) (Just 50) (Just 35) ]
+    in
+    nutritionAssessmentWith [ ( "visit", today, visits ) ] config
 
+
+{-| Nutrition Assessment at the encounter "visit", for a child with these
+encounters. Each has its day, and a record of earlier visits.
+-}
+nutritionAssessmentWith :
+    List ( String, NominalDate, List EarlierVisit )
+    -> { features : List SiteFeature, birthDate : NominalDate, activeTask : Maybe NutritionAssessmentTask, saveRequest : WebData () }
+    -> Query.Single Pages.WellChild.Activity.Model.Msg
+nutritionAssessmentWith encounters { features, birthDate, activeTask, saveRequest } =
+    let
         db =
             dbWithWellChildVisits (toEntityUuid "child")
                 (testChild birthDate)
-                [ ( "visit"
-                  , today
-                  , { emptyWellChildMeasurements | earlierVisits = Just (earlierVisitsRecord "record" today visits) }
-                  )
-                ]
+                (List.map
+                    (\( id, date, visits ) ->
+                        ( id
+                        , date
+                        , { emptyWellChildMeasurements | earlierVisits = Just (earlierVisitsRecord ("record of " ++ id) date visits) }
+                        )
+                    )
+                    encounters
+                )
                 []
 
         noRequests =
@@ -154,6 +174,79 @@ earlierVisitsColumnsTests =
         , test "the values of a visit are in the order of the headers" <|
             \_ -> expectCells "earlier-visit" [ "19/10/2026", "3.2 kg", "50 cm", "35 cm" ]
         ]
+
+
+{-| The list of the Earlier Visits task, for a child of ten weeks with these
+encounters.
+-}
+earlierVisitsListWith : List ( String, NominalDate, List EarlierVisit ) -> Query.Single Pages.WellChild.Activity.Model.Msg
+earlierVisitsListWith encounters =
+    nutritionAssessmentWith encounters
+        { features = [ FeatureHealthyStart ]
+        , birthDate = bornTenWeeksAgo
+        , activeTask = Just TaskEarlierVisits
+        , saveRequest = NotAsked
+        }
+        |> Query.find [ class "earlier-visits-list" ]
+
+
+{-| What the form holds when it is opened with Edit.
+-}
+earlierVisitsEditTests : Test
+earlierVisitsEditTests =
+    let
+        oneWeek =
+            Date.add Date.Weeks 1 bornTenWeeksAgo
+
+        expectForm visit form =
+            earlierVisitsListWith [ ( "visit", today, [ visit ] ) ]
+                |> Query.find [ tag "button", containing [ text "Edit" ] ]
+                |> Event.simulate Event.click
+                |> Event.expect
+                    (SetEarlierVisitForm <|
+                        Just { form | date = Just oneWeek, editing = Just ( toEntityUuid "record of visit", oneWeek ) }
+                    )
+    in
+    describe "Edit opens the form with what the visit holds"
+        [ test "date, weight, length and head circumference" <|
+            \_ ->
+                expectForm (earlierVisit oneWeek (Just 3.2) (Just 50) (Just 35))
+                    { emptyEarlierVisitForm | weight = Just 3.2, height = Just 50, headCircumference = Just 35 }
+        , test "only a weight" <|
+            \_ ->
+                expectForm (earlierVisit oneWeek (Just 3.2) Nothing Nothing)
+                    { emptyEarlierVisitForm | weight = Just 3.2 }
+        , test "no weight" <|
+            \_ ->
+                expectForm (earlierVisit oneWeek Nothing (Just 50) (Just 35))
+                    { emptyEarlierVisitForm | height = Just 50, headCircumference = Just 35 }
+        ]
+
+
+{-| The order of the list, for visits held by two records.
+-}
+earlierVisitsOrderTests : Test
+earlierVisitsOrderTests =
+    let
+        weighed weeks weight =
+            earlierVisit (Date.add Date.Weeks weeks bornTenWeeksAgo) (Just weight) Nothing Nothing
+
+        rows =
+            [ ( "19/10/2026", "3.2 kg" ), ( "26/10/2026", "3.6 kg" ), ( "02/11/2026", "4 kg" ), ( "23/11/2026", "4.6 kg" ) ]
+    in
+    test "visits of two records are listed together, oldest first" <|
+        \_ ->
+            earlierVisitsListWith
+                [ ( "visit", today, [ weighed 1 3.2, weighed 6 4.6 ] )
+                , ( "previous", Date.add Date.Weeks -2 today, [ weighed 2 3.6, weighed 3 4 ] )
+                ]
+                |> Query.findAll [ class "earlier-visit" ]
+                |> Expect.all
+                    (Query.count (Expect.equal (List.length rows))
+                        :: List.indexedMap
+                            (\index ( date, weight ) -> Query.index index >> Query.has [ exactText date, exactText weight ])
+                            rows
+                    )
 
 
 {-| The task Nutrition Assessment opens on, before any task is selected.

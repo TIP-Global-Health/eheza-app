@@ -1,14 +1,18 @@
 module Pages.WellChild.Activity.Utils.Test exposing (all)
 
+import Backend.Measurement.Model exposing (SkippedForm(..))
 import Date
+import EverySet
 import Expect
 import Pages.WellChild.Activity.Model exposing (emptyEarlierVisitForm)
 import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..))
-import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, otherEarlierVisitsDates, validateEarlierVisit)
+import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, mandatoryNutritionAssessmentTasksCompleted, otherEarlierVisitsDates, validateEarlierVisit)
+import Pages.WellChild.Encounter.Utils exposing (generateAssembledData)
+import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (earlierVisit, earlierVisitsRecord)
+import TestFixtures exposing (dbWithWellChildVisits, earlierVisit, earlierVisitsRecord, finishedVisit, testChild, wellChildMeasurementsOfVisit)
 import Time exposing (Month(..))
 
 
@@ -16,6 +20,7 @@ all : Test
 all =
     describe "Pages.WellChild.Activity.Utils"
         [ earlierVisitsToSaveTests
+        , mandatoryNutritionAssessmentTasksCompletedTests
         , otherEarlierVisitsDatesTests
         ]
 
@@ -52,6 +57,63 @@ earlierVisitsToSaveTests =
             \_ ->
                 earlierVisitsToSave (editing "record" 19) [ record ] (weighed 20 3.3)
                     |> Expect.equal ( Just record, [ weighed 20 3.3, weighed 26 3.6 ] )
+        ]
+
+
+{-| A child of ten months at a visit where all tasks but one, or two, are done.
+-}
+mandatoryNutritionAssessmentTasksCompletedTests : Test
+mandatoryNutritionAssessmentTasksCompletedTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Dec 21
+
+        visit =
+            finishedVisit today
+
+        withoutHeight =
+            { visit | height = Nothing }
+
+        withoutWeight =
+            { visit | weight = Nothing }
+
+        withoutBoth =
+            { visit | height = Nothing, weight = Nothing }
+
+        completed visit_ skippedForms =
+            dbWithWellChildVisits (toEntityUuid "child")
+                (testChild (Date.add Date.Months -10 today))
+                [ ( "visit", today, wellChildMeasurementsOfVisit visit_ ) ]
+                []
+                |> generateAssembledData SiteRwanda (toEntityUuid "visit")
+                |> RemoteData.map
+                    (\assembled ->
+                        let
+                            encounter =
+                                assembled.encounter
+                        in
+                        mandatoryNutritionAssessmentTasksCompleted today
+                            { assembled | encounter = { encounter | skippedForms = EverySet.fromList skippedForms } }
+                    )
+
+        expectCompleted expected ( description, visit_, skippedForms ) =
+            test description <|
+                \_ -> completed visit_ skippedForms |> Expect.equal (Success expected)
+    in
+    describe "mandatoryNutritionAssessmentTasksCompleted"
+        [ describe "a height or weight that could not be taken counts as done" <|
+            List.map (expectCompleted True)
+                [ ( "height", withoutHeight, [ SkippedHeight ] )
+                , ( "weight", withoutWeight, [ SkippedWeight ] )
+                , ( "both", withoutBoth, [ SkippedHeight, SkippedWeight ] )
+                ]
+        , describe "a height or weight that is missing does not" <|
+            List.map (expectCompleted False)
+                [ ( "height", withoutHeight, [] )
+                , ( "weight", withoutWeight, [] )
+                , ( "height, when the weight could not be taken", withoutHeight, [ SkippedWeight ] )
+                , ( "weight, when the height could not be taken", withoutWeight, [ SkippedHeight ] )
+                ]
         ]
 
 
