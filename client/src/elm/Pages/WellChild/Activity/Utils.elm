@@ -638,7 +638,7 @@ resolveMandatoryNutritionAssessmentTasks currentDate assembled =
                 [ TaskHeadCircumference, TaskNutrition, TaskWeight ]
 
             _ ->
-                allNutritionAssessmentTasks
+                [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
 
 
 {-| The tasks shown in Nutrition Assessment, in the order of their row.
@@ -654,11 +654,6 @@ nutritionAssessmentTasksOnDisplay currentDate features assembled =
 
     else
         measurementTasks
-
-
-allNutritionAssessmentTasks : List NutritionAssessmentTask
-allNutritionAssessmentTasks =
-    [ TaskHeight, TaskHeadCircumference, TaskMuac, TaskNutrition, TaskWeight ]
 
 
 nutritionAssessmentTasksCompletedFromTotal :
