@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 22c76e76-f9f5-4533-a397-165b05cb4aee
-  modified: 2026-12-31T08:35:24.027Z
+  modified: 2026-12-31T09:16:39.932Z
 ---
 
 Feature started 2026-12-31. Adam (adamhstewart) assigned #2385–#2389 (growth velocity epic, rewritten
@@ -31,5 +31,7 @@ Feature started 2026-12-31. Adam (adamhstewart) assigned #2385–#2389 (growth v
 - The feature is not delivered until HealthyStart's open questions (on #2385 and #2810) are answered
   and implemented.
 
-**Still owed to Adam:** an estimate for #2812. **Posted on #2385:** the 2-week review cannot re-check
+**Estimates for Adam are for scheduling** (user 2026-12-31: "it is for scheduling"): give elapsed
+time to `Ready for QA`, not human hours. #2812's is posted: about one working day. Measured on
+#2813: about 20 minutes of agent work, CI about 40 minutes per push. **Posted on #2385:** the 2-week review cannot re-check
 length gain for a child of 12+ months (open question 3).
