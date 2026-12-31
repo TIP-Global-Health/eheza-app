@@ -2540,22 +2540,34 @@ div.page-activity.prenatal {
 
 div.page-activity.well-child .ui.full.segment.earlier-visits {
 
-  .earlier-visit .cell {
-    flex: 1;
-  }
-
   .earlier-visits-list {
     margin-bottom: 30px;
 
-    .earlier-visit {
+    .earlier-visit,
+    .earlier-visits-headers {
       align-items: center;
       display: flex;
       padding: 10px 0;
     }
 
+    .earlier-visits-headers {
+      font-weight: 700;
+    }
+
+    .cell {
+      flex: 1;
+    }
+
+    .row-actions {
+      display: flex;
+      flex: 0 0 220px;
+      gap: 10px;
+    }
+
     .button {
       margin: 0;
-      width: auto;
+      padding-left: 0;
+      padding-right: 0;
     }
   }
 

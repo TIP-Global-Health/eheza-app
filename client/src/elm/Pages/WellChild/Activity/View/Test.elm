@@ -6,7 +6,8 @@ import Backend.WellChildEncounter.Model
 import Date
 import EverySet
 import Expect
-import Pages.WellChild.Activity.Model
+import Pages.WellChild.Activity.Model exposing (emptyModel)
+import Pages.WellChild.Activity.Types exposing (NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.View exposing (view)
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (toEntityUuid)
@@ -26,7 +27,7 @@ all =
         [ earlierVisitsButtonsTests ]
 
 
-{-| The buttons of the earlier visits section, at a visit made today.
+{-| The buttons of the earlier visits task, at a visit made today.
 -}
 earlierVisitsButtonsTests : Test
 earlierVisitsButtonsTests =
@@ -39,6 +40,12 @@ earlierVisitsButtonsTests =
 
         oneWeek =
             earlierVisit (Date.add Date.Weeks 1 bornTenWeeksAgo) (Just 3.2) Nothing Nothing
+
+        nutritionAssessmentData =
+            emptyModel.nutritionAssessmentData
+
+        onEarlierVisitsTask =
+            { emptyModel | nutritionAssessmentData = { nutritionAssessmentData | activeTask = Just TaskEarlierVisits } }
 
         section birthDate visits saveRequest =
             let
@@ -64,7 +71,7 @@ earlierVisitsButtonsTests =
                 False
                 WellChildNutritionAssessment
                 { db | wellChildEncounterRequests = Dict.singleton (toEntityUuid "visit") { noRequests | saveEarlierVisits = saveRequest } }
-                Pages.WellChild.Activity.Model.emptyModel
+                onEarlierVisitsTask
                 |> Query.fromHtml
                 |> Query.find [ class "earlier-visits" ]
 
@@ -72,25 +79,26 @@ earlierVisitsButtonsTests =
             Query.find [ tag "button", containing [ text label ] ]
                 >> Query.has [ class state ]
 
-        expectAddAndEdit state =
+        expectButtons state =
             Expect.all
                 [ expectButton "Add an earlier visit" state
                 , expectButton "Edit" state
+                , expectButton "Remove" state
                 ]
     in
-    describe "earlier visits section"
-        [ test "Add and Edit are active when nothing is being saved" <|
+    describe "earlier visits task"
+        [ test "Add, Edit and Remove are active when nothing is being saved" <|
             \_ ->
                 section bornTenWeeksAgo [ oneWeek ] NotAsked
-                    |> expectAddAndEdit "active"
-        , test "Add and Edit are disabled while a save is running" <|
+                    |> expectButtons "active"
+        , test "Add, Edit and Remove are disabled while a save is running" <|
             \_ ->
                 section bornTenWeeksAgo [ oneWeek ] Loading
-                    |> expectAddAndEdit "disabled"
-        , test "Add and Edit are active again once the save is done" <|
+                    |> expectButtons "disabled"
+        , test "Add, Edit and Remove are active again once the save is done" <|
             \_ ->
                 section bornTenWeeksAgo [ oneWeek ] (Success ())
-                    |> expectAddAndEdit "active"
+                    |> expectButtons "active"
         , test "Add is disabled for a child born today" <|
             \_ ->
                 section today [] NotAsked
