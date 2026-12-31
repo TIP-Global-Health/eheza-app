@@ -40,7 +40,7 @@ import TestFixtures exposing (linearWeightForAgeZScores)
 import Time
 import Utils.AllDict as AllDict
 import ZScore.Model exposing (Centimetres(..), Days(..), Kilograms(..), Length(..), Months(..), ZScore)
-import ZScore.Utils exposing (zScoreMuacForAge)
+import ZScore.Utils exposing (viewZScore, zScoreMuacForAge)
 
 
 all : Test
@@ -64,6 +64,7 @@ all =
         , headCircumferenceAndMuacForAgeTest
         , muacForAgeZScoreTest
         , zScoreLabelTest
+        , addedAfterReviewTest
         ]
 
 
@@ -1095,4 +1096,82 @@ zScoreLabelTest =
         , labelOf 2.01 (Just ZScoreHigh)
         , labelOf 3 (Just ZScoreHigh)
         , labelOf 3.01 (Just ZScoreVeryHigh)
+        ]
+
+
+{-| Rules the tests above leave open, added after the review.
+-}
+addedAfterReviewTest : Test
+addedAfterReviewTest =
+    let
+        -- Reaches 6 months on 28 February, as February has no 31st.
+        bornOnThe31st =
+            { girl | birthDate = Date.fromCalendarDate 2024 Time.Aug 31 }
+
+        flagsOnFebruary day =
+            resolveAttainedGrowth ZScore.Model.emptyModel
+                bornOnThe31st
+                (Date.fromCalendarDate 2025 Time.Feb day)
+                { noMeasurements | muac = Just 11 }
+                |> .flags
+    in
+    describe "Added after review"
+        [ describe "A child born on 31 August reaches 6 months on 28 February"
+            [ test "MUAC does not count on 27 February" <|
+                \_ ->
+                    flagsOnFebruary 27
+                        |> Expect.equal []
+            , test "MUAC counts on 28 February" <|
+                \_ ->
+                    flagsOnFebruary 28
+                        |> Expect.equal [ FlagWasting FlagSevere ]
+            , test "a gain from 28 February uses the row of 6 months" <|
+                \_ ->
+                    gainOver GrowthWeight bornOnThe31st (Date.fromCalendarDate 2025 Time.Feb 28) 61 7 7.5
+                        |> Maybe.andThen .expectedGain
+                        |> expectExpectedGain { expected = 651, minimum = 148 }
+            ]
+        , describe "The second weight has to be from a later day"
+            [ test "two weights of the same day give no gain" <|
+                \_ ->
+                    resolveGain GrowthWeight girl ( atAge 3 0, 6 ) ( atAge 3 0, 6.5 )
+                        |> Expect.equal Nothing
+            , test "weights in the reversed order give no gain" <|
+                \_ ->
+                    resolveGain GrowthWeight girl ( atAge 4 0, 6.5 ) ( atAge 3 0, 6 )
+                        |> Expect.equal Nothing
+            ]
+        , describe "A z-score is compared as it is shown, with two decimals"
+            [ test "-2.004 is shown as -2.00, and gets no label and no flag" <|
+                \_ ->
+                    ( viewZScore -2.004
+                    , zScoreLabel -2.004
+                    , classifyAttainedGrowth Nothing { noZScores | weightForAge = Just -2.004 }
+                    )
+                        |> Expect.equal ( "-2.00", Nothing, nothingFlagged )
+            , test "-2.006 is shown as -2.01, and gets a label and a flag" <|
+                \_ ->
+                    ( viewZScore -2.006
+                    , zScoreLabel -2.006
+                    , classifyAttainedGrowth Nothing { noZScores | weightForAge = Just -2.006 }
+                    )
+                        |> Expect.equal
+                            ( "-2.01"
+                            , Just ZScoreLow
+                            , { nothingFlagged | flags = [ FlagUnderweight FlagModerate ] }
+                            )
+            ]
+        , describe "A minimum gain that is not a whole number"
+            [ -- 31 days of the 2-month table at 3 months: 528 * 31 / 61 = 268.33.
+              test "268 g is below a minimum of 268.33 g" <|
+                \_ ->
+                    gainOver GrowthWeight girl (atAge 3 0) 31 6 6.268
+                        |> expectPoorGrowth True
+            , -- 69 days of the 3-month table at 14 months: 1.6 * 69 / 92 = 1.2.
+              -- As decimals in a computer, 71.6 - 70.4 is a little less than 1.2.
+              test "1.2 cm is not below a minimum of 1.2 cm" <|
+                \_ ->
+                    gainOver GrowthLength girl (atAge 14 0) 69 70.4 71.6
+                        |> expectPoorGrowth False
+            ]
         ]

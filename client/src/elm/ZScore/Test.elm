@@ -21,7 +21,8 @@ import ZScore.Fixture.Weianthro
 import ZScore.Fixture.Wfawho2007
 import ZScore.Fixture.Wfhanthro
 import ZScore.Fixture.Wflanthro
-import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), ZScore, ZScoreEntry)
+import ZScore.Model exposing (BMI(..), ByDaysAndMonths, Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), MaleAndFemale, Model, Months(..), Msg(..), ZScore, ZScoreEntry, emptyModel)
+import ZScore.Update exposing (update)
 import ZScore.Utils exposing (zScoreBmiForAge, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
 import ZScore.View exposing (PlotConfig, fromFiveYears, headCircumferenceForAge0To2Config, heightForAgeConfig, heightForAgeConfig5To19, plotChildDataPoints, plotPoints, weightForAge5To10Config, weightForAgeConfig, weightForHeight0To5Config, weightForHeightConfig, xAxisLines, yAxisLines)
 
@@ -2692,11 +2693,34 @@ all =
     describe "ZScore"
         [ calculateZScoreTest
         , childPointsTest
+        , fetchAllTablesTest
         , unchangedChartsGridTest
         , weightForAge0To2GridTest
         , xAxisLinesOverFiveTest
         , yAxisLinesTest
         , zeroToTwoChartsTest
+        ]
+
+
+fetchAllTablesTest : Test
+fetchAllTablesTest =
+    let
+        ( fetching, _ ) =
+            update FetchAllTables emptyModel
+    in
+    describe "FetchAllTables"
+        [ test "requests every table" <|
+            \_ ->
+                fetching
+                    |> Expect.equal
+                        { bmiForAge = Loading
+                        , headCircumferenceForAge = Loading
+                        , lengthHeightForAge = Loading
+                        , muacForAge = Loading
+                        , weightForAge = Loading
+                        , weightForHeight = Loading
+                        , weightForLength = Loading
+                        }
         ]
 
 
