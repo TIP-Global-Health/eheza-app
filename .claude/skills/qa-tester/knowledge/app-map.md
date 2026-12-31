@@ -731,6 +731,7 @@ flag simply does not appear.
   "Length" in the task, title, z-score label and out-of-range message; otherwise "Height" (#2814). Boy, 84 cm: z −1.07 at 23 months, −1.24 at 24.
 - Earlier visits outside E-Heza (#2818): `.earlier-visits` under the Nutrition Assessment tasks of a nurse's Standard Pediatric Visit,
   Healthy Start on, under 24 months. An open form replaces the tasks and is still open after leaving the page: press Cancel first.
+  They close no follow-up: the server closes nutrition ones on a new follow-up or Home Visit, immunization ones on a new Well Child Visit (`hedley_case_management_node_insert`).
 - `.growth-charts circle.hollow-point` are those visits, `.growth-legend` the legend. Over 5 years only head circumference can show them.
 - Out-of-range message: enter 1050 cm and press Save. It is a WARNING! dialog closed by CLOSE; the form keeps the value. The CHW's form also has "Unable to take measurement".
 - Language: `li.item` "Kinyarwanda" / "English" in the page header, also inside a form. The out-of-range sentence is English in Kinyarwanda too. Switch back at the end.
@@ -965,6 +966,8 @@ flag simply does not appear.
   Hepatitis B / Malaria / Blood Group / Urine Dipstick / Hemoglobin / Random Blood Sugar.
 - Pane filter buttons are `div.ui.segment.filters button`; an entry's tap target is
   `div.icon-forward`. Entries are `.follow-up-entry`; the list does not move with the mouse wheel, so use `scrollIntoViewIfNeeded()`.
+- **Both child follow-ups open, with a nurse visit already started**: start the nurse's Standard Pediatric Visit first, then a CHW Well Child Visit the same day with Edema, no vaccines, follow-up 3 Days.
+  Home Visit lists "Malnutrition Signs: Edema", Immunization "Check for Immunization". The order matters: a Well Child Visit started later closes the immunization one.
 - CHW panes and the Dashboard's Case Management cards and Malaria "Currently in Care" name each patient from loaded person data. A
   patient's own page is reached from the Participant Directory (`#person/<uuid>/directory`); leaving it starts that record's five-minute release.
 - **Nurse after the lab technician**: once every ordered test is answered, the nurse's ANC Labs entry opens a
@@ -1098,6 +1101,7 @@ flag simply does not appear.
   Nutrition, Acute Illness, NCDs, Child Wellness, Group Education. Child Wellness → Nutrition
   ("PEDIATRICS") holds "# of Micro/Macrocephaly" and "Total Encounters Completed", all from server
   statistics, open visits included. A change shows only after upload, the recalculation and a sync.
+  Child Wellness → Overview shows "# of Children Seen" and the ECD circles. `hedley_stats_calculate_stats_for_health_center(4)` recomputes them; the next sync brings them.
 - The Case Management cards (Acute Illness, Home Visit, Antenatal Care) and Malaria/Covid/GI
   "Currently in Care" come from follow-ups on the tablet. They change as soon as a visit saves.
 - Acute Illness page filters: Overview / COVID-19 / Malaria / Gastro. Malaria and Gastro show "Resolved Cases: Currently in Care" as `<resolved> : <in care>`; COVID-19 "Currently Under Care".

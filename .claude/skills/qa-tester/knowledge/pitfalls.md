@@ -2136,3 +2136,27 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a visit a week later was recorded with the label "tablet date 31/12/2026" (PR #2818).
 - **Wrong conclusion:** the page clock was not moved.
 - **Rule:** each driver command starts with fresh variables. Read the offset for the label from `localStorage.qaDateOffset`, not from a variable set by an earlier command.
+
+## An earlier take leaves values in the list
+
+- **Symptom:** tests 4 and 18 opened with values no posted video enters. They came from first takes whose recordings were replaced (PR #2818).
+- **Wrong conclusion:** the reader knows the tester typed them; the review could not tell them from a defect.
+- **Rule:** repeat a take on a new child. When a list opens a test, its rows must match the end of the video before.
+
+## "The figures are the same" without the figures
+
+- **Symptom:** a report row compared on the server had no figures and no video, and the review sent it back (PR #2818).
+- **Wrong conclusion:** a server comparison needs no recording.
+- **Rule:** give both sets of figures and record the screens that show them. Add a value that would change them if counted, such as a 3 kg weight.
+
+## An issue sentence with no row
+
+- **Symptom:** #2812 says earlier visits "do not close a follow-up"; no row, test or "Not covered" line named it (PR #2818).
+- **Wrong conclusion:** the diff does not touch follow-ups, so there is nothing to check.
+- **Rule:** before running, match every "does not" sentence of the issue to a row, a named test or "Not covered".
+
+## A date helper that sets no date while recording
+
+- **Symptom:** `setDateRange` and `setCompletionDateRange` left an earlier start date while recording, so the figures were too high. Unrecorded, the same calls gave the right range (PR #2818).
+- **Wrong conclusion:** the figures changed between two readings.
+- **Rule:** read `div.form-input.date` after setting a report's dates, and check it before reading any figure.
