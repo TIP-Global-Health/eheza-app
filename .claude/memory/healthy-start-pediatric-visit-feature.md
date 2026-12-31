@@ -1,0 +1,41 @@
+---
+name: healthy-start-pediatric-visit-feature
+description: "HealthyStart pediatric visit feature (epics #2810 + #2385) — feature branch, issue order, #2812 storage decision, and the user's rule that every step is done by Opus sub-agents"
+metadata:
+  node_type: memory
+  type: project
+  originSessionId: 22c76e76-f9f5-4533-a397-165b05cb4aee
+  modified: 2026-12-31T09:25:55.429Z
+---
+
+Feature started 2026-12-31. Adam (adamhstewart) assigned #2385–#2389 (growth velocity epic, rewritten
+2026-12-31 against the December 2026 HealthyStart workbook) and opened epic #2810 with #2811–#2813.
+
+**Decisions by the user, 2026-12-31:**
+- Feature name "HealthyStart pediatric visit"; feature branch `2810-healthy-start-pediatric-visit`
+  off `develop`. Item branches start from it and their PRs use `--base` that branch
+  ([[stacked-pr-base-is-parent-branch]]). The feature PR to `develop` ("[Feature] HealthyStart
+  pediatric visit", labels `Healthy Start` + `Feature Branch`) is opened once the branch is ahead.
+- "Development cycle is the same as we do for backlog items, and all steps should be done by Opus 5.6
+  sub-agents" — implementation, blind tests, both review rounds and their fixes run in `Agent` calls
+  with `model: "opus"`; the main session only briefs, checks and reports.
+- Order, revised 2026-12-31 (user: "yes"): #2813 (wording, PR #2814) first; then two lanes —
+  the lane needing the shared app: #2812 (earlier measurements), then #2811 (birth history); the
+  lane needing no app: #2386 (calculation). Last: #2387 (report tables and charts), #2388 (next
+  steps). #2811 and #2812 are not run together: same Well Child pages, same nurse e2e spec.
+- #2812's branch is stacked on `2813-length-under-24-months`; its PR base is that branch until
+  #2814 merges. #2813's progress-report criterion was carried over to #2387.
+- #2389 is NOT part of this feature: it belongs to eHS Dashboards (#2237, branch
+  `2230-dashboards-scaffold`) and is built only after this feature is merged.
+- #2812 storage: one new measurement holding a list of earlier visits, no new encounter type; stored
+  like `field_contacts_trace_data` (multi-value text, parts joined by `[&]`, read with
+  `decodeListDroppingUnknown`). Posted on #2812.
+- Rollout: a new record type failing old devices' download is accepted as usual — uploads still run
+  at every app start, before the failing download. No reader-first release, no release-note line.
+- The feature is not delivered until HealthyStart's open questions (on #2385 and #2810) are answered
+  and implemented.
+
+**Estimates for Adam are for scheduling** (user 2026-12-31: "it is for scheduling"): give elapsed
+time to `Ready for QA`, not human hours. #2812's is posted: about one working day. Measured on
+#2813: about 20 minutes of agent work, CI about 40 minutes per push. **Posted on #2385:** the 2-week review cannot re-check
+length gain for a child of 12+ months (open question 3).
