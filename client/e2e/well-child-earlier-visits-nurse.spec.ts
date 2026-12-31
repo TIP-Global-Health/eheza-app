@@ -209,7 +209,9 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     expect(first.encounters).toHaveLength(1);
     expect(first.records[0].dateMeasured).not.toBe(new Date().toISOString().slice(0, 10));
     await syncAndWait(page);
-    // Reload so the app reads the backdated encounter.
+    // Reload so the app reads the backdated encounter. A reload reopens the
+    // current page, so go to the dashboard first.
+    await page.goto('/');
     await reloadAndSignIn(page, '1234', HEALTH_CENTER);
 
     await openStandardPediatricVisit(page, fullName);
