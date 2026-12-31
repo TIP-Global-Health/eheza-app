@@ -23,7 +23,7 @@ import Backend.Measurement.Model
         , WeightInKg(..)
         , WellChildVaccineType(..)
         )
-import Backend.Measurement.Utils exposing (getMeasurementValueFunc)
+import Backend.Measurement.Utils exposing (getMeasurementValueFunc, mergeEarlierVisits)
 import Backend.Model exposing (emptyModelIndexedDb)
 import Backend.NutritionEncounter.Utils exposing (resolvePreviousValuesSetForChild)
 import Backend.Person.Utils exposing (ageInMonthsReached)
@@ -35,13 +35,16 @@ import Expect
 import Html exposing (div)
 import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyVaccinationForm, emptyWeightForm)
 import Measurement.Utils exposing (toVaccinationValueWithDefault, vaccinationFormWithDefault)
+import Pages.Report.Utils exposing (earlierVisitsChartData)
 import Pages.Utils exposing (maybeToBoolTask, resolveTasksCompletedFromTotal)
-import Pages.WellChild.Activity.Model exposing (Msg(..), PregnancySummaryForm, WarningPopupType(..), emptyModel, emptyPregnancySummaryForm)
-import Pages.WellChild.Activity.Types exposing (MedicationTask(..), NutritionAssessmentTask(..))
+import Pages.WellChild.Activity.Model exposing (Msg(..), PregnancySummaryForm, WarningPopupType(..), emptyEarlierVisitForm, emptyModel, emptyPregnancySummaryForm)
+import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..), MedicationTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.Update exposing (update)
 import Pages.WellChild.Activity.Utils
     exposing
-        ( expectMedicationByAge
+        ( earlierVisitsToSave
+        , expectEarlierVisits
+        , expectMedicationByAge
         , expectedECDSignsOnMilestone
         , generateASAPImmunisationDate
         , generateNextDateForImmunisationVisit
@@ -61,6 +64,7 @@ import Pages.WellChild.Activity.Utils
         , resolvePreviousMaybeValue
         , toHeadCircumferenceValueWithDefault
         , toPregnancySummaryValueWithDefault
+        , validateEarlierVisit
         )
 import Pages.WellChild.Activity.View
 import Pages.WellChild.Encounter.Utils
@@ -75,6 +79,8 @@ import TestFixtures
         ( WeightPlace(..)
         , childWeight
         , dbWithChildWeights
+        , earlierVisit
+        , earlierVisitsRecord
         , emptyNutritionAssessmentVisit
         , emptyWellChildMeasurements
         , expectDoseInHistory
@@ -129,6 +135,10 @@ all =
         , wellChildAssessedAsTodayTests
         , heightLabelTests
         , heightWordingOnScreenTests
+        , expectEarlierVisitsTests
+        , validateEarlierVisitTests
+        , earlierVisitsToSaveTests
+        , fourEarlierVisitsTests
         ]
 
 
@@ -3076,4 +3086,532 @@ heightWordingOnScreenTests =
                             )
                         |> Expect.equal True
             ]
+        ]
+
+
+{-| Earlier visits are offered at a nurse's Standard Pediatric Visit, on a site
+with healthy\_start, for a child under 24 months.
+-}
+expectEarlierVisitsTests : Test
+expectEarlierVisitsTests =
+    let
+        birthDate =
+            Date.fromCalendarDate 2024 Time.Mar 15
+
+        healthyStart =
+            EverySet.singleton FeatureHealthyStart
+
+        assembledOn date encounterType person =
+            { id = toEntityUuid "encounter"
+            , encounter =
+                Backend.WellChildEncounter.Model.emptyWellChildEncounter
+                    (toEntityUuid "participant")
+                    date
+                    encounterType
+                    Nothing
+            , participant = testParticipant date WellChildEncounter
+            , person = person
+            , measurements = emptyWellChildMeasurements
+            , previousMeasurementsWithDates = []
+            , vaccinationHistory = Dict.empty
+            , vaccinationProgress = Dict.empty
+            }
+
+        offeredOn date features encounterType person =
+            assembledOn date encounterType person
+                |> expectEarlierVisits date features
+
+        tenWeeksOld =
+            Date.add Date.Weeks 10 birthDate
+
+        offeredBornOn birth date =
+            offeredOn date healthyStart PediatricCare (testChild birth)
+
+        turns24Months =
+            Date.add Date.Months 24 birthDate
+
+        record =
+            earlierVisitsRecord "record" tenWeeksOld [ earlierVisit (Date.add Date.Days 7 birthDate) (Just 3.2) Nothing Nothing ]
+
+        page features =
+            Pages.WellChild.Activity.View.view English
+                tenWeeksOld
+                ZScore.Test.testModel
+                SiteRwanda
+                features
+                (toEntityUuid "visit")
+                False
+                WellChildNutritionAssessment
+                (dbWithChildWeights (toEntityUuid "child")
+                    (testChild birthDate)
+                    [ childWeight WellChildEncounterWeight "visit" tenWeeksOld 5 ]
+                )
+                emptyModel
+                |> Query.fromHtml
+                |> Query.findAll [ class "earlier-visits" ]
+    in
+    describe "offering earlier visits"
+        [ test "they are offered at a 10-week Standard Pediatric Visit, with healthy_start" <|
+            \_ ->
+                offeredOn tenWeeksOld healthyStart PediatricCare (testChild birthDate)
+                    |> Expect.equal True
+        , test "they are offered when healthy_start is one of several features of the site" <|
+            \_ ->
+                offeredOn tenWeeksOld (EverySet.fromList [ FeatureNCDA, FeatureHealthyStart ]) PediatricCare (testChild birthDate)
+                    |> Expect.equal True
+        , test "nothing changes on sites without healthy_start" <|
+            \_ ->
+                [ EverySet.empty, EverySet.fromList [ FeatureNCDA, FeatureGroupEducation ] ]
+                    |> List.map (\features -> offeredOn tenWeeksOld features PediatricCare (testChild birthDate))
+                    |> Expect.equal [ False, False ]
+        , test "they are not offered at a CHW visit or a newborn exam" <|
+            \_ ->
+                [ PediatricCareChw, NewbornExam ]
+                    |> List.map (\encounterType -> offeredOn tenWeeksOld healthyStart encounterType (testChild birthDate))
+                    |> Expect.equal [ False, False ]
+        , test "they are offered until the day before the child is 24 months" <|
+            \_ ->
+                [ Date.add Date.Months 23 birthDate, Date.add Date.Days -1 turns24Months ]
+                    |> List.map (offeredBornOn birthDate)
+                    |> Expect.equal [ True, True ]
+        , test "they are not offered from the day the child is 24 months" <|
+            \_ ->
+                [ turns24Months, Date.add Date.Days 1 turns24Months, Date.add Date.Months 60 birthDate ]
+                    |> List.map (offeredBornOn birthDate)
+                    |> Expect.equal [ False, False, False ]
+        , test "a child born on February 29 is 24 months on February 28" <|
+            \_ ->
+                [ dateOn 2026 Time.Feb 27, dateOn 2026 Time.Feb 28 ]
+                    |> List.map (offeredBornOn (dateOn 2024 Time.Feb 29))
+                    |> Expect.equal [ True, False ]
+        , test "a child with no birth date is not offered them" <|
+            \_ ->
+                offeredOn tenWeeksOld healthyStart PediatricCare { testPerson | birthDate = Nothing }
+                    |> Expect.equal False
+        , test "they are still offered once some were entered, during the same visit or a later one" <|
+            \_ ->
+                let
+                    assembled =
+                        assembledOn tenWeeksOld PediatricCare (testChild birthDate)
+
+                    withRecord =
+                        { emptyWellChildMeasurements | earlierVisits = Just record }
+                in
+                [ { assembled | measurements = withRecord }
+                , { assembled | previousMeasurementsWithDates = [ ( Date.add Date.Weeks 6 birthDate, ( toEntityUuid "previous", withRecord ) ) ] }
+                ]
+                    |> List.map (expectEarlierVisits tenWeeksOld healthyStart)
+                    |> Expect.equal [ True, True ]
+        , test "the page shows the earlier visits section with healthy_start" <|
+            \_ -> page healthyStart |> Query.count (Expect.equal 1)
+        , test "the page does not show the earlier visits section without healthy_start" <|
+            \_ -> page EverySet.empty |> Query.count (Expect.equal 0)
+        ]
+
+
+{-| The checks on an earlier visit, for a child born on 2026-10-15 seen at 10
+weeks, on 2026-12-24.
+-}
+validateEarlierVisitTests : Test
+validateEarlierVisitTests =
+    let
+        birthDate =
+            dateOn 2026 Time.Oct 15
+
+        today =
+            dateOn 2026 Time.Dec 24
+
+        dayBefore =
+            Date.add Date.Days -1
+
+        dayAfter =
+            Date.add Date.Days 1
+
+        visitDate =
+            dateOn 2026 Time.Oct 22
+
+        validateAt site otherDates =
+            validateEarlierVisit site { birthDate = birthDate, currentDate = today, otherDates = otherDates }
+
+        validate =
+            validateAt SiteRwanda
+
+        formOn date weight height headCircumference =
+            { emptyEarlierVisitForm
+                | date = Just date
+                , weight = weight
+                , height = height
+                , headCircumference = headCircumference
+            }
+
+        weightOn date =
+            formOn date (Just 3.2) Nothing Nothing
+
+        accepted date =
+            Ok (earlierVisit date (Just 3.2) Nothing Nothing)
+
+        errorsOf result =
+            case result of
+                Ok _ ->
+                    []
+
+                Err errors ->
+                    errors
+
+        isDateError error =
+            List.member error
+                [ EarlierVisitDateBeforeBirth, EarlierVisitDateMissing, EarlierVisitDateNotBeforeToday, EarlierVisitDateTaken ]
+
+        outOfRangeOf result =
+            errorsOf result
+                |> List.concatMap
+                    (\error ->
+                        case error of
+                            EarlierVisitOutOfRange measurements ->
+                                measurements
+
+                            _ ->
+                                []
+                    )
+
+        -- The range of one measurement, entered as the visit's only value.
+        limitTest name toForm measurement ( low, high ) =
+            describe name
+                [ test "the ends of the range are accepted" <|
+                    \_ ->
+                        [ low, high ]
+                            |> List.map (toForm >> validate [] >> isAccepted)
+                            |> Expect.equal [ True, True ]
+                , test "just outside either end is refused" <|
+                    \_ ->
+                        [ low - 0.1, high + 0.1 ]
+                            |> List.map (toForm >> validate [])
+                            |> Expect.equal
+                                [ Err [ EarlierVisitOutOfRange [ measurement ] ]
+                                , Err [ EarlierVisitOutOfRange [ measurement ] ]
+                                ]
+                , test "0 is out of range, not a value left empty" <|
+                    \_ ->
+                        validate [] (toForm 0)
+                            |> Expect.equal (Err [ EarlierVisitOutOfRange [ measurement ] ])
+                ]
+
+        isAccepted result =
+            case result of
+                Ok _ ->
+                    True
+
+                Err _ ->
+                    False
+    in
+    describe "checking an earlier visit"
+        [ test "a visit with a date and all three values is accepted as entered" <|
+            \_ ->
+                validate [] (formOn visitDate (Just 3.2) (Just 50) (Just 35))
+                    |> Expect.equal (Ok (earlierVisit visitDate (Just 3.2) (Just 50) (Just 35)))
+        , describe "a date is required, on or after the birth date and before today"
+            [ test "a date is required" <|
+                \_ ->
+                    validate [] { emptyEarlierVisitForm | weight = Just 3.2 }
+                        |> Expect.equal (Err [ EarlierVisitDateMissing ])
+            , test "the birth date is accepted" <|
+                \_ -> validate [] (weightOn birthDate) |> Expect.equal (accepted birthDate)
+            , test "the day before the birth date is refused" <|
+                \_ ->
+                    validate [] (weightOn (dayBefore birthDate))
+                        |> Expect.equal (Err [ EarlierVisitDateBeforeBirth ])
+            , test "yesterday is accepted" <|
+                \_ -> validate [] (weightOn (dayBefore today)) |> Expect.equal (accepted (dayBefore today))
+            , test "today and tomorrow are refused" <|
+                \_ ->
+                    [ today, dayAfter today ]
+                        |> List.map (weightOn >> validate [])
+                        |> Expect.equal [ Err [ EarlierVisitDateNotBeforeToday ], Err [ EarlierVisitDateNotBeforeToday ] ]
+            ]
+        , describe "two earlier visits cannot have the same date"
+            [ test "a date of another earlier visit is refused" <|
+                \_ ->
+                    validate [ birthDate, visitDate ] (weightOn visitDate)
+                        |> Expect.equal (Err [ EarlierVisitDateTaken ])
+            , test "the days next to another earlier visit are accepted" <|
+                \_ ->
+                    [ dayBefore visitDate, dayAfter visitDate ]
+                        |> List.map (weightOn >> validate [ visitDate ])
+                        |> Expect.equal [ accepted (dayBefore visitDate), accepted (dayAfter visitDate) ]
+            , test "a corrected visit can keep its date, but not take the date of another" <|
+                \_ ->
+                    let
+                        form =
+                            weightOn visitDate
+
+                        editing =
+                            { form | editing = Just ( toEntityUuid "record", visitDate ) }
+                    in
+                    [ editing, { editing | date = Just birthDate } ]
+                        |> List.map (validate [ birthDate ])
+                        |> Expect.equal [ accepted visitDate, Err [ EarlierVisitDateTaken ] ]
+            , test "one date error is given when a date is wrong in two ways" <|
+                \_ ->
+                    [ dayBefore birthDate, today ]
+                        |> List.map
+                            (\date ->
+                                validate [ date ] (weightOn date)
+                                    |> errorsOf
+                                    |> List.filter isDateError
+                                    |> List.length
+                            )
+                        |> Expect.equal [ 1, 1 ]
+            ]
+        , describe "at least one value is required"
+            [ test "a visit with only a date is refused" <|
+                \_ ->
+                    validate [] (formOn visitDate Nothing Nothing Nothing)
+                        |> Expect.equal (Err [ EarlierVisitNoValues ])
+            , test "any one of the three values is enough" <|
+                \_ ->
+                    [ formOn visitDate (Just 3.2) Nothing Nothing
+                    , formOn visitDate Nothing (Just 50) Nothing
+                    , formOn visitDate Nothing Nothing (Just 35)
+                    ]
+                        |> List.map (validate [])
+                        |> Expect.equal
+                            [ Ok (earlierVisit visitDate (Just 3.2) Nothing Nothing)
+                            , Ok (earlierVisit visitDate Nothing (Just 50) Nothing)
+                            , Ok (earlierVisit visitDate Nothing Nothing (Just 35))
+                            ]
+            , test "an empty form is told about both the date and the values" <|
+                \_ ->
+                    validate [] emptyEarlierVisitForm
+                        |> errorsOf
+                        |> Expect.all
+                            [ List.length >> Expect.equal 2
+                            , List.member EarlierVisitDateMissing >> Expect.equal True
+                            , List.member EarlierVisitNoValues >> Expect.equal True
+                            ]
+            ]
+        , describe "E-Heza's current limits for each measurement apply"
+            [ limitTest "weight, 0.5 to 200 kg" (\value -> formOn visitDate (Just value) Nothing Nothing) MeasurementWeight ( 0.5, 200 )
+            , limitTest "length, 25 to 250 cm" (\value -> formOn visitDate Nothing (Just value) Nothing) MeasurementHeight ( 25, 250 )
+            , limitTest "head circumference, 20 to 70 cm" (\value -> formOn visitDate Nothing Nothing (Just value)) MeasurementHeadCircumference ( 20, 70 )
+            , test "every measurement out of range is named, in one error" <|
+                \_ ->
+                    let
+                        result =
+                            validate [] (formOn visitDate (Just 3200) (Just 500) (Just 350))
+                    in
+                    Expect.all
+                        [ \_ -> errorsOf result |> List.length |> Expect.equal 1
+                        , \_ -> outOfRangeOf result |> List.length |> Expect.equal 3
+                        , \_ ->
+                            [ MeasurementHeadCircumference, MeasurementHeight, MeasurementWeight ]
+                                |> List.filter (\measurement -> not (List.member measurement (outOfRangeOf result)))
+                                |> Expect.equal []
+                        ]
+                        ()
+            , test "a measurement within its range is not named with one that is not" <|
+                \_ ->
+                    validate [] (formOn visitDate (Just 3.2) (Just 500) (Just 35))
+                        |> Expect.equal (Err [ EarlierVisitOutOfRange [ MeasurementHeight ] ])
+            , test "a wrong date and a value out of range are both told" <|
+                \_ ->
+                    validate [] (formOn today (Just 3200) Nothing Nothing)
+                        |> errorsOf
+                        |> Expect.all
+                            [ List.length >> Expect.equal 2
+                            , List.member EarlierVisitDateNotBeforeToday >> Expect.equal True
+                            , List.member (EarlierVisitOutOfRange [ MeasurementWeight ]) >> Expect.equal True
+                            ]
+            , test "the limits are the same at every site" <|
+                \_ ->
+                    -- MUAC is the measurement whose unit depends on the site,
+                    -- and it is not part of an earlier visit.
+                    [ SiteBurundi, SiteRwanda, SiteSomalia, SiteUnknown ]
+                        |> List.map
+                            (\site ->
+                                ( validateAt site [] (formOn visitDate (Just 200) (Just 250) (Just 70)) |> isAccepted
+                                , validateAt site [] (formOn visitDate Nothing Nothing (Just 350))
+                                )
+                            )
+                        |> Expect.equal (List.repeat 4 ( True, Err [ EarlierVisitOutOfRange [ MeasurementHeadCircumference ] ] ))
+            ]
+        ]
+
+
+{-| Which record an earlier visit is saved in, and what that record then holds.
+-}
+earlierVisitsToSaveTests : Test
+earlierVisitsToSaveTests =
+    let
+        november day =
+            dateOn 2026 Time.Nov day
+
+        visitOn day =
+            earlierVisit (november day) (Just (3 + toFloat day / 10)) (Just 50) Nothing
+
+        december day =
+            dateOn 2026 Time.Dec day
+
+        firstRecord =
+            earlierVisitsRecord "first" (december 1) [ visitOn 20, visitOn 2 ]
+
+        secondRecord =
+            earlierVisitsRecord "second" (december 10) [ visitOn 9, visitOn 5 ]
+
+        editing ( recordId, _ ) day =
+            Just ( recordId, november day )
+    in
+    describe "saving an earlier visit"
+        [ describe "a new visit"
+            [ test "the child's first one creates a record" <|
+                \_ ->
+                    earlierVisitsToSave Nothing [] (visitOn 9)
+                        |> Expect.equal ( Nothing, [ visitOn 9 ] )
+            , test "the next one is added to the same record, oldest visit first" <|
+                \_ ->
+                    [ visitOn 1, visitOn 9, visitOn 25 ]
+                        |> List.map (earlierVisitsToSave Nothing [ firstRecord ])
+                        |> Expect.equal
+                            [ ( Just firstRecord, [ visitOn 1, visitOn 2, visitOn 20 ] )
+                            , ( Just firstRecord, [ visitOn 2, visitOn 9, visitOn 20 ] )
+                            , ( Just firstRecord, [ visitOn 2, visitOn 20, visitOn 25 ] )
+                            ]
+            , test "a record holding no visits is used, rather than creating a second one" <|
+                \_ ->
+                    let
+                        emptyRecord =
+                            earlierVisitsRecord "empty" (december 1) []
+                    in
+                    earlierVisitsToSave Nothing [ emptyRecord ] (visitOn 9)
+                        |> Expect.equal ( Just emptyRecord, [ visitOn 9 ] )
+            , test "with two records it goes to the one measured earliest, whatever their order" <|
+                \_ ->
+                    [ [ firstRecord, secondRecord ], [ secondRecord, firstRecord ] ]
+                        |> List.map (\records -> earlierVisitsToSave Nothing records (visitOn 12))
+                        |> Expect.equal
+                            [ ( Just firstRecord, [ visitOn 2, visitOn 12, visitOn 20 ] )
+                            , ( Just firstRecord, [ visitOn 2, visitOn 12, visitOn 20 ] )
+                            ]
+            ]
+        , describe "an earlier visit can be corrected"
+            [ test "its values, leaving the other visits as they were" <|
+                \_ ->
+                    let
+                        corrected =
+                            earlierVisit (november 2) (Just 4.4) Nothing (Just 36)
+                    in
+                    earlierVisitsToSave (editing firstRecord 2) [ firstRecord ] corrected
+                        |> Expect.equal ( Just firstRecord, [ corrected, visitOn 20 ] )
+            , test "its date, and the visits are put in order again" <|
+                \_ ->
+                    earlierVisitsToSave (editing firstRecord 2) [ firstRecord ] (visitOn 25)
+                        |> Expect.equal ( Just firstRecord, [ visitOn 20, visitOn 25 ] )
+            , test "the only visit of a record" <|
+                \_ ->
+                    let
+                        record =
+                            earlierVisitsRecord "only" (december 1) [ visitOn 2 ]
+                    in
+                    earlierVisitsToSave (editing record 2) [ record ] (visitOn 3)
+                        |> Expect.equal ( Just record, [ visitOn 3 ] )
+            , test "with two records it stays in the one that holds it, whatever their order" <|
+                \_ ->
+                    [ [ firstRecord, secondRecord ], [ secondRecord, firstRecord ] ]
+                        |> List.map (\records -> earlierVisitsToSave (editing secondRecord 5) records (visitOn 12))
+                        |> Expect.equal
+                            [ ( Just secondRecord, [ visitOn 9, visitOn 12 ] )
+                            , ( Just secondRecord, [ visitOn 9, visitOn 12 ] )
+                            ]
+            , test "when both records hold a visit on that date, only the one chosen is corrected" <|
+                \_ ->
+                    let
+                        -- Entered on two offline devices.
+                        sameDateRecord =
+                            earlierVisitsRecord "same-date" (december 10) [ visitOn 2 ]
+
+                        corrected =
+                            earlierVisit (november 2) (Just 4.4) Nothing Nothing
+                    in
+                    earlierVisitsToSave (editing sameDateRecord 2) [ firstRecord, sameDateRecord ] corrected
+                        |> Expect.equal ( Just sameDateRecord, [ corrected ] )
+            ]
+        ]
+
+
+{-| The visits a child had in eBuzima before a first Standard Pediatric Visit at
+10 weeks: within 72 hours, at 1 week, 2 weeks and 6 weeks. Each is checked and
+saved on top of those saved before it, the way the page does.
+-}
+fourEarlierVisitsTests : Test
+fourEarlierVisitsTests =
+    let
+        birthDate =
+            dateOn 2026 Time.Oct 15
+
+        today =
+            Date.add Date.Weeks 10 birthDate
+
+        formAged days weight =
+            { emptyEarlierVisitForm
+                | date = Just (Date.add Date.Days days birthDate)
+                , weight = Just weight
+            }
+
+        enter form saved =
+            let
+                otherDates =
+                    List.concatMap (Tuple.second >> .value >> List.map .date) saved
+            in
+            case validateEarlierVisit SiteRwanda { birthDate = birthDate, currentDate = today, otherDates = otherDates } form of
+                Ok visit ->
+                    let
+                        ( record, visits ) =
+                            earlierVisitsToSave Nothing saved visit
+                    in
+                    case record of
+                        Just ( recordId, value ) ->
+                            List.map
+                                (\( id, previousValue ) ->
+                                    if id == recordId then
+                                        ( id, { value | value = visits } )
+
+                                    else
+                                        ( id, previousValue )
+                                )
+                                saved
+
+                        Nothing ->
+                            earlierVisitsRecord ("record-" ++ String.fromInt (List.length saved)) today visits :: saved
+
+                Err _ ->
+                    saved
+
+        savedAfter =
+            List.foldl enter []
+
+        -- Not entered in the order they took place.
+        fourForms =
+            [ formAged 42 4.6, formAged 2 3.1, formAged 14 3.5, formAged 7 3.2 ]
+    in
+    describe "A nurse can enter four earlier visits with their dates during a 10-week visit"
+        [ test "all four are kept in one record" <|
+            \_ ->
+                savedAfter fourForms
+                    |> List.map (Tuple.second >> .value >> List.length)
+                    |> Expect.equal [ 4 ]
+        , test "all four appear at the right ages on the growth chart" <|
+            \_ ->
+                savedAfter fourForms
+                    |> List.map (\record -> { emptyWellChildMeasurements | earlierVisits = Just record })
+                    |> mergeEarlierVisits
+                    |> earlierVisitsChartData birthDate
+                    |> .weightForAge
+                    |> List.map (\( ZScore.Model.Days days, _, ZScore.Model.Kilograms kg ) -> ( days, kg ))
+                    |> List.sort
+                    |> Expect.equal [ ( 2, 3.1 ), ( 7, 3.2 ), ( 14, 3.5 ), ( 42, 4.6 ) ]
+        , test "a fifth on the date of one of them is not kept" <|
+            \_ ->
+                savedAfter (fourForms ++ [ formAged 7 9 ])
+                    |> List.concatMap (Tuple.second >> .value)
+                    |> List.map .weight
+                    |> Expect.equal [ Just (WeightInKg 3.1), Just (WeightInKg 3.2), Just (WeightInKg 3.5), Just (WeightInKg 4.6) ]
         ]
