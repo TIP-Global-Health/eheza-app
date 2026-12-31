@@ -23,6 +23,9 @@ MUAC_TEXT = REPO / "client/src/assets/z-score/acanthro.txt"
 MUAC_JSON = (
     REPO / "server/hedley/modules/custom/hedley_zscore/json/acanthro.json"
 )
+# The sha256 of the files above, so that a changed value is noticed without
+# WHO's files.
+CHECKSUMS = REPO / "ci-scripts/child_growth_standards.sha256"
 
 WHO = (
     "https://cdn.who.int/media/docs/default-source/child-growth/"
@@ -367,6 +370,14 @@ def text_to_json(text):
     return json.dumps(entries, separators=(",", ":"))
 
 
+def checksums(contents):
+    """The sha256 of each file's content, in the form `sha256sum` reads."""
+    return "".join(
+        f"{hashlib.sha256(content).hexdigest()}  {path.relative_to(REPO)}\n"
+        for path, content in contents.items()
+    )
+
+
 def outputs(folder):
     increments = {
         (measure, sex, months): read_increments(
@@ -375,11 +386,13 @@ def outputs(folder):
         for measure, sex, months, address, sha256 in INCREMENT_FILES
     }
     muac = muac_text(folder)
-    return {
+    tables = {
         ELM_MODULE: elm_module(increments),
         MUAC_TEXT: muac,
         MUAC_JSON: text_to_json(muac),
     }
+    encoded = {path: text.encode() for path, text in tables.items()}
+    return {**tables, CHECKSUMS: checksums(encoded)}
 
 
 def main():

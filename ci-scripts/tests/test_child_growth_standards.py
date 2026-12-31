@@ -1,4 +1,4 @@
-"""That the committed MUAC-for-age table is WHO's, for each sex and day."""
+"""That the committed child growth tables are the ones made from WHO's files."""
 
 import json
 import unittest
@@ -12,6 +12,15 @@ PRINTED_AT_MINUS_2_SD = {
     (2, 91): 11.066,
     (2, 183): 11.689,
 }
+
+
+class Checksums(unittest.TestCase):
+    def test_the_tables_are_as_the_generator_wrote_them(self):
+        paths = (standards.ELM_MODULE, standards.MUAC_TEXT, standards.MUAC_JSON)
+        self.assertEqual(
+            standards.checksums({path: path.read_bytes() for path in paths}),
+            standards.CHECKSUMS.read_text(encoding="utf-8"),
+        )
 
 
 class MuacForAgeTable(unittest.TestCase):

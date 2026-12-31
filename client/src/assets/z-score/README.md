@@ -36,3 +36,6 @@ generated from WHO's own files. To check them, or write them again without
 `--check`:
 
     python3 ci-scripts/generate_child_growth_standards.py --download --check <folder>
+
+The script also writes `ci-scripts/child_growth_standards.sha256`, the checksums
+of these files. CI compares the files with it.
