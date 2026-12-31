@@ -2,6 +2,7 @@ module TestFixtures exposing
     ( ChildWeight
     , NutritionAssessmentVisit
     , RewritesOutcome
+    , VisitWithDates
     , WeightPlace(..)
     , afterFiveMinutesOn
     , afterReloadOn
@@ -17,11 +18,14 @@ module TestFixtures exposing
     , expectDoseInHistory
     , expectSaveEnabled
     , expectYesAnswerSends
+    , finishedVisit
     , followUpRecordId
     , followUpRewritten
+    , groupMeasurementsOfVisits
     , labsEntry
     , linearWeightForAgeZScores
     , nurseWith
+    , nutritionMeasurementsOfVisit
     , outsideCareMembers
     , rewritesOutcome
     , sameListMembers
@@ -39,6 +43,7 @@ module TestFixtures exposing
     , visitFollowUpValue
     , visitSignsValue
     , vitalsValueWith
+    , wellChildMeasurementsOfVisit
     , wrapMeasurement
     , wrapMeasurementWithId
     )
@@ -53,20 +58,26 @@ import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounte
 import Backend.Measurement.Model
     exposing
         ( AcuteIllnessMeasurements
-        , ChildNutritionSign
+        , ChildMeasurementList
+        , ChildNutritionSign(..)
         , FollowUpOption(..)
         , Gender(..)
         , GlucoseValue
         , HIVMeasurements
+        , HeadCircumferenceInCm(..)
+        , HeightInCm(..)
         , LaboratoryTest
         , LabsResultsValue
         , Measurement
+        , MeasurementNote(..)
+        , MuacInCm(..)
         , NutritionAssessment(..)
         , NutritionAssessmentRewrites
         , NutritionFollowUpValue
         , NutritionMeasurements
         , NutritionValue
         , OutsideCareValue
+        , SkippedForm
         , TestExecutionNote(..)
         , TuberculosisMeasurements
         , UrineDipstickTestValue
@@ -355,6 +366,133 @@ visitFollowUpValue stored =
     { options = EverySet.singleton OneWeek
     , resolutionDate = Nothing
     , assesment = EverySet.fromList stored
+    }
+
+
+{-| One visit where the dates matter: the day the encounter started, the day
+the signs were taken, the day of the weight, MUAC, height and head
+circumference, and the day the follow-up was saved.
+
+`id` tells the visits of a child apart: it is the encounter id, or the session
+id for a group. `skippedForms` belong to the encounter, and `headCircumference`
+to Well Child only.
+
+-}
+type alias VisitWithDates =
+    { id : String
+    , startDate : NominalDate
+    , signsDate : NominalDate
+    , signs : Maybe ( List ChildNutritionSign, List NutritionAssessment )
+    , measuredDate : NominalDate
+    , weight : Maybe Float
+    , muac : Maybe Float
+    , height : Maybe Float
+    , headCircumference : Maybe Float
+    , followUp : Maybe ( NominalDate, List NutritionAssessment )
+    , skippedForms : List SkippedForm
+    }
+
+
+{-| A visit with everything taken on the day it started, that found no
+malnutrition and needs no follow-up.
+-}
+finishedVisit : NominalDate -> VisitWithDates
+finishedVisit date =
+    { id = Date.toIsoString date
+    , startDate = date
+    , signsDate = date
+    , signs = Just ( [ NormalChildNutrition ], [ NoNutritionAssessment ] )
+    , measuredDate = date
+    , weight = Just 12
+    , muac = Just 14
+    , height = Just 86
+    , headCircumference = Just 48
+    , followUp = Nothing
+    , skippedForms = []
+    }
+
+
+{-| A record of the given visit. Its own id is made of the visit's id and the
+name of the form, and it points to the visit's encounter.
+-}
+visitRecord : VisitWithDates -> String -> NominalDate -> value -> ( EntityUuid id, Measurement (EntityUuid encounter) value )
+visitRecord visit form date value =
+    ( toEntityUuid (visit.id ++ "-" ++ form)
+    , { dateMeasured = date
+      , nurse = Nothing
+      , healthCenter = Nothing
+      , participantId = toEntityUuid "child"
+      , deleted = False
+      , encounterId = Just (toEntityUuid visit.id)
+      , value = value
+      }
+    )
+
+
+visitSignsRecord : VisitWithDates -> Maybe ( EntityUuid id, Measurement (EntityUuid encounter) NutritionValue )
+visitSignsRecord visit =
+    Maybe.map (visitSignsValue >> visitRecord visit signsRecordId visit.signsDate) visit.signs
+
+
+visitFollowUpRecord : VisitWithDates -> Maybe ( EntityUuid id, Measurement (EntityUuid encounter) NutritionFollowUpValue )
+visitFollowUpRecord visit =
+    Maybe.map
+        (\( date, assessment ) -> visitRecord visit followUpRecordId date (visitFollowUpValue assessment))
+        visit.followUp
+
+
+visitMeasuredRecord : VisitWithDates -> String -> (Float -> value) -> Maybe Float -> Maybe ( EntityUuid id, Measurement (EntityUuid encounter) value )
+visitMeasuredRecord visit form toValue =
+    Maybe.map (toValue >> visitRecord visit form visit.measuredDate)
+
+
+nutritionMeasurementsOfVisit : VisitWithDates -> NutritionMeasurements
+nutritionMeasurementsOfVisit visit =
+    { emptyNutritionMeasurements
+        | followUp = visitFollowUpRecord visit
+        , height = visitMeasuredRecord visit "height" HeightInCm visit.height
+        , muac = visitMeasuredRecord visit "muac" MuacInCm visit.muac
+        , nutrition = visitSignsRecord visit
+        , weight = visitMeasuredRecord visit "weight" WeightInKg visit.weight
+    }
+
+
+wellChildMeasurementsOfVisit : VisitWithDates -> WellChildMeasurements
+wellChildMeasurementsOfVisit visit =
+    { emptyWellChildMeasurements
+        | followUp = visitFollowUpRecord visit
+        , headCircumference =
+            visitMeasuredRecord visit
+                "head-circumference"
+                (\value ->
+                    { headCircumference = HeadCircumferenceInCm value
+                    , notes = EverySet.singleton NoMeasurementNotes
+                    }
+                )
+                visit.headCircumference
+        , height = visitMeasuredRecord visit "height" HeightInCm visit.height
+        , muac = visitMeasuredRecord visit "muac" MuacInCm visit.muac
+        , nutrition = visitSignsRecord visit
+        , weight = visitMeasuredRecord visit "weight" WeightInKg visit.weight
+    }
+
+
+{-| A child's group records are kept in one list per form, for all sessions
+together.
+-}
+groupMeasurementsOfVisits : List VisitWithDates -> ChildMeasurementList
+groupMeasurementsOfVisits visits =
+    let
+        ofAllVisits toRecord =
+            List.filterMap toRecord visits
+                |> Dict.fromList
+    in
+    { emptyChildMeasurementList
+        | followUp = ofAllVisits visitFollowUpRecord
+        , heights = ofAllVisits (\visit -> visitMeasuredRecord visit "height" HeightInCm visit.height)
+        , muacs = ofAllVisits (\visit -> visitMeasuredRecord visit "muac" MuacInCm visit.muac)
+        , nutritions = ofAllVisits visitSignsRecord
+        , weights = ofAllVisits (\visit -> visitMeasuredRecord visit "weight" WeightInKg visit.weight)
     }
 
 

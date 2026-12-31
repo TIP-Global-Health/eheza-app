@@ -10539,10 +10539,26 @@ generateGroupNutritionAssessmentEntries measurementList =
                 |> List.filterMap
                     (\nutrition -> filterNutritionAssessmentsFromNutritionValue nutrition.dateMeasured nutrition.value)
 
+        signsDateByEncounter =
+            Dict.values measurementList.nutritions
+                |> List.filterMap
+                    (\nutrition ->
+                        Maybe.map (\encounterId -> ( encounterId, nutrition.dateMeasured )) nutrition.encounterId
+                    )
+                |> Dict.fromList
+
+        -- A follow-up belongs to the day of its encounter's signs, also when
+        -- it was saved later.
         assessmentsFromFollowUp =
             Dict.values measurementList.followUp
                 |> List.filterMap
-                    (\followUp -> filterNutritionAssessmentsFromFollowUpValue followUp.dateMeasured followUp.value)
+                    (\followUp ->
+                        filterNutritionAssessmentsFromFollowUpValue
+                            (Maybe.andThen (\encounterId -> Dict.get encounterId signsDateByEncounter) followUp.encounterId
+                                |> Maybe.withDefault followUp.dateMeasured
+                            )
+                            followUp.value
+                    )
     in
     mergeNutritionAssessmentEntries
         assessmentsFromNutrition
@@ -10583,11 +10599,15 @@ generateIndividualNutritionAssessmentEntries measurementList =
                 measurementList
                 |> Maybe.Extra.values
 
+        -- A follow-up belongs to the day of its encounter's signs, also when
+        -- it was saved later.
         assessmentsFromFollowUp =
             List.map
                 (\measurements ->
                     Maybe.map2 filterNutritionAssessmentsFromFollowUpValue
-                        (getMeasurementDateMeasuredFunc measurements.followUp)
+                        (getMeasurementDateMeasuredFunc measurements.nutrition
+                            |> Maybe.Extra.orElse (getMeasurementDateMeasuredFunc measurements.followUp)
+                        )
                         (getMeasurementValueFunc measurements.followUp)
                         |> Maybe.Extra.join
                 )
@@ -10654,19 +10674,19 @@ mergeNutritionAssessmentEntries :
     -> List ( NominalDate, List NutritionAssessment )
     -> List ( NominalDate, List NutritionAssessment )
 mergeNutritionAssessmentEntries list1 list2 =
-    Dict.merge
-        (\date assessments -> Dict.insert date assessments)
-        (\date assessments1 assessments2 ->
-            Dict.insert date
-                ((assessments1 ++ assessments2)
-                    |> EverySet.fromList
-                    |> EverySet.toList
+    -- One list may hold a day twice, when two encounters were on the same day.
+    List.foldl
+        (\( date, assessments ) ->
+            Dict.update date
+                (\collected ->
+                    (Maybe.withDefault [] collected ++ assessments)
+                        |> EverySet.fromList
+                        |> EverySet.toList
+                        |> Just
                 )
         )
-        (\date assessments -> Dict.insert date assessments)
-        (Dict.fromList list1)
-        (Dict.fromList list2)
         Dict.empty
+        (list1 ++ list2)
         |> Dict.toList
 
 
