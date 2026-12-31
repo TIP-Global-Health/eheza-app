@@ -42,7 +42,6 @@ import Backend.Measurement.Utils
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.Nurse.Model exposing (Nurse)
 import Backend.Nurse.Utils exposing (isLabTechnician)
-import Backend.PatientRecord.Model exposing (PatientRecordInitiator(..))
 import Backend.Person.Utils exposing (ageInYears)
 import Backend.PrenatalActivity.Model
     exposing
@@ -96,7 +95,7 @@ import Pages.Prenatal.ProgressReport.Svg
         , viewWeightGainForEGA
         , viewWeightGainForEGAHealthyStart
         )
-import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+import Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveBackMsg, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 import Pages.Prenatal.RecurrentActivity.Utils
 import Pages.Prenatal.RecurrentEncounter.Utils
 import Pages.Prenatal.Utils
@@ -250,69 +249,10 @@ viewHeader language isLabTech isResultsReviewer initiator model =
                             ]
                             []
                         ]
-
-                goBackActionByLabResultsState defaultAction =
-                    Maybe.map
-                        (\mode ->
-                            let
-                                backToCurrentMsg targetMode =
-                                    SetLabResultsMode (Just (LabResultsCurrent targetMode))
-                            in
-                            case mode of
-                                LabResultsCurrent currentMode ->
-                                    case currentMode of
-                                        LabResultsCurrentMain ->
-                                            if isLabTech then
-                                                defaultAction
-
-                                            else
-                                                SetLabResultsMode Nothing
-
-                                        LabResultsCurrentDipstickShort ->
-                                            backToCurrentMsg LabResultsCurrentMain
-
-                                        LabResultsCurrentDipstickLong ->
-                                            backToCurrentMsg LabResultsCurrentMain
-
-                                        LabResultsCurrentLipidPanel ->
-                                            backToCurrentMsg LabResultsCurrentMain
-
-                                LabResultsHistory _ ->
-                                    SetLabResultsMode model.labResultsHistoryOrigin
-                        )
-                        model.labResultsMode
-                        |> Maybe.withDefault defaultAction
             in
-            case initiator of
-                InitiatorEncounterPage prenatalEncounterId ->
-                    iconForView <| goBackActionByLabResultsState (SetActivePage <| UserPage <| PrenatalEncounterPage prenatalEncounterId)
-
-                InitiatorRecurrentEncounterPage prenatalEncounterId ->
-                    let
-                        action =
-                            if isLabTech then
-                                SetActivePage <|
-                                    UserPage <|
-                                        PrenatalRecurrentActivityPage prenatalEncounterId LabResults
-
-                            else
-                                SetActivePage <|
-                                    UserPage <|
-                                        PrenatalRecurrentEncounterPage prenatalEncounterId
-                    in
-                    iconForView <| goBackActionByLabResultsState action
-
-                InitiatorNewEncounter _ ->
-                    emptyNode
-
-                Backend.PrenatalEncounter.Model.InitiatorPatientRecord patientId ->
-                    iconForView <| goBackActionByLabResultsState (SetActivePage <| UserPage <| PatientRecordPage InitiatorParticipantDirectory patientId)
-
-                InitiatorCaseManagement _ ->
-                    iconForView <|
-                        SetActivePage <|
-                            UserPage
-                                GlobalCaseManagementPage
+            resolveBackMsg isLabTech isResultsReviewer initiator model
+                |> Maybe.map iconForView
+                |> Maybe.withDefault emptyNode
     in
     div
         [ class "ui basic segment head" ]

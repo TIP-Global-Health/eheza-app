@@ -1,8 +1,11 @@
-module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
+module Pages.Prenatal.ProgressReport.Utils exposing (allCHWActions, chwActionToColor, diagnosisForProgressReportToString, generateAllNurseEncountersData, gestationalAgeCountedTo, gestationalAgeCountedToOnReport, outsideCareMedicationsForReport, resolveBackMsg, resolveMedicationHistoryDate, thumbnailDimensions, updateChronicHypertensionDiagnoses, weightGainChartClassification, weightGainChartData, wrapWithLI)
 
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant)
 import Backend.Measurement.Model exposing (MedicationDistributionSign(..), OutsideCareMedication, OutsideCareSign(..), OutsideCareValue, PrenatalMeasurements)
 import Backend.Measurement.Utils exposing (getHeightValue, getMeasurementValueFunc, weightValueFunc)
+import Backend.PatientRecord.Model exposing (PatientRecordInitiator(..))
+import Backend.PrenatalActivity.Model exposing (PrenatalRecurrentActivity(..))
+import Backend.PrenatalEncounter.Model exposing (PrenatalProgressReportInitiator(..))
 import Backend.PrenatalEncounter.Types exposing (PrenatalDiagnosis)
 import Backend.PrenatalEncounter.Utils exposing (lmpToEDDDate)
 import Date
@@ -11,12 +14,13 @@ import Gizra.NominalDate exposing (NominalDate, diffDays)
 import Html exposing (..)
 import List.Extra
 import Maybe.Extra
+import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Types exposing (PrePregnancyClassification)
 import Pages.Prenatal.Activity.Utils exposing (resolveBookingWeight, resolveBookingWeightWithDate, resolveMeasuredHeight, resolvePrePregnancyClassification, resolvePrePregnancyWeight, resolvePreviouslyMeasuredHeight)
 import Pages.Prenatal.Encounter.Utils exposing (calculateBmi)
 import Pages.Prenatal.Model exposing (AssembledData, PreviousEncounterData)
 import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive)
-import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), WeightGainChartData)
+import Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), Model, Msg(..), WeightGainChartData)
 import Pages.Prenatal.Utils
     exposing
         ( applyHypertensionlikeDiagnosesHierarchy
@@ -24,6 +28,7 @@ import Pages.Prenatal.Utils
         , medicationAdministered
         , resolvePreviousHypertensionDiagnosis
         )
+import Pages.Report.Model exposing (LabResultsCurrentMode(..), LabResultsMode(..))
 import Pages.Utils exposing (filterPreviousEncountersDataToDate)
 import Translate exposing (Language, translate)
 import ZScore.Model
@@ -280,3 +285,69 @@ weightGainChartData isHealthyStart assembled allNurseEncountersData =
             }
         )
         baseline
+
+
+{-| Where the report's back arrow leads. Nothing when the report has none.
+-}
+resolveBackMsg : Bool -> Bool -> PrenatalProgressReportInitiator -> Model -> Maybe Msg
+resolveBackMsg isLabTech isResultsReviewer initiator model =
+    let
+        goBackActionByLabResultsState defaultAction =
+            Maybe.map
+                (\mode ->
+                    let
+                        backToCurrentMsg targetMode =
+                            SetLabResultsMode (Just (LabResultsCurrent targetMode))
+                    in
+                    case mode of
+                        LabResultsCurrent currentMode ->
+                            case currentMode of
+                                LabResultsCurrentMain ->
+                                    if isLabTech || isResultsReviewer then
+                                        defaultAction
+
+                                    else
+                                        SetLabResultsMode Nothing
+
+                                LabResultsCurrentDipstickShort ->
+                                    backToCurrentMsg LabResultsCurrentMain
+
+                                LabResultsCurrentDipstickLong ->
+                                    backToCurrentMsg LabResultsCurrentMain
+
+                                LabResultsCurrentLipidPanel ->
+                                    backToCurrentMsg LabResultsCurrentMain
+
+                        LabResultsHistory _ ->
+                            SetLabResultsMode model.labResultsHistoryOrigin
+                )
+                model.labResultsMode
+                |> Maybe.withDefault defaultAction
+    in
+    case initiator of
+        InitiatorEncounterPage prenatalEncounterId ->
+            Just <| goBackActionByLabResultsState (SetActivePage <| UserPage <| PrenatalEncounterPage prenatalEncounterId)
+
+        InitiatorRecurrentEncounterPage prenatalEncounterId ->
+            let
+                action =
+                    if isLabTech then
+                        SetActivePage <|
+                            UserPage <|
+                                PrenatalRecurrentActivityPage prenatalEncounterId LabResults
+
+                    else
+                        SetActivePage <|
+                            UserPage <|
+                                PrenatalRecurrentEncounterPage prenatalEncounterId
+            in
+            Just <| goBackActionByLabResultsState action
+
+        InitiatorNewEncounter _ ->
+            Nothing
+
+        Backend.PrenatalEncounter.Model.InitiatorPatientRecord patientId ->
+            Just <| goBackActionByLabResultsState (SetActivePage <| UserPage <| PatientRecordPage InitiatorParticipantDirectory patientId)
+
+        InitiatorCaseManagement _ ->
+            Just <| goBackActionByLabResultsState (SetActivePage <| UserPage GlobalCaseManagementPage)
