@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { setupDevice } from './helpers/auth';
-import { fillMeasurement, reloadAndSignIn, saveSubTask, syncAndWait } from './helpers/common';
+import { clickSubTaskTab, fillMeasurement, reloadAndSignIn, saveSubTask, syncAndWait } from './helpers/common';
 import { installCursorScript } from './helpers/cursor';
 import { resetDevice } from './helpers/device';
 import { readFeatureFlag, setFeatureFlag } from './helpers/features';
@@ -17,10 +17,12 @@ import {
   earlierVisitCells,
   earlierVisitRows,
   earlierVisitsSection,
+  earlierVisitsTask,
   EarlierVisit,
   endWellChildEncounter,
   fillEarlierVisitValue,
   leaveActivity,
+  openEarlierVisitsTask,
   openListedEarlierVisitForm,
   openNewEarlierVisitForm,
   openNutritionAssessment,
@@ -29,6 +31,7 @@ import {
   pressEarlierVisitButton,
   queryEarlierVisits,
   queryWellChildNodes,
+  removeListedEarlierVisit,
 } from './helpers/well-child';
 
 const HEALTH_CENTER = 'Nyange Health Center';
@@ -112,10 +115,14 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
 
     const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
     await openNutritionAssessment(page);
+    await clickSubTaskTab(page, 'height');
 
     const previousValue = page.locator('div.page-activity.well-child .previous-value');
     await expect(previousValue).toContainText('No previous measurement on record');
+    await expect(earlierVisitsSection(page)).toHaveCount(0);
 
+    await openEarlierVisitsTask(page);
+    await expect(previousValue).toHaveCount(0);
     await addEarlierVisit(page, sixWeeks);
     await expectListed(page, [sixWeeks]);
     await addEarlierVisit(page, within72Hours);
@@ -125,8 +132,11 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     await addEarlierVisit(page, oneWeek);
     await expectListed(page, [within72Hours, oneWeek, twoWeeks, sixWeeks]);
 
-    // Length is the task on display, and its last value is the one of 6 weeks.
+    // The last length is the one of 6 weeks.
+    await clickSubTaskTab(page, 'height');
     await expect(previousValue).toHaveText('Previous measurement: 54.5 cm');
+    await expect(earlierVisitsTask(page)).toHaveClass(/completed/);
+    await openEarlierVisitsTask(page);
 
     // A second visit on the date of another is refused, and the form stays.
     await openNewEarlierVisitForm(page);
@@ -148,6 +158,7 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     await expectListed(page, visits);
 
     // Today's length is recorded as its own measurement.
+    await clickSubTaskTab(page, 'height');
     await fillMeasurement(page, 'height', '58');
     await saveSubTask(page);
     await leaveActivity(page);
@@ -181,6 +192,7 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
       await setupDevice(secondPage, '1234', HEALTH_CENTER, HEALTH_CENTER, secondPairingCode);
       await openStandardPediatricVisit(secondPage, fullName);
       await openNutritionAssessment(secondPage);
+      await openEarlierVisitsTask(secondPage);
       await expectListed(secondPage, visits);
     } finally {
       await secondContext.close();
@@ -199,6 +211,7 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
 
     const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
     await openNutritionAssessment(page);
+    await openEarlierVisitsTask(page);
     await addEarlierVisit(page, entered);
     await expectListed(page, [entered]);
     await syncAndWait(page);
@@ -216,6 +229,7 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
 
     await openStandardPediatricVisit(page, fullName);
     await openNutritionAssessment(page);
+    await openEarlierVisitsTask(page);
     await expectListed(page, [entered]);
     await openListedEarlierVisitForm(page, 0);
     await fillEarlierVisitValue(page, 'weight', corrected.weight);
@@ -230,14 +244,74 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     ]);
   });
 
+  // Scenario: two earlier visits are entered and synced, then both removed.
+  // Conditions: the first removal is cancelled once before it is confirmed.
+  // Backend: the record stays, with no visits in it.
+  test('earlier visits are removed, down to the last one, and a second device shows none', async ({
+    browser,
+    page,
+  }) => {
+    const oneWeek = { date: atAgeInDays(7), weight: '3.2', height: '50' };
+    const twoWeeks = { date: atAgeInDays(14), weight: '3.6', height: '51' };
+
+    const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
+    await openNutritionAssessment(page);
+    await openEarlierVisitsTask(page);
+    await addEarlierVisit(page, oneWeek);
+    await expectListed(page, [oneWeek]);
+    await addEarlierVisit(page, twoWeeks);
+    await expectListed(page, [oneWeek, twoWeeks]);
+    await syncAndWait(page);
+    const entered = [oneWeek, twoWeeks].map(storedValue);
+    const { encounters, records } = queryEarlierVisits(fullName, entered);
+    expect(records.map((record) => record.values)).toEqual([entered]);
+
+    await openEarlierVisitsTask(page);
+    await removeListedEarlierVisit(page, 1, twoWeeks, 'Cancel');
+    await expectListed(page, [oneWeek, twoWeeks]);
+    await removeListedEarlierVisit(page, 1, twoWeeks, 'Continue');
+    await expectListed(page, [oneWeek]);
+    await clickSubTaskTab(page, 'height');
+    const previousValue = page.locator('div.page-activity.well-child .previous-value');
+    await expect(previousValue).toHaveText('Previous measurement: 50 cm');
+
+    await openEarlierVisitsTask(page);
+    await removeListedEarlierVisit(page, 0, oneWeek, 'Continue');
+    await expectListed(page, []);
+    await clickSubTaskTab(page, 'height');
+    await expect(previousValue).toContainText('No previous measurement on record');
+    await expect(earlierVisitsTask(page)).not.toHaveClass(/completed/);
+
+    await syncAndWait(page);
+    expect(queryEarlierVisits(fullName, []), 'the record should stay, emptied').toEqual({
+      encounters,
+      records: [{ ...records[0], values: [] }],
+    });
+
+    const secondPairingCode = '88888888';
+    resetDevice(secondPairingCode);
+    const secondContext = await browser.newContext();
+    try {
+      const secondPage = await secondContext.newPage();
+      await setupDevice(secondPage, '1234', HEALTH_CENTER, HEALTH_CENTER, secondPairingCode);
+      await openStandardPediatricVisit(secondPage, fullName);
+      await openNutritionAssessment(secondPage);
+      await openEarlierVisitsTask(secondPage);
+      await expectListed(secondPage, []);
+    } finally {
+      await secondContext.close();
+    }
+  });
+
   // Scenario: a child of ten weeks whose nurse enters no earlier visit.
-  // Conditions: the section is offered, and left alone.
+  // Conditions: the task is offered, and left alone.
   // Backend: no well_child_earlier_visits node.
   test('the visit can be ended with no earlier visits entered', async ({ page }) => {
     const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
 
     await openNutritionAssessment(page);
-    await expect(earlierVisitsSection(page)).toBeVisible();
+    await expect(earlierVisitsTask(page)).toHaveText('Earlier Visits');
+    await expect(earlierVisitsTask(page)).not.toHaveClass(/completed/);
     await leaveActivity(page);
 
     await completeDangerSigns(page);
@@ -278,11 +352,12 @@ test.describe('Nurse: Well Child earlier visits, without Healthy Start', () => {
 
   // Scenario: the same child of ten weeks, on a site without Healthy Start.
   // Conditions: Nutrition Assessment shows its tasks, and no earlier visits.
-  test('Nutrition Assessment has no earlier visits section', async ({ page }) => {
+  test('Nutrition Assessment has no earlier visits task', async ({ page }) => {
     await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
     await openNutritionAssessment(page);
 
     await expect(page.locator('.form-input.measurement.height')).toBeVisible();
+    await expect(earlierVisitsTask(page)).toHaveCount(0);
     await expect(earlierVisitsSection(page)).toHaveCount(0);
   });
 });

@@ -442,7 +442,7 @@ export async function completeNutritionAssessment(
 }
 
 // ---------------------------------------------------------------------------
-// Earlier visits, inside Nutrition Assessment (Healthy Start, nurse only)
+// Earlier visits, a task of Nutrition Assessment (Healthy Start, nurse only)
 // ---------------------------------------------------------------------------
 
 export interface EarlierVisit {
@@ -453,6 +453,17 @@ export interface EarlierVisit {
 }
 
 const EARLIER_VISIT_FORM = '.ui.form.earlier-visit';
+
+/** The Earlier Visits task, in the row of tasks. */
+export function earlierVisitsTask(page: Page) {
+  return page.locator('.link-section:has(.icon-activity-task.icon-history)');
+}
+
+/** Open the Earlier Visits task, from another task of Nutrition Assessment. */
+export async function openEarlierVisitsTask(page: Page) {
+  await clickSubTaskTab(page, 'history');
+  await earlierVisitsSection(page).waitFor({ timeout: 5000 });
+}
 
 /** The box that lists the earlier visits, and holds their form while open. */
 export function earlierVisitsSection(page: Page) {
@@ -506,6 +517,30 @@ export async function openListedEarlierVisitForm(page: Page, index: number) {
   await editButton.waitFor({ timeout: 10000 });
   await click(editButton, page);
   await page.locator(EARLIER_VISIT_FORM).waitFor({ timeout: 5000 });
+}
+
+/**
+ * Press Remove on the visit listed at `index`, counting from 0, and answer the
+ * confirmation, which names the date of the visit.
+ */
+export async function removeListedEarlierVisit(
+  page: Page,
+  index: number,
+  visit: EarlierVisit,
+  answer: 'Cancel' | 'Continue',
+) {
+  const removeButton = earlierVisitRows(page)
+    .nth(index)
+    .locator('button.active', { hasText: 'Remove' });
+  await removeButton.waitFor({ timeout: 10000 });
+  await click(removeButton, page);
+
+  const dialog = page.locator('div.ui.tiny.active.modal');
+  await expect(dialog.locator('.content')).toHaveText(
+    `The earlier visit of ${earlierVisitCells(visit)[0]} will be removed.`,
+  );
+  await click(dialog.locator('button', { hasText: answer }), page);
+  await dialog.waitFor({ state: 'hidden', timeout: 5000 });
 }
 
 export async function pickEarlierVisitDate(page: Page, date: Date) {
