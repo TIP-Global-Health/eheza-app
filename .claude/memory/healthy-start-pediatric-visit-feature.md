@@ -39,3 +39,5 @@ Feature started 2026-12-31. Adam (adamhstewart) assigned #2385–#2389 (growth v
 time to `Ready for QA`, not human hours. #2812's is posted: about one working day. Measured on
 #2813: about 20 minutes of agent work, CI about 40 minutes per push. **Posted on #2385:** the 2-week review cannot re-check
 length gain for a child of 12+ months (open question 3).
+
+**#2386 scope (user 2027-01-01: "option B"):** #2386 / PR #2817 is the calculation only. Showing the flags in the Standard Pediatric Visit, and making the MUAC form's colours agree with the new cut-offs, belongs to #2388; the criterion was carried over by comments on #2386 and #2388. **How to apply:** do not thread `features` or the new flags into `generateNutritionAssessment` before #2388.
