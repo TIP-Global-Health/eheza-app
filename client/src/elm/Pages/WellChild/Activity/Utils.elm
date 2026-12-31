@@ -435,7 +435,7 @@ isUnderTwoYears date birthDate =
     ageInMonthsReached birthDate date < 24
 
 
-{-| Whether to offer the list of visits made before the child came to E-Heza.
+{-| Whether to offer the list of visits made outside E-Heza.
 -}
 expectEarlierVisits : NominalDate -> EverySet SiteFeature -> AssembledData -> Bool
 expectEarlierVisits currentDate features assembled =
@@ -513,8 +513,8 @@ otherEarlierVisitsDates editing records =
         |> List.filter (\date -> Maybe.map Tuple.second editing /= Just date)
 
 
-{-| The record to save the visit in, and all the visits it then holds. A
-corrected visit stays in its record; a new one goes to the oldest record.
+{-| The record to save the visit in, and the visits it then holds, one per date.
+The record is the corrected visit's one, or else the oldest.
 -}
 earlierVisitsToSave :
     Maybe ( WellChildEarlierVisitsId, NominalDate )
@@ -539,7 +539,11 @@ earlierVisitsToSave editing records visit =
     or recordHoldingEdited oldestRecord
         |> unwrap ( Nothing, [ visit ] )
             (\( record, otherVisits ) ->
-                ( Just record, List.sortWith (sortByDate .date) (visit :: otherVisits) )
+                ( Just record
+                , List.filter (.date >> (/=) visit.date) otherVisits
+                    |> (::) visit
+                    |> List.sortWith (sortByDate .date)
+                )
             )
 
 

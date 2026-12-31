@@ -4,7 +4,7 @@ import Date
 import Expect
 import Pages.WellChild.Activity.Model exposing (emptyEarlierVisitForm)
 import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..))
-import Pages.WellChild.Activity.Utils exposing (otherEarlierVisitsDates, validateEarlierVisit)
+import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, otherEarlierVisitsDates, validateEarlierVisit)
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
@@ -15,7 +15,44 @@ import Time exposing (Month(..))
 all : Test
 all =
     describe "Pages.WellChild.Activity.Utils"
-        [ otherEarlierVisitsDatesTests ]
+        [ earlierVisitsToSaveTests
+        , otherEarlierVisitsDatesTests
+        ]
+
+
+earlierVisitsToSaveTests : Test
+earlierVisitsToSaveTests =
+    let
+        october =
+            Date.fromCalendarDate 2026 Oct
+
+        weighed day weight =
+            earlierVisit (october day) (Just weight) Nothing Nothing
+
+        record =
+            earlierVisitsRecord "record" (Date.fromCalendarDate 2026 Dec 21) [ weighed 19 3.2, weighed 26 3.6 ]
+
+        editing id day =
+            Just ( toEntityUuid id, october day )
+    in
+    describe "earlierVisitsToSave"
+        [ test "a corrected visit whose record is gone takes the place of the visit on its date" <|
+            \_ ->
+                earlierVisitsToSave (editing "gone" 19) [ record ] (weighed 19 3.3)
+                    |> Expect.equal ( Just record, [ weighed 19 3.3, weighed 26 3.6 ] )
+        , test "a corrected visit whose record is gone is added when no visit has its date" <|
+            \_ ->
+                earlierVisitsToSave (editing "gone" 19) [ record ] (weighed 20 3.3)
+                    |> Expect.equal ( Just record, [ weighed 19 3.2, weighed 20 3.3, weighed 26 3.6 ] )
+        , test "a new visit is added to those of the record" <|
+            \_ ->
+                earlierVisitsToSave Nothing [ record ] (weighed 14 3.1)
+                    |> Expect.equal ( Just record, [ weighed 14 3.1, weighed 19 3.2, weighed 26 3.6 ] )
+        , test "a corrected visit replaces the one it corrects" <|
+            \_ ->
+                earlierVisitsToSave (editing "record" 19) [ record ] (weighed 20 3.3)
+                    |> Expect.equal ( Just record, [ weighed 20 3.3, weighed 26 3.6 ] )
+        ]
 
 
 otherEarlierVisitsDatesTests : Test
