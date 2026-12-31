@@ -2,6 +2,7 @@
 
 - [⏩ SESSION HANDOFF](SESSION-HANDOFF.md) — pointer only: the live cursor is the repo's `.claude/backlog/HANDOFF.md` — read it FIRST when resuming
 
+- [HealthyStart pediatric visit feature](healthy-start-pediatric-visit-feature.md) — epics #2810 + #2385 on branch `2810-healthy-start-pediatric-visit`; issue order, #2812 storage decision, ⛔ every step by Opus sub-agents (user 2026-12-31)
 - [Night discovery cron is paused](night-discovery-cron-paused.md) — disabled 2026-12-30 by the user; remind them to re-enable after the quota reset, 2027-01-05 10:00
 - [Diagnosis defects are tier 1](diagnosis-defects-are-tier-1.md) — ⛔ (user 2026-09-03) a defect in how a diagnosis or its care pathway is DETERMINED is tier 1; rows/listings that merely mention one are not
 - [Rollbar post-deploy triage 2026-07](rollbar-postdeploy-triage-2026-07.md) — Jul-7 deploy verified; obstetric_history_step2 REST drop jams old-app devices' sync (device list inside)
