@@ -671,6 +671,7 @@ type TranslationId
     | DuplicateSuspectMessage String String
     | DueTo
     | EarlierVisitAdd
+    | EarlierVisitEdit
     | EarlierVisitError Pages.WellChild.Activity.Types.EarlierVisitError
     | EarlierVisits
     | EarlyMastitisOrEngorgmentReliefMethod EarlyMastitisOrEngorgmentReliefMethod
@@ -6105,6 +6106,13 @@ translationSet trans =
 
         EarlierVisitAdd ->
             { english = "Add an earlier visit"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitEdit ->
+            { english = "Edit"
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing

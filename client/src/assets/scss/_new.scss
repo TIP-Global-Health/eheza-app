@@ -2538,6 +2538,33 @@ div.page-activity.prenatal {
   }
 }
 
+div.page-activity.well-child .ui.full.segment.earlier-visits {
+
+  .earlier-visit .cell {
+    flex: 1;
+  }
+
+  .earlier-visits-list {
+    margin-bottom: 30px;
+
+    .earlier-visit {
+      align-items: center;
+      display: flex;
+      padding: 10px 0;
+    }
+
+    .button {
+      margin: 0;
+      width: auto;
+    }
+  }
+
+  .error {
+    color: $color-red;
+    margin-bottom: 10px;
+  }
+}
+
 div.page-activity.ncd,
 div.page-activity.well-child,
 div.page-activity.tuberculosis,

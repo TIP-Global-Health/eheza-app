@@ -24,6 +24,7 @@ import Measurement.Utils exposing (contributingFactorsFormWithDefault, heightFor
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (insertIntoSet, saveMeasurementMsgs, setMuacValueForSite, setMultiSelectInputValue)
 import Pages.WellChild.Activity.Model exposing (Model, Msg(..), WarningPopupType(..))
+import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..))
 import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
@@ -792,6 +793,30 @@ update currentDate site id db msg model =
             , []
             )
 
+        UpdateEarlierVisitForm updateFunc ->
+            let
+                updatedData =
+                    model.nutritionAssessmentData
+                        |> (\data -> { data | earlierVisitForm = Maybe.map updateFunc data.earlierVisitForm, earlierVisitErrors = [] })
+            in
+            ( { model | nutritionAssessmentData = updatedData }
+            , Cmd.none
+            , []
+            )
+
+        SetEarlierVisitDateSelectorState state ->
+            let
+                updatedData =
+                    model.nutritionAssessmentData
+                        |> (\data ->
+                                { data | earlierVisitForm = Maybe.map (\form -> { form | dateSelectorPopupState = state }) data.earlierVisitForm }
+                           )
+            in
+            ( { model | nutritionAssessmentData = updatedData }
+            , Cmd.none
+            , [ focusOnCalendarMsg ]
+            )
+
         SaveEarlierVisit personId birthDate saved ->
             let
                 data =
@@ -823,7 +848,24 @@ update currentDate site id db msg model =
                             )
 
                         Err errors ->
-                            ( { model | nutritionAssessmentData = { data | earlierVisitErrors = errors } }
+                            let
+                                warningPopupState =
+                                    List.filterMap
+                                        (\error ->
+                                            case error of
+                                                EarlierVisitOutOfRange measurements ->
+                                                    Just <| PopupMeasurementOutOfRange measurements
+
+                                                _ ->
+                                                    Nothing
+                                        )
+                                        errors
+                                        |> List.head
+                            in
+                            ( { model
+                                | nutritionAssessmentData = { data | earlierVisitErrors = errors }
+                                , warningPopupState = warningPopupState
+                              }
                             , Cmd.none
                             , []
                             )

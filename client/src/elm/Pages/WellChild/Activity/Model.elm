@@ -55,6 +55,8 @@ type Msg
     | PreSaveWeight (EverySet SkippedForm) PersonId (Maybe ( WellChildWeightId, WellChildWeight )) (Maybe NutritionAssessmentTask)
     | SaveWeight (EverySet SkippedForm) PersonId (Maybe ( WellChildWeightId, WellChildWeight )) (Maybe NutritionAssessmentTask)
     | SetEarlierVisitForm (Maybe EarlierVisitForm)
+    | UpdateEarlierVisitForm (EarlierVisitForm -> EarlierVisitForm)
+    | SetEarlierVisitDateSelectorState (Maybe (DateSelectorConfig Msg))
     | SaveEarlierVisit PersonId NominalDate (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
       -- IMMUNISATION
     | SetActiveImmunisationTask ImmunisationTask
