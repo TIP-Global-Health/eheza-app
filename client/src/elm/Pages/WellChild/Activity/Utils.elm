@@ -1,4 +1,4 @@
-module Pages.WellChild.Activity.Utils exposing (activityCompleted, albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsAfterRemoval, earlierVisitsRecords, earlierVisitsToSave, ecdSigns6To12MonthsMajors, ecdSignsFrom13Weeks, ecdSignsFrom5Weeks, expectActivity, expectEarlierVisits, expectImmunisationTask, expectMedicationByAge, expectMedicationTask, expectNextStepsTask, expectedECDSignsOnMilestone, generateASAPImmunisationDate, generateCompletedECDSigns, generateNextDateForImmunisationVisit, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsAfterCurrentEncounter, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, immunisationTasks, immunisationTasksCompletedFromTotal, mandatoryDangerSignsTasksCompleted, mandatoryNutritionAssessmentTasksCompleted, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentRewrites, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, refreshNextVisitValue, resolveFirstEncounterDateAfterMilestone, resolveHeightLabel, resolveNextDateForECDVisit, resolveNextDateForImmunisationVisit, resolveNextDateForMedicationVisitUnderSixMonths, resolvePreviousMaybeValue, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, vaccinationFormDynamicContentAndTasks, validateEarlierVisit, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+module Pages.WellChild.Activity.Utils exposing (activityCompleted, albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, earlierVisitsAfterRemoval, earlierVisitsRecords, earlierVisitsToSave, ecdSigns6To12MonthsMajors, ecdSignsFrom13Weeks, ecdSignsFrom5Weeks, expectActivity, expectEarlierVisits, expectImmunisationTask, expectMedicationByAge, expectMedicationTask, expectNextStepsTask, expectedECDSignsOnMilestone, firstStandardPediatricVisitDate, generateASAPImmunisationDate, generateCompletedECDSigns, generateNextDateForImmunisationVisit, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsAfterCurrentEncounter, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, immunisationTasks, immunisationTasksCompletedFromTotal, mandatoryDangerSignsTasksCompleted, mandatoryNutritionAssessmentTasksCompleted, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentRewrites, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, refreshNextVisitValue, resolveFirstEncounterDateAfterMilestone, resolveHeightLabel, resolveNextDateForECDVisit, resolveNextDateForImmunisationVisit, resolveNextDateForMedicationVisitUnderSixMonths, resolvePreviousMaybeValue, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, vaccinationFormDynamicContentAndTasks, validateEarlierVisit, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
 
 import AssocList as Dict exposing (Dict)
 import Backend.Entities exposing (WellChildEarlierVisitsId, WellChildFollowUpId, WellChildNutritionId)
@@ -447,15 +447,23 @@ expectEarlierVisits currentDate features assembled =
         && unwrap False (isUnderTwoYears currentDate) assembled.person.birthDate
 
 
+{-| The day an earlier visit has to be before. For now it is the given date,
+which is today.
+-}
+firstStandardPediatricVisitDate : NominalDate -> ModelIndexedDb -> AssembledData -> NominalDate
+firstStandardPediatricVisitDate =
+    \currentDate _ _ -> currentDate
+
+
 {-| The earlier visit a form holds, or what is wrong with it. `otherDates` are
 the dates of the child's other earlier visits.
 -}
 validateEarlierVisit :
     Site
-    -> { birthDate : NominalDate, currentDate : NominalDate, otherDates : List NominalDate }
+    -> { birthDate : NominalDate, firstVisitDate : NominalDate, otherDates : List NominalDate }
     -> EarlierVisitForm
     -> Result (List EarlierVisitError) EarlierVisit
-validateEarlierVisit site { birthDate, currentDate, otherDates } form =
+validateEarlierVisit site { birthDate, firstVisitDate, otherDates } form =
     let
         dateErrors =
             case form.date of
@@ -466,8 +474,8 @@ validateEarlierVisit site { birthDate, currentDate, otherDates } form =
                     if Date.compare date birthDate == LT then
                         [ EarlierVisitDateBeforeBirth ]
 
-                    else if Date.compare date currentDate /= LT then
-                        [ EarlierVisitDateNotBeforeToday ]
+                    else if Date.compare date firstVisitDate /= LT then
+                        [ EarlierVisitDateNotBeforeFirstVisit ]
 
                     else if List.member date otherDates then
                         [ EarlierVisitDateTaken ]

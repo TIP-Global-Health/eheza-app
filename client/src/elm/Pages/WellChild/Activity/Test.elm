@@ -3266,7 +3266,7 @@ validateEarlierVisitTests =
             dateOn 2026 Time.Oct 22
 
         validateAt site otherDates =
-            validateEarlierVisit site { birthDate = birthDate, currentDate = today, otherDates = otherDates }
+            validateEarlierVisit site { birthDate = birthDate, firstVisitDate = today, otherDates = otherDates }
 
         validate =
             validateAt SiteRwanda
@@ -3295,7 +3295,7 @@ validateEarlierVisitTests =
 
         isDateError error =
             List.member error
-                [ EarlierVisitDateBeforeBirth, EarlierVisitDateMissing, EarlierVisitDateNotBeforeToday, EarlierVisitDateTaken ]
+                [ EarlierVisitDateBeforeBirth, EarlierVisitDateMissing, EarlierVisitDateNotBeforeFirstVisit, EarlierVisitDateTaken ]
 
         outOfRangeOf result =
             errorsOf result
@@ -3361,7 +3361,7 @@ validateEarlierVisitTests =
                 \_ ->
                     [ today, dayAfter today ]
                         |> List.map (weightOn >> validate [])
-                        |> Expect.equal [ Err [ EarlierVisitDateNotBeforeToday ], Err [ EarlierVisitDateNotBeforeToday ] ]
+                        |> Expect.equal [ Err [ EarlierVisitDateNotBeforeFirstVisit ], Err [ EarlierVisitDateNotBeforeFirstVisit ] ]
             ]
         , describe "two earlier visits cannot have the same date"
             [ test "a date of another earlier visit is refused" <|
@@ -3453,7 +3453,7 @@ validateEarlierVisitTests =
                         |> errorsOf
                         |> Expect.all
                             [ List.length >> Expect.equal 2
-                            , List.member EarlierVisitDateNotBeforeToday >> Expect.equal True
+                            , List.member EarlierVisitDateNotBeforeFirstVisit >> Expect.equal True
                             , List.member (EarlierVisitOutOfRange [ MeasurementWeight ]) >> Expect.equal True
                             ]
             , test "the limits are the same at every site" <|
@@ -3596,7 +3596,7 @@ fourEarlierVisitsTests =
                 otherDates =
                     List.concatMap (Tuple.second >> .value >> List.map .date) saved
             in
-            case validateEarlierVisit SiteRwanda { birthDate = birthDate, currentDate = today, otherDates = otherDates } form of
+            case validateEarlierVisit SiteRwanda { birthDate = birthDate, firstVisitDate = today, otherDates = otherDates } form of
                 Ok visit ->
                     let
                         ( record, visits ) =

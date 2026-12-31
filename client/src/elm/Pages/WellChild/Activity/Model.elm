@@ -57,7 +57,7 @@ type Msg
     | SetEarlierVisitForm (Maybe EarlierVisitForm)
     | UpdateEarlierVisitForm (EarlierVisitForm -> EarlierVisitForm)
     | SetEarlierVisitDateSelectorState (Maybe (DateSelectorConfig Msg))
-    | SaveEarlierVisit PersonId NominalDate (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
+    | SaveEarlierVisit PersonId { birthDate : NominalDate, firstVisitDate : NominalDate } (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
     | RemoveEarlierVisit PersonId ( WellChildEarlierVisitsId, NominalDate ) (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
       -- IMMUNISATION
     | SetActiveImmunisationTask ImmunisationTask

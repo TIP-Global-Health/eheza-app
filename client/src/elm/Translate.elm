@@ -6137,8 +6137,8 @@ translationSet trans =
                     , somali = Nothing
                     }
 
-                Pages.WellChild.Activity.Types.EarlierVisitDateNotBeforeToday ->
-                    { english = "The visit must have been before today."
+                Pages.WellChild.Activity.Types.EarlierVisitDateNotBeforeFirstVisit ->
+                    { english = "The visit must have been before the first Standard Pediatric Visit."
                     , kinyarwanda = Nothing
                     , kirundi = Nothing
                     , somali = Nothing

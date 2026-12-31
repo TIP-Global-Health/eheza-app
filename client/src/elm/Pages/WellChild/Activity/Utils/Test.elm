@@ -157,7 +157,7 @@ otherEarlierVisitsDatesTests =
 
         dateAccepted records form_ =
             validateEarlierVisit SiteRwanda
-                { birthDate = birthDate, currentDate = today, otherDates = otherEarlierVisitsDates form_.editing records }
+                { birthDate = birthDate, firstVisitDate = today, otherDates = otherEarlierVisitsDates form_.editing records }
                 form_
                 |> Result.map .date
 

@@ -11,7 +11,7 @@ type DangerSignsTask
 type EarlierVisitError
     = EarlierVisitDateBeforeBirth
     | EarlierVisitDateMissing
-    | EarlierVisitDateNotBeforeToday
+    | EarlierVisitDateNotBeforeFirstVisit
     | EarlierVisitDateTaken
     | EarlierVisitNoValues
     | EarlierVisitOutOfRange (List RangedMeasurement)

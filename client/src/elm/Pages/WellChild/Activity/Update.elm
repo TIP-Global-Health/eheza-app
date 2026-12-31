@@ -817,7 +817,7 @@ update currentDate site id db msg model =
             , [ focusOnCalendarMsg ]
             )
 
-        SaveEarlierVisit personId birthDate saved ->
+        SaveEarlierVisit personId { birthDate, firstVisitDate } saved ->
             let
                 data =
                     model.nutritionAssessmentData
@@ -827,7 +827,7 @@ update currentDate site id db msg model =
                     case
                         validateEarlierVisit site
                             { birthDate = birthDate
-                            , currentDate = currentDate
+                            , firstVisitDate = firstVisitDate
                             , otherDates = otherEarlierVisitsDates form.editing saved
                             }
                             form
