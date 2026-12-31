@@ -58,6 +58,7 @@ type Msg
     | UpdateEarlierVisitForm (EarlierVisitForm -> EarlierVisitForm)
     | SetEarlierVisitDateSelectorState (Maybe (DateSelectorConfig Msg))
     | SaveEarlierVisit PersonId NominalDate (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
+    | RemoveEarlierVisit PersonId ( WellChildEarlierVisitsId, NominalDate ) (List ( WellChildEarlierVisitsId, WellChildEarlierVisits ))
       -- IMMUNISATION
     | SetActiveImmunisationTask ImmunisationTask
     | SetVaccinationFormViewMode WellChildVaccineType VaccinationFormViewMode
@@ -178,6 +179,7 @@ type WarningPopupType
     | PopupMeasurementOutOfRange (List RangedMeasurement)
     | PopupMicrocephaly PersonId (Maybe ( WellChildHeadCircumferenceId, WellChildHeadCircumference )) (Maybe NutritionAssessmentTask)
     | PopupNutritionAssessment (List NutritionAssessment)
+    | PopupRemoveEarlierVisit ( WellChildEarlierVisitsId, NominalDate )
 
 
 type alias PregnancySummaryForm =

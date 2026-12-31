@@ -18,8 +18,9 @@ type EarlierVisitError
 
 
 type NutritionAssessmentTask
-    = TaskHeight
+    = TaskEarlierVisits
     | TaskHeadCircumference
+    | TaskHeight
     | TaskMuac
     | TaskNutrition
     | TaskWeight

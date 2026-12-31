@@ -25,7 +25,7 @@ import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Utils exposing (insertIntoSet, saveMeasurementMsgs, setMuacValueForSite, setMultiSelectInputValue)
 import Pages.WellChild.Activity.Model exposing (Model, Msg(..), WarningPopupType(..))
 import Pages.WellChild.Activity.Types exposing (EarlierVisitError(..))
-import Pages.WellChild.Activity.Utils exposing (earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
+import Pages.WellChild.Activity.Utils exposing (earlierVisitsAfterRemoval, earlierVisitsToSave, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, headCircumferenceFormWithDefault, headCircumferenceOutOfRange, otherEarlierVisitsDates, pregnancySummaryFormWithDefault, pregnancySummaryMeasurementsOutOfRange, symptomsReviewFormWithDefault, toHeadCircumferenceValueWithDefault, toNextVisitValueWithDefault, toPregnancySummaryValueWithDefault, toSymptomsReviewValueWithDefault, toWellChildECDValueWithDefault, updateVaccinationFormByVaccineType, validateEarlierVisit)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
 
@@ -869,6 +869,19 @@ update currentDate site id db msg model =
                             )
                 )
                 data.earlierVisitForm
+
+        RemoveEarlierVisit personId removed saved ->
+            ( { model | warningPopupState = Nothing }
+            , Cmd.none
+            , earlierVisitsAfterRemoval removed saved
+                |> unwrap []
+                    (\( record, visits ) ->
+                        [ Backend.WellChildEncounter.Model.SaveEarlierVisits personId (Just record) visits
+                            |> Backend.Model.MsgWellChildEncounter id
+                            |> App.Model.MsgIndexedDb
+                        ]
+                    )
+            )
 
         SetActiveImmunisationTask task ->
             let

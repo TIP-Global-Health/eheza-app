@@ -71,6 +71,7 @@ import Pages.Utils
         , tasksBarId
         , viewBoolInput
         , viewCheckBoxMultipleSelectInput
+        , viewConfirmationDialog
         , viewCustomAction
         , viewCustomLabel
         , viewLabel
@@ -82,7 +83,7 @@ import Pages.Utils
         )
 import Pages.WellChild.Activity.Model exposing (DangerSignsData, EarlierVisitForm, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, emptyEarlierVisitForm, medicationTasks)
 import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), EarlierVisitError, HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
-import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectEarlierVisits, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, resolveHeightLabel, resolveNutritionAssessmentTasks, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectEarlierVisits, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, nutritionAssessmentTasksOnDisplay, pregnancySummaryFormWithDefault, resolveHeightLabel, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import Pages.WellChild.Encounter.Utils exposing (generateAssembledData)
 import RemoteData
@@ -143,7 +144,7 @@ viewHeaderAndContent language currentDate zscores site features id isChw activit
         [ header
         , content
         , viewModal <|
-            viewWarningPopup language site heightLabel model.warningPopupState
+            viewWarningPopup language site heightLabel assembled model.warningPopupState
         ]
 
 
@@ -183,8 +184,8 @@ viewContent language currentDate zscores site features heightLabel isChw activit
         |> div [ class "ui unstackable items" ]
 
 
-viewWarningPopup : Language -> Site -> HeightLabel -> Maybe WarningPopupType -> Maybe (Html Msg)
-viewWarningPopup language site heightLabel warningPopupState =
+viewWarningPopup : Language -> Site -> HeightLabel -> AssembledData -> Maybe WarningPopupType -> Maybe (Html Msg)
+viewWarningPopup language site heightLabel assembled warningPopupState =
     warningPopupState
         |> Maybe.andThen
             (\popupType ->
@@ -203,6 +204,14 @@ viewWarningPopup language site heightLabel warningPopupState =
                         warningPopup language
                             (SetWarningPopupState Nothing)
                             assessment
+
+                    PopupRemoveEarlierVisit (( _, date ) as removed) ->
+                        Just <|
+                            viewConfirmationDialog language
+                                Translate.Warning
+                                (Translate.EarlierVisitRemoveMessage date)
+                                (RemoveEarlierVisit assembled.participant.person removed <| earlierVisitsRecords assembled)
+                                (SetWarningPopupState Nothing)
             )
 
 
@@ -255,7 +264,7 @@ viewActivity language currentDate zscores site features heightLabel isChw activi
                     model.nutritionAssessmentData
 
                 tasks =
-                    viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db data
+                    viewNutritionAssessmenContent language currentDate site features heightLabel zscores isChw assembled db data
             in
             if expectEarlierVisits currentDate features assembled then
                 -- An open form is shown in place of the tasks.
@@ -766,6 +775,7 @@ viewNutritionAssessmenContent :
     Language
     -> NominalDate
     -> Site
+    -> EverySet SiteFeature
     -> HeightLabel
     -> ZScore.Model.Model
     -> Bool
@@ -773,14 +783,13 @@ viewNutritionAssessmenContent :
     -> ModelIndexedDb
     -> NutritionAssessmentData
     -> List (Html Msg)
-viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db data =
+viewNutritionAssessmenContent language currentDate site features heightLabel zscores isChw assembled db data =
     let
         measurements =
             assembled.measurements
 
         tasks =
-            resolveNutritionAssessmentTasks assembled
-                |> List.filter (expectNutritionAssessmentTask currentDate assembled)
+            nutritionAssessmentTasksOnDisplay currentDate features assembled
 
         activeTask =
             resolveActiveTask tasks data.activeTask
@@ -789,6 +798,9 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
             let
                 iconClass =
                     case task of
+                        TaskEarlierVisits ->
+                            "history"
+
                         TaskHeight ->
                             "height"
 
@@ -880,6 +892,9 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
 
         viewForm =
             case activeTask of
+                Just TaskEarlierVisits ->
+                    []
+
                 Just TaskHeight ->
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
@@ -943,14 +958,17 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
 
                         saveMsg =
                             case task of
+                                TaskEarlierVisits ->
+                                    Nothing
+
                                 TaskHeight ->
-                                    PreSaveHeight assembled.encounter.skippedForms personId measurements.height nextTask
+                                    Just <| PreSaveHeight assembled.encounter.skippedForms personId measurements.height nextTask
 
                                 TaskHeadCircumference ->
-                                    PreSaveHeadCircumference personId headCircumferenceZScore measurements.headCircumference nextTask
+                                    Just <| PreSaveHeadCircumference personId headCircumferenceZScore measurements.headCircumference nextTask
 
                                 TaskMuac ->
-                                    PreSaveMuac personId measurements.muac nextTask
+                                    Just <| PreSaveMuac personId measurements.muac nextTask
 
                                 TaskNutrition ->
                                     let
@@ -958,15 +976,15 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
                                             generateNutritionAssessment currentDate zscores db assembled
                                                 |> nutritionAssessmentForBackend
                                     in
-                                    SaveNutrition personId measurements.nutrition assessment nextTask
+                                    Just <| SaveNutrition personId measurements.nutrition assessment nextTask
 
                                 TaskWeight ->
-                                    PreSaveWeight assembled.encounter.skippedForms personId measurements.weight nextTask
+                                    Just <| PreSaveWeight assembled.encounter.skippedForms personId measurements.weight nextTask
 
                         disabled =
                             tasksCompleted /= totalTasks
                     in
-                    viewSaveAction language saveMsg disabled
+                    unwrap emptyNode (\msg -> viewSaveAction language msg disabled) saveMsg
                 )
                 activeTask
                 |> Maybe.withDefault emptyNode

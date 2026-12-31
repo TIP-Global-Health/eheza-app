@@ -673,6 +673,8 @@ type TranslationId
     | EarlierVisitAdd
     | EarlierVisitEdit
     | EarlierVisitError Pages.WellChild.Activity.Types.EarlierVisitError
+    | EarlierVisitRemove
+    | EarlierVisitRemoveMessage NominalDate
     | EarlierVisits
     | EarlyMastitisOrEngorgmentReliefMethod EarlyMastitisOrEngorgmentReliefMethod
     | EarlyChildhoodDevelopment
@@ -6162,6 +6164,20 @@ translationSet trans =
                     , kirundi = Nothing
                     , somali = Nothing
                     }
+
+        EarlierVisitRemove ->
+            { english = "Remove"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitRemoveMessage date ->
+            { english = "The earlier visit of " ++ formatDDMMYYYY date ++ " will be removed."
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
 
         EarlierVisits ->
             { english = "Earlier visits (outside E-Heza)"
@@ -15471,6 +15487,13 @@ translationSet trans =
 
         NutritionAssessmentTask task ->
             case task of
+                TaskEarlierVisits ->
+                    { english = "Earlier Visits"
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
                 TaskHeight ->
                     translationSet Height
 
