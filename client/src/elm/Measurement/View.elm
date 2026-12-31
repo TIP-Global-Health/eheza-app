@@ -79,8 +79,8 @@ import SyncManager.Model exposing (Site(..))
 import Translate exposing (Language, TranslationId, translate)
 import Translate.Utils exposing (selectLanguage)
 import Utils.Html exposing (viewModal)
-import ZScore.Model exposing (Centimetres(..), Days(..), Kilograms(..), ZScore)
-import ZScore.Utils exposing (diffDays, viewZScore, zScoreLengthHeightForAge, zScoreWeightForAge, zScoreWeightForHeight, zScoreWeightForLength)
+import ZScore.Model exposing (Centimetres(..), Days, Kilograms(..), ZScore)
+import ZScore.Utils exposing (diffDays, viewZScore, zScoreForHeightOrLength, zScoreLengthHeightForAge, zScoreWeightForAge)
 
 
 {-| We need the current date in order to immediately construct a ZScore for the
@@ -225,15 +225,6 @@ weightFormConfig =
     , updateMsg = UpdateWeight
     , saveMsg = \id value -> SendOutMsgChild <| SaveWeight id (WeightInKg value)
     }
-
-
-zScoreForHeightOrLength : ZScore.Model.Model -> Days -> Centimetres -> Gender -> Float -> Maybe ZScore
-zScoreForHeightOrLength model (Days days) (Centimetres cm) gender weight =
-    if days < 731 then
-        zScoreWeightForLength model (ZScore.Model.Length cm) gender (Kilograms weight)
-
-    else
-        zScoreWeightForHeight model (ZScore.Model.Height cm) gender (Kilograms weight)
 
 
 viewHeight : Site -> Language -> NominalDate -> Bool -> Person -> MeasurementData (Maybe ( HeightId, Height )) -> Maybe Float -> ZScore.Model.Model -> ModelChild -> Html MsgChild
