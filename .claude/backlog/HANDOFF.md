@@ -10,7 +10,9 @@ metadata:
 
 🚀 **v1.18.4 deployed 2026-12-06 to all four sites** (release PR #2417 merged). The next release PR is **#2654** (develop → main): post-deploy steps for work merged from now on go into its body.
 
-🛠 **Feature in flight since 2026-12-31: HealthyStart pediatric visit** (epics #2810 and #2385; not backlog items). Feature branch `2810-healthy-start-pediatric-visit`; item PRs use it as base. Order: #2813, #2811, #2812, #2386, #2387, #2388. #2389 waits for the feature and for #2237. Every step runs in Opus sub-agents (user). Details in memory `healthy-start-pediatric-visit-feature`.
+🛠 **Feature in flight since 2026-12-31: HealthyStart pediatric visit** (epics #2810 and #2385; not backlog items). Feature branch `2810-healthy-start-pediatric-visit`; item PRs use it as base. Order (revised 2026-12-31): #2813; then #2812 followed by #2811 (both need the shared app), with #2386 in parallel; then #2387, #2388. #2389 waits for the feature and for #2237. Every step runs in Opus sub-agents (user). Details in memory `healthy-start-pediatric-visit-feature`.
+
+🛠 **Started 2026-12-31** (user: "yes"): #2812 in worktree `2812-earlier-visit-measurements` (stacked on `2813-length-under-24-months`; storage decision and a one-working-day estimate are posted on the issue) and #2386 in worktree `2386-growth-gain-check`. Both at stage 1: scope map and design proposal, nothing committed yet.
 
 🔨 **#2814 open** (issue #2813, "Length" under 24 months; base is the feature branch; head `335dd9189`). Blind tests on `2813-tests`: 5 criteria, 10 tests failed first on the seam `26ace593a`; edits after fix: one test renamed, assertion untouched. Two review rounds done 2026-12-31, the one thread resolved; round 2 beyond the tests: none (a comment nit). Worktree released. CI running. The progress report criterion is carried over to #2387 (user 2026-12-31: "yes"; comments on #2813 and #2387). `Ready for QA` added 2026-12-31 (user: "yes"); suggested scenarios: the feature on, a child of 23 months and one of 24 months. Side note: the young-child weight chart is titled "Weight-For-Height" on every site.
 
