@@ -725,6 +725,10 @@ flag simply does not appear.
   Individual Encounter → Standard Pediatric Visit → search → forward icon, and a new visit
   starts with "Standard Pediatric Visit Encounter". A CHW's Well Child visit also has the tab (at 12
   months, between Height and MUAC), so pass `headCircumference` to `completeNutritionAssessment`.
+- Well Child height form: the first Nutrition Assessment task. With Healthy Start on, a child under 24 months on the visit day has
+  "Length" in the task, title, z-score label and out-of-range message; otherwise "Height" (#2814). Boy, 84 cm: z −1.07 at 23 months, −1.24 at 24.
+- Out-of-range message: enter 1050 cm and press Save. It is a WARNING! dialog closed by CLOSE; the form keeps the value. The CHW's form also has "Unable to take measurement".
+- Language: `li.item` "Kinyarwanda" / "English" in the page header, also inside a form. The out-of-range sentence is English in Kinyarwanda too. Switch back at the end.
 - Head circumference for a boy aged 24 months: 38 cm is z −7.53 (microcephaly), 55 cm z 4.96
   (macrocephaly), 48 cm normal. Beyond ±3 a `div.ui.active.modal.danger-signs-popup` warns, and the
   reading saves only on its CONTINUE. The warning is kept on the visit (`field_encounter_warnings`;

@@ -2112,3 +2112,9 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** a check for the "Prior Diagnosis" heading matched the "REVIEW PRIOR DIAGNOSIS" button, pressed back, and left the page; the recording was made again (PR #2809).
 - **Wrong conclusion:** the report closed by itself.
 - **Rule:** a string in `hasText` ignores case. Look for the heading's own element, or use an anchored regex.
+
+## Calling a helper without its type argument
+
+- **Symptom:** `h.prenatal.startPrenatalEncounter(page)` failed with a strict mode violation: First Antenatal and Postpartum both matched (PR #2814).
+- **Wrong conclusion:** the helper cannot start a visit for a woman with no visits.
+- **Rule:** without `'first'`, `'subsequent'` or `'postpartum'` the helper looks for any enabled button. The driver runs plain JS, so nothing reports a missing argument: read the signature first.
