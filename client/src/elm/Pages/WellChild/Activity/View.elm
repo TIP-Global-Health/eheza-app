@@ -27,7 +27,8 @@ import Html.Events exposing (..)
 import Maybe.Extra exposing (isJust)
 import Measurement.Model
     exposing
-        ( ImmunisationTask(..)
+        ( HeightLabel
+        , ImmunisationTask(..)
         , NCDAData
         , PhotoForm
         , VaccinationFormViewMode(..)
@@ -39,7 +40,7 @@ import Measurement.Utils exposing (contributingFactorsFormWithDefault, generateF
 import Measurement.View
     exposing
         ( birthWeightInputsAndTasks
-        , measurementOutOfRangePopup
+        , measurementOutOfRangePopupWithHeightLabel
         , nutritionCaringInputsAndTasks
         , nutritionFeedingInputsAndTasks
         , nutritionFoodSecurityInputsAndTasks
@@ -78,7 +79,7 @@ import Pages.Utils
         )
 import Pages.WellChild.Activity.Model exposing (DangerSignsData, HeadCircumferenceForm, HomeVisitData, ImmunisationData, MedicationData, Model, Msg(..), NextStepsData, NextVisitForm, NutritionAssessmentData, PregnancySummaryForm, SymptomsReviewForm, WarningPopupType(..), WellChildECDForm, WellChildVaccinationForm, medicationTasks)
 import Pages.WellChild.Activity.Types exposing (DangerSignsTask(..), HomeVisitTask(..), MedicationTask(..), NextStepsTask(..), NutritionAssessmentTask(..))
-import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, resolveNutritionAssessmentTasks, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
+import Pages.WellChild.Activity.Utils exposing (albendazoleAdministrationFormConfig, dangerSignsTasksCompletedFromTotal, expectImmunisationTask, expectMedicationTask, expectNextStepsTask, expectNutritionAssessmentTask, generateASAPImmunisationDate, generateNextVisitDates, generateNutritionAssessment, generateRemianingECDSignsBeforeCurrentEncounter, generateVitalsFormConfig, headCircumferenceFormAndTasks, headCircumferenceFormWithDefault, immunisationTasks, immunisationTasksCompletedFromTotal, mebendezoleAdministrationFormConfig, medicationTasksCompletedFromTotal, nextStepsTasks, nextStepsTasksCompletedFromTotal, nextVisitFormWithDefault, nutritionAssessmentTaskCompleted, nutritionAssessmentTasksCompletedFromTotal, pregnancySummaryFormWithDefault, resolveHeightLabel, resolveNutritionAssessmentTasks, symptomsReviewFormInputsAndTasks, symptomsReviewFormWithDefault, vitaminAAdministrationFormConfig, wellChildECDFormWithDefault)
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
 import Pages.WellChild.Encounter.Utils exposing (generateAssembledData)
 import SyncManager.Model exposing (Site, SiteFeature)
@@ -124,17 +125,20 @@ viewHeaderAndContent :
     -> Html Msg
 viewHeaderAndContent language currentDate zscores site features id isChw activity db model assembled =
     let
+        heightLabel =
+            resolveHeightLabel features assembled.person.birthDate currentDate
+
         header =
             viewHeader language id activity
 
         content =
-            viewContent language currentDate zscores site features isChw activity db model assembled
+            viewContent language currentDate zscores site features heightLabel isChw activity db model assembled
     in
     div [ class "page-activity well-child" ]
         [ header
         , content
         , viewModal <|
-            viewWarningPopup language site model.warningPopupState
+            viewWarningPopup language site heightLabel model.warningPopupState
         ]
 
 
@@ -160,21 +164,22 @@ viewContent :
     -> ZScore.Model.Model
     -> Site
     -> EverySet SiteFeature
+    -> HeightLabel
     -> Bool
     -> WellChildActivity
     -> ModelIndexedDb
     -> Model
     -> AssembledData
     -> Html Msg
-viewContent language currentDate zscores site features isChw activity db model assembled =
+viewContent language currentDate zscores site features heightLabel isChw activity db model assembled =
     ((viewPersonDetailsExtended language currentDate site assembled.person |> div [ class "item" ])
-        :: viewActivity language currentDate zscores site features isChw activity assembled db model
+        :: viewActivity language currentDate zscores site features heightLabel isChw activity assembled db model
     )
         |> div [ class "ui unstackable items" ]
 
 
-viewWarningPopup : Language -> Site -> Maybe WarningPopupType -> Maybe (Html Msg)
-viewWarningPopup language site warningPopupState =
+viewWarningPopup : Language -> Site -> HeightLabel -> Maybe WarningPopupType -> Maybe (Html Msg)
+viewWarningPopup language site heightLabel warningPopupState =
     warningPopupState
         |> Maybe.andThen
             (\popupType ->
@@ -184,7 +189,7 @@ viewWarningPopup language site warningPopupState =
 
                     PopupMeasurementOutOfRange measurements ->
                         Just <|
-                            measurementOutOfRangePopup language site measurements (SetWarningPopupState Nothing)
+                            measurementOutOfRangePopupWithHeightLabel language site heightLabel measurements (SetWarningPopupState Nothing)
 
                     PopupMicrocephaly personId saved nextTask ->
                         headCircumferencePopup language ( personId, saved, nextTask ) Translate.WellChildMicrocephalyWarning
@@ -224,13 +229,14 @@ viewActivity :
     -> ZScore.Model.Model
     -> Site
     -> EverySet SiteFeature
+    -> HeightLabel
     -> Bool
     -> WellChildActivity
     -> AssembledData
     -> ModelIndexedDb
     -> Model
     -> List (Html Msg)
-viewActivity language currentDate zscores site features isChw activity assembled db model =
+viewActivity language currentDate zscores site features heightLabel isChw activity assembled db model =
     case activity of
         WellChildPregnancySummary ->
             viewPregnancySummaryForm language currentDate assembled model.pregnancySummaryForm
@@ -239,7 +245,7 @@ viewActivity language currentDate zscores site features isChw activity assembled
             viewDangerSignsContent language currentDate isChw assembled model.dangerSignsData
 
         WellChildNutritionAssessment ->
-            viewNutritionAssessmenContent language currentDate site zscores isChw assembled db model.nutritionAssessmentData
+            viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db model.nutritionAssessmentData
 
         WellChildImmunisation ->
             viewImmunisationContent language currentDate site assembled model.immunisationData
@@ -740,13 +746,14 @@ viewNutritionAssessmenContent :
     Language
     -> NominalDate
     -> Site
+    -> HeightLabel
     -> ZScore.Model.Model
     -> Bool
     -> AssembledData
     -> ModelIndexedDb
     -> NutritionAssessmentData
     -> List (Html Msg)
-viewNutritionAssessmenContent language currentDate site zscores isChw assembled db data =
+viewNutritionAssessmenContent language currentDate site heightLabel zscores isChw assembled db data =
     let
         measurements =
             assembled.measurements
@@ -777,6 +784,14 @@ viewNutritionAssessmenContent language currentDate site zscores isChw assembled 
                         TaskWeight ->
                             "weight"
 
+                taskLabel =
+                    case task of
+                        TaskHeight ->
+                            Translate.HeightLabel heightLabel
+
+                        _ ->
+                            Translate.NutritionAssessmentTask task
+
                 isActive =
                     activeTask == Just task
 
@@ -795,7 +810,7 @@ viewNutritionAssessmenContent language currentDate site zscores isChw assembled 
             div [ class "column" ]
                 [ div attributes
                     [ span [ class <| "icon-activity-task icon-" ++ iconClass ] []
-                    , text <| translate language (Translate.NutritionAssessmentTask task)
+                    , text <| translate language taskLabel
                     ]
                 ]
 
@@ -849,6 +864,7 @@ viewNutritionAssessmenContent language currentDate site zscores isChw assembled 
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
                         |> viewHeightForm language
+                            heightLabel
                             currentDate
                             zscores
                             isChw
