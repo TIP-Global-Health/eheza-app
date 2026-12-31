@@ -39,7 +39,7 @@ import Test exposing (Test, describe, test)
 import TestFixtures exposing (linearWeightForAgeZScores)
 import Time
 import Utils.AllDict as AllDict
-import ZScore.Model exposing (Centimetres(..), Days(..), Kilograms(..), Length(..), Months(..), ZScore)
+import ZScore.Model exposing (Centimetres(..), Days(..), Height(..), Kilograms(..), Length(..), Months(..), ZScore)
 import ZScore.Utils exposing (viewZScore, zScoreMuacForAge)
 
 
@@ -64,7 +64,9 @@ all =
         , headCircumferenceAndMuacForAgeTest
         , muacForAgeZScoreTest
         , zScoreLabelTest
-        , addedAfterReviewTest
+        , datesAndRoundingTest
+        , gainFromTwoYearsTest
+        , weightForLengthOrHeightTest
         ]
 
 
@@ -1099,10 +1101,10 @@ zScoreLabelTest =
         ]
 
 
-{-| Rules the tests above leave open, added after the review.
+{-| Month-end birth dates, the order of the weights, and decimals at a limit.
 -}
-addedAfterReviewTest : Test
-addedAfterReviewTest =
+datesAndRoundingTest : Test
+datesAndRoundingTest =
     let
         -- Reaches 6 months on 28 February, as February has no 31st.
         bornOnThe31st =
@@ -1115,7 +1117,7 @@ addedAfterReviewTest =
                 { noMeasurements | muac = Just 11 }
                 |> .flags
     in
-    describe "Added after review"
+    describe "Dates and rounding"
         [ describe "A child born on 31 August reaches 6 months on 28 February"
             [ test "MUAC does not count on 27 February" <|
                 \_ ->
@@ -1174,4 +1176,68 @@ addedAfterReviewTest =
                     gainOver GrowthLength girl (atAge 14 0) 69 70.4 71.6
                         |> expectPoorGrowth False
             ]
+        ]
+
+
+gainFromTwoYearsTest : Test
+gainFromTwoYearsTest =
+    let
+        onlyActual days actual =
+            Just { days = days, actual = actual, expectedGain = Nothing, isPoorGrowth = False }
+    in
+    describe "From 24 completed months the gain is given, without an expected gain or Poor growth"
+        [ test "weight loss up to the day of 24 months" <|
+            \_ ->
+                resolveGain GrowthWeight girl ( atAge 24 -60, 11 ) ( atAge 24 0, 10.5 )
+                    |> Expect.equal (onlyActual 60 -500)
+        , test "weight loss after 24 months" <|
+            \_ ->
+                resolveGain GrowthWeight girl ( atAge 25 0, 11 ) ( atAge 25 40, 10.8 )
+                    |> Expect.equal (onlyActual 40 -200)
+        , test "no length gain up to the day of 24 months" <|
+            \_ ->
+                resolveGain GrowthLength girl ( atAge 24 -70, 84 ) ( atAge 24 0, 84 )
+                    |> Expect.equal (onlyActual 70 0)
+        , test "length gain after 24 months" <|
+            \_ ->
+                resolveGain GrowthLength girl ( atAge 25 0, 85 ) ( atAge 25 100, 86.5 )
+                    |> Expect.equal (onlyActual 100 1.5)
+        , test "the day before 24 months still has an expected gain and Poor growth" <|
+            \_ ->
+                resolveGain GrowthWeight girl ( atAge 24 -61, 11 ) ( atAge 24 -1, 10.5 )
+                    |> Maybe.map (\gain -> ( gain.actual, gain.expectedGain /= Nothing, gain.isPoorGrowth ))
+                    |> Expect.equal (Just ( -500, True, True ))
+        , test "two weights of the same day give no gain" <|
+            \_ ->
+                resolveGain GrowthWeight girl ( atAge 25 0, 11 ) ( atAge 25 0, 11.5 )
+                    |> Expect.equal Nothing
+        ]
+
+
+weightForLengthOrHeightTest : Test
+weightForLengthOrHeightTest =
+    let
+        -- At 75 cm the height table's median is 10 kg, and the length table's 9 kg.
+        weightForHeightTable =
+            [ ( Height 75, { l = 1, m = Kilograms 10, s = 0.1 } ) ]
+                |> AllDict.fromList (\(Height cm) -> round (cm * 10))
+
+        zscores =
+            { linearZScores
+                | weightForHeight = RemoteData.Success { male = weightForHeightTable, female = weightForHeightTable }
+            }
+
+        zScoreAtDays days =
+            resolveAttainedZScores zscores girl (atAge 0 days) { noMeasurements | length = Just 75, weight = Just 7.5 }
+                |> .weightForLength
+    in
+    describe "Weight is compared by length up to 730 days of age, and by height from 731 days"
+        [ test "by length at 730 days" <|
+            \_ ->
+                zScoreAtDays 730
+                    |> expectZScore -1.667
+        , test "by height at 731 days" <|
+            \_ ->
+                zScoreAtDays 731
+                    |> expectZScore -2.5
         ]

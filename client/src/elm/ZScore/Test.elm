@@ -2694,6 +2694,7 @@ all =
         [ calculateZScoreTest
         , childPointsTest
         , fetchAllTablesTest
+        , handleForAgeTablesTest
         , unchangedChartsGridTest
         , weightForAge0To2GridTest
         , xAxisLinesOverFiveTest
@@ -2721,6 +2722,32 @@ fetchAllTablesTest =
                         , weightForHeight = Loading
                         , weightForLength = Loading
                         }
+        ]
+
+
+handleForAgeTablesTest : Test
+handleForAgeTablesTest =
+    let
+        table =
+            [ ( Days 274, { l = 1, m = Centimetres 14, s = 0.1 } ) ]
+                |> Utils.AllDict.fromList (\(Days days) -> days)
+
+        loaded =
+            Success { male = table, female = table }
+
+        afterHandling msg =
+            update msg emptyModel
+                |> Tuple.first
+    in
+    describe "A loaded table is stored as its own measurement's table only"
+        [ test "MUAC for age" <|
+            \_ ->
+                afterHandling (HandleMuacForAgeTables loaded)
+                    |> Expect.equal { emptyModel | muacForAge = loaded }
+        , test "head circumference for age" <|
+            \_ ->
+                afterHandling (HandleHeadCircumferenceForAgeTables loaded)
+                    |> Expect.equal { emptyModel | headCircumferenceForAge = loaded }
         ]
 
 

@@ -9,7 +9,7 @@ import List.Extra
 import Maybe.Extra
 import Round
 import Utils.NominalDate exposing (latestBefore)
-import ZScore.Model exposing (Centimetres(..), Days(..), Kilograms(..), ZScore)
+import ZScore.Model exposing (Centimetres(..), Kilograms(..), ZScore)
 import ZScore.Utils exposing (zScoreForHeightOrLength, zScoreHeadCircumferenceForAge, zScoreLengthHeightForAge, zScoreMuacForAge, zScoreWeightForAge)
 
 
@@ -88,8 +88,8 @@ resolveExpectedGain measure gender { ageInMonths, days } =
             )
 
 
-{-| Gain from the first dated value to the second. Values are in kg for weight
-and cm for length, as E-Heza stores them.
+{-| Gain between two dated values, in kg for weight and cm for length. From 24
+completed months at the second date, only the days and actual gain are given.
 -}
 resolveGain : GrowthMeasure -> Child -> ( NominalDate, Float ) -> ( NominalDate, Float ) -> Maybe Gain
 resolveGain measure child ( previousDate, previousValue ) ( date, value ) =
@@ -97,7 +97,7 @@ resolveGain measure child ( previousDate, previousValue ) ( date, value ) =
         days =
             diffDays previousDate date
     in
-    if days < 1 || not (isUnderTwoYears (ageInMonthsReached child.birthDate date)) then
+    if days < 1 then
         Nothing
 
     else
@@ -105,8 +105,15 @@ resolveGain measure child ( previousDate, previousValue ) ( date, value ) =
             previousAgeInMonths =
                 ageInMonthsReached child.birthDate previousDate
 
+            isAssessed =
+                isUnderTwoYears (ageInMonthsReached child.birthDate date)
+
             expectedGain =
-                resolveExpectedGain measure child.gender { ageInMonths = previousAgeInMonths, days = days }
+                if isAssessed then
+                    resolveExpectedGain measure child.gender { ageInMonths = previousAgeInMonths, days = days }
+
+                else
+                    Nothing
 
             -- Subtracting decimals leaves a tiny error, which would make a gain
             -- that equals the minimum look smaller.
@@ -130,8 +137,9 @@ resolveGain measure child ( previousDate, previousValue ) ( date, value ) =
                         previousAgeInMonths >= 12 && isBelowMinimum
 
                     GrowthWeight ->
-                        -- Newborns normally lose weight at first.
-                        (diffDays child.birthDate date >= 14)
+                        isAssessed
+                            -- Newborns normally lose weight at first.
+                            && (diffDays child.birthDate date >= 14)
                             && (actual <= 0 || (previousAgeInMonths < 12 && isBelowMinimum))
         in
         Just
@@ -232,7 +240,7 @@ resolveAttainedZScores : ZScore.Model.Model -> Child -> NominalDate -> AttainedM
 resolveAttainedZScores zscores child date measurements =
     let
         age =
-            Days (diffDays child.birthDate date)
+            ZScore.Utils.diffDays child.birthDate date
 
         zScoreForCentimetres zScoreFunc =
             Maybe.andThen (Centimetres >> zScoreFunc zscores age child.gender)

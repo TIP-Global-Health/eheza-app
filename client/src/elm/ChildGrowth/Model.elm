@@ -38,7 +38,8 @@ type alias ExpectedGain =
 
 
 {-| Gain between two measurements. Weight is in grams, length in cm.
-`expectedGain` is Nothing when no WHO table row applies.
+`expectedGain` is Nothing when no WHO table row applies, and from 24 completed
+months.
 -}
 type alias Gain =
     { days : Int
