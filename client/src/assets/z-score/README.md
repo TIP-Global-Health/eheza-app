@@ -30,3 +30,9 @@ easily handle. We then store the JSON in three places:
 - In our Javascript `assets` directory, so the frontend can ask for it.
 - In a z-score module for the backend, so the backend can use it.
 - As an Elm module for testing, so our Elm unit tests can use it.
+
+`acanthro.txt` (MUAC for age) and `src/elm/ChildGrowth/Standards.elm` are
+generated from WHO's own files. To check them, or write them again without
+`--check`:
+
+    python3 ci-scripts/generate_child_growth_standards.py --download --check <folder>
