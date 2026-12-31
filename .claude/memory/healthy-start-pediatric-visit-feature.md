@@ -41,3 +41,5 @@ time to `Ready for QA`, not human hours. #2812's is posted: about one working da
 length gain for a child of 12+ months (open question 3).
 
 **#2386 scope (user 2027-01-01: "option B"):** #2386 / PR #2817 is the calculation only. Showing the flags in the Standard Pediatric Visit, and making the MUAC form's colours agree with the new cut-offs, belongs to #2388; the criterion was carried over by comments on #2386 and #2388. **How to apply:** do not thread `features` or the new flags into `generateNutritionAssessment` before #2388.
+
+**#2819 (opened 2027-01-01, user chose "Option C"):** two devices adding a child's first earlier visits at the SAME encounter leave two records and the app shows one. Built as its own PR after #2818 merges, not on #2818. Also decided that day: the "first 4 weeks" reading of the 1-month table waits for HealthyStart's answer on #2386 (code stays at 30 days), and the WHO generator script stays in PR #2817.
