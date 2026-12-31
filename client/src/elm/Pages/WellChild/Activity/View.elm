@@ -36,7 +36,7 @@ import Measurement.Model
         , VaccinationStatus(..)
         , VitalsForm
         )
-import Measurement.Utils exposing (contributingFactorsFormWithDefault, generateFutureVaccinationsData, healthEducationFormWithDefault, heightFormWithDefault, immunisationTaskToVaccineType, medicationAdministrationFormWithDefault, muacFormWithDefault, ncdaFormWithDefault, nutritionCaringFormWithDefault, nutritionFeedingFormWithDefault, nutritionFollowUpFormWithDefault, nutritionFoodSecurityFormWithDefault, nutritionFormWithDefault, nutritionHygieneFormWithDefault, sendToHCFormWithDefault, vaccinationFormWithDefault, vitalsFormWithDefault, weightFormWithDefault)
+import Measurement.Utils exposing (contributingFactorsFormWithDefault, generateFutureVaccinationsData, getPreviousMeasurements, healthEducationFormWithDefault, heightFormWithDefault, immunisationTaskToVaccineType, medicationAdministrationFormWithDefault, muacFormWithDefault, ncdaFormWithDefault, nutritionCaringFormWithDefault, nutritionFeedingFormWithDefault, nutritionFollowUpFormWithDefault, nutritionFoodSecurityFormWithDefault, nutritionFormWithDefault, nutritionHygieneFormWithDefault, sendToHCFormWithDefault, vaccinationFormWithDefault, vitalsFormWithDefault, weightFormWithDefault)
 import Measurement.View
     exposing
         ( birthWeightInputsAndTasks
@@ -982,8 +982,8 @@ viewNutritionAssessmenContent language currentDate site heightLabel zscores isCh
     ]
 
 
-{-| The visits made before the child came to E-Heza. They are optional, so they
-are not one of the tasks above.
+{-| The visits made outside E-Heza. They are optional, so they are not among the
+tasks above.
 -}
 viewEarlierVisits : Language -> NominalDate -> ModelIndexedDb -> AssembledData -> List (Html Msg)
 viewEarlierVisits language currentDate db assembled =
@@ -1045,7 +1045,7 @@ viewEarlierVisits language currentDate db assembled =
 earlierVisitsRecords : AssembledData -> List ( WellChildEarlierVisitsId, WellChildEarlierVisits )
 earlierVisitsRecords assembled =
     assembled.measurements
-        :: List.map (Tuple.second >> Tuple.second) assembled.previousMeasurementsWithDates
+        :: getPreviousMeasurements assembled.previousMeasurementsWithDates
         |> List.filterMap .earlierVisits
 
 

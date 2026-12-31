@@ -79,6 +79,7 @@ import Pages.Report.Utils
         ( diagnosisEntryStatusToString
         , earlierVisitsChartData
         , getAcuteIllnessEncountersForParticipant
+        , growthChartsPlotEarlierVisits
         )
 import Pages.Report.View exposing (viewAcuteIllnessDiagnosisEntry, viewEntries)
 import Pages.Utils
@@ -1288,15 +1289,20 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                             }
 
                         earlierVisits =
-                            List.map (Tuple.second >> Tuple.second) wellChildMeasurements
+                            getPreviousMeasurements wellChildMeasurements
                                 |> mergeEarlierVisits
 
                         earlierVisitsData =
                             earlierVisitsChartData birthDate earlierVisits
 
-                        -- Given what the charts on display plot from the earlier visits.
-                        legend plotted =
-                            showIf (not <| List.isEmpty plotted) <|
+                        childAgeInMonths =
+                            diffMonths birthDate currentDate
+
+                        underFiveYears =
+                            childAgeInMonths < 60
+
+                        legend =
+                            showIf (growthChartsPlotEarlierVisits underFiveYears earlierVisits) <|
                                 div [ class "growth-legend" ]
                                     [ span [ class "hollow-point" ] []
                                     , text <| translate language Translate.RecordedOutsideEHeza
@@ -1352,9 +1358,6 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                                 (List.filterMap (chartHeadCircumferenceForAge child) headCircumferenceValues)
                                 earlierVisitsData.headCircumferenceForAge
 
-                        childAgeInMonths =
-                            diffMonths birthDate currentDate
-
                         weightForAgeDaysData =
                             chartData (\( days, _, weight ) -> ( days, weight )) weightForAgeData earlierVisitsData.weightForAge
 
@@ -1388,10 +1391,10 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                         , zScoreViewCharts.weightForAge language zscores weightForAgeDaysData
                         , zScoreViewCharts.weightForHeight language zscores weightForLengthData
                         , headCircumferenceChart
-                        , legend earlierVisits
+                        , legend
                         ]
 
-                    else if childAgeInMonths < 60 then
+                    else if underFiveYears then
                         let
                             weightForHeightData =
                                 chartData (\( _, height, weight ) -> ( height, weight ))
@@ -1403,7 +1406,7 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                         , zScoreViewCharts.weightForAge0To5 language zscores weightForAgeDaysData
                         , zScoreViewCharts.weightForHeight0To5 language zscores weightForHeightData
                         , zScoreViewCharts.headCircumferenceForAge0To5 language zscores headCircumferenceForAgeData
-                        , legend earlierVisits
+                        , legend
                         ]
 
                     else
@@ -1419,7 +1422,7 @@ viewGrowthPane language currentDate zscores child historical nutritionMeasuremen
                         , zScoreViewCharts.heightForAge5To19 language zscores heightForAgeMonthsData
                         , zScoreViewCharts.weightForAge5To10 language zscores weightForAgeMonthsData
                         , zScoreViewCharts.headCircumferenceForAge0To5 language zscores headCircumferenceForAgeData
-                        , legend earlierVisitsData.headCircumferenceForAge
+                        , legend
                         ]
                 )
                 child.birthDate
