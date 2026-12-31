@@ -15494,15 +15494,15 @@ translationSet trans =
                     , somali = Nothing
                     }
 
-                TaskHeight ->
-                    translationSet Height
-
                 TaskHeadCircumference ->
                     { english = "Head Circumference"
                     , kinyarwanda = Just "Umuzenguruko w'umutwe"
                     , kirundi = Just "Intikuro y'umutwe"
                     , somali = Nothing
                     }
+
+                TaskHeight ->
+                    translationSet Height
 
                 TaskMuac ->
                     translationSet MUAC

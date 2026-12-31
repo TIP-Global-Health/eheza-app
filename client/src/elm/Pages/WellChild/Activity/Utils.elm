@@ -123,8 +123,7 @@ activityCompleted currentDate zscores site features isChw assembled db activity 
                 || (isJust measurements.symptomsReview && isJust measurements.vitals)
 
         WellChildNutritionAssessment ->
-            resolveNutritionAssessmentTasks assembled
-                |> List.all (nutritionAssessmentTaskCompleted currentDate assembled)
+            mandatoryNutritionAssessmentTasksCompleted currentDate assembled
 
         WellChildECD ->
             (not <| activityExpected WellChildECD) || isJust measurements.ecd
@@ -402,13 +401,13 @@ nutritionAssessmentTaskCompleted currentDate assembled task =
             earlierVisitsRecords assembled
                 |> List.any (Tuple.second >> .value >> List.isEmpty >> not)
 
+        TaskHeadCircumference ->
+            (not <| taskExpected TaskHeadCircumference) || isJust measurements.headCircumference
+
         TaskHeight ->
             (not <| taskExpected TaskHeight)
                 || isJust measurements.height
                 || EverySet.member SkippedHeight assembled.encounter.skippedForms
-
-        TaskHeadCircumference ->
-            (not <| taskExpected TaskHeadCircumference) || isJust measurements.headCircumference
 
         TaskMuac ->
             (not <| taskExpected TaskMuac) || isJust measurements.muac
@@ -634,6 +633,8 @@ resolveMandatoryNutritionAssessmentTasks currentDate assembled =
     List.filter (expectNutritionAssessmentTask currentDate assembled) <|
         case assembled.encounter.encounterType of
             NewbornExam ->
+                -- Height and Muac are not here, because Newborn Exam
+                -- is done for children that are less than 2 months old.
                 [ TaskHeadCircumference, TaskNutrition, TaskWeight ]
 
             _ ->
@@ -653,18 +654,6 @@ nutritionAssessmentTasksOnDisplay currentDate features assembled =
 
     else
         measurementTasks
-
-
-resolveNutritionAssessmentTasks : AssembledData -> List NutritionAssessmentTask
-resolveNutritionAssessmentTasks assembled =
-    case assembled.encounter.encounterType of
-        NewbornExam ->
-            -- Height and Muac are not here, because Newborn Exam
-            -- is done for children that are less than 2 months old.
-            [ TaskHeadCircumference, TaskNutrition, TaskWeight ]
-
-        _ ->
-            allNutritionAssessmentTasks
 
 
 allNutritionAssessmentTasks : List NutritionAssessmentTask
@@ -691,6 +680,13 @@ nutritionAssessmentTasksCompletedFromTotal currentDate zscores site isChw assemb
                 TaskEarlierVisits ->
                     ( [], [] )
 
+                TaskHeadCircumference ->
+                    getMeasurementValueFunc measurements.headCircumference
+                        |> headCircumferenceFormWithDefault data.headCircumferenceForm
+                        |> headCircumferenceFormAndTasks English
+                            Nothing
+                            Nothing
+
                 TaskHeight ->
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
@@ -704,13 +700,6 @@ nutritionAssessmentTasksCompletedFromTotal currentDate zscores site isChw assemb
                             Nothing
                             SetHeight
                             SetHeightNotTaken
-
-                TaskHeadCircumference ->
-                    getMeasurementValueFunc measurements.headCircumference
-                        |> headCircumferenceFormWithDefault data.headCircumferenceForm
-                        |> headCircumferenceFormAndTasks English
-                            Nothing
-                            Nothing
 
                 TaskMuac ->
                     getMeasurementValueFunc measurements.muac

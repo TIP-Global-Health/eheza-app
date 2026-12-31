@@ -796,11 +796,11 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
                         TaskEarlierVisits ->
                             "history"
 
-                        TaskHeight ->
-                            "height"
-
                         TaskHeadCircumference ->
                             "head-circumference"
+
+                        TaskHeight ->
+                            "height"
 
                         TaskMuac ->
                             "muac"
@@ -894,6 +894,9 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
                         data.earlierVisitForm
                         |> Maybe.withDefault (viewEarlierVisits language currentDate heightLabel db assembled)
 
+                Just TaskHeadCircumference ->
+                    viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
+
                 Just TaskHeight ->
                     getMeasurementValueFunc measurements.height
                         |> heightFormWithDefault assembled.encounter.skippedForms data.heightForm
@@ -906,9 +909,6 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
                             previousValuesSet.height
                             SetHeight
                             SetHeightNotTaken
-
-                Just TaskHeadCircumference ->
-                    viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
 
                 Just TaskMuac ->
                     getMeasurementValueFunc measurements.muac
@@ -960,11 +960,11 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
                                 TaskEarlierVisits ->
                                     Nothing
 
-                                TaskHeight ->
-                                    Just <| PreSaveHeight assembled.encounter.skippedForms personId measurements.height nextTask
-
                                 TaskHeadCircumference ->
                                     Just <| PreSaveHeadCircumference personId headCircumferenceZScore measurements.headCircumference nextTask
+
+                                TaskHeight ->
+                                    Just <| PreSaveHeight assembled.encounter.skippedForms personId measurements.height nextTask
 
                                 TaskMuac ->
                                     Just <| PreSaveMuac personId measurements.muac nextTask
