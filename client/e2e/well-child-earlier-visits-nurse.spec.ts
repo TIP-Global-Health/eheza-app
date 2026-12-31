@@ -88,6 +88,9 @@ function storedValue(visit: EarlierVisit): string {
 async function expectListed(page: Page, visits: EarlierVisit[]) {
   const rows = earlierVisitRows(page);
   await expect(rows).toHaveCount(visits.length, { timeout: 15000 });
+  await expect(earlierVisitsSection(page).locator('.earlier-visits-headers .cell')).toHaveText(
+    visits.length ? ['Date', 'Weight', 'Length', 'Head Circumference'] : [],
+  );
   for (const [index, visit] of visits.entries()) {
     await expect(rows.nth(index).locator('.cell')).toHaveText(earlierVisitCells(visit), {
       timeout: 15000,
@@ -247,9 +250,10 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
   });
 
   // Scenario: two earlier visits are entered and synced, then both removed.
-  // Conditions: the first removal is cancelled once before it is confirmed.
+  // Conditions: the first removal is cancelled once before it is confirmed. The
+  // second device downloads the visits before they are removed.
   // Backend: the record stays, with no visits in it.
-  test('earlier visits are removed, down to the last one, and a second device shows none', async ({
+  test('earlier visits are removed, down to the last one, on a second device as well', async ({
     browser,
     page,
   }) => {
@@ -268,28 +272,6 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
     const { encounters, records } = queryEarlierVisits(fullName, entered);
     expect(records.map((record) => record.values)).toEqual([entered]);
 
-    await openEarlierVisitsTask(page);
-    await removeListedEarlierVisit(page, 1, twoWeeks, 'Cancel');
-    await expectListed(page, [oneWeek, twoWeeks]);
-    await removeListedEarlierVisit(page, 1, twoWeeks, 'Continue');
-    await expectListed(page, [oneWeek]);
-    await clickSubTaskTab(page, 'height');
-    const previousValue = page.locator('div.page-activity.well-child .previous-value');
-    await expect(previousValue).toHaveText('Previous measurement: 50 cm');
-
-    await openEarlierVisitsTask(page);
-    await removeListedEarlierVisit(page, 0, oneWeek, 'Continue');
-    await expectListed(page, []);
-    await clickSubTaskTab(page, 'height');
-    await expect(previousValue).toContainText('No previous measurement on record');
-    await expect(earlierVisitsTask(page)).not.toHaveClass(/completed/);
-
-    await syncAndWait(page);
-    expect(queryEarlierVisits(fullName, []), 'the record should stay, emptied').toEqual({
-      encounters,
-      records: [{ ...records[0], values: [] }],
-    });
-
     const secondPairingCode = '88888888';
     resetDevice(secondPairingCode);
     const secondContext = await browser.newContext();
@@ -299,7 +281,39 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
       await openStandardPediatricVisit(secondPage, fullName);
       await openNutritionAssessment(secondPage);
       await openEarlierVisitsTask(secondPage);
-      await expectListed(secondPage, []);
+      await expectListed(secondPage, [oneWeek, twoWeeks]);
+
+      await openEarlierVisitsTask(page);
+      await removeListedEarlierVisit(page, 1, twoWeeks, 'Cancel');
+      await expectListed(page, [oneWeek, twoWeeks]);
+      await removeListedEarlierVisit(page, 1, twoWeeks, 'Continue');
+      await expectListed(page, [oneWeek]);
+      await clickSubTaskTab(page, 'height');
+      const previousValue = page.locator('div.page-activity.well-child .previous-value');
+      await expect(previousValue).toHaveText('Previous measurement: 50 cm');
+
+      await openEarlierVisitsTask(page);
+      await removeListedEarlierVisit(page, 0, oneWeek, 'Continue');
+      await expectListed(page, []);
+      await clickSubTaskTab(page, 'height');
+      await expect(previousValue).toContainText('No previous measurement on record');
+      await expect(earlierVisitsTask(page)).not.toHaveClass(/completed/);
+
+      await syncAndWait(page);
+      expect(queryEarlierVisits(fullName, []), 'the record should stay, emptied').toEqual({
+        encounters,
+        records: [{ ...records[0], values: [] }],
+      });
+
+      // The removal reaches the second device with one of its next syncs.
+      await expect(async () => {
+        await secondPage.goto('/');
+        await reloadAndSignIn(secondPage, '1234', HEALTH_CENTER);
+        await openStandardPediatricVisit(secondPage, fullName);
+        await openNutritionAssessment(secondPage);
+        await openEarlierVisitsTask(secondPage);
+        await expectListed(secondPage, []);
+      }).toPass({ timeout: 180000 });
     } finally {
       await secondContext.close();
     }

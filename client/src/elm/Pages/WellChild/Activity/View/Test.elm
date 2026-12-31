@@ -15,7 +15,7 @@ import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..), SiteFeature(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (class, containing, tag, text)
+import Test.Html.Selector exposing (class, classes, containing, exactText, id, tag, text)
 import TestFixtures exposing (dbWithWellChildVisits, earlierVisit, earlierVisitsRecord, emptyWellChildMeasurements, testChild)
 import Time exposing (Month(..))
 import Translate.Model exposing (Language(..))
@@ -26,7 +26,9 @@ all : Test
 all =
     describe "Pages.WellChild.Activity.View"
         [ earlierVisitsButtonsTests
+        , earlierVisitsColumnsTests
         , nutritionAssessmentOpeningTaskTests
+        , nutritionAssessmentTasksRowTests
         ]
 
 
@@ -41,7 +43,7 @@ nutritionAssessment { features, birthDate, activeTask, saveRequest } =
                 []
 
             else
-                [ earlierVisit (Date.add Date.Weeks 1 birthDate) (Just 3.2) Nothing Nothing ]
+                [ earlierVisit (Date.add Date.Weeks 1 birthDate) (Just 3.2) (Just 50) (Just 35) ]
 
         db =
             dbWithWellChildVisits (toEntityUuid "child")
@@ -127,6 +129,33 @@ earlierVisitsButtonsTests =
         ]
 
 
+{-| The columns of the list of earlier visits, from left to right.
+-}
+earlierVisitsColumnsTests : Test
+earlierVisitsColumnsTests =
+    let
+        expectCells rowClass values =
+            nutritionAssessment
+                { features = [ FeatureHealthyStart ]
+                , birthDate = bornTenWeeksAgo
+                , activeTask = Just TaskEarlierVisits
+                , saveRequest = NotAsked
+                }
+                |> Query.find [ class rowClass ]
+                |> Query.findAll [ class "cell" ]
+                |> Expect.all
+                    (Query.count (Expect.equal (List.length values))
+                        :: List.indexedMap (\index value -> Query.index index >> Query.has [ exactText value ]) values
+                    )
+    in
+    describe "columns of the earlier visits list"
+        [ test "the headers are date, weight, length and head circumference" <|
+            \_ -> expectCells "earlier-visits-headers" [ "Date", "Weight", "Length", "Head Circumference" ]
+        , test "the values of a visit are in the order of the headers" <|
+            \_ -> expectCells "earlier-visit" [ "19/10/2026", "3.2 kg", "50 cm", "35 cm" ]
+        ]
+
+
 {-| The task Nutrition Assessment opens on, before any task is selected.
 -}
 nutritionAssessmentOpeningTaskTests : Test
@@ -166,4 +195,48 @@ nutritionAssessmentOpeningTaskTests =
             \_ ->
                 opened [ FeatureHealthyStart ] (Date.add Date.Months -24 today)
                     |> Expect.all [ expectActiveTask "Height", expectNoEarlierVisits ]
+        ]
+
+
+{-| The row of tasks, and the count of completed ones under it.
+-}
+nutritionAssessmentTasksRowTests : Test
+nutritionAssessmentTasksRowTests =
+    let
+        page birthDate activeTask =
+            nutritionAssessment
+                { features = [ FeatureHealthyStart ]
+                , birthDate = birthDate
+                , activeTask = Just activeTask
+                , saveRequest = NotAsked
+                }
+
+        expectTasksCounts expected =
+            Query.findAll [ class "tasks-count" ]
+                >> Query.count (Expect.equal expected)
+
+        expectRow columns tasksCount =
+            Query.find [ id "tasks-bar" ]
+                >> Expect.all
+                    [ Query.find [ class "grid" ] >> Query.has [ classes [ columns, "column" ] ]
+                    , Query.findAll [ class "link-section" ] >> Query.count (Expect.equal tasksCount)
+                    ]
+    in
+    describe "the row of Nutrition Assessment tasks"
+        [ test "has no count of completed tasks under it on Earlier Visits" <|
+            \_ ->
+                page bornTenWeeksAgo TaskEarlierVisits
+                    |> expectTasksCounts 0
+        , test "has the count of completed tasks under it on a measurement task" <|
+            \_ ->
+                page bornTenWeeksAgo TaskWeight
+                    |> expectTasksCounts 1
+        , test "has five columns for five tasks" <|
+            \_ ->
+                page bornTenWeeksAgo TaskEarlierVisits
+                    |> expectRow "five" 5
+        , test "has six columns for six tasks, from 6 months" <|
+            \_ ->
+                page (Date.add Date.Months -8 today) TaskEarlierVisits
+                    |> expectRow "six" 6
         ]
