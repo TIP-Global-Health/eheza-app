@@ -280,6 +280,13 @@ function sync_incident_check_items($name, array $info, $bool, $fid) {
       return [['value' => 2.5]];
 
     case 'text':
+      if ($name == 'field_earlier_visits') {
+        // The device drops an entry it cannot read, so these are real ones.
+        return [
+          ['value' => '2026-01-15[&]3.2[&]50.5[&]35'],
+          ['value' => '2026-02-20[&]4.1[&][&]'],
+        ];
+      }
       $max = !empty($info['settings']['max_length']) ? $info['settings']['max_length'] : 255;
       $values = $multi ? ['Text a', 'Text b'] : ['Text'];
       return array_map(function ($value) use ($max) {

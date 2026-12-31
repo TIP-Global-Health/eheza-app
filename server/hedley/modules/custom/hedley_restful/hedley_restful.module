@@ -229,6 +229,7 @@ const HEDLEY_RESTFUL_SHARDED = [
   'well_child_contributing_factors' => 'well-child-contributing-factors',
   'well_child_dtp_immunisation' => 'well-child-dtp-immunisation',
   'well_child_dtp_sa_immunisation' => 'well-child-dtp-sa-immunisation',
+  'well_child_earlier_visits' => 'well-child-earlier-visits',
   'well_child_ecd' => 'well-child-ecd',
   'well_child_feeding' => 'well-child-feeding',
   'well_child_follow_up' => 'well-child-follow-up',
