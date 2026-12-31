@@ -27,16 +27,17 @@ import Backend.Measurement.Utils exposing (getMeasurementValueFunc)
 import Backend.Model exposing (emptyModelIndexedDb)
 import Backend.NutritionEncounter.Utils exposing (resolvePreviousValuesSetForChild)
 import Backend.Person.Utils exposing (ageInMonthsReached)
+import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..))
 import Date exposing (Date)
 import EverySet
 import Expect
 import Html exposing (div)
-import Measurement.Model exposing (ImmunisationTask(..), RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyVaccinationForm, emptyWeightForm)
+import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyVaccinationForm, emptyWeightForm)
 import Measurement.Utils exposing (toVaccinationValueWithDefault, vaccinationFormWithDefault)
 import Pages.Utils exposing (maybeToBoolTask, resolveTasksCompletedFromTotal)
 import Pages.WellChild.Activity.Model exposing (Msg(..), PregnancySummaryForm, WarningPopupType(..), emptyModel, emptyPregnancySummaryForm)
-import Pages.WellChild.Activity.Types exposing (MedicationTask(..))
+import Pages.WellChild.Activity.Types exposing (MedicationTask(..), NutritionAssessmentTask(..))
 import Pages.WellChild.Activity.Update exposing (update)
 import Pages.WellChild.Activity.Utils
     exposing
@@ -54,19 +55,21 @@ import Pages.WellChild.Activity.Utils
         , pregnancySummaryMeasurementsOutOfRange
         , refreshNextVisitValue
         , resolveFirstEncounterDateAfterMilestone
+        , resolveHeightLabel
         , resolveNextDateForECDVisit
         , resolveNextDateForMedicationVisitUnderSixMonths
         , resolvePreviousMaybeValue
         , toHeadCircumferenceValueWithDefault
         , toPregnancySummaryValueWithDefault
         )
+import Pages.WellChild.Activity.View
 import Pages.WellChild.Encounter.Utils
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (toEntityUuid)
-import SyncManager.Model exposing (Site(..))
+import SyncManager.Model exposing (Site(..), SiteFeature(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (class, text)
+import Test.Html.Selector exposing (class, classes, text)
 import TestFixtures
     exposing
         ( WeightPlace(..)
@@ -95,8 +98,11 @@ import TestFixtures
         , wrapMeasurementWithId
         )
 import Time
+import Translate
 import Translate.Model exposing (Language(..))
 import ZScore.Model
+import ZScore.Test
+import ZScore.Utils
 
 
 all : Test
@@ -121,6 +127,8 @@ all =
         , nextVisitAfterCorrectionTests
         , nutritionAssessmentRewritesTests
         , wellChildAssessedAsTodayTests
+        , heightLabelTests
+        , heightWordingOnScreenTests
         ]
 
 
@@ -2851,4 +2859,221 @@ wellChildAssessedAsTodayTests =
                             >> List.member AssesmentUnderweightModerate
                         )
                     |> Expect.equal (Just False)
+        ]
+
+
+{-| WHO calls the measurement length while the child is measured lying down,
+which is until 24 months of age, and height from then on. Only sites with
+HealthyStart make the distinction.
+-}
+heightLabelTests : Test
+heightLabelTests =
+    let
+        birthDate =
+            Date.fromCalendarDate 2024 Time.Mar 15
+
+        monthsOld months =
+            Date.add Date.Months months birthDate
+
+        dayBefore =
+            Date.add Date.Days -1
+
+        healthyStart =
+            EverySet.singleton FeatureHealthyStart
+
+        labelOn features date =
+            resolveHeightLabel features (Just birthDate) date
+
+        word =
+            Translate.HeightLabel >> Translate.translate English
+    in
+    describe "the word for the child's height"
+        [ test "a child of 23 months is measured for Length" <|
+            \_ ->
+                labelOn healthyStart (monthsOld 23)
+                    |> Expect.equal LabelLength
+        , test "a child of 24 months is measured for Height" <|
+            \_ ->
+                labelOn healthyStart (monthsOld 24)
+                    |> Expect.equal LabelHeight
+        , test "the day before the child is 24 months, it is still Length" <|
+            \_ ->
+                labelOn healthyStart (dayBefore (monthsOld 24))
+                    |> Expect.equal LabelLength
+        , test "on the day of birth it is Length" <|
+            \_ ->
+                labelOn healthyStart birthDate
+                    |> Expect.equal LabelLength
+        , test "a child of 5 years is measured for Height" <|
+            \_ ->
+                labelOn healthyStart (monthsOld 60)
+                    |> Expect.equal LabelHeight
+        , test "Length is used when HealthyStart is one of several features of the site" <|
+            \_ ->
+                labelOn (EverySet.fromList [ FeatureNCDA, FeatureHealthyStart, FeatureStockManagementHC ]) (monthsOld 23)
+                    |> Expect.equal LabelLength
+        , test "sites without healthy_start still say Height, with no features at all" <|
+            \_ ->
+                List.map (labelOn EverySet.empty) [ birthDate, monthsOld 23, monthsOld 24 ]
+                    |> Expect.equal [ LabelHeight, LabelHeight, LabelHeight ]
+        , test "sites without healthy_start still say Height, with other features on" <|
+            \_ ->
+                labelOn (EverySet.fromList [ FeatureNCDA, FeatureGroupEducation ]) (monthsOld 23)
+                    |> Expect.equal LabelHeight
+        , test "a child whose birth date is unknown is not known to be under 24 months, so it is Height" <|
+            \_ ->
+                resolveHeightLabel healthyStart Nothing (monthsOld 23)
+                    |> Expect.equal LabelHeight
+        , -- One child, measured at three visits. Each measurement keeps the
+          -- word of the age it was taken at, whatever the child's age now.
+          test "the progress report uses the word for the child's age at each measurement" <|
+            \_ ->
+                [ monthsOld 6, monthsOld 23, monthsOld 24, monthsOld 30 ]
+                    |> List.map (labelOn healthyStart)
+                    |> Expect.equal [ LabelLength, LabelLength, LabelHeight, LabelHeight ]
+        , test "the words shown are Length and Height" <|
+            \_ ->
+                List.map word [ LabelLength, LabelHeight ]
+                    |> Expect.equal [ "Length", "Height" ]
+        ]
+
+
+{-| The Nutrition Assessment page of a Standard Pediatric Visit, with the height
+task open and 84 cm typed in. The visit starts today and holds only a weight, so
+the height is still to be saved.
+-}
+heightWordingOnScreenTests : Test
+heightWordingOnScreenTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Jul 27
+
+        childId =
+            toEntityUuid "child"
+
+        visit =
+            "well-child-encounter"
+
+        encounterId =
+            toEntityUuid visit
+
+        healthyStart =
+            EverySet.singleton FeatureHealthyStart
+
+        birthDateAt ageMonths =
+            Date.add Date.Months -ageMonths today
+
+        db ageMonths =
+            dbWithChildWeights childId
+                (testChild (birthDateAt ageMonths))
+                [ childWeight WellChildEncounterWeight visit today 11 ]
+
+        nutritionAssessmentData =
+            emptyModel.nutritionAssessmentData
+
+        model =
+            { emptyModel
+                | nutritionAssessmentData =
+                    { nutritionAssessmentData
+                        | activeTask = Just TaskHeight
+                        , heightForm = { emptyHeightForm | height = Just 84, heightDirty = True }
+                    }
+            }
+
+        page features ageMonths popup =
+            Pages.WellChild.Activity.View.view English
+                today
+                ZScore.Test.testModel
+                SiteRwanda
+                features
+                encounterId
+                False
+                WellChildNutritionAssessment
+                (db ageMonths)
+                { model | warningPopupState = popup }
+                |> Query.fromHtml
+
+        outOfRangePopup =
+            Just (PopupMeasurementOutOfRange [ MeasurementHeight ])
+
+        -- The four places that name the measurement. The page as a whole is
+        -- checked too, for the other word left behind anywhere else on it.
+        places =
+            [ ( "task", Nothing, Query.find [ classes [ "link-section", "active" ] ] )
+            , ( "form", Nothing, Query.find [ classes [ "ui", "form", "height" ] ] >> Query.find [ class "label" ] )
+            , ( "z-score label", Nothing, Query.find [ classes [ "z-score", "age" ] ] )
+            , ( "out-of-range message", outOfRangePopup, Query.find [ class "out-of-range-measurement" ] )
+            ]
+
+        saysOnly shown notShown features ageMonths =
+            places
+                |> List.map
+                    (\( place, popup, findPlace ) ->
+                        test (place ++ " says " ++ shown) <|
+                            \_ ->
+                                page features ageMonths popup
+                                    |> findPlace
+                                    |> Expect.all
+                                        [ Query.has [ text shown ]
+                                        , Query.hasNot [ text notShown ]
+                                        ]
+                    )
+                |> (::)
+                    (test ("nothing on the page says " ++ notShown) <|
+                        \_ ->
+                            page features ageMonths outOfRangePopup
+                                |> Query.hasNot [ text notShown ]
+                    )
+
+        zScoreAt ageMonths =
+            ZScore.Utils.zScoreLengthHeightForAge ZScore.Test.testModel
+                (ZScore.Utils.diffDays (birthDateAt ageMonths) today)
+                testPerson.gender
+                (ZScore.Model.Centimetres 84)
+                |> Maybe.map ZScore.Utils.viewZScore
+
+        expectZScoreShown features ageMonths =
+            case zScoreAt ageMonths of
+                Just zScore ->
+                    page features ageMonths Nothing
+                        |> Query.find [ classes [ "z-score", "age" ] ]
+                        |> Query.find [ class "sub" ]
+                        |> Query.has [ text zScore ]
+
+                Nothing ->
+                    Expect.fail "84 cm should have a z-score at this age"
+    in
+    describe "the height task of a Standard Pediatric Visit"
+        [ describe "for a child of 23 months, with healthy_start" <|
+            saysOnly "Length" "Height" healthyStart 23
+        , describe "for a child of 24 months, with healthy_start" <|
+            saysOnly "Height" "Length" healthyStart 24
+        , describe "for a child of 23 months, on a site without healthy_start" <|
+            saysOnly "Height" "Length" EverySet.empty 23
+        , describe "saved values and z-scores are unchanged"
+            [ test "the z-score shown at 23 months, with healthy_start" <|
+                \_ -> expectZScoreShown healthyStart 23
+            , test "the z-score shown at 23 months, without healthy_start" <|
+                \_ -> expectZScoreShown EverySet.empty 23
+            , test "the z-score shown at 24 months, with healthy_start" <|
+                \_ -> expectZScoreShown healthyStart 24
+            , test "84 cm entered at 23 months is saved as a height of 84 cm" <|
+                \_ ->
+                    let
+                        ( _, _, appMsgs ) =
+                            update today
+                                SiteRwanda
+                                encounterId
+                                (db 23)
+                                (SaveHeight EverySet.empty childId Nothing Nothing)
+                                model
+                    in
+                    appMsgs
+                        |> List.member
+                            (Backend.WellChildEncounter.Model.SaveHeight childId Nothing (HeightInCm 84)
+                                |> Backend.Model.MsgWellChildEncounter encounterId
+                                |> App.Model.MsgIndexedDb
+                            )
+                        |> Expect.equal True
+            ]
         ]
