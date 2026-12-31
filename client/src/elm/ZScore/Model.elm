@@ -47,12 +47,14 @@ type Msg
     | FetchWeightForHeightTables
     | FetchWeightForLengthTables
     | FetchHeadCircumferenceForAgeTables
+    | FetchMuacForAgeTables
     | HandleBmiForAgeTables (WebData BmiForAgeTables)
     | HandleLengthHeightForAgeTables (WebData LengthHeightForAgeTables)
     | HandleWeightForAgeTables (WebData WeightForAgeTables)
     | HandleWeightForHeightTables (WebData WeightForHeightTables)
     | HandleWeightForLengthTables (WebData WeightForLengthTables)
     | HandleHeadCircumferenceForAgeTables (WebData HeadCircumferenceForAgeTables)
+    | HandleMuacForAgeTables (WebData MuacForAgeTables)
 
 
 {-| For now, just make ZScore an alias for a Float ... we could do fancier
