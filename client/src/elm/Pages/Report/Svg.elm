@@ -1,4 +1,4 @@
-module Pages.Report.Svg exposing (dimensionsPx, drawPoints, drawPolygon, drawPolyline, frame, heightPx, referenceHorizontalLines, referenceHorizontalNumbers, referenceVerticalLines, referenceVerticalNumbers, svgMarker, widthPx, withinRange)
+module Pages.Report.Svg exposing (dimensionsPx, drawHollowPoints, drawPoints, drawPolygon, drawPolyline, frame, heightPx, referenceHorizontalLines, referenceHorizontalNumbers, referenceVerticalLines, referenceVerticalNumbers, svgMarker, widthPx, withinRange)
 
 import Svg exposing (..)
 import Svg.Attributes exposing (..)
@@ -144,14 +144,28 @@ drawPolyshape shape points_ class_ =
 
 drawPoints : String -> List ( Float, Float ) -> List (Svg any)
 drawPoints fill =
+    drawPointsWithStyle [] ("fill:" ++ fill)
+
+
+{-| White points with an outline. The white covers the marker of the line.
+-}
+drawHollowPoints : String -> List ( Float, Float ) -> List (Svg any)
+drawHollowPoints stroke =
+    drawPointsWithStyle [ class "hollow-point" ] ("fill:#FFFFFF;stroke-width:2;stroke:" ++ stroke)
+
+
+drawPointsWithStyle : List (Attribute any) -> String -> List ( Float, Float ) -> List (Svg any)
+drawPointsWithStyle attributes style =
     List.map
         (\( x, y ) ->
             circle
-                [ cx <| String.fromFloat x
-                , cy <| String.fromFloat y
-                , r "4"
-                , Svg.Attributes.style <| "fill:" ++ fill
-                ]
+                ([ cx <| String.fromFloat x
+                 , cy <| String.fromFloat y
+                 , r "4"
+                 , Svg.Attributes.style style
+                 ]
+                    ++ attributes
+                )
                 []
         )
 

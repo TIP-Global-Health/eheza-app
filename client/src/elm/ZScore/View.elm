@@ -1,6 +1,7 @@
 module ZScore.View exposing
     ( AreaColor
     , Bounds
+    , ChildData
     , LabelConfig
     , PlotConfig
     , XAxisConfig
@@ -62,7 +63,7 @@ import Backend.Measurement.Model exposing (Gender(..))
 import Gizra.Html exposing (emptyNode)
 import Html exposing (Html)
 import Maybe.Extra
-import Pages.Report.Svg exposing (drawPoints)
+import Pages.Report.Svg exposing (drawHollowPoints, drawPoints)
 import RemoteData
 import Round
 import String exposing (fromInt)
@@ -826,14 +827,23 @@ plotReferenceData config zscoreList =
         |> g []
 
 
-plotChildData : PlotConfig x y -> List ( x, y ) -> List (Svg any)
+{-| The child's measurements on one chart. Those taken outside E-Heza are drawn
+as hollow points, on the same line as the others.
+-}
+type alias ChildData x y =
+    { recordedInEHeza : List ( x, y )
+    , recordedOutside : List ( x, y )
+    }
+
+
+plotChildData : PlotConfig x y -> ChildData x y -> List (Svg any)
 plotChildData config data =
     let
-        dataPoints =
-            plotChildDataPoints config data
-
         pointsList =
-            plotDataPoints dataPoints
+            data.recordedOutside
+                ++ data.recordedInEHeza
+                |> plotChildDataPoints config
+                |> plotDataPoints
                 |> String.join " "
                 |> points
     in
@@ -842,7 +852,8 @@ plotChildData config data =
         , pointsList
         ]
         []
-        :: drawPoints "#06B9FF" dataPoints
+        :: drawHollowPoints "#06B9FF" (plotChildDataPoints config data.recordedOutside)
+        ++ drawPoints "#06B9FF" (plotChildDataPoints config data.recordedInEHeza)
 
 
 {-| Where the child's measurements are drawn on the chart, in order of age.
@@ -872,7 +883,7 @@ plotChildDataPoints config data =
         |> plotPoints config
 
 
-viewHeightForAgeBoys : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeightForAgeBoys : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeightForAgeBoys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -888,7 +899,7 @@ viewHeightForAgeBoys language model data =
             ++ plotChildData heightForAgeConfig data
 
 
-viewHeightForAgeBoys0To5 : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeightForAgeBoys0To5 : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeightForAgeBoys0To5 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -904,7 +915,7 @@ viewHeightForAgeBoys0To5 language model data =
             ++ plotChildData heightForAgeConfig0To5 data
 
 
-viewHeightForAgeBoys5To19 : Language -> Model -> List ( Months, Centimetres ) -> Html any
+viewHeightForAgeBoys5To19 : Language -> Model -> ChildData Months Centimetres -> Html any
 viewHeightForAgeBoys5To19 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -920,7 +931,7 @@ viewHeightForAgeBoys5To19 language model data =
             ++ plotChildData heightForAgeConfig5To19 data
 
 
-viewHeightForAgeGirls : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeightForAgeGirls : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeightForAgeGirls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -936,7 +947,7 @@ viewHeightForAgeGirls language model data =
             ++ plotChildData heightForAgeConfig data
 
 
-viewHeightForAgeGirls0To5 : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeightForAgeGirls0To5 : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeightForAgeGirls0To5 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -952,7 +963,7 @@ viewHeightForAgeGirls0To5 language model data =
             ++ plotChildData heightForAgeConfig0To5 data
 
 
-viewHeightForAgeGirls5To19 : Language -> Model -> List ( Months, Centimetres ) -> Html any
+viewHeightForAgeGirls5To19 : Language -> Model -> ChildData Months Centimetres -> Html any
 viewHeightForAgeGirls5To19 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -968,7 +979,7 @@ viewHeightForAgeGirls5To19 language model data =
             ++ plotChildData heightForAgeConfig5To19 data
 
 
-viewWeightForAgeBoys : Language -> Model -> List ( Days, Kilograms ) -> Html any
+viewWeightForAgeBoys : Language -> Model -> ChildData Days Kilograms -> Html any
 viewWeightForAgeBoys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -984,7 +995,7 @@ viewWeightForAgeBoys language model data =
             ++ plotChildData weightForAgeConfig data
 
 
-viewWeightForAgeBoys0To5 : Language -> Model -> List ( Days, Kilograms ) -> Html any
+viewWeightForAgeBoys0To5 : Language -> Model -> ChildData Days Kilograms -> Html any
 viewWeightForAgeBoys0To5 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1000,7 +1011,7 @@ viewWeightForAgeBoys0To5 language model data =
             ++ plotChildData weightForAge0To5Config data
 
 
-viewWeightForAgeBoys5To10 : Language -> Model -> List ( Months, Kilograms ) -> Html any
+viewWeightForAgeBoys5To10 : Language -> Model -> ChildData Months Kilograms -> Html any
 viewWeightForAgeBoys5To10 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1016,7 +1027,7 @@ viewWeightForAgeBoys5To10 language model data =
             ++ plotChildData weightForAge5To10Config data
 
 
-viewWeightForAgeGirls : Language -> Model -> List ( Days, Kilograms ) -> Html any
+viewWeightForAgeGirls : Language -> Model -> ChildData Days Kilograms -> Html any
 viewWeightForAgeGirls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1032,7 +1043,7 @@ viewWeightForAgeGirls language model data =
             ++ plotChildData weightForAgeConfig data
 
 
-viewWeightForAgeGirls0To5 : Language -> Model -> List ( Days, Kilograms ) -> Html any
+viewWeightForAgeGirls0To5 : Language -> Model -> ChildData Days Kilograms -> Html any
 viewWeightForAgeGirls0To5 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1048,7 +1059,7 @@ viewWeightForAgeGirls0To5 language model data =
             ++ plotChildData weightForAge0To5Config data
 
 
-viewWeightForAgeGirls5To10 : Language -> Model -> List ( Months, Kilograms ) -> Html any
+viewWeightForAgeGirls5To10 : Language -> Model -> ChildData Months Kilograms -> Html any
 viewWeightForAgeGirls5To10 language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1064,7 +1075,7 @@ viewWeightForAgeGirls5To10 language model data =
             ++ plotChildData weightForAge5To10Config data
 
 
-viewWeightForHeightBoys : Language -> Model -> List ( Length, Kilograms ) -> Html any
+viewWeightForHeightBoys : Language -> Model -> ChildData Length Kilograms -> Html any
 viewWeightForHeightBoys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1080,7 +1091,7 @@ viewWeightForHeightBoys language model data =
             ++ plotChildData weightForHeightConfig data
 
 
-viewWeightForHeight0To5Boys : Language -> Model -> List ( Height, Kilograms ) -> Html any
+viewWeightForHeight0To5Boys : Language -> Model -> ChildData Height Kilograms -> Html any
 viewWeightForHeight0To5Boys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1096,7 +1107,7 @@ viewWeightForHeight0To5Boys language model data =
             ++ plotChildData weightForHeight0To5Config data
 
 
-viewWeightForHeightGirls : Language -> Model -> List ( Length, Kilograms ) -> Html any
+viewWeightForHeightGirls : Language -> Model -> ChildData Length Kilograms -> Html any
 viewWeightForHeightGirls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1112,7 +1123,7 @@ viewWeightForHeightGirls language model data =
             ++ plotChildData weightForHeightConfig data
 
 
-viewWeightForHeight0To5Girls : Language -> Model -> List ( Height, Kilograms ) -> Html any
+viewWeightForHeight0To5Girls : Language -> Model -> ChildData Height Kilograms -> Html any
 viewWeightForHeight0To5Girls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1128,7 +1139,7 @@ viewWeightForHeight0To5Girls language model data =
             ++ plotChildData weightForHeight0To5Config data
 
 
-viewHeadCircumferenceForAge0To13WeeksBoys : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeadCircumferenceForAge0To13WeeksBoys : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeadCircumferenceForAge0To13WeeksBoys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1144,7 +1155,7 @@ viewHeadCircumferenceForAge0To13WeeksBoys language model data =
             ++ plotChildData headCircumferenceForAge0To13WeeksConfig data
 
 
-viewHeadCircumferenceForAge0To2Boys : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeadCircumferenceForAge0To2Boys : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeadCircumferenceForAge0To2Boys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1160,7 +1171,7 @@ viewHeadCircumferenceForAge0To2Boys language model data =
             ++ plotChildData headCircumferenceForAge0To2Config data
 
 
-viewHeadCircumferenceForAge0To5Boys : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeadCircumferenceForAge0To5Boys : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeadCircumferenceForAge0To5Boys language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1176,7 +1187,7 @@ viewHeadCircumferenceForAge0To5Boys language model data =
             ++ plotChildData headCircumferenceForAge0To5Config data
 
 
-viewHeadCircumferenceForAge0To13WeeksGirls : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeadCircumferenceForAge0To13WeeksGirls : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeadCircumferenceForAge0To13WeeksGirls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1192,7 +1203,7 @@ viewHeadCircumferenceForAge0To13WeeksGirls language model data =
             ++ plotChildData headCircumferenceForAge0To13WeeksConfig data
 
 
-viewHeadCircumferenceForAge0To2Girls : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeadCircumferenceForAge0To2Girls : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeadCircumferenceForAge0To2Girls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"
@@ -1208,7 +1219,7 @@ viewHeadCircumferenceForAge0To2Girls language model data =
             ++ plotChildData headCircumferenceForAge0To2Config data
 
 
-viewHeadCircumferenceForAge0To5Girls : Language -> Model -> List ( Days, Centimetres ) -> Html any
+viewHeadCircumferenceForAge0To5Girls : Language -> Model -> ChildData Days Centimetres -> Html any
 viewHeadCircumferenceForAge0To5Girls language model data =
     svg chartFrameAttributes <|
         [ frame "z-score-gray"

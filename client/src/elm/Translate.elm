@@ -1537,6 +1537,7 @@ type TranslationId
     | RecommendedTreatmentSignLabel RecommendedTreatmentSign
     | RecommendedTreatmentSignLabelForProgressReport RecommendedTreatmentSign
     | RecordAcuteIllnessOutcome
+    | RecordedOutsideEHeza
     | RecordGroupEducation
     | RecordPregnancyOutcome
     | RectalHemorrhoids
@@ -20920,6 +20921,13 @@ translationSet trans =
             , kinyarwanda = Just "Andika iherezo ry'indwara ifatiyeho"
             , kirundi = Just "Andika inyishu z'ingwara ikomeye"
             , somali = Just "Qor Natiijada Xanuun soo Bood ah"
+            }
+
+        RecordedOutsideEHeza ->
+            { english = "Recorded outside E-Heza"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
             }
 
         RecordGroupEducation ->
