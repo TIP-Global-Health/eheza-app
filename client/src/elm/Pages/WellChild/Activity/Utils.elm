@@ -455,7 +455,6 @@ firstStandardPediatricVisitDate currentDate db assembled =
     resolveIndividualParticipantWithDuplicates assembled.encounter.participant db
         |> List.concatMap (Backend.NutritionEncounter.Utils.getWellChildEncountersForParticipant db)
         |> List.map Tuple.second
-        |> (::) assembled.encounter
         |> List.filter (.encounterType >> (==) PediatricCare)
         |> List.map .startDate
         |> List.Extra.minimumWith Date.compare

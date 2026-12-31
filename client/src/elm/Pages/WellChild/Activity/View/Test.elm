@@ -1,6 +1,7 @@
 module Pages.WellChild.Activity.View.Test exposing (all)
 
 import AssocList as Dict
+import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
 import Backend.Measurement.Model exposing (EarlierVisit)
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.WellChildActivity.Model exposing (WellChildActivity(..))
@@ -20,7 +21,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, classes, containing, exactText, id, tag, text)
-import TestFixtures exposing (dbWithWellChildVisits, earlierVisit, earlierVisitsRecord, emptyWellChildMeasurements, testChild)
+import TestFixtures exposing (dbWithWellChildVisits, earlierVisit, earlierVisitsRecord, emptyWellChildMeasurements, testChild, testParticipant)
 import Time exposing (Month(..))
 import Translate.Model exposing (Language(..))
 import ZScore.Model
@@ -258,6 +259,10 @@ earlierVisitsDatesTests =
             \_ ->
                 task firstVisitDate Nothing
                     |> expectAdd "disabled"
+        , test "Add is disabled when the birth date is after the first visit" <|
+            \_ ->
+                task (Date.add Date.Days 1 firstVisitDate) Nothing
+                    |> expectAdd "disabled"
         , test "the calendar goes from the birth date to the day before the first visit" <|
             \_ ->
                 case calendarConfig of
@@ -320,32 +325,81 @@ earlierVisitsLoadingTests =
                 (\data -> { data | activeTask = Just TaskEarlierVisits, earlierVisitForm = form })
                 |> Query.find [ class "earlier-visits" ]
 
+        list updateDb =
+            task updateDb Nothing
+
+        emptyForm updateDb =
+            task updateDb (Just emptyEarlierVisitForm)
+
         expectButton label state =
             Query.find [ tag "button", containing [ text label ] ]
                 >> Query.has [ class state ]
 
-        expectButtons state updateDb =
+        note =
+            [ text "The child's visits are not loaded yet." ]
+
+        tapOnDate =
+            Query.find [ classes [ "form-input", "date" ] ]
+                >> Event.simulate Event.click
+                >> Event.toResult
+
+        expectActive updateDb =
             Expect.all
-                [ \_ -> task updateDb Nothing |> expectButton "Add an earlier visit" state
-                , \_ -> task updateDb (Just emptyEarlierVisitForm) |> expectButton "Save" state
+                [ list >> expectButton "Add an earlier visit" "active"
+                , list >> Query.hasNot note
+                , emptyForm >> expectButton "Save" "active"
+                , emptyForm >> Query.hasNot note
+                , emptyForm >> tapOnDate >> Expect.ok
                 ]
-                ()
+                updateDb
+
+        expectDisabled updateDb =
+            Expect.all
+                [ list >> expectButton "Add an earlier visit" "disabled"
+                , list >> Query.has note
+                , emptyForm >> expectButton "Save" "disabled"
+                , emptyForm >> Query.has note
+                , emptyForm >> tapOnDate >> Expect.err
+                ]
+                updateDb
 
         withEncounters data db =
             { db | wellChildEncountersByParticipant = Dict.map (\_ _ -> data) db.wellChildEncountersByParticipant }
 
         withParticipants data db =
             { db | individualParticipantsByPerson = Dict.map (\_ _ -> data) db.individualParticipantsByPerson }
+
+        -- The child has a second Well Child participant, whose encounters are these.
+        withSecondParticipant data db =
+            let
+                secondId =
+                    toEntityUuid "second-participant"
+
+                participant =
+                    testParticipant bornTenWeeksAgo WellChildEncounter
+            in
+            { db
+                | individualParticipantsByPerson =
+                    Dict.map
+                        (\person -> RemoteData.map (Dict.insert secondId { participant | person = person }))
+                        db.individualParticipantsByPerson
+                , wellChildEncountersByParticipant =
+                    Dict.insert secondId data db.wellChildEncountersByParticipant
+            }
     in
-    describe "Add and Save of the earlier visits task"
+    describe "Add, Save and the date of the earlier visits task"
         [ test "are active when the child's encounters are loaded" <|
-            \_ -> expectButtons "active" identity
+            \_ -> expectActive identity
         , test "are disabled while the encounters are loading" <|
-            \_ -> expectButtons "disabled" (withEncounters Loading)
+            \_ -> expectDisabled (withEncounters Loading)
         , test "are disabled when the encounters failed to load" <|
-            \_ -> expectButtons "disabled" (withEncounters (Failure Http.NetworkError))
+            \_ -> expectDisabled (withEncounters (Failure Http.NetworkError))
         , test "are disabled while the child's participants are loading" <|
-            \_ -> expectButtons "disabled" (withParticipants Loading)
+            \_ -> expectDisabled (withParticipants Loading)
+        , test "are active when the encounters of both participants of the child are loaded" <|
+            \_ -> expectActive (withSecondParticipant (Success Dict.empty))
+        , test "are disabled while the encounters of the child's other participant are loading" <|
+            \_ -> expectDisabled (withSecondParticipant Loading)
         ]
 
 

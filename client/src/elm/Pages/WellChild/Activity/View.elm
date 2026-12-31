@@ -24,7 +24,7 @@ import Gizra.NominalDate exposing (NominalDate, formatDDMMYYYY)
 import Html exposing (..)
 import Html.Attributes exposing (..)
 import Html.Events exposing (..)
-import Maybe.Extra exposing (isJust, unwrap)
+import Maybe.Extra exposing (isJust, isNothing, unwrap)
 import Measurement.Model
     exposing
         ( HeightLabel
@@ -882,17 +882,19 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
             case activeTask of
                 Just TaskEarlierVisits ->
                     let
+                        -- Not known until all the child's encounters are loaded.
                         firstVisitDate =
-                            firstStandardPediatricVisitDate currentDate db assembled
+                            if wellChildEncountersLoaded db assembled then
+                                Just <| firstStandardPediatricVisitDate currentDate db assembled
 
-                        encountersLoaded =
-                            wellChildEncountersLoaded db assembled
+                            else
+                                Nothing
                     in
                     -- An open form is shown in place of the list.
-                    Maybe.map2 (viewEarlierVisitForm language firstVisitDate encountersLoaded heightLabel assembled data.earlierVisitErrors)
+                    Maybe.map2 (viewEarlierVisitForm language firstVisitDate heightLabel assembled data.earlierVisitErrors)
                         assembled.person.birthDate
                         data.earlierVisitForm
-                        |> Maybe.withDefault (viewEarlierVisits language firstVisitDate encountersLoaded heightLabel db assembled)
+                        |> Maybe.withDefault (viewEarlierVisits language firstVisitDate heightLabel db assembled)
 
                 Just TaskHeadCircumference ->
                     viewHeadCircumferenceForm language headCircumferenceZScore previousValuesSet.headCircumference headCircumferenceForm
@@ -1002,8 +1004,8 @@ viewNutritionAssessmenContent language currentDate site features heightLabel zsc
 
 {-| The visits made outside E-Heza, and the buttons that change them.
 -}
-viewEarlierVisits : Language -> NominalDate -> Bool -> HeightLabel -> ModelIndexedDb -> AssembledData -> List (Html Msg)
-viewEarlierVisits language firstVisitDate encountersLoaded heightLabel db assembled =
+viewEarlierVisits : Language -> Maybe NominalDate -> HeightLabel -> ModelIndexedDb -> AssembledData -> List (Html Msg)
+viewEarlierVisits language firstVisitDate heightLabel db assembled =
     let
         -- The next change is made to the saved list, so it waits for the save.
         saving =
@@ -1015,8 +1017,9 @@ viewEarlierVisits language firstVisitDate encountersLoaded heightLabel db assemb
                 |> List.concatMap (\( recordId, record ) -> List.map (Tuple.pair recordId) record.value)
                 |> List.sortWith (sortByDate (Tuple.second >> .date))
 
-        noDateAllowed =
-            unwrap False (\birthDate -> Date.compare birthDate firstVisitDate /= LT) assembled.person.birthDate
+        dateAllowed =
+            Maybe.map2 (\birthDate date -> Date.compare birthDate date == LT) assembled.person.birthDate firstVisitDate
+                |> Maybe.withDefault False
 
         viewCell value =
             div [ class "cell" ] [ text value ]
@@ -1073,37 +1076,37 @@ viewEarlierVisits language firstVisitDate encountersLoaded heightLabel db assemb
     in
     [ div [ class "ui form" ]
         [ viewCustomLabel language Translate.EarlierVisits "" "label"
+        , viewVisitsNotLoaded language firstVisitDate
         , showIf (not <| List.isEmpty visits) <|
             div [ class "earlier-visits-list" ]
                 (viewHeaders :: List.map viewVisit visits)
         ]
     , viewCustomAction language
         (SetEarlierVisitForm <| Just emptyEarlierVisitForm)
-        (saving || noDateAllowed || not encountersLoaded)
+        (saving || not dateAllowed)
         Translate.EarlierVisitAdd
     ]
 
 
 viewEarlierVisitForm :
     Language
-    -> NominalDate
-    -> Bool
+    -> Maybe NominalDate
     -> HeightLabel
     -> AssembledData
     -> List EarlierVisitError
     -> NominalDate
     -> EarlierVisitForm
     -> List (Html Msg)
-viewEarlierVisitForm language firstVisitDate encountersLoaded heightLabel assembled errors birthDate form =
+viewEarlierVisitForm language firstVisitDate heightLabel assembled errors birthDate form =
     let
-        dateTo =
-            Date.add Days -1 firstVisitDate
+        lastDate =
+            Maybe.map (Date.add Days -1) firstVisitDate
 
         -- The calendar opens with no day selected when the date is not allowed.
         allowedDate =
-            Maybe.Extra.filter (Date.isBetween birthDate dateTo) form.date
+            Maybe.andThen (\dateTo -> Maybe.Extra.filter (Date.isBetween birthDate dateTo) form.date) lastDate
 
-        dateSelectorConfig =
+        dateSelectorConfig dateTo =
             { select = \date -> UpdateEarlierVisitForm (\form_ -> { form_ | date = Just date })
             , close = SetEarlierVisitDateSelectorState Nothing
             , dateFrom = birthDate
@@ -1116,11 +1119,12 @@ viewEarlierVisitForm language firstVisitDate encountersLoaded heightLabel assemb
     in
     [ div [ class "ui form earlier-visit" ]
         [ viewCustomLabel language Translate.EarlierVisits "" "label"
+        , viewVisitsNotLoaded language firstVisitDate
         , viewLabel language Translate.Date
         , div
-            [ class "form-input date"
-            , onClick <| SetEarlierVisitDateSelectorState (Just dateSelectorConfig)
-            ]
+            (class "form-input date"
+                :: unwrap [] (\date -> [ onClick <| SetEarlierVisitDateSelectorState (Just <| dateSelectorConfig date) ]) lastDate
+            )
             [ text <| unwrap "" formatDDMMYYYY form.date ]
         , viewModal <| viewCalendarPopup language form.dateSelectorPopupState allowedDate
         , viewLabel language Translate.Weight
@@ -1146,11 +1150,23 @@ viewEarlierVisitForm language firstVisitDate encountersLoaded heightLabel assemb
         ]
     , div [ class "actions two" ]
         [ customButton language True (SetEarlierVisitForm Nothing) Translate.Cancel
-        , earlierVisitsRecords assembled
-            |> SaveEarlierVisit assembled.participant.person { birthDate = birthDate, firstVisitDate = firstVisitDate }
-            |> saveButton language encountersLoaded
+        , firstVisitDate
+            |> unwrap NoOp
+                (\date ->
+                    earlierVisitsRecords assembled
+                        |> SaveEarlierVisit assembled.participant.person { birthDate = birthDate, firstVisitDate = date }
+                )
+            |> saveButton language (isJust firstVisitDate)
         ]
     ]
+
+
+{-| Says why nothing can be added or saved while the first visit is not known.
+-}
+viewVisitsNotLoaded : Language -> Maybe NominalDate -> Html any
+viewVisitsNotLoaded language firstVisitDate =
+    showIf (isNothing firstVisitDate) <|
+        viewCustomLabel language Translate.EarlierVisitsNotLoaded "" "helper"
 
 
 viewHeadCircumferenceForm :

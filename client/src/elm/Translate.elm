@@ -676,6 +676,7 @@ type TranslationId
     | EarlierVisitRemove
     | EarlierVisitRemoveMessage NominalDate
     | EarlierVisits
+    | EarlierVisitsNotLoaded
     | EarlyMastitisOrEngorgmentReliefMethod EarlyMastitisOrEngorgmentReliefMethod
     | EarlyChildhoodDevelopment
     | Eclampsia
@@ -6181,6 +6182,13 @@ translationSet trans =
 
         EarlierVisits ->
             { english = "Earlier visits (outside E-Heza)"
+            , kinyarwanda = Nothing
+            , kirundi = Nothing
+            , somali = Nothing
+            }
+
+        EarlierVisitsNotLoaded ->
+            { english = "The child's visits are not loaded yet. Earlier visits can be added and saved once they are."
             , kinyarwanda = Nothing
             , kirundi = Nothing
             , somali = Nothing
