@@ -115,6 +115,8 @@ test.describe('Nurse: Well Child earlier visits, with Healthy Start', () => {
 
     const { fullName } = await createChildAndStartWellChildEncounter(page, { ageDays: TEN_WEEKS });
     await openNutritionAssessment(page);
+    await expect(earlierVisitsTask(page)).toHaveClass(/active/);
+    await expect(earlierVisitsSection(page)).toBeVisible();
     await clickSubTaskTab(page, 'height');
 
     const previousValue = page.locator('div.page-activity.well-child .previous-value');
