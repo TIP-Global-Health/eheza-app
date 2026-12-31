@@ -63,6 +63,7 @@ testModel =
     , weightForHeight = fetchForHeight ZScore.Fixture.Wfhanthro.json
     , weightForLength = fetchForLength ZScore.Fixture.Wflanthro.json
     , headCircumferenceForAge = NotAsked
+    , muacForAge = NotAsked
     }
 
 

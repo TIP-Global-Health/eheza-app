@@ -108,10 +108,21 @@ rules =
             -- in Backend/NutritionEncounter/Test.elm (same reason).
             , "src/elm/Backend/NutritionEncounter/Utils.elm"
 
+            -- The child growth check, before its tests and screens use it.
+            , "src/elm/ChildGrowth/Model.elm"
+            , "src/elm/ChildGrowth/Utils.elm"
+            , "src/elm/ZScore/Model.elm"
+            , "src/elm/ZScore/Utils.elm"
+
             -- Fixtures used only by the unit-test modules (same reason).
             , "src/elm/TestFixtures.elm"
             ]
     , NoUnused.Parameters.rule
+        |> Rule.ignoreErrorsForFiles
+            [ -- The child growth check, before its rules are written.
+              "src/elm/ChildGrowth/Utils.elm"
+            , "src/elm/ZScore/Utils.elm"
+            ]
     , NoUnused.Patterns.rule
     , NoUnused.Variables.rule
         |> Rule.ignoreErrorsForFiles

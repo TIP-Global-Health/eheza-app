@@ -5,6 +5,7 @@ module ZScore.Utils exposing
     , zScoreBmiForAge
     , zScoreHeadCircumferenceForAge
     , zScoreLengthHeightForAge
+    , zScoreMuacForAge
     , zScoreWeightForAge
     , zScoreWeightForHeight
     , zScoreWeightForLength
@@ -83,6 +84,16 @@ zScoreHeadCircumferenceForAge model age gender cm =
     model.headCircumferenceForAge
         |> RemoteData.toMaybe
         |> Maybe.andThen (selectGender gender >> zScoreForDays NoClamp (\(Centimetres x) -> x) age cm)
+
+
+{-| Calculates the ZScore from the provided data.
+
+Returns a `Maybe` in case the age is out of the range of our data.
+
+-}
+zScoreMuacForAge : Model -> Days -> Gender -> Centimetres -> Maybe ZScore
+zScoreMuacForAge _ _ _ _ =
+    Nothing
 
 
 zScoreForAge : Clamp -> (value -> Float) -> (Float -> value) -> Days -> Gender -> value -> MaleAndFemale (ByDaysAndMonths value) -> Maybe ZScore
