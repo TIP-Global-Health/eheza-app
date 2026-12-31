@@ -37,6 +37,7 @@ import EverySet exposing (EverySet)
 import Expect
 import Html exposing (div)
 import Http
+import Json.Encode
 import List.Extra
 import Measurement.Model exposing (HeightLabel(..), ImmunisationTask(..), RangedMeasurement(..), emptyHeightForm, emptyMuacForm, emptyVaccinationForm, emptyWeightForm)
 import Measurement.Utils exposing (toVaccinationValueWithDefault, vaccinationFormWithDefault)
@@ -53,6 +54,7 @@ import Pages.WellChild.Activity.Utils
         , expectEarlierVisits
         , expectMedicationByAge
         , expectedECDSignsOnMilestone
+        , firstStandardPediatricVisitDate
         , generateASAPImmunisationDate
         , generateNextDateForImmunisationVisit
         , generateNextVisitDates
@@ -79,7 +81,7 @@ import Pages.WellChild.Activity.Utils
         )
 import Pages.WellChild.Activity.View
 import Pages.WellChild.Encounter.Model exposing (AssembledData)
-import Pages.WellChild.Encounter.Utils exposing (allowEndingEncounter)
+import Pages.WellChild.Encounter.Utils exposing (allowEndingEncounter, generateAssembledData)
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (toEntityUuid)
 import SyncManager.Model exposing (Site(..), SiteFeature(..))
@@ -151,6 +153,7 @@ all =
         , heightWordingOnScreenTests
         , expectEarlierVisitsTests
         , validateEarlierVisitTests
+        , firstStandardPediatricVisitDateTests
         , earlierVisitsToSaveTests
         , fourEarlierVisitsTests
         , earlierVisitsTaskInRowTests
@@ -158,6 +161,7 @@ all =
         , earlierVisitsTaskOnScreenTests
         , earlierVisitsAfterRemovalTests
         , correctOrRemoveEarlierVisitTests
+        , earlierVisitsBeforeFirstVisitTests
         ]
 
 
@@ -3244,8 +3248,8 @@ expectEarlierVisitsTests =
         ]
 
 
-{-| The checks on an earlier visit, for a child born on 2026-10-15 seen at 10
-weeks, on 2026-12-24.
+{-| The checks on an earlier visit, for a child born on 2026-10-15 whose
+first Standard Pediatric Visit was at 10 weeks, on 2026-12-24.
 -}
 validateEarlierVisitTests : Test
 validateEarlierVisitTests =
@@ -3253,7 +3257,7 @@ validateEarlierVisitTests =
         birthDate =
             dateOn 2026 Time.Oct 15
 
-        today =
+        firstVisitDate =
             dateOn 2026 Time.Dec 24
 
         dayBefore =
@@ -3266,7 +3270,7 @@ validateEarlierVisitTests =
             dateOn 2026 Time.Oct 22
 
         validateAt site otherDates =
-            validateEarlierVisit site { birthDate = birthDate, firstVisitDate = today, otherDates = otherDates }
+            validateEarlierVisit site { birthDate = birthDate, firstVisitDate = firstVisitDate, otherDates = otherDates }
 
         validate =
             validateAt SiteRwanda
@@ -3344,7 +3348,7 @@ validateEarlierVisitTests =
             \_ ->
                 validate [] (formOn visitDate (Just 3.2) (Just 50) (Just 35))
                     |> Expect.equal (Ok (earlierVisit visitDate (Just 3.2) (Just 50) (Just 35)))
-        , describe "a date is required, on or after the birth date and before today"
+        , describe "a date is required, on or after the birth date and before the first Standard Pediatric Visit"
             [ test "a date is required" <|
                 \_ ->
                     validate [] { emptyEarlierVisitForm | weight = Just 3.2 }
@@ -3355,11 +3359,11 @@ validateEarlierVisitTests =
                 \_ ->
                     validate [] (weightOn (dayBefore birthDate))
                         |> Expect.equal (Err [ EarlierVisitDateBeforeBirth ])
-            , test "yesterday is accepted" <|
-                \_ -> validate [] (weightOn (dayBefore today)) |> Expect.equal (accepted (dayBefore today))
-            , test "today and tomorrow are refused" <|
+            , test "the day before the first Standard Pediatric Visit is accepted" <|
+                \_ -> validate [] (weightOn (dayBefore firstVisitDate)) |> Expect.equal (accepted (dayBefore firstVisitDate))
+            , test "the day of the first Standard Pediatric Visit and the day after it are refused" <|
                 \_ ->
-                    [ today, dayAfter today ]
+                    [ firstVisitDate, dayAfter firstVisitDate ]
                         |> List.map (weightOn >> validate [])
                         |> Expect.equal [ Err [ EarlierVisitDateNotBeforeFirstVisit ], Err [ EarlierVisitDateNotBeforeFirstVisit ] ]
             ]
@@ -3387,7 +3391,7 @@ validateEarlierVisitTests =
                         |> Expect.equal [ accepted visitDate, Err [ EarlierVisitDateTaken ] ]
             , test "one date error is given when a date is wrong in two ways" <|
                 \_ ->
-                    [ dayBefore birthDate, today ]
+                    [ dayBefore birthDate, firstVisitDate ]
                         |> List.map
                             (\date ->
                                 validate [ date ] (weightOn date)
@@ -3449,7 +3453,7 @@ validateEarlierVisitTests =
                         |> Expect.equal (Err [ EarlierVisitOutOfRange [ MeasurementHeight ] ])
             , test "a wrong date and a value out of range are both told" <|
                 \_ ->
-                    validate [] (formOn today (Just 3200) Nothing Nothing)
+                    validate [] (formOn firstVisitDate (Just 3200) Nothing Nothing)
                         |> errorsOf
                         |> Expect.all
                             [ List.length >> Expect.equal 2
@@ -3469,6 +3473,173 @@ validateEarlierVisitTests =
                             )
                         |> Expect.equal (List.repeat 4 ( True, Err [ EarlierVisitOutOfRange [ MeasurementHeadCircumference ] ] ))
             ]
+        ]
+
+
+{-| A child's Well Child visit: its name, the day it started, its type, and the
+record of earlier visits saved at it. The visit in progress is named "today".
+-}
+type alias TypedVisit =
+    { name : String
+    , date : Date
+    , encounterType : WellChildEncounterType
+    , earlierVisits : Maybe ( WellChildEarlierVisitsId, WellChildEarlierVisits )
+    }
+
+
+typedVisit : String -> Date -> WellChildEncounterType -> TypedVisit
+typedVisit name date encounterType =
+    { name = name, date = date, encounterType = encounterType, earlierVisits = Nothing }
+
+
+{-| A child with the given Well Child visits, each of its own type.
+-}
+dbWithTypedVisits : Date -> List TypedVisit -> ModelIndexedDb
+dbWithTypedVisits birthDate visits =
+    let
+        db =
+            dbWithWellChildVisits (toEntityUuid "child")
+                (testChild birthDate)
+                (List.map (\visit -> ( visit.name, visit.date, { emptyWellChildMeasurements | earlierVisits = visit.earlierVisits } )) visits)
+                []
+
+        types =
+            List.map (\visit -> ( toEntityUuid visit.name, visit.encounterType )) visits
+                |> Dict.fromList
+
+        withType id encounter =
+            { encounter | encounterType = Dict.get id types |> Maybe.withDefault encounter.encounterType }
+    in
+    { db
+        | wellChildEncounters = Dict.map (\id -> RemoteData.map (withType id)) db.wellChildEncounters
+        , wellChildEncountersByParticipant =
+            Dict.map (\_ -> RemoteData.map (Dict.map withType)) db.wellChildEncountersByParticipant
+    }
+
+
+{-| The day of the child's first Standard Pediatric Visit, for a child born on
+2026-01-01. The visit in progress is on 2026-12-01 unless a test says otherwise.
+-}
+firstStandardPediatricVisitDateTests : Test
+firstStandardPediatricVisitDateTests =
+    let
+        birthDate =
+            dateOn 2026 Time.Jan 1
+
+        today =
+            dateOn 2026 Time.Dec 1
+
+        inProgress =
+            typedVisit "today" today PediatricCare
+
+        firstVisitDateIn currentDate db =
+            generateAssembledData SiteRwanda (toEntityUuid "today") db
+                |> RemoteData.toMaybe
+                |> Maybe.map (firstStandardPediatricVisitDate currentDate db)
+
+        firstVisitDate visits =
+            dbWithTypedVisits birthDate visits
+                |> firstVisitDateIn today
+
+        expectForAnyOrder expected visits =
+            [ visits, List.reverse visits, List.drop 1 visits ++ List.take 1 visits ]
+                |> List.map firstVisitDate
+                |> Expect.equal (List.repeat 3 (Just expected))
+    in
+    describe "the date of the child's first Standard Pediatric Visit"
+        [ test "it is the visit in progress when the child has no other visit" <|
+            \_ -> firstVisitDate [ inProgress ] |> Expect.equal (Just today)
+        , test "it is the day the visit in progress started, when that visit is still open the day after" <|
+            \_ ->
+                dbWithTypedVisits birthDate [ inProgress ]
+                    |> firstVisitDateIn (dateOn 2026 Time.Dec 2)
+                    |> Expect.equal (Just today)
+        , test "first visit on 01/11/2026, visit in progress on 01/12/2026: it is 01/11/2026" <|
+            \_ ->
+                [ typedVisit "first" (dateOn 2026 Time.Nov 1) PediatricCare, inProgress ]
+                    |> expectForAnyOrder (dateOn 2026 Time.Nov 1)
+        , test "with several visits before the one in progress it is the earliest, whatever their order" <|
+            \_ ->
+                [ typedVisit "second" (dateOn 2026 Time.Jul 3) PediatricCare
+                , typedVisit "first" (dateOn 2026 Time.Feb 15) PediatricCare
+                , inProgress
+                , typedVisit "third" (dateOn 2026 Time.Oct 2) PediatricCare
+                ]
+                    |> expectForAnyOrder (dateOn 2026 Time.Feb 15)
+        , test "a newborn exam and a CHW visit before the first Standard Pediatric Visit do not count" <|
+            \_ ->
+                [ typedVisit "exam" (dateOn 2026 Time.Jan 2) NewbornExam
+                , typedVisit "chw" (dateOn 2026 Time.Feb 20) PediatricCareChw
+                , typedVisit "first" (dateOn 2026 Time.Apr 9) PediatricCare
+                , inProgress
+                ]
+                    |> expectForAnyOrder (dateOn 2026 Time.Apr 9)
+        , test "a CHW visit between two Standard Pediatric Visits does not count" <|
+            \_ ->
+                [ typedVisit "first" (dateOn 2026 Time.Apr 9) PediatricCare
+                , typedVisit "chw" (dateOn 2026 Time.Jun 20) PediatricCareChw
+                , inProgress
+                ]
+                    |> expectForAnyOrder (dateOn 2026 Time.Apr 9)
+        , test "it is the visit in progress when only a newborn exam, only a CHW visit, or both came before it" <|
+            \_ ->
+                let
+                    exam =
+                        typedVisit "exam" (dateOn 2026 Time.Jan 2) NewbornExam
+
+                    chw =
+                        typedVisit "chw" (dateOn 2026 Time.Feb 20) PediatricCareChw
+                in
+                [ [ exam, inProgress ], [ chw, inProgress ], [ exam, chw, inProgress ] ]
+                    |> List.map firstVisitDate
+                    |> Expect.equal (List.repeat 3 (Just today))
+        , test "it is today when the child has no Standard Pediatric Visit at all" <|
+            \_ ->
+                [ typedVisit "exam" (dateOn 2026 Time.Jan 2) NewbornExam
+                , typedVisit "today" today PediatricCareChw
+                ]
+                    |> firstVisitDate
+                    |> Expect.equal (Just today)
+        , test "a first visit kept under a duplicate Well Child participant of the child counts" <|
+            \_ ->
+                let
+                    -- Two offline devices each created a participant for the
+                    -- child, so the visits are split between the two.
+                    db =
+                        dbWithTypedVisits birthDate [ inProgress ]
+
+                    duplicateId =
+                        toEntityUuid "duplicate-participant"
+
+                    emptyParticipant =
+                        testParticipant birthDate WellChildEncounter
+
+                    duplicate =
+                        { emptyParticipant | person = toEntityUuid "child" }
+
+                    firstDate =
+                        dateOn 2026 Time.Nov 1
+
+                    firstId =
+                        toEntityUuid "first"
+
+                    firstEncounter =
+                        Backend.WellChildEncounter.Model.emptyWellChildEncounter duplicateId firstDate PediatricCare Nothing
+                in
+                { db
+                    | individualParticipants =
+                        Dict.insert duplicateId (Success duplicate) db.individualParticipants
+                    , individualParticipantsByPerson =
+                        Dict.map (\_ -> RemoteData.map (Dict.insert duplicateId duplicate)) db.individualParticipantsByPerson
+                    , wellChildEncounters =
+                        Dict.insert firstId (Success firstEncounter) db.wellChildEncounters
+                    , wellChildEncountersByParticipant =
+                        Dict.insert duplicateId (Success (Dict.singleton firstId firstEncounter)) db.wellChildEncountersByParticipant
+                    , wellChildMeasurements =
+                        Dict.insert firstId (Success emptyWellChildMeasurements) db.wellChildMeasurements
+                }
+                    |> firstVisitDateIn today
+                    |> Expect.equal (Just firstDate)
         ]
 
 
@@ -3956,9 +4127,16 @@ dbWithEarlierVisitsRecords ageMonths records =
 {-| The Nutrition Assessment page of today's visit.
 -}
 earlierVisitsPage : EverySet SiteFeature -> ModelIndexedDb -> Model -> Query.Single Msg
-earlierVisitsPage features db model =
+earlierVisitsPage =
+    earlierVisitsPageOn earlierVisitsPageToday
+
+
+{-| The same page, when today is the given date.
+-}
+earlierVisitsPageOn : Date -> EverySet SiteFeature -> ModelIndexedDb -> Model -> Query.Single Msg
+earlierVisitsPageOn currentDate features db model =
     Pages.WellChild.Activity.View.view English
-        earlierVisitsPageToday
+        currentDate
         ZScore.Model.emptyModel
         SiteRwanda
         features
@@ -4354,6 +4532,41 @@ earlierVisitsAfterRemovalTests =
         ]
 
 
+{-| Sends a message through the page's own `update`, on the given day, and adds
+what it sends out to what was sent so far.
+-}
+sendOnEarlierVisitsPage : Date -> ModelIndexedDb -> Msg -> ( Model, List App.Model.Msg ) -> ( Model, List App.Model.Msg )
+sendOnEarlierVisitsPage currentDate db msg ( model, sent ) =
+    let
+        ( updated, _, appMsgs ) =
+            update currentDate SiteRwanda (toEntityUuid "today") db msg model
+    in
+    ( updated, sent ++ appMsgs )
+
+
+{-| A tap on the button with the given label, inside the given part of the
+page; the first one when there are several.
+-}
+tapOnEarlierVisitsPage :
+    Date
+    -> ModelIndexedDb
+    -> (Query.Single Msg -> Query.Single Msg)
+    -> String
+    -> Result String ( Model, List App.Model.Msg )
+    -> Result String ( Model, List App.Model.Msg )
+tapOnEarlierVisitsPage currentDate db findPart label =
+    Result.andThen
+        (\( model, sent ) ->
+            earlierVisitsPageOn currentDate (EverySet.singleton FeatureHealthyStart) db model
+                |> findPart
+                |> Query.findAll [ tag "button", containing [ text label ] ]
+                |> Query.first
+                |> Event.simulate Event.click
+                |> Event.toResult
+                |> Result.map (\msg -> sendOnEarlierVisitsPage currentDate db msg ( model, sent ))
+        )
+
+
 {-| The nurse taps the buttons of the earlier visits task, on the page of
 today's visit. Each tap sends its message through the page's own `update`.
 -}
@@ -4375,26 +4588,11 @@ correctOrRemoveEarlierVisitTests =
             , ( "during a later visit", dbWithEarlierVisitsRecords 10 { previous = Just record, today = Nothing } )
             ]
 
-        send db msg ( model, sent ) =
-            let
-                ( updated, _, appMsgs ) =
-                    update earlierVisitsPageToday SiteRwanda (toEntityUuid "today") db msg model
-            in
-            ( updated, sent ++ appMsgs )
+        send =
+            sendOnEarlierVisitsPage earlierVisitsPageToday
 
-        -- A tap on the button with the given label, inside the given part of
-        -- the page; the first one when there are several.
-        tap db findPart label =
-            Result.andThen
-                (\( model, sent ) ->
-                    earlierVisitsPage (EverySet.singleton FeatureHealthyStart) db model
-                        |> findPart
-                        |> Query.findAll [ tag "button", containing [ text label ] ]
-                        |> Query.first
-                        |> Event.simulate Event.click
-                        |> Event.toResult
-                        |> Result.map (\msg -> send db msg ( model, sent ))
-                )
+        tap =
+            tapOnEarlierVisitsPage earlierVisitsPageToday
 
         section =
             Query.find [ class "earlier-visits" ]
@@ -4479,3 +4677,262 @@ correctOrRemoveEarlierVisitTests =
                             |> Expect.equal []
                ]
         )
+
+
+{-| The dates the page accepts for an earlier visit, for a child born on
+2026-01-01. Unless a test says otherwise, the first Standard Pediatric Visit
+was on 2026-11-01 and the visit in progress is on 2026-12-01.
+-}
+earlierVisitsBeforeFirstVisitTests : Test
+earlierVisitsBeforeFirstVisitTests =
+    let
+        birthDate =
+            dateOn 2026 Time.Jan 1
+
+        firstVisitDate =
+            dateOn 2026 Time.Nov 1
+
+        today =
+            dateOn 2026 Time.Dec 1
+
+        inProgress =
+            typedVisit "today" today PediatricCare
+
+        firstVisit =
+            typedVisit "first" firstVisitDate PediatricCare
+
+        atFirstVisit =
+            dbWithTypedVisits birthDate [ inProgress ]
+
+        atLaterVisit =
+            dbWithTypedVisits birthDate [ firstVisit, inProgress ]
+
+        afterOtherEncounters =
+            dbWithTypedVisits birthDate
+                [ typedVisit "exam" (dateOn 2026 Time.Jan 2) NewbornExam
+                , typedVisit "chw" (dateOn 2026 Time.Feb 20) PediatricCareChw
+                , firstVisit
+                , inProgress
+                ]
+
+        june =
+            earlierVisit (dateOn 2026 Time.Jun 1) (Just 6) Nothing Nothing
+
+        july =
+            earlierVisit (dateOn 2026 Time.Jul 1) (Just 6.5) Nothing Nothing
+
+        recordOf visits =
+            earlierVisitsRecord "record" firstVisitDate visits
+
+        -- The visits were recorded at the first Standard Pediatric Visit.
+        withRecorded visits =
+            dbWithTypedVisits birthDate [ { firstVisit | earlierVisits = Just (recordOf visits) }, inProgress ]
+
+        refusedMessage =
+            "The visit must have been before the first Standard Pediatric Visit."
+
+        page db model =
+            earlierVisitsPageOn today (EverySet.singleton FeatureHealthyStart) db model
+
+        section =
+            Query.find [ class "earlier-visits" ]
+
+        start =
+            Ok ( modelWithActiveTask (Just TaskEarlierVisits), [] )
+
+        tap =
+            tapOnEarlierVisitsPage today
+
+        openForm db =
+            start |> tap db section "Add an earlier visit"
+
+        change db updateFunc =
+            Result.map (sendOnEarlierVisitsPage today db (UpdateEarlierVisitForm updateFunc))
+
+        enter db date =
+            openForm db
+                |> change db (\form -> { form | date = Just date, weight = Just 6 })
+                |> tap db section "Save"
+
+        correctDate db date =
+            start
+                |> tap db section "Edit"
+                |> change db (\form -> { form | date = Just date })
+                |> tap db section "Save"
+
+        saveMsg record visits =
+            Backend.WellChildEncounter.Model.SaveEarlierVisits (toEntityUuid "child") record visits
+                |> Backend.Model.MsgWellChildEncounter (toEntityUuid "today")
+                |> App.Model.MsgIndexedDb
+
+        expectSent expected result =
+            Result.map Tuple.second result
+                |> Expect.equal (Ok expected)
+
+        expectOnPage db expectation result =
+            case result of
+                Ok ( model, _ ) ->
+                    page db model |> expectation
+
+                Err error ->
+                    Expect.fail error
+
+        -- Nothing is saved, and the form stays open with the message.
+        expectRefused db =
+            Expect.all
+                [ expectSent []
+                , expectOnPage db (section >> Query.has [ text refusedMessage ])
+                , expectOnPage db (section >> Query.findAll [ tag "input" ] >> Query.count (Expect.equal 3))
+                ]
+
+        expectSavedAsNew db date =
+            enter db date
+                |> expectSent [ saveMsg Nothing [ earlierVisit date (Just 6) Nothing Nothing ] ]
+
+        expectEach toExpectation dates =
+            Expect.all (List.map (\date () -> toExpectation date) dates) ()
+
+        expectEachRefused db =
+            expectEach (enter db >> expectRefused db)
+
+        -- The form with its date picker open and the given date chosen.
+        openPicker db date =
+            openForm db
+                |> change db (\form -> { form | date = Just date })
+                |> Result.andThen
+                    (\( model, sent ) ->
+                        page db model
+                            |> Query.find [ class "form-input", class "date" ]
+                            |> Event.simulate Event.click
+                            |> Event.toResult
+                            |> Result.map (\msg -> sendOnEarlierVisitsPage today db msg ( model, sent ))
+                    )
+
+        -- The picker moves a date outside its range to the nearest end of it,
+        -- so days far away on either side give the two ends.
+        pick db date result =
+            result
+                |> Result.andThen
+                    (\( model, sent ) ->
+                        page db model
+                            |> Query.find [ class "calendar" ]
+                            |> Query.find [ tag "tbody" ]
+                            |> Event.simulate
+                                (Event.custom "click" <|
+                                    Json.Encode.object
+                                        [ ( "target", Json.Encode.object [ ( "time", Json.Encode.int (Date.toRataDie date) ) ] ) ]
+                                )
+                            |> Event.toResult
+                            |> Result.map (\msg -> sendOnEarlierVisitsPage today db msg ( model, sent ))
+                    )
+                |> Result.map (Tuple.first >> .nutritionAssessmentData >> .earlierVisitForm >> Maybe.andThen .date)
+
+        expectPickerRange db from to =
+            [ dateOn 2020 Time.Jan 1, dateOn 2030 Time.Jan 1 ]
+                |> List.map (\date -> openPicker db (dateOn 2026 Time.Oct 20) |> pick db date)
+                |> Expect.equal [ Ok (Just from), Ok (Just to) ]
+    in
+    describe "An earlier visit must be before the child's first Standard Pediatric Visit"
+        [ describe "at a later visit: born 01/01/2026, first visit 01/11/2026, entered on 01/12/2026"
+            [ test "dates from 01/01/2026 to 31/10/2026 are saved" <|
+                \_ ->
+                    [ birthDate, dateOn 2026 Time.Jun 15, dateOn 2026 Time.Oct 31 ]
+                        |> expectEach (expectSavedAsNew atLaterVisit)
+            , test "the date of the first visit is refused" <|
+                \_ -> enter atLaterVisit firstVisitDate |> expectRefused atLaterVisit
+            , test "dates between the two visits are refused" <|
+                \_ ->
+                    [ dateOn 2026 Time.Nov 2, dateOn 2026 Time.Nov 15 ]
+                        |> expectEachRefused atLaterVisit
+            , test "yesterday, 30/11/2026, is refused" <|
+                \_ -> enter atLaterVisit (dateOn 2026 Time.Nov 30) |> expectRefused atLaterVisit
+            , test "today and tomorrow are refused" <|
+                \_ ->
+                    [ today, dateOn 2026 Time.Dec 2 ]
+                        |> expectEachRefused atLaterVisit
+            , test "a visit is added to those recorded at the first visit" <|
+                \_ ->
+                    let
+                        db =
+                            withRecorded [ june ]
+
+                        october =
+                            dateOn 2026 Time.Oct 31
+                    in
+                    enter db october
+                        |> expectSent
+                            [ saveMsg (Just (recordOf [ june ])) [ june, earlierVisit october (Just 6) Nothing Nothing ] ]
+            ]
+        , describe "at the first visit"
+            [ test "yesterday is saved" <|
+                \_ -> expectSavedAsNew atFirstVisit (dateOn 2026 Time.Nov 30)
+            , test "today is refused" <|
+                \_ -> enter atFirstVisit today |> expectRefused atFirstVisit
+            ]
+        , describe "a newborn exam and a CHW visit do not move the limit"
+            [ test "dates on and after them, before the first Standard Pediatric Visit, are saved" <|
+                \_ ->
+                    [ dateOn 2026 Time.Jan 2, dateOn 2026 Time.Feb 20, dateOn 2026 Time.Oct 31 ]
+                        |> expectEach (expectSavedAsNew afterOtherEncounters)
+            , test "the date of the first Standard Pediatric Visit and yesterday are refused" <|
+                \_ ->
+                    [ firstVisitDate, dateOn 2026 Time.Nov 30 ]
+                        |> expectEachRefused afterOtherEncounters
+            ]
+        , describe "correcting a recorded visit at a later visit"
+            [ test "to 31/10/2026 is saved" <|
+                \_ ->
+                    correctDate (withRecorded [ june, july ]) (dateOn 2026 Time.Oct 31)
+                        |> expectSent
+                            [ saveMsg (Just (recordOf [ june, july ])) [ july, { june | date = dateOn 2026 Time.Oct 31 } ] ]
+            , test "to the date of the first visit, a date between the two visits, or yesterday is refused" <|
+                \_ ->
+                    let
+                        db =
+                            withRecorded [ june, july ]
+                    in
+                    [ firstVisitDate, dateOn 2026 Time.Nov 15, dateOn 2026 Time.Nov 30 ]
+                        |> expectEach (correctDate db >> expectRefused db)
+            ]
+        , describe "a recorded visit dated after the first Standard Pediatric Visit"
+            (let
+                november =
+                    earlierVisit (dateOn 2026 Time.Nov 15) (Just 7) Nothing Nothing
+
+                db =
+                    withRecorded [ november ]
+             in
+             [ test "is still listed" <|
+                \_ -> start |> expectOnPage db (section >> Query.has [ text "15/11/2026" ])
+             , test "can be removed" <|
+                \_ ->
+                    start
+                        |> tap db section "Remove"
+                        |> tap db identity "Continue"
+                        |> expectSent [ saveMsg (Just (recordOf [ november ])) [] ]
+             , test "can be corrected to a date before the first visit" <|
+                \_ ->
+                    correctDate db (dateOn 2026 Time.Oct 31)
+                        |> expectSent [ saveMsg (Just (recordOf [ november ])) [ { november | date = dateOn 2026 Time.Oct 31 } ] ]
+             , test "is refused when corrected without changing its date" <|
+                \_ -> correctDate db november.date |> expectRefused db
+             ]
+            )
+        , describe "the date picker offers the birth date to the day before the first Standard Pediatric Visit"
+            [ test "at a later visit, 01/01/2026 to 31/10/2026" <|
+                \_ -> expectPickerRange atLaterVisit birthDate (dateOn 2026 Time.Oct 31)
+            , test "at the first visit, up to yesterday" <|
+                \_ -> expectPickerRange atFirstVisit birthDate (dateOn 2026 Time.Nov 30)
+            , test "after a newborn exam and a CHW visit, still up to 31/10/2026" <|
+                \_ -> expectPickerRange afterOtherEncounters birthDate (dateOn 2026 Time.Oct 31)
+            , test "at a later visit, the days of November are greyed out" <|
+                \_ ->
+                    -- The table for October 2026 ends on Sunday 8 November.
+                    openPicker atLaterVisit (dateOn 2026 Time.Oct 20)
+                        |> expectOnPage atLaterVisit
+                            (Query.find [ class "calendar" ]
+                                >> Query.findAll [ tag "td", class "date-selector--disabled" ]
+                                >> Query.count (Expect.equal 8)
+                            )
+            ]
+        ]
