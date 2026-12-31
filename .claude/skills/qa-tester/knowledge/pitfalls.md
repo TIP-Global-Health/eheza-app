@@ -2118,3 +2118,21 @@ to driving through the Chrome extension are in `chrome-extension.md`.
 - **Symptom:** `h.prenatal.startPrenatalEncounter(page)` failed with a strict mode violation: First Antenatal and Postpartum both matched (PR #2814).
 - **Wrong conclusion:** the helper cannot start a visit for a woman with no visits.
 - **Rule:** without `'first'`, `'subsequent'` or `'postpartum'` the helper looks for any enabled button. The driver runs plain JS, so nothing reports a missing argument: read the signature first.
+
+## A dashboard figure compared by its hash
+
+- **Symptom:** the hash of `hedley_stats_get_spv_data()` changed after records were deleted, with the same length (PR #2818).
+- **Wrong conclusion:** the deleted records were counted in the dashboard.
+- **Rule:** the function returns its children in no fixed order, so the hash changes between two runs. Sort the data before comparing, and run it twice first.
+
+## The tester's own label hides the value
+
+- **Symptom:** in the group session video, the build label at the bottom left covered "Previous measurement"; the check read the page and passed (PR #2818).
+- **Wrong conclusion:** the recording shows the value.
+- **Rule:** scroll the value to the middle of the screen. Look at the frames before deleting the records and restoring `develop`; here the PR had to be put back.
+
+## A label with the date of the previous command
+
+- **Symptom:** a visit a week later was recorded with the label "tablet date 31/12/2026" (PR #2818).
+- **Wrong conclusion:** the page clock was not moved.
+- **Rule:** each driver command starts with fresh variables. Read the offset for the label from `localStorage.qaDateOffset`, not from a variable set by an earlier command.

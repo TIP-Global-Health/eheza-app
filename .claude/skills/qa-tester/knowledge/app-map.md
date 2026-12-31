@@ -55,6 +55,8 @@ mechanics are in `../../e2e-test/references/e2e-knowledge-base.md`. Neither is r
   committed `server/composer_manager/composer.lock`.
 - A PR that adds a Features field instance: overlay its `server/` files and run `ddev drush cc all`; that alone created the instance
   (`field_config_instance`), and `drush fr <module>.field_instance` then reported "already matches defaults". Restoring the files leaves the unused instance behind.
+- A PR that adds a content type: the same overlay and `cc all` create the type, its fields and permissions (#2818). After the restore,
+  the type, fields, permissions and variables stay in the database. Delete the records first, or tablets on develop stop at "Downloading".
 - A server-only PR's files can be overlaid one module at a time (`drush cc all` after each): the half still on develop is the control for its own row
   (PR #2644: upload handler first, the CSV export module later). A file the PR adds is untracked after `git reset`; delete it when restoring.
 - Person name columns (`node.title`, first, second, spouse, next-of-kin names) are `utf8` locally, as on live: a 4-byte character in an uncleaned field
@@ -727,6 +729,9 @@ flag simply does not appear.
   months, between Height and MUAC), so pass `headCircumference` to `completeNutritionAssessment`.
 - Well Child height form: the first Nutrition Assessment task. With Healthy Start on, a child under 24 months on the visit day has
   "Length" in the task, title, z-score label and out-of-range message; otherwise "Height" (#2814). Boy, 84 cm: z −1.07 at 23 months, −1.24 at 24.
+- Earlier visits outside E-Heza (#2818): `.earlier-visits` under the Nutrition Assessment tasks of a nurse's Standard Pediatric Visit,
+  Healthy Start on, under 24 months. An open form replaces the tasks and is still open after leaving the page: press Cancel first.
+- `.growth-charts circle.hollow-point` are those visits, `.growth-legend` the legend. Over 5 years only head circumference can show them.
 - Out-of-range message: enter 1050 cm and press Save. It is a WARNING! dialog closed by CLOSE; the form keeps the value. The CHW's form also has "Unable to take measurement".
 - Language: `li.item` "Kinyarwanda" / "English" in the page header, also inside a form. The out-of-range sentence is English in Kinyarwanda too. Switch back at the end.
 - Head circumference for a boy aged 24 months: 38 cm is z −7.53 (microcephaly), 55 cm z 4.96
@@ -1265,6 +1270,8 @@ flag simply does not appear.
 
 - State lives in `client/qa-recordings/.driver/` (gitignored): `profile/` (the browser
   profile, so pairing survives a restart), `shots/`, `last-url`, `driver.log`.
+- Two tablets with one driver: `setOffline(true)`, enter the data, `stop`, move `profile/` aside, `start --fresh` for tablet 2.
+  Then `stop`, put the first `profile/` back and `start`: tablet 1 is online again and uploads (#2818).
 - Viewport, device metrics and timezone match the e2e recordings: iPad Mini user agent,
   820×1024 at scale 1, mouse input, UTC. The app lays pages out 800 px wide
   (`<meta name="viewport" content="width=800">`), so at iPad Mini's own 768 px the right
