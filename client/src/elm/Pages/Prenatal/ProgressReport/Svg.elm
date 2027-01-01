@@ -274,13 +274,11 @@ viewWeightGainForEGA language ( firstTrimesterTotal, perWeek ) points =
         ]
 
 
-{-| Render a weight gain chart for Healthy Start patients.
-Unlike `viewWeightGainForEGA`, which expects per-week weight gain rates,
-this function takes per-day weight gain rates for the first trimester and
-for the remaining trimesters and converts them internally to per-week rates.
+{-| The Healthy Start weight gain chart. Its expected-gain line starts at 0 kg on
+lineStartDays, the booking day, rising at the given per-day rates.
 -}
-viewWeightGainForEGAHealthyStart : Language -> ( Float, Float ) -> List ( Int, Float ) -> Html any
-viewWeightGainForEGAHealthyStart language ( perDayFirstTrimester, perDayOtherTrimesters ) points =
+viewWeightGainForEGAHealthyStart : Language -> ( Float, Float ) -> Int -> List ( Int, Float ) -> Html any
+viewWeightGainForEGAHealthyStart language ( perDayFirstTrimester, perDayOtherTrimesters ) lineStartDays points =
     let
         verticalParts =
             13
@@ -306,35 +304,42 @@ viewWeightGainForEGAHealthyStart language ( perDayFirstTrimester, perDayOtherTri
         ( perWeekFirstTrimester, perWeekOtherTrimesters ) =
             ( 7 * perDayFirstTrimester, 7 * perDayOtherTrimesters )
 
-        firstTrimesterRedPoints =
-            [ ( dimensionsPx.left, dimensionsPx.bottom )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom - (13 * perWeekFirstTrimester) * verticalStep )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom )
-            , ( dimensionsPx.left, dimensionsPx.bottom )
-            ]
+        startWeek =
+            clamp horizontalMin horizontalMax (toFloat lineStartDays / 7)
 
-        firstTrimesterGreenPoints =
+        thirteenWeeks =
+            Basics.max startWeek 13
+
+        gainAtThirteenWeeks =
+            (thirteenWeeks - startWeek) * perWeekFirstTrimester
+
+        toPx ( week, gain ) =
+            ( dimensionsPx.left + (week - horizontalMin) * horizontalStep
+            , dimensionsPx.bottom - (gain - verticalMin) * verticalStep
+            )
+
+        expectedLine =
+            List.map toPx
+                [ ( startWeek, 0 )
+                , ( thirteenWeeks, gainAtThirteenWeeks )
+                , ( horizontalMax, gainAtThirteenWeeks + (horizontalMax - thirteenWeeks) * perWeekOtherTrimesters )
+                ]
+
+        startX =
+            dimensionsPx.left + (startWeek - horizontalMin) * horizontalStep
+
+        redPoints =
+            ( startX, dimensionsPx.bottom ) :: expectedLine ++ [ ( dimensionsPx.right, dimensionsPx.bottom ) ]
+
+        greenPoints =
+            expectedLine ++ [ ( dimensionsPx.right, dimensionsPx.top ), ( startX, dimensionsPx.top ) ]
+
+        -- Before booking there is no expected gain, so the plot stays blank.
+        beforeBookingPoints =
             [ ( dimensionsPx.left, dimensionsPx.bottom )
+            , ( startX, dimensionsPx.bottom )
+            , ( startX, dimensionsPx.top )
             , ( dimensionsPx.left, dimensionsPx.top )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.top )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom - (13 * perWeekFirstTrimester) * verticalStep )
-            , ( dimensionsPx.left, dimensionsPx.bottom )
-            ]
-
-        remainingTrimestersRedPoints =
-            [ ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom - (13 * perWeekFirstTrimester) * verticalStep )
-            , ( dimensionsPx.right, dimensionsPx.bottom - (13 * perWeekFirstTrimester + 29 * perWeekOtherTrimesters) * verticalStep )
-            , ( dimensionsPx.right, dimensionsPx.bottom )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom )
-            ]
-
-        remainingTrimestersGreenPoints =
-            [ ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom - (13 * perWeekFirstTrimester) * verticalStep )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.top )
-            , ( dimensionsPx.right, dimensionsPx.top )
-            , ( dimensionsPx.right, dimensionsPx.bottom - (13 * perWeekFirstTrimester + 29 * perWeekOtherTrimesters) * verticalStep )
-            , ( dimensionsPx.left + 13 * horizontalStep, dimensionsPx.bottom - (13 * perWeekFirstTrimester) * verticalStep )
             ]
 
         measurements =
@@ -378,10 +383,9 @@ viewWeightGainForEGAHealthyStart language ( perDayFirstTrimester, perDayOtherTri
                 [ text <| translate language Translate.WeightGain ]
             ]
         , g [] <|
-            [ drawPolygon firstTrimesterRedPoints "red-area"
-            , drawPolygon firstTrimesterGreenPoints "green-area"
-            , drawPolygon remainingTrimestersRedPoints "red-area"
-            , drawPolygon remainingTrimestersGreenPoints "green-area"
+            [ drawPolygon beforeBookingPoints "blank-area"
+            , drawPolygon redPoints "red-area"
+            , drawPolygon greenPoints "green-area"
             , drawPolyline measurements "data"
             ]
                 ++ drawPoints "#06B9FF" measurements

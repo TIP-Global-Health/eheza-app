@@ -32,7 +32,7 @@ import Measurement.View
         , viewSendToHealthCenterForm
         )
 import Pages.HIV.Activity.Model exposing (DiagnosticsData, DiagnosticsForm, HealthEducationForm, MedicationData, MedicationTask(..), Model, Msg(..), NextStepsData, NextStepsTask(..), PrescribedMedicationForm, SymptomReviewData)
-import Pages.HIV.Activity.Utils exposing (diagnosticsFormWithDefault, expectMedicationTask, expectNextStepsTask, healthEducationFormInputsAndTasks, healthEducationFormWithDefault, medicationTaskCompleted, medicationTasks, medicationTasksCompletedFromTotal, nextStepsTaskCompleted, nextStepsTasks, nextStepsTasksCompletedFromTotal, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, setResultPositive, setRunHIVTest, symptomReviewFormWithDefault)
+import Pages.HIV.Activity.Utils exposing (diagnosticsFormWithDefault, endEncounterDialogRequired, expectMedicationTask, expectNextStepsTask, healthEducationFormInputsAndTasks, healthEducationFormWithDefault, medicationTaskCompleted, medicationTasks, medicationTasksCompletedFromTotal, nextStepsTaskCompleted, nextStepsTasks, nextStepsTasksCompletedFromTotal, prescribedMedicationFormWithDefault, prescribedMedicationsInputsAndTasks, setResultPositive, setRunHIVTest, symptomReviewFormWithDefault)
 import Pages.HIV.Encounter.Model exposing (AssembledData)
 import Pages.HIV.Encounter.Utils exposing (generateAssembledData)
 import Pages.Page exposing (Page(..), UserPage(..))
@@ -211,23 +211,19 @@ viewDiagnosticsContent language currentDate assembled db data =
                 Nothing
 
         saveAction =
-            if endEncounterDialogRequired then
+            if endEncounterDialogRequired positiveResultRecorded form then
                 SetEndEncounterDialogState True Nothing
 
             else
                 saveDiagnosticsMsg
 
-        -- Double check that patient does not have (or unable to resolve)
-        -- HIV diagnosis before closing the encounter.
-        endEncounterDialogRequired =
-            (form.runHIVTest == Just False)
-                || (form.testResult == Just TestNegative)
-                || (form.testResult == Just TestIndeterminate)
+        positiveResultRecorded =
+            isJust mPositiveHIVResultDate
 
         saveDiagnosticsMsg =
             SaveDiagnostics assembled.participant.person
                 assembled.encounter.participant
-                (isJust mPositiveHIVResultDate)
+                positiveResultRecorded
                 assembled.measurements.diagnostics
     in
     [ viewTasksCount language tasksCompleted totalTasks

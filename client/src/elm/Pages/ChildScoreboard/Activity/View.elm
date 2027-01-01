@@ -1,4 +1,4 @@
-module Pages.ChildScoreboard.Activity.View exposing (view)
+module Pages.ChildScoreboard.Activity.View exposing (vaccinationFormDynamicContentAndTasks, view)
 
 import AssocList as Dict
 import Backend.ChildScoreboardActivity.Model exposing (ChildScoreboardActivity(..))
@@ -34,13 +34,12 @@ import Measurement.Utils
         , getAllDosesForVaccine
         , getIntervalForVaccine
         , immunisationTaskToVaccineType
+        , initialOpvAdministeredOnVaccinationForm
         , initialVaccinationDateByBirthDate
         , ncdaFormWithDefault
         , nextVaccinationDataForVaccine
         , vaccinationFormWithDefault
         , vaccineDoseToComparable
-        , wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm
-        , wasInitialOpvAdministeredByVaccinationProgress
         )
 import Measurement.View
 import Pages.ChildScoreboard.Activity.Model exposing (ChildScoreboardVaccinationForm, ImmunisationData, Model, Msg(..))
@@ -529,19 +528,8 @@ vaccinationFormDynamicContentAndTasks language currentDate site assembled vaccin
                     , suggestDoseToday = False
                     }
 
-                initialOpvAdministeredByForm =
-                    wasFirstDoseAdministeredWithin14DaysFromBirthByVaccinationForm birthDate form
-
                 initialOpvAdministered =
-                    if form.administeredDosesDirty then
-                        initialOpvAdministeredByForm
-
-                    else
-                        let
-                            initialOpvAdministeredByProgress =
-                                wasInitialOpvAdministeredByVaccinationProgress assembled.person.birthDate assembled.vaccinationProgress
-                        in
-                        initialOpvAdministeredByForm || initialOpvAdministeredByProgress
+                    initialOpvAdministeredOnVaccinationForm birthDate assembled.vaccinationHistory assembled.vaccinationProgress form
 
                 expectedDoses =
                     getAllDosesForVaccine site initialOpvAdministered vaccineType

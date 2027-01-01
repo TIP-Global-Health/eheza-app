@@ -45,7 +45,7 @@ import Html.Events exposing (onClick)
 import Maybe.Extra exposing (isNothing)
 import Pages.AcuteIllness.Participant.Utils exposing (isAcuteIllnessActive)
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpEntry, AcuteIllnessFollowUpItem, CaseManagementFilter(..), ContactsTracingEntryData, FollowUpAcuteIllnessData, FollowUpDialogState(..), FollowUpDueOption(..), FollowUpEncounterDataType(..), FollowUpHIVData, FollowUpImmunizationData, FollowUpNutritionData, FollowUpPrenatalData, FollowUpTuberculosisData, HIVFollowUpEntry, HIVFollowUpItem, ImmunizationFollowUpEntry, ImmunizationFollowUpItem, LabsEntryState(..), Model, Msg(..), NCDLabsEntryData, NutritionFollowUpEntry, NutritionFollowUpItem, PrenatalFollowUpEntry, PrenatalFollowUpItem, PrenatalLabsEntryData, TuberculosisFollowUpEntry, TuberculosisFollowUpItem)
-import Pages.GlobalCaseManagement.Utils exposing (chwFilters, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, followUpDueOptionByDate, generateAcuteIllnessFollowUps, generateHIVFollowUps, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisFollowUps, labTechFilters, labsResultsTestData, nurseFilters)
+import Pages.GlobalCaseManagement.Utils exposing (chwFilters, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, followUpDueOptionByDate, generateHIVFollowUps, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisFollowUps, labTechFilters, labsResultsTestData, nurseFilters, splitAcuteIllnessFollowUps)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Utils
 import Pages.Prenatal.Encounter.Utils exposing (getPrenatalEncountersForParticipantDesc)
@@ -124,16 +124,9 @@ viewContentForChw language currentDate site features villageId model db allFollo
         nutritionFollowUpsPane =
             viewNutritionPane language currentDate nutritionFollowUps db
 
-        acuteIllnessFollowUps =
-            generateAcuteIllnessFollowUps currentDate db followUps
-                |> fillPersonName Tuple.second db
-
         ( tbSuspectAcuteIllnessFollowUps, nonTBSuspectAcuteIllnessFollowUps ) =
-            Dict.partition
-                (\_ item ->
-                    item.value.diagnosis == Just DiagnosisTuberculosisSuspect
-                )
-                acuteIllnessFollowUps
+            splitAcuteIllnessFollowUps currentDate db followUps
+                |> Tuple.mapBoth (fillPersonName Tuple.second db) (fillPersonName Tuple.second db)
 
         acuteIllnessFollowUpsPane =
             viewAcuteIllnessPane language currentDate nonTBSuspectAcuteIllnessFollowUps db

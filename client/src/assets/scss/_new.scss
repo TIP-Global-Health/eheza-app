@@ -40,21 +40,21 @@
 
         &.icon-forms {
           background: url(#{$img-path}icon-forms-blue.svg) center center no-repeat;
-          background-size: 45px 50px;
+          background-size: 45px auto;
           height: 35px;
           width: 50px;
         }
 
         &.icon-shuttle {
           background: url(#{$img-path}icon-shuttle.svg) center center no-repeat;
-          background-size: 32px 50px;
+          background-size: 32px auto;
           height: 19px;
           width: 50px;
         }
 
         &.icon-oral-solution {
           background: url(#{$img-path}icon-oral-solution.svg) center center no-repeat;
-          background-size: 26px 32px;
+          background-size: auto 32px;
           height: 32px;
           margin-right: 27px;
           width: 32px;
@@ -62,7 +62,7 @@
 
         &.icon-pills {
           background: url(#{$img-path}icon-pills.svg) center center no-repeat;
-          background-size: 36px 50px;
+          background-size: 36px auto;
           height: 36px;
           margin-right: 5px;
           width: 50px;
@@ -85,17 +85,17 @@
 
         &.icon-capsule.red {
           background: url(#{$img-path}icon-capsule-red.svg) center center no-repeat;
-          background-size: 36px 50px;
+          background-size: 36px auto;
         }
 
         &.icon-capsule.blue {
           background: url(#{$img-path}icon-capsule-blue.svg) center center no-repeat;
-          background-size: 36px 50px;
+          background-size: 36px auto;
         }
 
         &.icon-house {
           background: url(#{$img-path}icon-house.svg) center center no-repeat;
-          background-size: 36px 36px;
+          background-size: 36px auto;
           padding: 0 10px;
           margin-right: 10px;
           height: 36px;
@@ -104,7 +104,7 @@
 
         &.icon-labs {
           background: url(#{$img-path}icon-laboratory-blue.svg) center center no-repeat;
-          background-size: 36px 50px;
+          background-size: 36px auto;
           height: 50px;
           margin-right: 20px;
           width: 65px;
@@ -112,7 +112,7 @@
 
         &.icon-vitals {
           background: url(#{$img-path}icon-physical-exam-blue.svg) center center no-repeat;
-          background-size: 40px 54px;
+          background-size: 40px auto;
           height: 50px;
           margin-right: 18px;
           width: 80px;
@@ -3003,7 +3003,7 @@ div.page-report.ncd {
     .icon-forward {
       align-self: center;
       background: url(#{$img-path}icon-forward-blue.svg) center center no-repeat;
-      background-size: 45px 50px;
+      background-size: 45px auto;
       height: 50px;
       width: 45px;
     }
@@ -3115,7 +3115,7 @@ div.page-report.ncd .ui.unstackable.items {
 
       .icon-forward {
         background: url(#{$img-path}icon-forward-red.svg) center center no-repeat;
-        background-size: 45px 50px;
+        background-size: 45px auto;
         height: 50px;
         width: 45px;
       }
@@ -4190,7 +4190,7 @@ div.page-report.tuberculosis {
   .pane.encounters .pane-content .entry .icon .icon-forward {
     align-self: center;
     background: url(#{$img-path}icon-forward-blue.svg) center center no-repeat;
-    background-size: 45px 50px;
+    background-size: 45px auto;
     height: 50px;
     margin-left: 20px;
     width: 50px;
@@ -4558,7 +4558,7 @@ div.page-report.family-nutrition {
       .icon-forward {
         align-self: center;
         background: url(#{$img-path}icon-forward-blue.svg) center center no-repeat;
-        background-size: 45px 50px;
+        background-size: 45px auto;
         height: 50px;
         margin-left: 20px;
         width: 50px;
@@ -4614,7 +4614,7 @@ div.page-report.family-nutrition {
       .icon-forward {
         align-self: center;
         background: url(#{$img-path}icon-forward-blue.svg) center center no-repeat;
-        background-size: 45px 50px;
+        background-size: 45px auto;
         height: 50px;
         margin-left: 20px;
         width: 50px;

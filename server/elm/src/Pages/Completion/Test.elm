@@ -4,6 +4,8 @@ import Backend.Completion.Model exposing (..)
 import Date
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
+import Pages.Completion.Model exposing (Msg(..), emptyModel)
+import Pages.Completion.Update exposing (update)
 import Pages.Completion.Utils exposing (applyFilters, customApplyFilters, eliminateEmptyEncounters, spvTakenBy)
 import Pages.Utils exposing (calculatePercentage)
 import Test exposing (Test, describe, test)
@@ -84,9 +86,52 @@ percentageTest =
         ]
 
 
+{-| The start date is picked in a calendar that sends every day tapped and stays
+open until Save, which closes it. The end date was chosen as March 31.
+-}
+startDateTest : Test
+startDateTest =
+    let
+        endDate =
+            Date.fromCalendarDate 2026 Mar 31
+
+        endDateAfter msgs =
+            List.foldl (\msg model -> (update msg model).model)
+                { emptyModel | startDate = Just (Date.fromCalendarDate 2026 Mar 1), limitDate = Just endDate }
+                msgs
+                |> .limitDate
+
+        saved =
+            SetStartDateSelectorState Nothing
+    in
+    describe "changing the start date of a Completion report"
+        [ test "a start date after the end date clears the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Apr 1), saved ]
+                    |> Expect.equal Nothing
+        , test "a start date on the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate endDate, saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a start date before the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Feb 1), saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a later day tapped and then corrected before Save keeps the end date" <|
+            \_ ->
+                endDateAfter
+                    [ SetStartDate (Date.fromCalendarDate 2026 Apr 1)
+                    , SetStartDate (Date.fromCalendarDate 2026 Mar 15)
+                    , saved
+                    ]
+                    |> Expect.equal (Just endDate)
+        ]
+
+
 all : Test
 all =
     describe "Pages.Completion"
         [ filtersTest
         , percentageTest
+        , startDateTest
         ]

@@ -5,7 +5,7 @@ import Backend.Completion.Utils exposing (takenByFromString)
 import Error.Utils exposing (noError)
 import Pages.Completion.Model exposing (Model, Msg(..))
 import Pages.Completion.Utils exposing (reportTypeFromString)
-import Pages.Utils exposing (dateSelectorDefault)
+import Pages.Utils exposing (dateSelectorDefault, limitDateForStartDate)
 
 
 update : Msg -> Model -> PagesReturn Model Msg
@@ -38,8 +38,16 @@ update msg model =
                 []
 
         SetStartDateSelectorState state ->
+            let
+                startDate =
+                    dateSelectorDefault model.startDate state
+            in
             PagesReturn
-                { model | startDateSelectorPopupState = state, startDate = dateSelectorDefault model.startDate state }
+                { model
+                    | startDateSelectorPopupState = state
+                    , startDate = startDate
+                    , limitDate = limitDateForStartDate startDate model.limitDate
+                }
                 Cmd.none
                 noError
                 []

@@ -2,10 +2,12 @@ module Pages.AcuteIllness.Activity.Test exposing (all)
 
 import App.Model
 import AssocList as Dict exposing (Dict)
+import Backend.AcuteIllnessActivity.Model exposing (AcuteIllnessActivity(..))
 import Backend.AcuteIllnessEncounter.Model as AcuteIllnessEncounterModel
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterParticipant, IndividualEncounterType(..))
-import Backend.Measurement.Encoder exposing (malariaRapidTestResultAsString)
+import Backend.Measurement.Decoder exposing (decodeMedicationDistribution)
+import Backend.Measurement.Encoder exposing (encodeMedicationDistribution, malariaRapidTestResultAsString)
 import Backend.Measurement.Model
     exposing
         ( AcuteFindingsGeneralSign(..)
@@ -23,6 +25,8 @@ import Backend.Measurement.Model
         , HeartCPESign
         , LungsCPESign
         , Measurement
+        , MedicationDistributionSign(..)
+        , MedicationDistributionValue
         , MuacInCm(..)
         , RapidTestResult(..)
         , ReasonForNonReferral(..)
@@ -45,6 +49,8 @@ import EverySet exposing (EverySet)
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import Html exposing (Html, div)
+import Json.Decode
+import Json.Encode
 import Measurement.Model exposing (RangedMeasurement(..), emptyMuacForm)
 import Measurement.Utils exposing (ongoingTreatmentReviewFormWithDefault, toHealthEducationValueWithDefault, toOngoingTreatmentReviewValueWithDefault, toSendToHCValueWithDefault, treatmentReviewInputsAndTasks)
 import Pages.AcuteIllness.Activity.Model exposing (Msg(..), emptyCovidTestingForm, emptyModel)
@@ -52,13 +58,17 @@ import Pages.AcuteIllness.Activity.Types exposing (AILaboratoryTask(..), NextSte
 import Pages.AcuteIllness.Activity.Update exposing (update)
 import Pages.AcuteIllness.Activity.Utils
     exposing
-        ( covidTestingFormInputsAndTasks
+        ( activityCompleted
+        , covidTestingFormInputsAndTasks
         , covidTestingFormWithDefault
+        , expectActivity
         , laboratoryTasksCompletedFromTotal
         , malariaDangerSignsPresent
         , malariaTestingFormWithDefault
         , medicationDistributionFormInputsAndTasks
+        , medicationDistributionFormWithDefault
         , mildGastrointestinalInfectionSymptomsPresent
+        , nextStepsTaskCompleted
         , nextStepsTasksCompletedFromTotal
         , nonBloodyDiarrheaAtSymptoms
         , ongoingTreatmentTasksCompletedFromTotal
@@ -77,6 +87,7 @@ import Pages.AcuteIllness.Activity.Utils
         , symptomMaxDuration
         , symptomsTasksCompletedFromTotal
         , toCovidTestingValueWithDefault
+        , toMedicationDistributionValueWithDefault
         , toSymptomsGIValueWithDefault
         , toTreatmentReviewValueWithDefault
         , treatmentReviewFormInputsAndTasks
@@ -920,6 +931,8 @@ all =
         , covidTestNotPerformedReasonTest
         , ongoingTreatmentReviewFollowUpTest
         , nextStepsWhyNotTest
+        , medicationAfterDiagnosisChangeTest
+        , sendToHCByMedicineOfDiagnosisTest
         ]
 
 
@@ -2720,5 +2733,753 @@ nextStepsWhyNotTest =
                 \_ ->
                     (education (savedNotEducated NoReasonForNotProvidingHealthEducation) []).tasks
                         |> expectTaskComplete False
+            ]
+        ]
+
+
+
+-- MEDICATION DISTRIBUTION AFTER A CHANGED DIAGNOSIS
+
+
+{-| An answer to one medicine question. The `String` is the class of the
+question's Yes/No input, for example "amoxicillin-medication".
+-}
+type MedicineAnswer
+    = Given String
+    | NotGiven String
+    | NotGivenBecause String AdministrationNote
+
+
+{-| The records of a visit, or what went wrong while a health worker was
+filling them in.
+-}
+type alias VisitRecords =
+    Result String AcuteIllnessMeasurements
+
+
+childOfTwo : Person
+childOfTwo =
+    personAgedMonths 24
+
+
+{-| A visit with nothing recorded yet, at which Next Steps other than
+Medication Distribution are already saved, so that Medication Distribution
+alone decides whether the visit can be ended.
+-}
+otherNextStepsSaved : AcuteIllnessMeasurements
+otherNextStepsSaved =
+    { emptyAcuteIllnessMeasurements
+        | contactsTracing = wrapMeasurement []
+        , followUp = wrapMeasurement { options = EverySet.singleton OneDay, resolutionDate = Nothing, diagnosis = Nothing }
+        , sendToHC =
+            wrapMeasurement
+                { signs = EverySet.fromList [ HandReferrerForm, ReferToHealthCenter ]
+                , reasonForNotSendingToHC = NoReasonForNonReferral
+                }
+    }
+
+
+savedMedication : AcuteIllnessMeasurements -> Maybe MedicationDistributionValue
+savedMedication measurements =
+    Maybe.map (Tuple.second >> .value) measurements.medicationDistribution
+
+
+{-| The inputs and tasks of the form, for the given diagnosis, over the visit's
+records and whatever is typed into the page.
+-}
+medicationForm :
+    Person
+    -> AcuteIllnessDiagnosis
+    -> AcuteIllnessMeasurements
+    -> Pages.AcuteIllness.Activity.Model.Model
+    -> ( List (Html Msg), List (Maybe Bool) )
+medicationForm person diagnosis measurements model =
+    savedMedication measurements
+        |> medicationDistributionFormWithDefault model.nextStepsData.medicationDistributionForm
+        |> medicationDistributionFormInputsAndTasks English currentDate person (Just diagnosis)
+
+
+{-| The "Why not?" options of the given question. Only the ORS and Zinc
+questions are ever shown together, ORS first.
+-}
+reasonOptions : String -> List (Html Msg) -> Query.Single Msg
+reasonOptions inputClass inputs =
+    div [] inputs
+        |> Query.fromHtml
+        |> Query.findAll [ class "checkbox-select-input" ]
+        |> Query.index
+            (if inputClass == "ors-medication" then
+                0
+
+             else
+                -1
+            )
+
+
+reasonLabel : AdministrationNote -> String
+reasonLabel =
+    Translate.AdministrationNote >> translate English
+
+
+{-| Taps the answer on the rendered form, and lets the page handle the message.
+-}
+giveAnswer :
+    Person
+    -> AcuteIllnessDiagnosis
+    -> AcuteIllnessMeasurements
+    -> MedicineAnswer
+    -> Pages.AcuteIllness.Activity.Model.Model
+    -> Result String Pages.AcuteIllness.Activity.Model.Model
+giveAnswer person diagnosis measurements answer model =
+    let
+        encounterId =
+            toEntityUuid "encounter"
+
+        db =
+            { emptyModelIndexedDb
+                | acuteIllnessMeasurements = Dict.singleton encounterId (Success measurements)
+            }
+
+        inputs =
+            medicationForm person diagnosis measurements model
+                |> Tuple.first
+
+        run msg =
+            let
+                ( updatedModel, _, _ ) =
+                    update SiteRwanda Nothing encounterId db msg model
+            in
+            updatedModel
+    in
+    case answer of
+        Given inputClass ->
+            tapYesNo inputClass "Yes" inputs
+                |> Result.map run
+
+        NotGiven inputClass ->
+            tapYesNo inputClass "No" inputs
+                |> Result.map run
+
+        NotGivenBecause inputClass reason ->
+            giveAnswer person diagnosis measurements (NotGiven inputClass) model
+                |> Result.andThen
+                    (\answeredNo ->
+                        medicationForm person diagnosis measurements answeredNo
+                            |> Tuple.first
+                            |> reasonOptions inputClass
+                            |> Query.find [ class "activity", containing [ text (reasonLabel reason) ] ]
+                            |> Event.simulate Event.click
+                            |> Event.toResult
+                            |> Result.map
+                                (\msg ->
+                                    let
+                                        ( updatedModel, _, _ ) =
+                                            update SiteRwanda Nothing encounterId db msg answeredNo
+                                    in
+                                    updatedModel
+                                )
+                    )
+
+
+{-| Saves the page's form. The record is written out and read back, as it is on
+the device, so an answer that cannot be stored does not count as saved.
+-}
+saveMedication : AcuteIllnessMeasurements -> Pages.AcuteIllness.Activity.Model.Model -> VisitRecords
+saveMedication measurements model =
+    toMedicationDistributionValueWithDefault (savedMedication measurements) model.nextStepsData.medicationDistributionForm
+        |> Maybe.andThen wrapMeasurement
+        |> Result.fromMaybe "Save wrote nothing"
+        |> Result.andThen
+            (\( id, record ) ->
+                encodeMedicationDistribution record
+                    |> Json.Encode.object
+                    |> Json.Decode.decodeValue decodeMedicationDistribution
+                    |> Result.mapError Json.Decode.errorToString
+                    |> Result.map (\stored -> { measurements | medicationDistribution = Just ( id, stored ) })
+            )
+
+
+{-| Opens Medication Distribution afresh with the given diagnosis, answers and
+saves. Chained, it makes saves one after the other as the diagnosis changes.
+-}
+saveUnderFor : Person -> AcuteIllnessDiagnosis -> List MedicineAnswer -> VisitRecords -> VisitRecords
+saveUnderFor person diagnosis answers =
+    Result.andThen
+        (\measurements ->
+            List.foldl
+                (\answer -> Result.andThen (giveAnswer person diagnosis measurements answer))
+                (Ok emptyModel)
+                answers
+                |> Result.andThen (saveMedication measurements)
+        )
+
+
+saveUnder : AcuteIllnessDiagnosis -> List MedicineAnswer -> VisitRecords -> VisitRecords
+saveUnder =
+    saveUnderFor childOfTwo
+
+
+withDiagnosis : Person -> AcuteIllnessDiagnosis -> AcuteIllnessMeasurements -> AssembledData
+withDiagnosis person diagnosis measurements =
+    let
+        assembled =
+            testAssembled True measurements
+    in
+    { assembled | person = person, diagnosis = Just ( currentDate, diagnosis ) }
+
+
+medicationTaskCompleted : AssembledData -> Bool
+medicationTaskCompleted assembled =
+    nextStepsTaskCompleted currentDate True assembled NextStepsMedicationDistribution
+
+
+{-| Whether Medication Distribution counts as completed with the diagnosis.
+-}
+expectCompletedFor : Person -> Bool -> AcuteIllnessDiagnosis -> VisitRecords -> Expect.Expectation
+expectCompletedFor person completed diagnosis =
+    Result.map (withDiagnosis person diagnosis >> medicationTaskCompleted)
+        >> Expect.equal (Ok completed)
+
+
+expectCompleted : Bool -> AcuteIllnessDiagnosis -> VisitRecords -> Expect.Expectation
+expectCompleted =
+    expectCompletedFor childOfTwo
+
+
+{-| The answers selected when the form is reopened with the diagnosis, one for
+each question: `Nothing` is a question with no answer. A "No" is followed by
+its "Why not?", which is `Just True` once a reason is selected.
+-}
+expectAnswers : List (Maybe Bool) -> AcuteIllnessDiagnosis -> VisitRecords -> Expect.Expectation
+expectAnswers answers diagnosis =
+    Result.map (\measurements -> medicationForm childOfTwo diagnosis measurements emptyModel |> Tuple.second)
+        >> Expect.equal (Ok answers)
+
+
+expectReason : String -> AdministrationNote -> AcuteIllnessDiagnosis -> VisitRecords -> Expect.Expectation
+expectReason inputClass reason diagnosis records =
+    case records of
+        Err error ->
+            Expect.fail error
+
+        Ok measurements ->
+            medicationForm childOfTwo diagnosis measurements emptyModel
+                |> Tuple.first
+                |> reasonOptions inputClass
+                |> Query.find [ class "activity", containing [ class "checked" ] ]
+                |> Query.has [ text (reasonLabel reason) ]
+
+
+expectVisitCanBeEnded : Bool -> AcuteIllnessDiagnosis -> VisitRecords -> Expect.Expectation
+expectVisitCanBeEnded canBeEnded diagnosis =
+    Result.map
+        (\measurements ->
+            activityCompleted currentDate True (withDiagnosis childOfTwo diagnosis measurements) AcuteIllnessNextSteps
+        )
+        >> Expect.equal (Ok canBeEnded)
+
+
+expectGiven : List MedicationDistributionSign -> VisitRecords -> Expect.Expectation
+expectGiven medicines records =
+    case records of
+        Err error ->
+            Expect.fail error
+
+        Ok measurements ->
+            savedMedication measurements
+                |> Maybe.map (.distributionSigns >> (\signs -> List.filter (\medicine -> EverySet.member medicine signs) medicines))
+                |> Expect.equal (Just medicines)
+
+
+{-| A medicine that is out of stock sends the patient to the health center only
+while it is the medicine of the visit's diagnosis.
+-}
+sendToHCByMedicineOfDiagnosisTest : Test
+sendToHCByMedicineOfDiagnosisTest =
+    let
+        amoxicillinOutOfStock =
+            Ok otherNextStepsSaved
+                |> saveUnder DiagnosisRespiratoryInfectionUncomplicated
+                    [ NotGivenBecause "amoxicillin-medication" NonAdministrationLackOfStock ]
+
+        expectSendToHC expected diagnosis records =
+            case records of
+                Ok measurements ->
+                    withDiagnosis childOfTwo diagnosis measurements
+                        |> resolveNextStepsTasks currentDate False
+                        |> List.member NextStepsSendToHC
+                        |> Expect.equal expected
+
+                Err error ->
+                    Expect.fail error
+    in
+    describe "Send to health center when a medicine is out of stock"
+        [ test "Amoxicillin, under pneumonia: sent" <|
+            \_ ->
+                expectSendToHC True DiagnosisRespiratoryInfectionUncomplicated amoxicillinOutOfStock
+        , test "Amoxicillin, the diagnosis then changed to malaria and Coartem given: not sent" <|
+            \_ ->
+                amoxicillinOutOfStock
+                    |> saveUnder DiagnosisMalariaUncomplicated [ Given "coartem-medication" ]
+                    |> expectSendToHC False DiagnosisMalariaUncomplicated
+        , test "Amoxicillin, the diagnosis then changed to malaria and Coartem declined: not sent" <|
+            \_ ->
+                amoxicillinOutOfStock
+                    |> saveUnder DiagnosisMalariaUncomplicated [ NotGivenBecause "coartem-medication" NonAdministrationPatientDeclined ]
+                    |> expectSendToHC False DiagnosisMalariaUncomplicated
+        , test "Amoxicillin, the diagnosis then changed to malaria and Coartem out of stock too: sent" <|
+            \_ ->
+                amoxicillinOutOfStock
+                    |> saveUnder DiagnosisMalariaUncomplicated [ NotGivenBecause "coartem-medication" NonAdministrationLackOfStock ]
+                    |> expectSendToHC True DiagnosisMalariaUncomplicated
+        , test "Zinc known allergy, under gastrointestinal infection: sent" <|
+            \_ ->
+                Ok otherNextStepsSaved
+                    |> saveUnder DiagnosisGastrointestinalInfectionUncomplicated
+                        [ Given "ors-medication", NotGivenBecause "zinc-medication" NonAdministrationKnownAllergy ]
+                    |> expectSendToHC True DiagnosisGastrointestinalInfectionUncomplicated
+        ]
+
+
+{-| At a first visit a corrected measurement can change the diagnosis after
+Medication Distribution was saved. Each medicine question belongs to certain
+diagnoses:
+
+  - Simple Cold and Cough: lemon juice or honey (a "No" asks for no reason).
+  - Uncomplicated Pneumonia, and Covid-19 with pneumonia: Amoxicillin.
+  - Uncomplicated Malaria: Coartem.
+  - Uncomplicated Gastrointestinal Infection: ORS and Zinc.
+
+The tests save through the form itself, over a child of two unless they say
+otherwise, and then look at the visit under the diagnosis of interest.
+
+-}
+medicationAfterDiagnosisChangeTest : Test
+medicationAfterDiagnosisChangeTest =
+    let
+        visit =
+            Ok otherNextStepsSaved
+
+        amoxicillin =
+            "amoxicillin-medication"
+
+        coartem =
+            "coartem-medication"
+
+        lemonJuice =
+            "lemon-juice-or-honey-medication"
+
+        ors =
+            "ors-medication"
+
+        zinc =
+            "zinc-medication"
+
+        cold =
+            DiagnosisSimpleColdAndCough
+
+        covidPneumonia =
+            DiagnosisPneuminialCovid19
+
+        gastro =
+            DiagnosisGastrointestinalInfectionUncomplicated
+
+        malaria =
+            DiagnosisMalariaUncomplicated
+
+        pneumonia =
+            DiagnosisRespiratoryInfectionUncomplicated
+
+        coldSaved =
+            visit |> saveUnder cold [ Given lemonJuice ]
+
+        pneumoniaRefused =
+            visit |> saveUnder pneumonia [ NotGivenBecause amoxicillin NonAdministrationPatientDeclined ]
+
+        -- Every change between diagnoses treated with different medicines: name, records
+        -- saved under the earlier diagnosis, the later diagnosis, number of its questions.
+        changes =
+            [ ( "cold (Yes) to pneumonia", coldSaved, ( pneumonia, 1 ) )
+            , ( "cold (No) to pneumonia", visit |> saveUnder cold [ NotGiven lemonJuice ], ( pneumonia, 1 ) )
+            , ( "cold to malaria", coldSaved, ( malaria, 1 ) )
+            , ( "cold to gastrointestinal infection", coldSaved, ( gastro, 2 ) )
+            , ( "cold to Covid-19 with pneumonia", coldSaved, ( covidPneumonia, 1 ) )
+            , ( "pneumonia (Yes) to cold", visit |> saveUnder pneumonia [ Given amoxicillin ], ( cold, 1 ) )
+            , ( "pneumonia (No, with a reason) to cold", pneumoniaRefused, ( cold, 1 ) )
+            , ( "pneumonia (Yes) to malaria", visit |> saveUnder pneumonia [ Given amoxicillin ], ( malaria, 1 ) )
+            , ( "pneumonia (No, with a reason) to malaria", pneumoniaRefused, ( malaria, 1 ) )
+            , ( "malaria (Yes) to pneumonia", visit |> saveUnder malaria [ Given coartem ], ( pneumonia, 1 ) )
+            , ( "malaria (No, with a reason) to gastrointestinal infection"
+              , visit |> saveUnder malaria [ NotGivenBecause coartem NonAdministrationKnownAllergy ]
+              , ( gastro, 2 )
+              )
+            , ( "malaria (Yes) to cold", visit |> saveUnder malaria [ Given coartem ], ( cold, 1 ) )
+            , ( "gastrointestinal infection to malaria", visit |> saveUnder gastro [ Given ors, Given zinc ], ( malaria, 1 ) )
+            , ( "gastrointestinal infection to cold", visit |> saveUnder gastro [ Given ors, Given zinc ], ( cold, 1 ) )
+            ]
+
+        -- Records that are complete for a diagnosis: name, records, diagnosis, answers shown.
+        answered =
+            [ ( "lemon juice or honey, Yes", coldSaved, ( cold, [ Just True ] ) )
+            , ( "Amoxicillin, Yes", visit |> saveUnder pneumonia [ Given amoxicillin ], ( pneumonia, [ Just True ] ) )
+            , ( "Coartem, Yes", visit |> saveUnder malaria [ Given coartem ], ( malaria, [ Just True ] ) )
+            , ( "ORS and Zinc, Yes", visit |> saveUnder gastro [ Given ors, Given zinc ], ( gastro, [ Just True, Just True ] ) )
+            , ( "Amoxicillin, No with a reason", pneumoniaRefused, ( pneumonia, [ Just False, Just True ] ) )
+            , ( "Coartem, No with a reason"
+              , visit |> saveUnder malaria [ NotGivenBecause coartem NonAdministrationOther ]
+              , ( malaria, [ Just False, Just True ] )
+              )
+            , ( "ORS, Yes and Zinc, No with a reason"
+              , visit |> saveUnder gastro [ Given ors, NotGivenBecause zinc NonAdministrationPatientUnableToAfford ]
+              , ( gastro, [ Just True, Just False, Just True ] )
+              )
+            , ( "ORS and Zinc, No with a reason each"
+              , visit
+                    |> saveUnder gastro
+                        [ NotGivenBecause ors NonAdministrationLackOfStock
+                        , NotGivenBecause zinc NonAdministrationKnownAllergy
+                        ]
+              , ( gastro, [ Just False, Just True, Just False, Just True ] )
+              )
+            ]
+
+        lemonJuiceRefused =
+            visit |> saveUnder cold [ NotGiven lemonJuice ]
+    in
+    describe "Medication Distribution at a first visit, after the diagnosis changed"
+        [ describe "When the diagnosis changes to one treated with another medicine, Medication Distribution is not completed until the questions about that medicine are answered and saved" <|
+            List.map
+                (\( name, records, ( diagnosis, _ ) ) ->
+                    test (name ++ ": not completed") <|
+                        \_ -> records |> expectCompleted False diagnosis
+                )
+                changes
+                ++ [ test "nothing saved at all: not completed" <|
+                        \_ -> visit |> expectCompleted False pneumonia
+                   , test "cold to pneumonia, Amoxicillin then saved as Yes: completed" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder pneumonia [ Given amoxicillin ]
+                                |> expectCompleted True pneumonia
+                   , test "cold to pneumonia, Amoxicillin then saved as No with a reason: completed" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder pneumonia [ NotGivenBecause amoxicillin NonAdministrationLackOfStock ]
+                                |> expectCompleted True pneumonia
+                   , test "pneumonia to cold, lemon juice or honey then saved as No: completed" <|
+                        \_ ->
+                            pneumoniaRefused
+                                |> saveUnder cold [ NotGiven lemonJuice ]
+                                |> expectCompleted True cold
+                   , test "cold to pneumonia, No saved with no reason: not completed" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder pneumonia [ NotGiven amoxicillin ]
+                                |> expectCompleted False pneumonia
+                   , test "cold to gastrointestinal infection, only ORS answered: not completed" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder gastro [ Given ors ]
+                                |> expectCompleted False gastro
+                   , test "cold to gastrointestinal infection, ORS and Zinc answered: completed" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder gastro [ Given ors, NotGivenBecause zinc NonAdministrationKnownAllergy ]
+                                |> expectCompleted True gastro
+                   , test "cold to pneumonia, saved, to gastrointestinal infection: the third diagnosis is asked about too" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder pneumonia [ Given amoxicillin ]
+                                |> expectCompleted False gastro
+                   , test "pneumonia to Covid-19 with pneumonia, the same medicine: stays completed" <|
+                        \_ -> pneumoniaRefused |> expectCompleted True covidPneumonia
+                   , test "Covid-19 with pneumonia to pneumonia, the same medicine: stays completed" <|
+                        \_ ->
+                            visit
+                                |> saveUnder covidPneumonia [ Given amoxicillin ]
+                                |> expectCompleted True pneumonia
+                   , test "changed to a diagnosis with no medicine: Medication Distribution does not hold the visit" <|
+                        \_ -> coldSaved |> expectCompleted True DiagnosisFeverOfUnknownOrigin
+                   , test "a patient with no birth date, for whom the form has no question: completed once saved" <|
+                        \_ ->
+                            visit
+                                |> saveUnderFor { testPerson | birthDate = Nothing } covidPneumonia []
+                                |> expectCompletedFor { testPerson | birthDate = Nothing } True covidPneumonia
+                   , test "a follow-up visit that finds malaria: not completed until Coartem is saved" <|
+                        \_ ->
+                            [ Ok positiveFollowUp
+                            , Ok positiveFollowUp |> saveUnderFor testPerson malaria [ Given coartem ]
+                            , Ok positiveFollowUp |> saveUnderFor testPerson malaria [ NotGivenBecause coartem NonAdministrationLackOfStock ]
+                            ]
+                                |> List.map (Result.map (coldFollowUp testPerson >> Maybe.map medicationTaskCompleted))
+                                |> Expect.equal [ Ok (Just False), Ok (Just True), Ok (Just True) ]
+                   , test "an adult, malaria to Covid-19 with pneumonia: not completed" <|
+                        \_ ->
+                            visit
+                                |> saveUnderFor testPerson malaria [ Given coartem ]
+                                |> expectCompletedFor testPerson False covidPneumonia
+                   ]
+        , describe "The question about the new medicine opens with no answer selected" <|
+            List.map
+                (\( name, records, ( diagnosis, questions ) ) ->
+                    test name <|
+                        \_ -> records |> expectAnswers (List.repeat questions Nothing) diagnosis
+                )
+                changes
+                ++ [ test "the page still holds the answers typed under the earlier diagnosis" <|
+                        \_ ->
+                            giveAnswer childOfTwo cold otherNextStepsSaved (Given lemonJuice) emptyModel
+                                |> Result.andThen
+                                    (\model ->
+                                        saveMedication otherNextStepsSaved model
+                                            |> Result.map
+                                                (\measurements ->
+                                                    medicationForm childOfTwo pneumonia measurements model
+                                                        |> Tuple.second
+                                                )
+                                    )
+                                |> Expect.equal (Ok [ Nothing ])
+                   , test "the form's task count shows the question as not answered" <|
+                        \_ ->
+                            coldSaved
+                                |> Result.map
+                                    (\measurements ->
+                                        nextStepsTasksCompletedFromTotal currentDate
+                                            True
+                                            childOfTwo
+                                            (Just pneumonia)
+                                            measurements
+                                            emptyModel.nextStepsData
+                                            NextStepsMedicationDistribution
+                                    )
+                                |> Expect.equal (Ok ( 0, 1 ))
+                   ]
+        , describe "The visit cannot be ended while that task is open" <|
+            List.map
+                (\( name, records, ( diagnosis, _ ) ) ->
+                    test name <|
+                        \_ -> records |> expectVisitCanBeEnded False diagnosis
+                )
+                changes
+                ++ [ test "cold to pneumonia, Amoxicillin then answered and saved: the visit can be ended" <|
+                        \_ ->
+                            coldSaved
+                                |> saveUnder pneumonia [ Given amoxicillin ]
+                                |> expectVisitCanBeEnded True pneumonia
+                   , test "the respiratory rate of a coughing child is corrected from 25 to 60: the visit cannot be ended until Amoxicillin is answered" <|
+                        \_ ->
+                            let
+                                withRespiratoryRate rate measurements =
+                                    { measurements
+                                        | muac = wrapMeasurement (MuacInCm 14)
+                                        , nutrition = wrapMeasurement (EverySet.singleton NormalChildNutrition)
+                                    }
+                                        |> withSymptomsGeneral NoSymptomsGeneral
+                                        |> withSymptomsRespiratory Cough
+                                        |> withSymptomsGI NoSymptomsGI EverySet.empty
+                                        |> withAcuteFindings EverySet.empty EverySet.empty
+                                        |> withVitals Nothing (Just rate) Nothing Nothing
+
+                                -- The diagnosis the visit has, and whether Next Steps are completed.
+                                look =
+                                    Result.map
+                                        (firstVisitOnly childOfTwo
+                                            >> Maybe.map
+                                                (\assembled ->
+                                                    ( Maybe.map Tuple.second assembled.diagnosis
+                                                    , activityCompleted currentDate True assembled AcuteIllnessNextSteps
+                                                    )
+                                                )
+                                        )
+
+                                before =
+                                    Result.map (withRespiratoryRate 25) coldSaved
+
+                                corrected =
+                                    Result.map (withRespiratoryRate 60) before
+                            in
+                            [ look before
+                            , look corrected
+                            , look (saveUnder pneumonia [ Given amoxicillin ] corrected)
+                            ]
+                                |> Expect.equal
+                                    [ Ok (Just ( Just cold, True ))
+                                    , Ok (Just ( Just pneumonia, False ))
+                                    , Ok (Just ( Just pneumonia, True ))
+                                    ]
+                   ]
+        , describe "A saved Yes, and a saved No with its reason, are shown again as saved when the task is reopened with the same diagnosis, and the task stays completed" <|
+            List.concatMap
+                (\( name, records, ( diagnosis, answers ) ) ->
+                    [ test (name ++ ": shown as saved") <|
+                        \_ -> records |> expectAnswers answers diagnosis
+                    , test (name ++ ": completed, also after it is saved again unchanged") <|
+                        \_ ->
+                            [ records, records |> saveUnder diagnosis [] ]
+                                |> List.map (Result.map (withDiagnosis childOfTwo diagnosis >> medicationTaskCompleted))
+                                |> Expect.equal [ Ok True, Ok True ]
+                    ]
+                )
+                answered
+                ++ [ test "the reason for not giving Amoxicillin is shown" <|
+                        \_ -> pneumoniaRefused |> expectReason amoxicillin NonAdministrationPatientDeclined pneumonia
+                   , test "a reason for ORS and another one for Zinc are each shown" <|
+                        \_ ->
+                            visit
+                                |> saveUnder gastro
+                                    [ NotGivenBecause ors NonAdministrationLackOfStock
+                                    , NotGivenBecause zinc NonAdministrationKnownAllergy
+                                    ]
+                                |> Expect.all
+                                    [ expectReason ors NonAdministrationLackOfStock gastro
+                                    , expectReason zinc NonAdministrationKnownAllergy gastro
+                                    ]
+                   , test "a reason changed and saved again: the new reason is shown" <|
+                        \_ ->
+                            pneumoniaRefused
+                                |> saveUnder pneumonia [ NotGivenBecause amoxicillin NonAdministrationKnownAllergy ]
+                                |> Expect.all
+                                    [ expectReason amoxicillin NonAdministrationKnownAllergy pneumonia
+                                    , expectCompleted True pneumonia
+                                    ]
+                   , test "No with a reason changed to Yes and saved: Yes is shown" <|
+                        \_ ->
+                            pneumoniaRefused
+                                |> saveUnder pneumonia [ Given amoxicillin ]
+                                |> Expect.all
+                                    [ expectAnswers [ Just True ] pneumonia
+                                    , expectCompleted True pneumonia
+                                    ]
+                   , test "Yes changed to No with a reason and saved: No is shown" <|
+                        \_ ->
+                            visit
+                                |> saveUnder pneumonia [ Given amoxicillin ]
+                                |> saveUnder pneumonia [ NotGivenBecause amoxicillin NonAdministrationOther ]
+                                |> Expect.all
+                                    [ expectAnswers [ Just False, Just True ] pneumonia
+                                    , expectCompleted True pneumonia
+                                    ]
+                   , test "saved Yes, another medicine answered under another diagnosis, and back: Yes is shown" <|
+                        \_ ->
+                            visit
+                                |> saveUnder pneumonia [ Given amoxicillin ]
+                                |> saveUnder malaria [ NotGivenBecause coartem NonAdministrationKnownAllergy ]
+                                |> Expect.all
+                                    [ expectAnswers [ Just True ] pneumonia
+                                    , expectCompleted True pneumonia
+                                    ]
+                   , test "saved No with a reason, Yes to another medicine under another diagnosis, and back: No and its reason are shown" <|
+                        \_ ->
+                            pneumoniaRefused
+                                |> saveUnder malaria [ Given coartem ]
+                                |> Expect.all
+                                    [ expectAnswers [ Just False, Just True ] pneumonia
+                                    , expectReason amoxicillin NonAdministrationPatientDeclined pneumonia
+                                    , expectCompleted True pneumonia
+                                    ]
+                   , test "saved No with a reason, No with another reason under another diagnosis, and back: No and its own reason are shown" <|
+                        \_ ->
+                            pneumoniaRefused
+                                |> saveUnder malaria [ NotGivenBecause coartem NonAdministrationKnownAllergy ]
+                                |> Expect.all
+                                    [ expectAnswers [ Just False, Just True ] pneumonia
+                                    , expectReason amoxicillin NonAdministrationPatientDeclined pneumonia
+                                    , expectCompleted True pneumonia
+                                    ]
+                   ]
+        , describe "A saved No for lemon juice or honey, which has no reason, is also shown again as No, and the task stays completed"
+            [ test "shown as No" <|
+                \_ -> lemonJuiceRefused |> expectAnswers [ Just False ] cold
+            , test "completed, and the visit can be ended" <|
+                \_ ->
+                    lemonJuiceRefused
+                        |> Expect.all [ expectCompleted True cold, expectVisitCanBeEnded True cold ]
+            , test "saved again unchanged: still No and completed" <|
+                \_ ->
+                    lemonJuiceRefused
+                        |> saveUnder cold []
+                        |> Expect.all [ expectAnswers [ Just False ] cold, expectCompleted True cold ]
+            , test "Yes changed to No and saved: No and completed" <|
+                \_ ->
+                    coldSaved
+                        |> saveUnder cold [ NotGiven lemonJuice ]
+                        |> Expect.all [ expectAnswers [ Just False ] cold, expectCompleted True cold ]
+            , test "No changed to Yes and saved: Yes and completed" <|
+                \_ ->
+                    lemonJuiceRefused
+                        |> saveUnder cold [ Given lemonJuice ]
+                        |> Expect.all [ expectAnswers [ Just True ] cold, expectCompleted True cold ]
+            , test "answered after Amoxicillin was given for pneumonia: No and completed" <|
+                \_ ->
+                    visit
+                        |> saveUnder pneumonia [ Given amoxicillin ]
+                        |> saveUnder cold [ NotGiven lemonJuice ]
+                        |> Expect.all [ expectAnswers [ Just False ] cold, expectCompleted True cold ]
+            , test "Amoxicillin given for pneumonia in between, and back to cold: No and completed" <|
+                \_ ->
+                    lemonJuiceRefused
+                        |> saveUnder pneumonia [ Given amoxicillin ]
+                        |> Expect.all [ expectAnswers [ Just False ] cold, expectCompleted True cold ]
+            , test "Amoxicillin refused in between, and back to cold: No and completed" <|
+                \_ ->
+                    lemonJuiceRefused
+                        |> saveUnder pneumonia [ NotGivenBecause amoxicillin NonAdministrationPatientDeclined ]
+                        |> Expect.all [ expectAnswers [ Just False ] cold, expectCompleted True cold ]
+            , test "it is not a medicine given: the next visit has no Ongoing Treatment to review" <|
+                \_ ->
+                    lemonJuiceRefused
+                        |> Result.toMaybe
+                        |> Maybe.andThen
+                            (\measurements ->
+                                assembleVisit True
+                                    EverySet.empty
+                                    childOfTwo
+                                    "followUp"
+                                    [ ( "first", illnessEncounter AcuteIllnessEncounterCHW dayBefore cold, measurements )
+                                    , followUpVisit NoAcuteIllnessDiagnosis emptyAcuteIllnessMeasurements
+                                    ]
+                            )
+                        |> Maybe.map (\assembled -> expectActivity currentDate True assembled AcuteIllnessOngoingTreatment)
+                        |> Expect.equal (Just False)
+            ]
+        , describe "A medicine already recorded as given under the earlier diagnosis stays recorded"
+            [ test "lemon juice or honey, after Amoxicillin is given" <|
+                \_ ->
+                    coldSaved
+                        |> saveUnder pneumonia [ Given amoxicillin ]
+                        |> expectGiven [ LemonJuiceOrHoney, Amoxicillin ]
+            , test "lemon juice or honey, after Amoxicillin is not given" <|
+                \_ ->
+                    coldSaved
+                        |> saveUnder pneumonia [ NotGivenBecause amoxicillin NonAdministrationLackOfStock ]
+                        |> expectGiven [ LemonJuiceOrHoney ]
+            , test "Amoxicillin, after lemon juice or honey is not given" <|
+                \_ ->
+                    visit
+                        |> saveUnder pneumonia [ Given amoxicillin ]
+                        |> saveUnder cold [ NotGiven lemonJuice ]
+                        |> expectGiven [ Amoxicillin ]
+            , test "ORS and Zinc, after Coartem is given" <|
+                \_ ->
+                    visit
+                        |> saveUnder gastro [ Given ors, Given zinc ]
+                        |> saveUnder malaria [ Given coartem ]
+                        |> expectGiven [ ORS, Zinc, Coartem ]
+            , test "Coartem, after ORS and Zinc are not given" <|
+                \_ ->
+                    visit
+                        |> saveUnder malaria [ Given coartem ]
+                        |> saveUnder gastro
+                            [ NotGivenBecause ors NonAdministrationLackOfStock
+                            , NotGivenBecause zinc NonAdministrationLackOfStock
+                            ]
+                        |> expectGiven [ Coartem ]
+            , test "all of them, after three changes of the diagnosis" <|
+                \_ ->
+                    coldSaved
+                        |> saveUnder pneumonia [ Given amoxicillin ]
+                        |> saveUnder malaria [ Given coartem ]
+                        |> saveUnder gastro [ Given ors, Given zinc ]
+                        |> expectGiven [ LemonJuiceOrHoney, Amoxicillin, Coartem, ORS, Zinc ]
             ]
         ]

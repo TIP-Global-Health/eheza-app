@@ -513,22 +513,16 @@ countChildrenUnder2 currentDate monthsGap =
         0
 
 
-{-| Whether a pregnancy with this EDD is counted at the month column of the
-target date.
+{-| Whether the target date falls in the nine months before the EDD month.
+For an EDD of 15 May 2024, these are August 2023 to April 2024.
 -}
 isPregnancyMonth : NominalDate -> NominalDate -> Bool
 isPregnancyMonth eddDate targetDateForMonth =
     let
-        ageInMonths =
+        monthsBeforeDelivery =
             -- Using EDD date to properly resolve the month of
             -- pregnancy (as child may have been born premature).
-            monthsSinceMonthOf eddDate targetDateForMonth
-
-        monthsBeforeDelivery =
-            -- Age is negative for months that precede the
-            -- expected delivery date, which are the ones
-            -- pregnancy is examined at.
-            negate ageInMonths
+            monthsSinceMonthOf targetDateForMonth eddDate
     in
     (monthsBeforeDelivery > 0) && (monthsBeforeDelivery < 10)
 

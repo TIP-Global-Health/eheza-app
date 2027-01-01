@@ -4,6 +4,7 @@ import AssocList as Dict
 import Backend.Entities exposing (..)
 import Backend.Model exposing (ModelIndexedDb)
 import Backend.NutritionEncounter.Utils exposing (getHIVEncountersForParticipant)
+import Maybe.Extra exposing (isJust)
 import Pages.HIV.Encounter.Model exposing (AssembledData, EncounterData)
 import RemoteData exposing (RemoteData(..), WebData)
 import Utils.NominalDate exposing (sortByStartDateDesc)
@@ -41,8 +42,9 @@ generateAssembledData id db =
                 |> Maybe.map (\encounter_ -> generatePreviousEncountersData (Just id) encounter_.participant db)
                 |> Maybe.withDefault []
 
+        -- A visit left without Diagnostics does not make the next one a follow-up.
         initialEncounter =
-            List.isEmpty previousEncountersData
+            not <| List.any (.measurements >> .diagnostics >> isJust) previousEncountersData
     in
     RemoteData.map AssembledData (Success id)
         |> RemoteData.andMap encounter

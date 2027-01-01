@@ -189,7 +189,11 @@ warningPopup language navigateToPregnancyOutcomeAction =
                         ]
                         [ text <| translate language Translate.Yes ]
                     , button
-                        (class "ui primary fluid button" :: navigateToPregnancyOutcomeAction)
+                        ([ class "ui primary fluid button"
+                         , classList [ ( "disabled", List.isEmpty navigateToPregnancyOutcomeAction ) ]
+                         ]
+                            ++ navigateToPregnancyOutcomeAction
+                        )
                         [ text <| translate language Translate.LabelDocumentPregnancyOutcome ]
                     ]
                 ]

@@ -1,36 +1,11 @@
 module Backend.Nurse.Test exposing (all)
 
-import AssocList as Dict
-import Backend.Nurse.Model exposing (Nurse, Role(..))
+import Backend.Nurse.Model exposing (Role(..))
 import Backend.Nurse.Utils exposing (nurseAuthorizedForLocation)
-import EverySet
 import Expect
 import Restful.Endpoint exposing (toEntityUuid)
 import Test exposing (Test, describe, test)
-
-
-{-| A minimal nurse carrying the given health-center and village assignments and
-roles; the resilience fields are irrelevant to authorization.
--}
-nurseWith : List String -> List String -> List Role -> Nurse
-nurseWith healthCenterIds villageIds roles =
-    { name = "Test Nurse"
-    , healthCenters = EverySet.fromList (List.map toEntityUuid healthCenterIds)
-    , villages = EverySet.fromList (List.map toEntityUuid villageIds)
-    , roles = EverySet.fromList roles
-    , email = Nothing
-    , pinCode = "1234"
-    , resilienceProgramEnabled = False
-    , resilienceProgramStartDate = Nothing
-    , resilienceRole = Nothing
-    , resilienceBirthDate = Nothing
-    , resilienceGender = Nothing
-    , resilienceEducationLevel = Nothing
-    , resilienceUbudehe = Nothing
-    , resilienceMaritalStatus = Nothing
-    , resilienceNextReminder = Nothing
-    , resilienceMessages = Dict.empty
-    }
+import TestFixtures exposing (nurseWith)
 
 
 nurseAuthorizedForLocationTest : Test

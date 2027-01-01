@@ -161,7 +161,7 @@ update id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .medications
-                        (\medications -> { medicationForm | medications = medications })
+                        (\medications -> { medicationForm | medicationsNotChanged = Just False, medications = medications })
                         NoTuberculosisPrescribedMedications
                         medication
                         medicationForm

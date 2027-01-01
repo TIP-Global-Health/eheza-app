@@ -129,10 +129,17 @@ function hedley_stats_trigger_stats_recalculation($node) {
       // Statistics leave out people marked as deleted. Patients details only
       // gain entries, so they are rebuilt along with every list adding to them.
       $caches = [
+        HEDLEY_STATS_SYNC_ACUTE_ILLNESS_DATA,
+        HEDLEY_STATS_SYNC_CHILD_SCOREBOARD_DATA,
+        HEDLEY_STATS_SYNC_NCD_DATA,
         HEDLEY_STATS_SYNC_NUTRITION_INDIVIDUAL_DATA,
         HEDLEY_STATS_SYNC_NUTRITION_GROUP_DATA,
         HEDLEY_STATS_SYNC_GROUP_EDUCATION_DATA,
         HEDLEY_STATS_SYNC_PATIENTS_DETAILS,
+        HEDLEY_STATS_SYNC_PMTCT_DATA,
+        HEDLEY_STATS_SYNC_PRENATAL_DATA,
+        HEDLEY_STATS_SYNC_SPV_DATA,
+        HEDLEY_STATS_SYNC_TOTAL_ENCOUNTERS,
       ];
       foreach ($caches as $cache) {
         hedley_stats_handle_cache(HEDLEY_STATS_CACHE_CLEAR, $cache, $health_center_id);
@@ -959,9 +966,7 @@ function hedley_stats_get_acute_illness_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -1141,6 +1146,8 @@ function hedley_stats_get_prenatal_data($health_center_id) {
 
   // Get only participants of Antenatal type.
   $query->condition('field_encounter_type.field_encounter_type_value', HEDLEY_STATS_PRENATAL_ENCOUNTER_TYPE);
+  // People marked as deleted are left out.
+  $query->where(hedley_stats_not_deleted_condition('field_person.field_person_target_id'));
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -1315,9 +1322,7 @@ function hedley_stats_get_ncd_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -1521,6 +1526,8 @@ function hedley_stats_get_pmtct_data($health_center_id, array $pmtct_clinics) {
   $ending_after = strtotime("first day of -5 months") - $one_day;
   $ending_after_date = date('Y-m-d 00:00:00', $ending_after);
   $query->condition('field_expected.field_expected_value2', $ending_after_date, '>');
+  // People marked as deleted are left out.
+  $query->where(hedley_stats_not_deleted_condition('field_adult.field_adult_target_id'));
 
   $result = hedley_stats_run_node_query_in_batches($query);
   $items = [];
@@ -1598,9 +1605,7 @@ function hedley_stats_get_spv_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   // Add patient gender, so we know if HPV vaccination is required.
   $query->leftJoin('field_data_field_gender', 'gender', 'gender.entity_id = field_person.field_person_target_id');
@@ -1802,9 +1807,7 @@ function hedley_stats_get_child_scorecard_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', 'birth_date.entity_id = field_person.field_person_target_id');
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   // Add patient gender, so we know if HPV vaccination is required.
   $query->leftJoin('field_data_field_gender', 'gender', 'gender.entity_id = field_person.field_person_target_id');
@@ -2048,13 +2051,7 @@ function hedley_stats_get_nutrition_individual_data($health_center_id) {
     hedley_general_join_field_to_query($query, 'node', $field, FALSE);
   }
 
-  // Add patient birthdate, so we can calculate the age. A person marked as
-  // deleted gets none, so their participant is skipped below.
-  $query->leftJoin('field_data_field_birth_date', 'birth_date', hedley_stats_exclude_deleted_from_join(
-    'birth_date.entity_id = field_person.field_person_target_id',
-    'field_person.field_person_target_id'
-  ));
-  $query->addField('birth_date', 'field_birth_date_value');
+  hedley_stats_add_live_person_birth_date($query);
 
   $result = hedley_stats_run_node_query_in_batches($query);
 
@@ -2266,7 +2263,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
     $data[$row->clinic_type][$row->person_id][$row->session_id] = [
-      'start_date' => date_format(date_create($row->field_date_measured), 'Y-m-d'),
+      'start_date' => hedley_stats_convert_date_to_nominal($row->field_date_measured),
       'zscore_wasting' => hedley_stats_extract_first_value($row->wasting),
       'zscore_underweight' => hedley_stats_extract_first_value($row->underweight),
     ];
@@ -2281,7 +2278,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
 
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
-    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $data[$row->clinic_type][$row->person_id][$row->session_id]['zscore_stunting'] = hedley_stats_extract_first_value($row->stunting);
   }
 
@@ -2294,7 +2291,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
 
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
-    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $data[$row->clinic_type][$row->person_id][$row->session_id]['muac'] = hedley_stats_extract_first_value($row->muac);
   }
 
@@ -2307,7 +2304,7 @@ function hedley_stats_get_nutrition_group_data($health_center_id) {
 
   $rows = hedley_stats_run_node_query_in_batches($query);
   foreach ($rows as $row) {
-    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = date_format(date_create($row->field_date_measured), 'Y-m-d');
+    $data[$row->clinic_type][$row->person_id][$row->session_id]['start_date'] = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $data[$row->clinic_type][$row->person_id][$row->session_id]['nutrition_signs'] = explode(',', $row->nutrition_signs);
   }
 
@@ -2714,7 +2711,9 @@ function hedley_stats_get_family_planning_stats_by_period($health_center_id, $pe
 
   // Prepare data to be consumed by client side.
   foreach ($result as &$row) {
-    $row->created = hedley_stats_convert_timestamp_to_nominal($row->created);
+    // Devices file each record under the month of `created`, so it carries
+    // the date measured, not the date the upload reached the server.
+    $row->created = hedley_stats_convert_date_to_nominal($row->field_date_measured);
     $row->signs = explode(',', $row->signs);
 
     // Remove unused data, to save bandwidth.
@@ -2725,6 +2724,7 @@ function hedley_stats_get_family_planning_stats_by_period($health_center_id, $pe
     unset($row->field_group_type);
     unset($row->field_shards);
     unset($row->field_family_planning_signs);
+    unset($row->field_date_measured);
   }
 
   // Free up memory.
@@ -2884,8 +2884,9 @@ function hedley_stats_get_session_attendance_stats_by_health_center($health_cent
 
       foreach ($periods as $period) {
         $start_timestamp = strtotime($periods_ranges[$period]['start']);
-        // Participant has graduated before period has started.
-        if ($participant_graduate_date < $start_timestamp) {
+        // Participant has graduated by the day the period starts. A graduation
+        // on that day belongs to the previous month.
+        if ($participant_graduate_date <= $start_timestamp) {
           continue;
         }
 
@@ -3073,6 +3074,8 @@ function hedley_stats_get_total_encounters_by_patients_at_clinic($health_center_
   hedley_general_join_field_to_query($query, 'node', 'field_clinic', TRUE, 'field_session.field_session_target_id');
   hedley_general_join_field_to_query($query, 'node', 'field_group_type', TRUE, 'field_clinic.field_clinic_target_id');
   hedley_general_join_field_to_query($query, 'node', 'field_person');
+  // People marked as deleted are left out.
+  $query->where(hedley_stats_not_deleted_condition('field_person.field_person_target_id'));
   // Only participants who actually attended the sessions.
   $query->condition('field_attended.field_attended_value', TRUE);
   $result = hedley_stats_run_node_query_in_batches($query);
@@ -3169,6 +3172,8 @@ function hedley_stats_get_total_nutrition_encounters_by_patient($health_center_i
   $query = hedley_stats_get_base_query($health_center_id, 'nutrition_encounter', $period);
   hedley_general_join_field_to_query($query, 'node', 'field_individual_participant');
   hedley_general_join_field_to_query($query, 'node', 'field_person', TRUE, 'field_individual_participant.field_individual_participant_target_id');
+  // People marked as deleted are left out.
+  $query->where(hedley_stats_not_deleted_condition('field_person.field_person_target_id'));
   $result = $query->execute()->fetchAll();
 
   $total_by_patient = [];
@@ -3227,6 +3232,7 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
     return $cache_data;
   }
 
+  $now = time();
   $extend = ($period == HEDLEY_STATS_PERIOD_ONE_YEAR);
   $total_month = $extend ? 13 : 12;
 
@@ -3287,21 +3293,8 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
 
       $item['nutrition'] = $nutrition_per_person;
       foreach ($person as $type => $measurement) {
-        $one_day = 24 * 60 * 60;
         foreach ($measurement as $date => $values) {
-          // Get the date of the measurement in order to distribute them by
-          // months.
-          $date_as_timestamp = strtotime($date);
-          $month = date('n', $date_as_timestamp);
-
-          // When extend data flag is raised, meaning that we want
-          // to add one more month for current year, and if
-          // measurement was taken over a year ago,
-          // we set it at month 13. It's used to calculate the changes
-          // that took place at first month of current year period.
-          if ($extend && $date_as_timestamp < strtotime("last day of -1 year") + $one_day) {
-            $month = '13';
-          };
+          $month = hedley_stats_resolve_case_management_month($date, $extend, $now);
 
           foreach ($values as $field_name => $value) {
             // Some z-scores will not be present, when not all measurements
@@ -3368,6 +3361,33 @@ function hedley_stats_get_case_management_for_period($health_center_id, array &$
   hedley_stats_handle_cache(HEDLEY_STATS_CACHE_SET, HEDLEY_STATS_SYNC_CASE_MANAGEMENT, $health_center_id, $period, $result);
 
   return $result;
+}
+
+/**
+ * Resolves the month a nutrition measurement is placed at.
+ *
+ * @param string $date
+ *   The date of the measurement.
+ * @param bool $extend
+ *   If TRUE, the data holds one more month before the 12 months of the year.
+ *   Its measurements are placed at month 13, and only used to tell which cases
+ *   are new at the first month.
+ * @param int $now
+ *   The time at which the statistics are calculated, as timestamp.
+ *
+ * @return int
+ *   The number of the calendar month (1 - 12), or 13 for the month before them.
+ */
+function hedley_stats_resolve_case_management_month($date, $extend, $now) {
+  $date_as_timestamp = strtotime($date);
+
+  // The 12 months start at midnight of their first day. On any day of December
+  // 2026, that is 1 January 2026, 00:00.
+  if ($extend && $date_as_timestamp < strtotime('midnight first day of -11 months', $now)) {
+    return 13;
+  }
+
+  return (int) date('n', $date_as_timestamp);
 }
 
 /**
@@ -3601,7 +3621,36 @@ function hedley_stats_run_node_query_in_batches(SelectQuery $query, $batch = 100
  *   The ON condition extended with the soft-delete exclusion.
  */
 function hedley_stats_exclude_deleted_from_join($on_condition, $entity_id) {
-  return "($on_condition) AND NOT EXISTS (SELECT 1 FROM {field_data_field_deleted} hsd WHERE hsd.entity_id = $entity_id AND hsd.field_deleted_value = 1)";
+  return "($on_condition) AND " . hedley_stats_not_deleted_condition($entity_id);
+}
+
+/**
+ * SQL condition that holds when a node is not marked as deleted.
+ *
+ * @param string $entity_id
+ *   SQL reference to the node ID, e.g. "field_person.field_person_target_id".
+ *
+ * @return string
+ *   The condition.
+ */
+function hedley_stats_not_deleted_condition($entity_id) {
+  return "NOT EXISTS (SELECT 1 FROM {field_data_field_deleted} hsd WHERE hsd.entity_id = $entity_id AND hsd.field_deleted_value = 1)";
+}
+
+/**
+ * Adds the person's birth date to a participant query, to calculate the age.
+ *
+ * A person marked as deleted gets none, so the caller skips them.
+ *
+ * @param \SelectQuery $query
+ *   A participant query that already joins field_person.
+ */
+function hedley_stats_add_live_person_birth_date(SelectQuery $query) {
+  $query->leftJoin('field_data_field_birth_date', 'birth_date', hedley_stats_exclude_deleted_from_join(
+    'birth_date.entity_id = field_person.field_person_target_id',
+    'field_person.field_person_target_id'
+  ));
+  $query->addField('birth_date', 'field_birth_date_value');
 }
 
 /**
@@ -3724,13 +3773,13 @@ function hedley_stats_get_range_for_period($period, $extend = FALSE) {
     case HEDLEY_STATS_PERIOD_LAST_MONTH:
       return [
         'start' => strtotime("first day of previous month"),
-        'end' => strtotime("last day of previous month") + $one_day,
+        'end' => strtotime("first day of this month"),
       ];
 
     case HEDLEY_STATS_PERIOD_TWO_MONTHS_AGO:
       return [
         'start' => strtotime("first day of -2 months"),
-        'end' => strtotime("last day of -2 months") + $one_day,
+        'end' => strtotime("first day of previous month"),
       ];
 
     case HEDLEY_STATS_PERIOD_PAST_THREE_MONTHS:
@@ -3783,6 +3832,19 @@ function hedley_stats_get_range_for_period($period, $extend = FALSE) {
  */
 function hedley_stats_convert_timestamp_to_nominal($timestamp) {
   return date('Y-m-d', $timestamp);
+}
+
+/**
+ * Converts a stored date, e.g. "2026-12-10 00:00:00", to Y-m-d format.
+ *
+ * @param string $date
+ *   The date, as stored in a date field.
+ *
+ * @return string
+ *   The date in Y-m-d format.
+ */
+function hedley_stats_convert_date_to_nominal($date) {
+  return date_format(date_create($date), 'Y-m-d');
 }
 
 /**

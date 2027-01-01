@@ -8,7 +8,7 @@ import Error.Utils exposing (noError)
 import Gizra.NominalDate exposing (NominalDate)
 import Pages.Reports.Model exposing (Model, Msg(..), NutritionReportData, ReportType(..))
 import Pages.Reports.Utils exposing (calculateNutritionReportData, isWideScope, reportTypeFromString)
-import Pages.Utils exposing (dateSelectorDefault)
+import Pages.Utils exposing (dateSelectorDefault, limitDateForStartDate)
 import RemoteData exposing (RemoteData(..))
 import Task exposing (Task)
 
@@ -61,8 +61,16 @@ update currentDate modelBackend msg model =
                 []
 
         SetStartDateSelectorState state ->
+            let
+                startDate =
+                    dateSelectorDefault model.startDate state
+            in
             PagesReturn
-                { model | startDateSelectorPopupState = state, startDate = dateSelectorDefault model.startDate state }
+                { model
+                    | startDateSelectorPopupState = state
+                    , startDate = startDate
+                    , limitDate = limitDateForStartDate startDate model.limitDate
+                }
                 Cmd.none
                 noError
                 []

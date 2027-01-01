@@ -90,6 +90,13 @@ prune_scout_branches () {
 
 count_items () { find "$REPO/.claude/backlog/items" -maxdepth 1 -name '*.md' | wc -l; }
 
+# Highest round number in rounds.md. A round that is blocked before it starts
+# records no round, so this number stays the same.
+last_round () {
+  grep -oE '^## Round [0-9]+' "$REPO/.claude/backlog/rounds.md" 2>/dev/null \
+    | grep -oE '[0-9]+' | sort -n | tail -1
+}
+
 # Tonight's ceiling on the weekly figure, by the weekday the run starts on.
 # Saturday shares the climb to 50 with Sunday, so it stops halfway there.
 ceiling_for_tonight () {
@@ -169,6 +176,7 @@ while :; do
   [ "$MODE" = "dry-run" ] && break
 
   items_before=$(count_items)
+  round_before=$(last_round)
   started=$(date '+%F %T'); t0=$(date +%s)
   out="$STATE/rounds/$(date +%F-%H%M).json"
   prompt="Run the run-backlog-discovery skill in night mode: this is an unattended run and nobody will answer a question. Launched by night-discovery.sh at $started with the $SCOPE weekly figure at $weekly% and tonight's ceiling at $ceiling%."
@@ -191,6 +199,13 @@ while :; do
 
   if [ "$code" -ne 0 ]; then
     log "the round failed; no further launch tonight"
+    break
+  fi
+
+  # A blocked round swept nothing, so it is not dry. The next launch would
+  # hit the same block, so none follows tonight.
+  if [ "$(last_round)" = "$round_before" ]; then
+    log "the round recorded no round in rounds.md, so it was blocked; not counted as dry, no further launch tonight"
     break
   fi
 

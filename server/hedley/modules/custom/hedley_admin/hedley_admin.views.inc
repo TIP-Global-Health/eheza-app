@@ -27,5 +27,17 @@ function hedley_admin_views_data() {
     ],
   ];
 
+  // Reads the column itself, so an aggregated date shows even when the row's
+  // first node is not a session.
+  $data['field_data_field_scheduled_date']['scheduled_date_column'] = [
+    'title' => t('Scheduled date (column)'),
+    'help' => t('The scheduled start date, read from its column.'),
+    'real field' => 'field_scheduled_date_value',
+    'field' => [
+      'handler' => 'HedleyAdminScheduledDateColumn',
+      'click sortable' => TRUE,
+    ],
+  ];
+
   return $data;
 }

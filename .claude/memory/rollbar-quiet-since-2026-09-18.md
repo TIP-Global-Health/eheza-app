@@ -8,6 +8,8 @@ metadata:
   modified: 2026-10-15T18:01:48.736Z
 ---
 
+**No longer quiet (checked 2026-12-16):** reports resumed on 2026-10-27, once 1.18.3 devices began reporting dropped saves (B-168, fixed in 1.18.4). Open one project per URL: Rwanda `prj=661430`, Burundi `662688`, Somalia `774370`, UVL `781054`. The text below describes October.
+
 Checked 2026-10-15. Account usage was 1–6 per day in Aug 2026, about 1 every 3 days in Sep (last on Sep 18, item #24 "UUID already used"), and 0 since then. The volume shrank over weeks; it did not stop suddenly.
 
 - Last live deploy was v1.18.2 on 2026-08-25. Occurrences kept arriving until Sep 18, so that build reports, and the `hedley_general_rollbar_token` it reads survived the deploy. PR #2031 deleted only `logs_rollbar_*` vars.

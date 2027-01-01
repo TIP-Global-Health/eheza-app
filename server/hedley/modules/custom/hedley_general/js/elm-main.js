@@ -5536,6 +5536,61 @@ var $author$project$Pages$Reports$Utils$reportTypeFromString = function (reportT
 			return $elm$core$Maybe$Nothing;
 	}
 };
+var $elm$core$Maybe$map = F2(
+	function (f, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return $elm$core$Maybe$Just(
+				f(value));
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$Basics$neq = _Utils_notEqual;
+var $elm_community$maybe_extra$Maybe$Extra$filter = F2(
+	function (f, m) {
+		var _v0 = A2($elm$core$Maybe$map, f, m);
+		if ((_v0.$ === 'Just') && _v0.a) {
+			return m;
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$Basics$compare = _Utils_compare;
+var $justinmimbs$date$Date$compare = F2(
+	function (_v0, _v1) {
+		var a = _v0.a;
+		var b = _v1.a;
+		return A2($elm$core$Basics$compare, a, b);
+	});
+var $elm$core$Maybe$withDefault = F2(
+	function (_default, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return value;
+		} else {
+			return _default;
+		}
+	});
+var $author$project$Pages$Utils$limitDateForStartDate = F2(
+	function (startDate, limitDate) {
+		return A2(
+			$elm_community$maybe_extra$Maybe$Extra$filter,
+			function (limit) {
+				return A2(
+					$elm$core$Maybe$withDefault,
+					true,
+					A2(
+						$elm$core$Maybe$map,
+						function (start) {
+							return !_Utils_eq(
+								A2($justinmimbs$date$Date$compare, start, limit),
+								$elm$core$Basics$GT);
+						},
+						startDate));
+			},
+			limitDate);
+	});
 var $elm$core$Basics$always = F2(
 	function (a, _v0) {
 		return a;
@@ -5670,16 +5725,6 @@ var $pzp1997$assoc_list$AssocList$get = F2(
 			}
 		}
 	});
-var $elm$core$Maybe$map = F2(
-	function (f, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return $elm$core$Maybe$Just(
-				f(value));
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
 var $justinmimbs$date$Date$RD = function (a) {
 	return {$: 'RD', a: a};
 };
@@ -5754,7 +5799,6 @@ var $justinmimbs$date$Date$toOrdinalDate = function (_v0) {
 		ordinalDay: rd - $justinmimbs$date$Date$daysBeforeYear(y)
 	};
 };
-var $elm$core$Basics$neq = _Utils_notEqual;
 var $justinmimbs$date$Date$isLeapYear = function (y) {
 	return ((!A2($elm$core$Basics$modBy, 4, y)) && (!(!A2($elm$core$Basics$modBy, 100, y)))) || (!A2($elm$core$Basics$modBy, 400, y));
 };
@@ -5956,15 +6000,6 @@ var $justinmimbs$date$Date$month = A2(
 		return $.month;
 	});
 var $justinmimbs$date$Date$monthNumber = A2($elm$core$Basics$composeR, $justinmimbs$date$Date$month, $justinmimbs$date$Date$monthToNumber);
-var $elm$core$Maybe$withDefault = F2(
-	function (_default, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return value;
-		} else {
-			return _default;
-		}
-	});
 var $elm$core$Basics$clamp = F3(
 	function (low, high, number) {
 		return (_Utils_cmp(number, low) < 0) ? low : ((_Utils_cmp(number, high) > 0) ? high : number);
@@ -6390,12 +6425,14 @@ var $author$project$Pages$Reports$Update$update = F4(
 					_List_Nil);
 			case 'SetStartDateSelectorState':
 				var state = msg.a;
+				var startDate = A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state);
 				return A4(
 					$author$project$App$Model$PagesReturn,
 					_Utils_update(
 						model,
 						{
-							startDate: A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state),
+							limitDate: A2($author$project$Pages$Utils$limitDateForStartDate, startDate, model.limitDate),
+							startDate: startDate,
 							startDateSelectorPopupState: state
 						}),
 					$elm$core$Platform$Cmd$none,
@@ -6548,12 +6585,14 @@ var $author$project$Pages$Completion$Update$update = F2(
 					_List_Nil);
 			case 'SetStartDateSelectorState':
 				var state = msg.a;
+				var startDate = A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state);
 				return A4(
 					$author$project$App$Model$PagesReturn,
 					_Utils_update(
 						model,
 						{
-							startDate: A2($author$project$Pages$Utils$dateSelectorDefault, model.startDate, state),
+							limitDate: A2($author$project$Pages$Utils$limitDateForStartDate, startDate, model.limitDate),
+							startDate: startDate,
 							startDateSelectorPopupState: state
 						}),
 					$elm$core$Platform$Cmd$none,
@@ -6767,7 +6806,6 @@ var $elm$core$Maybe$isJust = function (maybe) {
 		return false;
 	}
 };
-var $elm$core$Basics$compare = _Utils_compare;
 var $elm$core$Dict$get = F2(
 	function (targetKey, dict) {
 		get:
@@ -9701,6 +9739,42 @@ var $author$project$Backend$Reports$Decoder$decodeAcuteIllnessEncounterData = A2
 		}
 	},
 	$elm$json$Json$Decode$string);
+var $author$project$Backend$Reports$Model$ChildScorecardEncounterData = F2(
+	function (startDate, immunisationData) {
+		return {startDate: startDate, immunisationData: immunisationData};
+	});
+var $author$project$Backend$Reports$Decoder$decodeChildScorecardEncounterData = A2(
+	$elm$json$Json$Decode$andThen,
+	function (s) {
+		var _v0 = A2(
+			$elm$core$String$split,
+			'|',
+			$elm$core$String$trim(s));
+		if (_v0.b) {
+			var first = _v0.a;
+			var rest = _v0.b;
+			return A2(
+				$elm$core$Maybe$withDefault,
+				$elm$json$Json$Decode$fail('Failed to decode ChildScorecardEncounterData'),
+				A2(
+					$elm$core$Maybe$map,
+					function (startDate) {
+						return $elm$json$Json$Decode$succeed(
+							A2(
+								$author$project$Backend$Reports$Model$ChildScorecardEncounterData,
+								startDate,
+								A2(
+									$elm$core$Maybe$andThen,
+									$author$project$Backend$Reports$Decoder$immunisationDataFromString,
+									$elm$core$List$head(rest))));
+					},
+					$elm$core$Result$toMaybe(
+						$justinmimbs$date$Date$fromIsoString(first))));
+		} else {
+			return $elm$json$Json$Decode$fail('Failed to decode ChildScorecardEncounterData');
+		}
+	},
+	$elm$json$Json$Decode$string);
 var $author$project$Backend$Reports$Decoder$parseFamilyNutritionPayload = function (s) {
 	var _v0 = A2($elm$core$String$split, '|', s);
 	_v0$2:
@@ -9915,7 +9989,7 @@ var $author$project$Backend$Reports$Decoder$decodePatientData = A4(
 												['individual', 'child-scoreboard']),
 											$elm$json$Json$Decode$nullable(
 												$elm$json$Json$Decode$list(
-													$elm$json$Json$Decode$list($author$project$Gizra$NominalDate$decodeYYYYMMDD))),
+													$elm$json$Json$Decode$list($author$project$Backend$Reports$Decoder$decodeChildScorecardEncounterData))),
 											$elm$core$Maybe$Nothing,
 											A4(
 												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$optionalAt,
@@ -11274,12 +11348,6 @@ var $Gizra$elm_all_set$EverySet$toList = function (_v0) {
 	var d = _v0.a;
 	return $pzp1997$assoc_list$AssocList$keys(d);
 };
-var $justinmimbs$date$Date$compare = F2(
-	function (_v0, _v1) {
-		var a = _v0.a;
-		var b = _v1.a;
-		return A2($elm$core$Basics$compare, a, b);
-	});
 var $elm$core$List$sortWith = _List_sortWith;
 var $author$project$Backend$Scoreboard$Model$VaccineDoseFifth = {$: 'VaccineDoseFifth'};
 var $author$project$Backend$Scoreboard$Model$VaccineDoseFirst = {$: 'VaccineDoseFirst'};
@@ -19742,46 +19810,6 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 				return $.groupNutritionChwData;
 			},
 			records);
-		var acuteIllnessDataNurseEncounters = A2(
-			$elm$core$List$filterMap,
-			A2(
-				$elm$core$Basics$composeR,
-				function ($) {
-					return $.acuteIllnessData;
-				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concat,
-						$elm$core$List$filter(
-							function (encounter) {
-								return A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$AcuteIllnessEncounterNurse, $author$project$Backend$Reports$Model$AcuteIllnessEncounterNurseSubsequent]));
-							})))),
-			records);
-		var acuteIllnessDataChwEncounters = A2(
-			$elm$core$List$filterMap,
-			A2(
-				$elm$core$Basics$composeR,
-				function ($) {
-					return $.acuteIllnessData;
-				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concat,
-						$elm$core$List$filter(
-							function (encounter) {
-								return !A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$AcuteIllnessEncounterNurse, $author$project$Backend$Reports$Model$AcuteIllnessEncounterNurseSubsequent]));
-							})))),
-			records);
 		var childScorecardEncountersData = A2(
 			$elm$core$List$filterMap,
 			A2(
@@ -19790,29 +19818,6 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 					return $.childScorecardData;
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
-			records);
-		var prenatalDataNurseEncounters = A2(
-			$elm$core$List$filterMap,
-			A2(
-				$elm$core$Basics$composeR,
-				function ($) {
-					return $.prenatalData;
-				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concatMap(
-							function ($) {
-								return $.encounters;
-							}),
-						$elm$core$List$filter(
-							function (encounter) {
-								return A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$NurseEncounter, $author$project$Backend$Reports$Model$NursePostpartumEncounter]));
-							})))),
 			records);
 		var tuberculosisEncountersData = A2(
 			$elm$core$List$filterMap,
@@ -19823,28 +19828,14 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
 			records);
-		var prenatalDataChwEncounters = A2(
+		var acuteIllnessEncountersData = A2(
 			$elm$core$List$filterMap,
 			A2(
 				$elm$core$Basics$composeR,
 				function ($) {
-					return $.prenatalData;
+					return $.acuteIllnessData;
 				},
-				$elm$core$Maybe$map(
-					A2(
-						$elm$core$Basics$composeR,
-						$elm$core$List$concatMap(
-							function ($) {
-								return $.encounters;
-							}),
-						$elm$core$List$filter(
-							function (encounter) {
-								return !A2(
-									$elm$core$List$member,
-									encounter.encounterType,
-									_List_fromArray(
-										[$author$project$Backend$Reports$Model$NurseEncounter, $author$project$Backend$Reports$Model$NursePostpartumEncounter]));
-							})))),
+				$elm$core$Maybe$map($elm$core$List$concat)),
 			records);
 		var wellChildEncountersData = A2(
 			$elm$core$List$filterMap,
@@ -19863,6 +19854,19 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 					return $.homeVisitData;
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
+			records);
+		var prenatalEncountersData = A2(
+			$elm$core$List$filterMap,
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.prenatalData;
+				},
+				$elm$core$Maybe$map(
+					$elm$core$List$concatMap(
+						function ($) {
+							return $.encounters;
+						}))),
 			records);
 		var familyNutritionEnabled = A2($Gizra$elm_all_set$EverySet$member, $author$project$App$Types$FeatureFamilyNutrition, features);
 		var familyNutritionEncountersData = familyNutritionEnabled ? A2(
@@ -19892,6 +19896,36 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 				},
 				$elm$core$Maybe$map($elm$core$List$concat)),
 			records);
+		var splitEncounters = F2(
+			function (nurseEncounterTypes, data) {
+				var byNurse = function (encounter) {
+					return A2($elm$core$List$member, encounter.encounterType, nurseEncounterTypes);
+				};
+				return _Utils_Tuple2(
+					A2(
+						$elm$core$List$map,
+						$elm$core$List$filter(byNurse),
+						data),
+					A2(
+						$elm$core$List$map,
+						$elm$core$List$filter(
+							A2($elm$core$Basics$composeL, $elm$core$Basics$not, byNurse)),
+						data));
+			});
+		var _v0 = A2(
+			splitEncounters,
+			_List_fromArray(
+				[$author$project$Backend$Reports$Model$NurseEncounter, $author$project$Backend$Reports$Model$NursePostpartumEncounter]),
+			prenatalEncountersData);
+		var prenatalDataNurseEncounters = _v0.a;
+		var prenatalDataChwEncounters = _v0.b;
+		var _v1 = A2(
+			splitEncounters,
+			_List_fromArray(
+				[$author$project$Backend$Reports$Model$AcuteIllnessEncounterNurse, $author$project$Backend$Reports$Model$AcuteIllnessEncounterNurseSubsequent]),
+			acuteIllnessEncountersData);
+		var acuteIllnessDataNurseEncounters = _v1.a;
+		var acuteIllnessDataChwEncounters = _v1.b;
 		var generateRow = F4(
 			function (labelTransId, all, unique, shiftLeft) {
 				return _Utils_Tuple2(
@@ -19910,10 +19944,12 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 			$elm$core$List$length);
 		var hivDataEncountersUnique = countUnique(hivEncountersData);
 		var ncdDataEncountersUnique = countUnique(ncdEncountersData);
+		var prenatalDataEncountersUnique = countUnique(prenatalEncountersData);
 		var homeVisitDataEncountersUnique = countUnique(homeVisitEncountersData);
 		var wellChildDataEncountersUnique = countUnique(wellChildEncountersData);
 		var familyNutritionEncountersUnique = countUnique(familyNutritionEncountersData);
 		var prenatalDataChwEncountersUnique = countUnique(prenatalDataChwEncounters);
+		var acuteIllnessDataEncountersUnique = countUnique(acuteIllnessEncountersData);
 		var tuberculosisDataEncountersUnique = countUnique(tuberculosisEncountersData);
 		var nutritionGroupChwEncountersUnique = countUnique(nutritionGroupChwEncountersData);
 		var nutritionGroupFbfEncountersUnique = countUnique(nutritionGroupFbfEncountersData);
@@ -19926,17 +19962,19 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 		var acuteIllnessDataNurseEncountersUnique = countUnique(acuteIllnessDataNurseEncounters);
 		var nutritionGroupSorwatheEncountersUnique = countUnique(nutritionGroupSorwatheEncountersData);
 		var overallNutritionUnique = ((((nutritionIndividualEncountersUnique + nutritionGroupPmtctEncountersUnique) + nutritionGroupFbfEncountersUnique) + nutritionGroupSorwatheEncountersUnique) + nutritionGroupChwEncountersUnique) + nutritionGroupAchiEncountersUnique;
-		var overallUnique = ((((((((((prenatalDataNurseEncountersUnique + prenatalDataChwEncountersUnique) + acuteIllnessDataNurseEncountersUnique) + acuteIllnessDataChwEncountersUnique) + wellChildDataEncountersUnique) + homeVisitDataEncountersUnique) + childScorecardDataEncountersUnique) + ncdDataEncountersUnique) + hivDataEncountersUnique) + tuberculosisDataEncountersUnique) + overallNutritionUnique) + familyNutritionEncountersUnique;
+		var overallUnique = ((((((((prenatalDataEncountersUnique + acuteIllnessDataEncountersUnique) + wellChildDataEncountersUnique) + homeVisitDataEncountersUnique) + childScorecardDataEncountersUnique) + ncdDataEncountersUnique) + hivDataEncountersUnique) + tuberculosisDataEncountersUnique) + overallNutritionUnique) + familyNutritionEncountersUnique;
 		var countTotal = A2(
 			$elm$core$Basics$composeR,
 			$elm$core$List$map($elm$core$List$length),
 			$elm$core$List$sum);
 		var hivDataEncountersTotal = countTotal(hivEncountersData);
 		var ncdDataEncountersTotal = countTotal(ncdEncountersData);
+		var prenatalDataEncountersTotal = countTotal(prenatalEncountersData);
 		var homeVisitDataEncountersTotal = countTotal(homeVisitEncountersData);
 		var wellChildDataEncountersTotal = countTotal(wellChildEncountersData);
 		var familyNutritionEncountersTotal = countTotal(familyNutritionEncountersData);
 		var prenatalDataChwEncountersTotal = countTotal(prenatalDataChwEncounters);
+		var acuteIllnessDataEncountersTotal = countTotal(acuteIllnessEncountersData);
 		var tuberculosisDataEncountersTotal = countTotal(tuberculosisEncountersData);
 		var nutritionGroupChwEncountersTotal = countTotal(nutritionGroupChwEncountersData);
 		var nutritionGroupFbfEncountersTotal = countTotal(nutritionGroupFbfEncountersData);
@@ -19949,15 +19987,15 @@ var $author$project$Pages$Reports$View$generateDemographicsReportEncountersData 
 		var acuteIllnessDataNurseEncountersTotal = countTotal(acuteIllnessDataNurseEncounters);
 		var nutritionGroupSorwatheEncountersTotal = countTotal(nutritionGroupSorwatheEncountersData);
 		var overallNutritionTotal = ((((nutritionIndividualEncountersTotal + nutritionGroupPmtctEncountersTotal) + nutritionGroupFbfEncountersTotal) + nutritionGroupSorwatheEncountersTotal) + nutritionGroupChwEncountersTotal) + nutritionGroupAchiEncountersTotal;
-		var overallTotal = ((((((((((prenatalDataNurseEncountersTotal + prenatalDataChwEncountersTotal) + acuteIllnessDataNurseEncountersTotal) + acuteIllnessDataChwEncountersTotal) + wellChildDataEncountersTotal) + homeVisitDataEncountersTotal) + childScorecardDataEncountersTotal) + ncdDataEncountersTotal) + hivDataEncountersTotal) + tuberculosisDataEncountersTotal) + overallNutritionTotal) + familyNutritionEncountersTotal;
+		var overallTotal = ((((((((prenatalDataEncountersTotal + acuteIllnessDataEncountersTotal) + wellChildDataEncountersTotal) + homeVisitDataEncountersTotal) + childScorecardDataEncountersTotal) + ncdDataEncountersTotal) + hivDataEncountersTotal) + tuberculosisDataEncountersTotal) + overallNutritionTotal) + familyNutritionEncountersTotal;
 		return {
 			rows: _Utils_ap(
 				_List_fromArray(
 					[
-						A4(generateRow, $author$project$Translate$ANCTotal, prenatalDataNurseEncountersTotal + prenatalDataChwEncountersTotal, prenatalDataNurseEncountersUnique + prenatalDataChwEncountersUnique, false),
+						A4(generateRow, $author$project$Translate$ANCTotal, prenatalDataEncountersTotal, prenatalDataEncountersUnique, false),
 						A4(generateRow, $author$project$Translate$HealthCenter, prenatalDataNurseEncountersTotal, prenatalDataNurseEncountersUnique, true),
 						A4(generateRow, $author$project$Translate$CHW, prenatalDataChwEncountersTotal, prenatalDataChwEncountersUnique, true),
-						A4(generateRow, $author$project$Translate$AcuteIllnessTotal, acuteIllnessDataNurseEncountersTotal + acuteIllnessDataChwEncountersTotal, acuteIllnessDataNurseEncountersUnique + acuteIllnessDataChwEncountersUnique, false),
+						A4(generateRow, $author$project$Translate$AcuteIllnessTotal, acuteIllnessDataEncountersTotal, acuteIllnessDataEncountersUnique, false),
 						A4(generateRow, $author$project$Translate$HealthCenter, acuteIllnessDataNurseEncountersTotal, acuteIllnessDataNurseEncountersUnique, true),
 						A4(generateRow, $author$project$Translate$CHW, acuteIllnessDataChwEncountersTotal, acuteIllnessDataChwEncountersUnique, true),
 						A4(generateRow, $author$project$Translate$StandardPediatricVisit, wellChildDataEncountersTotal, wellChildDataEncountersUnique, false),
@@ -20546,6 +20584,15 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 				return A2(
 					$elm$core$Maybe$andThen,
 					function (wellChildData) {
+						var childScorecardImmunisations = A2(
+							$elm$core$List$map,
+							function ($) {
+								return $.immunisationData;
+							},
+							A2(
+								$elm$core$Maybe$withDefault,
+								_List_Nil,
+								A2($elm$core$Maybe$map, $elm$core$List$concat, patientData.childScorecardData)));
 						var vaccinationProgressDict = A2(
 							$pzp1997$assoc_list$AssocList$map,
 							F2(
@@ -20590,12 +20637,14 @@ var $author$project$Pages$Reports$View$generatePostnatalCareReportData = F5(
 												});
 										}),
 									$elm_community$maybe_extra$Maybe$Extra$values(
-										A2(
-											$elm$core$List$map,
-											function ($) {
-												return $.immunisationData;
-											},
-											$elm$core$List$concat(wellChildData))))));
+										_Utils_ap(
+											A2(
+												$elm$core$List$map,
+												function ($) {
+													return $.immunisationData;
+												},
+												$elm$core$List$concat(wellChildData)),
+											childScorecardImmunisations)))));
 						var futureVaccinations = A4(
 							$author$project$Pages$Scoreboard$Utils$generateFutureVaccinationsData,
 							site,
@@ -20870,7 +20919,12 @@ var $author$project$Pages$Reports$Utils$filterRecordsByDateRange = F4(
 									},
 									record.acuteIllnessData),
 								tuberculosisData: A2(filterIndividualBy, $elm$core$Basics$identity, record.tuberculosisData),
-								childScorecardData: A2(filterIndividualBy, $elm$core$Basics$identity, record.childScorecardData),
+								childScorecardData: A2(
+									filterIndividualBy,
+									function ($) {
+										return $.startDate;
+									},
+									record.childScorecardData),
 								familyNutritionData: A2(
 									filterIndividualBy,
 									function ($) {
@@ -21247,6 +21301,12 @@ var $author$project$Pages$Reports$View$generatePrenatalContactsReportData = F3(
 				_List_fromArray(
 					[indicator]));
 		};
+		var nonPostpartumEncounters = function (pregnancy) {
+			return A2(
+				$elm$core$List$filter,
+				A2($elm$core$Basics$composeR, $author$project$Pages$Reports$Utils$isPostpartumEncounter, $elm$core$Basics$not),
+				pregnancy.encounters);
+		};
 		var pregnanciesWithLMP = A2(
 			$elm$core$List$filterMap,
 			function (pregnancy) {
@@ -21301,7 +21361,7 @@ var $author$project$Pages$Reports$View$generatePrenatalContactsReportData = F3(
 									A2($justinmimbs$date$Date$compare, encounter.startDate, egaXDate),
 									$elm$core$Basics$GT);
 							},
-							pregnancy.encounters);
+							nonPostpartumEncounters(pregnancy));
 						return (!_Utils_eq(
 							A2($justinmimbs$date$Date$compare, egaXDate, limitDate),
 							$elm$core$Basics$GT)) && _Utils_eq(
@@ -21333,16 +21393,9 @@ var $author$project$Pages$Reports$View$generatePrenatalContactsReportData = F3(
 			$elm$core$List$filterMap,
 			function (_v0) {
 				var pregnancy = _v0.b;
-				if (A2($author$project$Pages$Reports$Utils$isPregnancyCompleted, limitDate, pregnancy)) {
-					var nonPostpartumEncounters = A2(
-						$elm$core$List$filter,
-						A2($elm$core$Basics$composeR, $author$project$Pages$Reports$Utils$isPostpartumEncounter, $elm$core$Basics$not),
-						pregnancy.encounters);
-					return $elm$core$Maybe$Just(
-						$elm$core$List$length(nonPostpartumEncounters));
-				} else {
-					return $elm$core$Maybe$Nothing;
-				}
+				return A2($author$project$Pages$Reports$Utils$isPregnancyCompleted, limitDate, pregnancy) ? $elm$core$Maybe$Just(
+					$elm$core$List$length(
+						nonPostpartumEncounters(pregnancy))) : $elm$core$Maybe$Nothing;
 			},
 			pregnanciesWithLMP);
 		var countNumberOfPregnanciesWithAtLeastXEncounters = function (x) {
@@ -23159,8 +23212,7 @@ var $author$project$Pages$Scoreboard$Utils$monthsSinceMonthOf = F2(
 	});
 var $author$project$Pages$Scoreboard$Utils$isPregnancyMonth = F2(
 	function (eddDate, targetDateForMonth) {
-		var ageInMonths = A2($author$project$Pages$Scoreboard$Utils$monthsSinceMonthOf, eddDate, targetDateForMonth);
-		var monthsBeforeDelivery = -ageInMonths;
+		var monthsBeforeDelivery = A2($author$project$Pages$Scoreboard$Utils$monthsSinceMonthOf, targetDateForMonth, eddDate);
 		return (monthsBeforeDelivery > 0) && (monthsBeforeDelivery < 10);
 	});
 var $author$project$Pages$Scoreboard$Model$IronDuringPregnancy = {$: 'IronDuringPregnancy'};

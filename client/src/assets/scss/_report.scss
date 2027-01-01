@@ -49,6 +49,11 @@ svg.chart {
     stroke: #DFF9DF;
   }
 
+  .blank-area {
+    fill: $color-white;
+    stroke: $color-white;
+  }
+
   .area {
     opacity: 0.5;
   }

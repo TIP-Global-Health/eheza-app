@@ -509,7 +509,7 @@ update currentDate site id db msg model =
         ToggleHeadCircumferenceNotTaken ->
             let
                 form =
-                    model.nutritionAssessmentData.headCircumferenceForm
+                    resolveFormWithDefaults .headCircumference headCircumferenceFormWithDefault model.nutritionAssessmentData.headCircumferenceForm
 
                 notTaken =
                     Maybe.map not form.measurementNotTaken

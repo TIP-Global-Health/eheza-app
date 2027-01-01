@@ -3,25 +3,42 @@ module Pages.GlobalCaseManagement.Test exposing (all)
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessEncounter.Model exposing (emptyAcuteIllnessEncounter)
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..))
-import Backend.Entities exposing (PersonId)
+import Backend.AcuteIllnessEncounter.Utils exposing (acuteIllnessDiagnosisToString)
+import Backend.Entities exposing (HealthCenterId, PersonId, VillageId)
 import Backend.HIVEncounter.Model exposing (HIVEncounter)
 import Backend.IndividualEncounterParticipant.Model as IndividualEncounterParticipant exposing (emptyIndividualEncounterParticipant)
 import Backend.IndividualEncounterParticipant.Utils exposing (concludeParticipant, resolveOpenParticipant)
-import Backend.Measurement.Model exposing (FollowUpMeasurements, FollowUpOption(..), FollowUpValue, Gender(..), LaboratoryTest(..), PrenatalAssesment(..))
-import Backend.Model exposing (emptyModelIndexedDb)
+import Backend.Measurement.Model exposing (FollowUpMeasurements, FollowUpOption(..), FollowUpValue, Gender(..), LaboratoryTest(..), PrenatalAssesment(..), emptyPrenatalMeasurements)
+import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb, emptyModelIndexedDb)
+import Backend.PrenatalEncounter.Model exposing (PrenatalEncounterType(..), emptyPrenatalEncounter)
 import Backend.TuberculosisEncounter.Model exposing (TuberculosisEncounter)
+import Backend.Village.Utils exposing (resolveVillageResidents)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounterType(..), emptyWellChildEncounter)
 import Date
 import EverySet
 import Expect
+import Pages.AcuteIllness.Encounter.Fetch
+import Pages.AcuteIllness.Participant.Fetch
+import Pages.AcuteIllness.ProgressReport.Fetch
+import Pages.Dashboard.Fetch
+import Pages.Dashboard.Model
+import Pages.Dashboard.Utils exposing (getFollowUpsTotals)
+import Pages.GlobalCaseManagement.Fetch
 import Pages.GlobalCaseManagement.Model exposing (AcuteIllnessFollowUpItem, EncounterStartedToday(..), ImmunizationFollowUpItem)
-import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateHIVFollowUps, generateHIVParticipants, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday)
-import Pages.GlobalCaseManagement.View exposing (generateAcuteIllnessFollowUpEntries, generateImmunizationFollowUpEntries)
+import Pages.GlobalCaseManagement.Utils exposing (allLabsCompleted, fillPersonName, filterFollowUpsOfChasedChildren, filterFollowUpsOfResidents, filterResolvedFollowUps, generateAcuteIllnessFollowUps, generateHIVFollowUps, generateHIVParticipants, generateImmunizationFollowUps, generateNutritionFollowUps, generatePrenatalFollowUps, generateTuberculosisEncounters, generateTuberculosisFollowUps, generateTuberculosisParticipants, resolveEncounterStartedToday, splitAcuteIllnessFollowUps)
+import Pages.GlobalCaseManagement.View exposing (generateAcuteIllnessFollowUpEntries, generateImmunizationFollowUpEntries, generateNutritionFollowUpEntries, generatePrenatalFollowUpEntries)
+import Pages.HIV.Participant.Fetch
+import Pages.Nutrition.Participant.Fetch
+import Pages.Prenatal.Encounter.Fetch
+import Pages.Prenatal.Participant.Fetch
+import Pages.Prenatal.ProgressReport.Fetch
+import Pages.Tuberculosis.Participant.Fetch
+import Pages.WellChild.Participant.Fetch
 import RemoteData
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
 import SyncManager.Model exposing (Site(..))
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (testPerson)
+import TestFixtures exposing (afterFiveMinutesOn, emptyAcuteIllnessMeasurements, testChild, testPerson)
 import Time
 
 
@@ -29,14 +46,18 @@ all : Test
 all =
     describe "Pages.GlobalCaseManagement"
         [ allLabsCompletedTest
+        , concludedIllnessTuberculosisSuspectTests
         , filterFollowUpsOfChasedChildrenTests
         , filterFollowUpsOfResidentsTests
         , filterResolvedFollowUpsTests
+        , forgottenPatientPagesTests
         , generateAcuteIllnessFollowUpEntriesTests
         , generateImmunizationFollowUpEntriesTests
         , generateTuberculosisFollowUpsTests
+        , panesOfResolvedFollowUpsTests
         , resolveEncounterStartedTodayTests
         , resolveOpenParticipantTests
+        , splitAcuteIllnessFollowUpsTests
         , tuberculosisSuspectEntryTests
         ]
 
@@ -805,6 +826,130 @@ generateTuberculosisFollowUpsTests =
         ]
 
 
+{-| The Case Management page builds its panes from the follow ups that are
+open today. One resolved today, or before, has left every pane.
+-}
+panesOfResolvedFollowUpsTests : Test
+panesOfResolvedFollowUpsTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Jun 15
+
+        yesterday =
+            Date.fromCalendarDate 2026 Time.Jun 14
+
+        writtenOn =
+            Date.fromCalendarDate 2026 Time.Jun 1
+
+        participantId =
+            toEntityUuid "participant"
+
+        followUp value =
+            Dict.singleton (toEntityUuid "follow-up")
+                { dateMeasured = writtenOn
+                , nurse = Nothing
+                , healthCenter = Nothing
+                , participantId = toEntityUuid "person"
+                , deleted = False
+                , encounterId = Just <| toEntityUuid "encounter"
+                , value = value
+                }
+
+        loadedEncounter encounter =
+            Dict.singleton (toEntityUuid "encounter") (RemoteData.Success encounter)
+
+        db =
+            { emptyModelIndexedDb
+                | acuteIllnessEncounters = loadedEncounter (emptyAcuteIllnessEncounter participantId writtenOn 1 AcuteIllnessEncounterCHW Nothing)
+                , hivEncounters = loadedEncounter (HIVEncounter participantId writtenOn Nothing False Nothing)
+                , prenatalEncounters = loadedEncounter (emptyPrenatalEncounter participantId writtenOn ChwFirstEncounter Nothing)
+                , tuberculosisEncounters = loadedEncounter (TuberculosisEncounter participantId writtenOn Nothing False Nothing)
+            }
+
+        options =
+            EverySet.singleton OneWeek
+
+        -- How many follow ups each pane holds today, when one was written for
+        -- each, and all were resolved on given date.
+        panes resolutionDate =
+            let
+                nutritionFollowUp =
+                    followUp { options = options, resolutionDate = resolutionDate, assesment = EverySet.empty }
+
+                nutritionPane followUps =
+                    generateNutritionFollowUps today followUps |> Dict.size
+            in
+            [ ( "Nutrition, from group sessions"
+              , nutritionPane { noFollowUps | nutritionGroup = nutritionFollowUp }
+              )
+            , ( "Nutrition, from Nutrition encounters"
+              , nutritionPane { noFollowUps | nutritionIndividual = nutritionFollowUp }
+              )
+            , ( "Nutrition, from Well Child encounters"
+              , nutritionPane { noFollowUps | wellChild = nutritionFollowUp }
+              )
+            , ( "Acute Illness"
+              , generateAcuteIllnessFollowUps today
+                    db
+                    { noFollowUps
+                        | acuteIllness =
+                            followUp { options = options, resolutionDate = resolutionDate, diagnosis = Nothing }
+                    }
+                    |> Dict.size
+              )
+            , ( "Antenatal"
+              , generatePrenatalFollowUps today
+                    db
+                    { noFollowUps
+                        | prenatal =
+                            followUp { options = options, resolutionDate = resolutionDate, assesment = AssesmentNormalPregnancy }
+                    }
+                    |> Dict.size
+              )
+            , ( "Immunization"
+              , generateImmunizationFollowUps today
+                    { noFollowUps
+                        | nextVisit =
+                            followUp
+                                { immunisationDate = Nothing
+                                , asapImmunisationDate = Just (Date.fromCalendarDate 2026 Time.Jun 8)
+                                , pediatricVisitDate = Nothing
+                                , resolutionDate = resolutionDate
+                                }
+                    }
+                    |> Dict.size
+              )
+            , ( "Tuberculosis"
+              , generateTuberculosisFollowUps today
+                    db
+                    { noFollowUps | tuberculosis = followUp (FollowUpValue options resolutionDate) }
+                    Dict.empty
+                    |> Tuple.first
+                    |> Dict.size
+              )
+            , ( "HIV"
+              , generateHIVFollowUps today db { noFollowUps | hiv = followUp (FollowUpValue options resolutionDate) }
+                    |> Dict.size
+              )
+            ]
+
+        expectOnEveryPane count resolutionDate =
+            panes resolutionDate
+                |> Expect.equal (List.map (\( pane, _ ) -> ( pane, count )) (panes Nothing))
+    in
+    describe "The Case Management page does not change"
+        [ test "a follow-up resolved today is on no pane" <|
+            \_ ->
+                expectOnEveryPane 0 (Just today)
+        , test "a follow-up resolved yesterday is on no pane" <|
+            \_ ->
+                expectOnEveryPane 0 (Just yesterday)
+        , test "a follow-up still open is on its pane" <|
+            \_ ->
+                expectOnEveryPane 1 Nothing
+        ]
+
+
 {-| Tapping a Case Management follow up entry must not open a second encounter
 on a day the patient already had one. Today's open encounter is offered
 instead, and a completed one leaves nothing to do.
@@ -984,4 +1129,858 @@ resolveOpenParticipantTests =
                     ]
                     |> resolveOpenParticipant IndividualEncounterParticipant.TuberculosisEncounter
                     |> Expect.equal Nothing
+        ]
+
+
+{-| Where a patient with suspected Tuberculosis is listed, as the health worker
+sees it: the Tuberculosis pane, and the Acute Illness pane.
+
+The scenario: one patient, with one or more illnesses. Each visit for an
+illness may record a follow up. All of them are open on the device, unless a
+resolution date says otherwise, and the server no longer closes the suspected
+Tuberculosis one when the illness has another visit. The patient has to stay in
+the Tuberculosis pane until a Tuberculosis visit.
+
+-}
+splitAcuteIllnessFollowUpsTests : Test
+splitAcuteIllnessFollowUpsTests =
+    let
+        june =
+            Date.fromCalendarDate 2026 Time.Jun
+
+        today =
+            june 20
+
+        personId =
+            toEntityUuid "person"
+
+        tuberculosisParticipantId =
+            toEntityUuid "tuberculosis-participant"
+
+        ordinaryDiagnoses =
+            [ Just DiagnosisCovid19Suspect
+            , Just DiagnosisFeverOfUnknownOrigin
+            , Just DiagnosisGastrointestinalInfectionComplicated
+            , Just DiagnosisGastrointestinalInfectionUncomplicated
+            , Just DiagnosisLowRiskCovid19
+            , Just DiagnosisMalariaComplicated
+            , Just DiagnosisMalariaUncomplicated
+            , Just DiagnosisMalariaUncomplicatedAndPregnant
+            , Just DiagnosisPneuminialCovid19
+            , Just DiagnosisRespiratoryInfectionComplicated
+            , Just DiagnosisRespiratoryInfectionUncomplicated
+            , Just DiagnosisSevereCovid19
+            , Just DiagnosisSimpleColdAndCough
+            , Just DiagnosisUndeterminedMoreEvaluationNeeded
+            , Just NoAcuteIllnessDiagnosis
+            , Nothing
+            ]
+
+        followUpWith diagnosis =
+            { options = EverySet.singleton ThreeDays
+            , resolutionDate = Nothing
+            , diagnosis = diagnosis
+            }
+
+        suspect =
+            followUpWith (Just DiagnosisTuberculosisSuspect)
+
+        ordinary =
+            followUpWith (Just DiagnosisRespiratoryInfectionUncomplicated)
+
+        notNeeded followUp =
+            { followUp | options = EverySet.singleton FollowUpNotNeeded }
+
+        closedOn date followUp =
+            { followUp | resolutionDate = Just date }
+
+        -- A visit for an illness. Sequence number orders visits of one day.
+        visitOf illness name date sequenceNumber followUp =
+            { illnessId = toEntityUuid illness
+            , encounterId = toEntityUuid name
+            , date = date
+            , sequenceNumber = sequenceNumber
+            , followUp = followUp
+            }
+
+        visit =
+            visitOf "illness"
+
+        measurement encounterId date value =
+            { dateMeasured = date
+            , nurse = Nothing
+            , healthCenter = Nothing
+            , participantId = personId
+            , deleted = False
+            , encounterId = Just encounterId
+            , value = value
+            }
+
+        encounterOf data =
+            let
+                encounter =
+                    emptyAcuteIllnessEncounter data.illnessId data.date data.sequenceNumber AcuteIllnessEncounterCHW Nothing
+            in
+            -- The panes fall back to it when the follow up has no diagnosis.
+            { encounter | diagnosis = DiagnosisFeverOfUnknownOrigin }
+
+        -- Tuberculosis visits are given as a date, and whether the visit
+        -- recorded a follow up of its own.
+        tuberculosisEncounters visits =
+            List.map
+                (\( date, _ ) ->
+                    ( toEntityUuid ("tuberculosis-" ++ Date.toIsoString date)
+                    , TuberculosisEncounter tuberculosisParticipantId date Nothing False Nothing
+                    )
+                )
+                visits
+
+        tuberculosisFollowUps visits =
+            List.filter Tuple.second visits
+                |> List.map
+                    (\( date, _ ) ->
+                        ( toEntityUuid ("tuberculosis-follow-up-" ++ Date.toIsoString date)
+                        , measurement (toEntityUuid ("tuberculosis-" ++ Date.toIsoString date))
+                            date
+                            (FollowUpValue (EverySet.singleton OneMonth) Nothing)
+                        )
+                    )
+                |> Dict.fromList
+
+        participant type_ =
+            emptyIndividualEncounterParticipant (june 1) personId type_ (toEntityUuid "health-center")
+
+        dbWith tuberculosisVisits visits =
+            let
+                illnessIds =
+                    List.map .illnessId visits
+                        |> EverySet.fromList
+                        |> EverySet.toList
+
+                participants =
+                    List.map (\id -> ( id, participant IndividualEncounterParticipant.AcuteIllnessEncounter )) illnessIds
+                        ++ (if List.isEmpty tuberculosisVisits then
+                                []
+
+                            else
+                                [ ( tuberculosisParticipantId, participant IndividualEncounterParticipant.TuberculosisEncounter ) ]
+                           )
+            in
+            { emptyModelIndexedDb
+                | individualParticipants =
+                    List.map (Tuple.mapSecond RemoteData.Success) participants
+                        |> Dict.fromList
+                , individualParticipantsByPerson =
+                    Dict.singleton personId (RemoteData.Success <| Dict.fromList participants)
+                , acuteIllnessEncounters =
+                    List.map (\data -> ( data.encounterId, RemoteData.Success (encounterOf data) )) visits
+                        |> Dict.fromList
+                , acuteIllnessEncountersByParticipant =
+                    List.map
+                        (\id ->
+                            ( id
+                            , List.filter (.illnessId >> (==) id) visits
+                                |> List.map (\data -> ( data.encounterId, encounterOf data ))
+                                |> Dict.fromList
+                                |> RemoteData.Success
+                            )
+                        )
+                        illnessIds
+                        |> Dict.fromList
+                , tuberculosisEncounters =
+                    tuberculosisEncounters tuberculosisVisits
+                        |> List.map (Tuple.mapSecond RemoteData.Success)
+                        |> Dict.fromList
+                , tuberculosisEncountersByParticipant =
+                    tuberculosisEncounters tuberculosisVisits
+                        |> Dict.fromList
+                        |> RemoteData.Success
+                        |> Dict.singleton tuberculosisParticipantId
+            }
+
+        -- The entries of both panes: those of the Tuberculosis pane, and the
+        -- visits whose follow ups the Acute Illness pane lists.
+        panes tuberculosisVisits visits =
+            let
+                db =
+                    dbWith tuberculosisVisits visits
+
+                followUps =
+                    { noFollowUps
+                        | acuteIllness =
+                            List.filterMap
+                                (\data ->
+                                    Maybe.map
+                                        (\value ->
+                                            ( toEntityUuid ("follow-up-" ++ fromEntityUuid data.encounterId)
+                                            , measurement data.encounterId data.date value
+                                            )
+                                        )
+                                        data.followUp
+                                )
+                                visits
+                                |> Dict.fromList
+                        , tuberculosis = tuberculosisFollowUps tuberculosisVisits
+                    }
+
+                ( forTuberculosis, forAcuteIllness ) =
+                    splitAcuteIllnessFollowUps today db followUps
+
+                ( existing, new ) =
+                    generateTuberculosisFollowUps today db followUps forTuberculosis
+            in
+            { tuberculosis = Dict.values existing ++ Dict.values new
+            , acuteIllness =
+                generateAcuteIllnessFollowUpEntries today (Date.add Date.Days 1 today) forAcuteIllness db
+                    |> List.filterMap (.item >> .encounterId >> Maybe.map fromEntityUuid)
+            }
+
+        tuberculosisPane tuberculosisVisits visits =
+            panes tuberculosisVisits visits
+                |> .tuberculosis
+                |> List.map .dateMeasured
+
+        acuteIllnessPane visits =
+            panes [] visits
+                |> .acuteIllness
+
+        suspectedAtFirst =
+            visit "first" (june 5) 1 (Just suspect)
+
+        diagnosisLabel diagnosis =
+            Maybe.map acuteIllnessDiagnosisToString diagnosis
+                |> Maybe.withDefault "no diagnosis stored"
+    in
+    describe "Suspected Tuberculosis in the Tuberculosis and Acute Illness panes"
+        [ describe "A second visit for the same illness leaves the suspected Tuberculosis entry open"
+            [ test "a first visit alone lists it" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst ]
+                        |> Expect.equal [ june 5 ]
+            , test "a second visit without a follow up, on a later day" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 Nothing ]
+                        |> Expect.equal [ june 5 ]
+            , test "a second visit without a follow up, on the same day" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 5) 2 Nothing ]
+                        |> Expect.equal [ june 5 ]
+            ]
+        , describe "An ordinary Acute Illness follow-up recorded for the same illness leaves it open too"
+            ([ test "recorded on the same day, at a later visit" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 5) 2 (Just ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded later, and stored on the device before the suspected one" <|
+                \_ ->
+                    tuberculosisPane [] [ visit "second" (june 10) 1 (Just ordinary), suspectedAtFirst ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded before Tuberculosis was suspected" <|
+                \_ ->
+                    tuberculosisPane [] [ visit "first" (june 1) 1 (Just ordinary), visit "second" (june 5) 1 (Just suspect) ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded at a second and at a third visit" <|
+                \_ ->
+                    tuberculosisPane []
+                        [ suspectedAtFirst
+                        , visit "second" (june 10) 1 (Just ordinary)
+                        , visit "third" (june 15) 1 (Just ordinary)
+                        ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded as not needing a follow up" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| notNeeded ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "already closed" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| closedOn (june 15) ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "recorded for another illness" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visitOf "other-illness" "other" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             , test "for a patient whose earlier Tuberculosis visit has an open follow up: the entry takes the date of the suspicion" <|
+                \_ ->
+                    tuberculosisPane [ ( june 2, True ) ] [ suspectedAtFirst, visit "second" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ june 5 ]
+             ]
+                ++ List.map
+                    (\diagnosis ->
+                        test ("recorded later, with " ++ diagnosisLabel diagnosis) <|
+                            \_ ->
+                                tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| followUpWith diagnosis) ]
+                                    |> Expect.equal [ june 5 ]
+                    )
+                    ordinaryDiagnoses
+            )
+        , describe "A Tuberculosis visit on or after the follow-up date removes it"
+            (List.concatMap
+                (\( label, visits ) ->
+                    [ test ("on the follow-up date, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 5, False ) ] visits
+                                |> Expect.equal []
+                    , test ("after the follow-up date, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 7, False ) ] visits
+                                |> Expect.equal []
+                    , test ("before the follow-up date it does not, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 4, False ) ] visits
+                                |> Expect.equal [ june 5 ]
+                    , test ("leaving the follow up of the Tuberculosis visit itself, " ++ label) <|
+                        \_ ->
+                            tuberculosisPane [ ( june 7, True ) ] visits
+                                |> Expect.equal [ june 7 ]
+                    ]
+                )
+                [ ( "with a single visit for the illness", [ suspectedAtFirst ] )
+                , ( "with a newer ordinary follow-up", [ suspectedAtFirst, visit "second" (june 10) 1 (Just ordinary) ] )
+                ]
+            )
+        , describe "A newer suspected Tuberculosis follow-up replaces the older one"
+            [ test "at the same illness" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just suspect) ]
+                        |> Expect.equal [ june 10 ]
+            , test "at the same illness, stored on the device before the older one" <|
+                \_ ->
+                    tuberculosisPane [] [ visit "second" (june 10) 1 (Just suspect), suspectedAtFirst ]
+                        |> Expect.equal [ june 10 ]
+            , test "at the same illness, on the same day" <|
+                \_ ->
+                    panes []
+                        [ suspectedAtFirst
+                        , visit "second" (june 5) 2 (Just { suspect | options = EverySet.singleton OneWeek })
+                        ]
+                        |> .tuberculosis
+                        |> List.map (.value >> .options >> EverySet.toList)
+                        |> Expect.equal [ [ OneWeek ] ]
+            , test "at another illness" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visitOf "other-illness" "other" (june 10) 1 (Just suspect) ]
+                        |> Expect.equal [ june 10 ]
+            , test "at another illness, stored on the device before the older one" <|
+                \_ ->
+                    tuberculosisPane [] [ visitOf "other-illness" "other" (june 10) 1 (Just suspect), suspectedAtFirst ]
+                        |> Expect.equal [ june 10 ]
+            , test "with an ordinary follow-up recorded between the two" <|
+                \_ ->
+                    tuberculosisPane []
+                        [ suspectedAtFirst
+                        , visit "second" (june 10) 1 (Just ordinary)
+                        , visit "third" (june 15) 1 (Just suspect)
+                        ]
+                        |> Expect.equal [ june 15 ]
+            , test "with an ordinary follow-up recorded after the two" <|
+                \_ ->
+                    tuberculosisPane []
+                        [ suspectedAtFirst
+                        , visit "second" (june 10) 1 (Just suspect)
+                        , visit "third" (june 15) 1 (Just ordinary)
+                        ]
+                        |> Expect.equal [ june 10 ]
+            , test "and takes the patient off the pane when it needs no follow up" <|
+                \_ ->
+                    tuberculosisPane [] [ suspectedAtFirst, visit "second" (june 10) 1 (Just <| notNeeded suspect) ]
+                        |> Expect.equal []
+            ]
+        , describe "Closed entries are not listed"
+            [ test "a suspected Tuberculosis entry closed on an earlier day" <|
+                \_ ->
+                    panes [] [ visit "first" (june 5) 1 (Just <| closedOn (june 7) suspect) ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [] }
+            , test "a suspected Tuberculosis entry closed today" <|
+                \_ ->
+                    panes [] [ visit "first" (june 5) 1 (Just <| closedOn today suspect) ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [] }
+            , test "a closed suspected Tuberculosis entry, with a newer ordinary follow-up that is open" <|
+                \_ ->
+                    panes []
+                        [ visit "first" (june 5) 1 (Just <| closedOn (june 10) suspect)
+                        , visit "second" (june 10) 1 (Just ordinary)
+                        ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [ "second" ] }
+            , test "a closed ordinary follow-up" <|
+                \_ ->
+                    panes [] [ visit "first" (june 5) 1 (Just <| closedOn (june 7) ordinary) ]
+                        |> Expect.equal { tuberculosis = [], acuteIllness = [] }
+            ]
+        , describe "What the Acute Illness pane lists does not change"
+            ([ test "a suspected Tuberculosis follow-up is not on it" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst ]
+                        |> Expect.equal []
+             , test "the newer ordinary follow-up is listed, next to an older suspected Tuberculosis one" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst, visit "second" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ "second" ]
+             , test "the newer ordinary follow-up is listed, next to a suspected Tuberculosis one of the same day" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst, visit "second" (june 5) 2 (Just ordinary) ]
+                        |> Expect.equal [ "second" ]
+             , test "an ordinary follow-up is not listed once Tuberculosis is suspected at a later visit" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 1) 1 (Just ordinary), visit "second" (june 5) 1 (Just suspect) ]
+                        |> Expect.equal []
+             , test "an ordinary follow-up is not listed once Tuberculosis is suspected at a later visit of the same day" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 5) 2 (Just suspect) ]
+                        |> Expect.equal []
+             , test "only the newer of two ordinary follow-ups is listed" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ "second" ]
+             , test "an ordinary follow-up is not listed after a later visit without a follow up" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 10) 1 Nothing ]
+                        |> Expect.equal []
+             , test "a newer ordinary follow-up that is not needed leaves nothing on it" <|
+                \_ ->
+                    acuteIllnessPane [ visit "first" (june 5) 1 (Just ordinary), visit "second" (june 10) 1 (Just <| notNeeded ordinary) ]
+                        |> Expect.equal []
+             , test "an ordinary follow-up of another illness is listed, next to a suspected Tuberculosis one" <|
+                \_ ->
+                    acuteIllnessPane [ suspectedAtFirst, visitOf "other-illness" "other" (june 10) 1 (Just ordinary) ]
+                        |> Expect.equal [ "other" ]
+             ]
+                ++ List.map
+                    (\diagnosis ->
+                        test ("a follow-up is on it, and not on the Tuberculosis pane, with " ++ diagnosisLabel diagnosis) <|
+                            \_ ->
+                                panes [] [ visit "first" (june 5) 1 (Just <| followUpWith diagnosis) ]
+                                    |> Expect.equal { tuberculosis = [], acuteIllness = [ "first" ] }
+                    )
+                    ordinaryDiagnoses
+            )
+        ]
+
+
+{-| An outcome recorded on the device takes a suspected Tuberculosis follow up
+off the pane before the server closes it.
+-}
+concludedIllnessTuberculosisSuspectTests : Test
+concludedIllnessTuberculosisSuspectTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Jun 11
+
+        personId =
+            toEntityUuid "person"
+
+        illnessId =
+            toEntityUuid "illness"
+
+        encounterId =
+            toEntityUuid "encounter"
+
+        followUps =
+            { noFollowUps
+                | acuteIllness =
+                    Dict.singleton (toEntityUuid "follow-up")
+                        { dateMeasured = Date.fromCalendarDate 2026 Time.Jun 5
+                        , nurse = Nothing
+                        , healthCenter = Nothing
+                        , participantId = personId
+                        , deleted = False
+                        , encounterId = Just encounterId
+                        , value =
+                            { options = EverySet.singleton ThreeDays
+                            , resolutionDate = Nothing
+                            , diagnosis = Just DiagnosisTuberculosisSuspect
+                            }
+                        }
+            }
+
+        suspectedWith updateIllness =
+            splitAcuteIllnessFollowUps today
+                { emptyModelIndexedDb
+                    | individualParticipants =
+                        emptyIndividualEncounterParticipant (Date.fromCalendarDate 2026 Time.Jun 5)
+                            personId
+                            IndividualEncounterParticipant.AcuteIllnessEncounter
+                            (toEntityUuid "health-center")
+                            |> updateIllness
+                            |> RemoteData.Success
+                            |> Dict.singleton illnessId
+                    , acuteIllnessEncounters =
+                        emptyAcuteIllnessEncounter illnessId (Date.fromCalendarDate 2026 Time.Jun 5) 1 AcuteIllnessEncounterCHW Nothing
+                            |> RemoteData.Success
+                            |> Dict.singleton encounterId
+                }
+                followUps
+                |> Tuple.first
+                |> Dict.keys
+    in
+    describe "Suspected Tuberculosis of a concluded illness"
+        [ test "is listed while the illness has no outcome" <|
+            \_ ->
+                suspectedWith identity
+                    |> Expect.equal [ ( illnessId, personId ) ]
+        , test "is not listed once an outcome is recorded, with the follow up still open" <|
+            \_ ->
+                suspectedWith (concludeParticipant today (IndividualEncounterParticipant.AcuteIllness IndividualEncounterParticipant.OutcomeMovedOutsideCA))
+                    |> Expect.equal []
+        ]
+
+
+{-| A community health worker's Case Management, and the Case Management
+cards of the CHW Dashboard, list a patient only while the patient's record is
+in memory.
+
+The scenario: the CHW's village has six residents, each with an open follow
+up in one pane: Acute Illness, Antenatal, Nutrition, Immunization,
+Tuberculosis and HIV. An outsider, from another village, was found by a
+search. Everything is on the device, as Case Management loads it. The CHW
+opened each patient's own page (participant page, encounter, progress
+report) and the outsider's, then went back to Case Management (or to the
+Dashboard) and stayed there more than five minutes.
+
+-}
+forgottenPatientPagesTests : Test
+forgottenPatientPagesTests =
+    let
+        today =
+            Date.fromCalendarDate 2026 Time.Dec 1
+
+        measuredOn =
+            Date.fromCalendarDate 2026 Time.Nov 25
+
+        healthCenterId : HealthCenterId
+        healthCenterId =
+            toEntityUuid "health-center"
+
+        villageId : VillageId
+        villageId =
+            toEntityUuid "village"
+
+        aiPatient =
+            toEntityUuid "ai-patient"
+
+        ancPatient =
+            toEntityUuid "anc-patient"
+
+        nutritionChild =
+            toEntityUuid "nutrition-child"
+
+        immunizationChild =
+            toEntityUuid "immunization-child"
+
+        tbPatient =
+            toEntityUuid "tb-patient"
+
+        hivPatient =
+            toEntityUuid "hiv-patient"
+
+        outsider =
+            toEntityUuid "outsider"
+
+        residents =
+            [ aiPatient, ancPatient, nutritionChild, immunizationChild, tbPatient, hivPatient ]
+
+        adult name =
+            { testPerson | name = name, firstName = name }
+
+        -- Under two, so the Immunization pane still chases the child.
+        child name =
+            let
+                base =
+                    testChild (Date.fromCalendarDate 2026 Time.Jan 10)
+            in
+            { base | name = name, firstName = name }
+
+        people =
+            [ ( aiPatient, adult "AI patient" )
+            , ( ancPatient, adult "ANC patient" )
+            , ( nutritionChild, child "Nutrition child" )
+            , ( immunizationChild, child "Immunization child" )
+            , ( tbPatient, adult "TB patient" )
+            , ( hivPatient, adult "HIV patient" )
+            , ( outsider, adult "Outsider" )
+            ]
+
+        aiParticipant =
+            toEntityUuid "ai-participant"
+
+        ancParticipant =
+            toEntityUuid "anc-participant"
+
+        tbParticipant =
+            toEntityUuid "tb-participant"
+
+        hivParticipant =
+            toEntityUuid "hiv-participant"
+
+        participant personId encounterType =
+            emptyIndividualEncounterParticipant measuredOn personId encounterType healthCenterId
+
+        participants =
+            [ ( aiParticipant, participant aiPatient IndividualEncounterParticipant.AcuteIllnessEncounter )
+            , ( ancParticipant, participant ancPatient IndividualEncounterParticipant.AntenatalEncounter )
+            , ( tbParticipant, participant tbPatient IndividualEncounterParticipant.TuberculosisEncounter )
+            , ( hivParticipant, participant hivPatient IndividualEncounterParticipant.HIVEncounter )
+            ]
+
+        aiEncounterId =
+            toEntityUuid "ai-encounter"
+
+        aiEncounter =
+            let
+                base =
+                    emptyAcuteIllnessEncounter aiParticipant measuredOn 1 AcuteIllnessEncounterCHW Nothing
+            in
+            { base | diagnosis = DiagnosisFeverOfUnknownOrigin }
+
+        ancEncounterId =
+            toEntityUuid "anc-encounter"
+
+        ancEncounter =
+            emptyPrenatalEncounter ancParticipant measuredOn ChwFirstEncounter Nothing
+
+        tbEncounterId =
+            toEntityUuid "tb-encounter"
+
+        tbEncounter =
+            TuberculosisEncounter tbParticipant measuredOn Nothing False Nothing
+
+        hivEncounterId =
+            toEntityUuid "hiv-encounter"
+
+        hivEncounter =
+            HIVEncounter hivParticipant measuredOn Nothing False Nothing
+
+        measurement personId encounterId value =
+            { dateMeasured = measuredOn
+            , nurse = Nothing
+            , healthCenter = Nothing
+            , participantId = personId
+            , deleted = False
+            , encounterId = Just encounterId
+            , value = value
+            }
+
+        options =
+            EverySet.singleton OneDay
+
+        followUps =
+            { noFollowUps
+                | acuteIllness =
+                    Dict.singleton (toEntityUuid "ai-follow-up")
+                        (measurement aiPatient aiEncounterId { options = options, resolutionDate = Nothing, diagnosis = Nothing })
+                , prenatal =
+                    Dict.singleton (toEntityUuid "anc-follow-up")
+                        (measurement ancPatient ancEncounterId { options = options, resolutionDate = Nothing, assesment = AssesmentNormalPregnancy })
+                , nutritionIndividual =
+                    Dict.singleton (toEntityUuid "nutrition-follow-up")
+                        (measurement nutritionChild (toEntityUuid "nutrition-encounter") { options = options, resolutionDate = Nothing, assesment = EverySet.empty })
+                , nextVisit =
+                    Dict.singleton (toEntityUuid "next-visit")
+                        (measurement immunizationChild
+                            (toEntityUuid "well-child-encounter")
+                            { immunisationDate = Nothing, asapImmunisationDate = Just measuredOn, pediatricVisitDate = Nothing, resolutionDate = Nothing }
+                        )
+                , tuberculosis =
+                    Dict.singleton (toEntityUuid "tb-follow-up") (measurement tbPatient tbEncounterId (FollowUpValue options Nothing))
+                , hiv =
+                    Dict.singleton (toEntityUuid "hiv-follow-up") (measurement hivPatient hivEncounterId (FollowUpValue options Nothing))
+            }
+
+        participantsOf personId =
+            List.filter (\( _, data ) -> data.person == personId) participants
+                |> Dict.fromList
+                |> RemoteData.Success
+
+        -- Everything on the device, and in memory before the five minutes.
+        store : ModelIndexedDb
+        store =
+            { emptyModelIndexedDb
+                | people = Dict.fromList (List.map (Tuple.mapSecond RemoteData.Success) people)
+                , peopleInVillage =
+                    List.filter (\( id, _ ) -> List.member id residents) people
+                        |> Dict.fromList
+                        |> RemoteData.Success
+                        |> Dict.singleton villageId
+                , followUpMeasurements = Dict.singleton healthCenterId (RemoteData.Success followUps)
+                , villages = RemoteData.Success Dict.empty
+                , healthCenters = RemoteData.Success Dict.empty
+                , individualParticipants = Dict.fromList (List.map (Tuple.mapSecond RemoteData.Success) participants)
+                , individualParticipantsByPerson = Dict.fromList (List.map (\( id, _ ) -> ( id, participantsOf id )) people)
+                , acuteIllnessEncounters = Dict.singleton aiEncounterId (RemoteData.Success aiEncounter)
+                , acuteIllnessEncountersByParticipant = Dict.singleton aiParticipant (RemoteData.Success (Dict.singleton aiEncounterId aiEncounter))
+                , acuteIllnessMeasurements = Dict.singleton aiEncounterId (RemoteData.Success emptyAcuteIllnessMeasurements)
+                , prenatalEncounters = Dict.singleton ancEncounterId (RemoteData.Success ancEncounter)
+                , prenatalEncountersByParticipant = Dict.singleton ancParticipant (RemoteData.Success (Dict.singleton ancEncounterId ancEncounter))
+                , prenatalMeasurements = Dict.singleton ancEncounterId (RemoteData.Success emptyPrenatalMeasurements)
+                , tuberculosisEncounters = Dict.singleton tbEncounterId (RemoteData.Success tbEncounter)
+                , tuberculosisEncountersByParticipant = Dict.singleton tbParticipant (RemoteData.Success (Dict.singleton tbEncounterId tbEncounter))
+                , hivEncounters = Dict.singleton hivEncounterId (RemoteData.Success hivEncounter)
+                , hivEncountersByParticipant = Dict.singleton hivParticipant (RemoteData.Success (Dict.singleton hivEncounterId hivEncounter))
+            }
+
+        patientPagesMsgs : List MsgIndexedDb
+        patientPagesMsgs =
+            Pages.AcuteIllness.Participant.Fetch.fetch aiPatient store
+                ++ Pages.AcuteIllness.Encounter.Fetch.fetch aiEncounterId store
+                ++ Pages.AcuteIllness.ProgressReport.Fetch.fetch aiEncounterId store
+                ++ Pages.Prenatal.Participant.Fetch.fetch ancPatient store
+                ++ Pages.Prenatal.Encounter.Fetch.fetch ancEncounterId store
+                ++ Pages.Prenatal.ProgressReport.Fetch.fetch ancEncounterId store
+                ++ Pages.Nutrition.Participant.Fetch.fetch nutritionChild store
+                ++ Pages.WellChild.Participant.Fetch.fetch immunizationChild store
+                ++ Pages.Tuberculosis.Participant.Fetch.fetch tbPatient store
+                ++ Pages.HIV.Participant.Fetch.fetch hivPatient store
+
+        outsiderPageMsgs =
+            Pages.AcuteIllness.Participant.Fetch.fetch outsider store
+
+        caseManagementPage =
+            Pages.GlobalCaseManagement.Fetch.fetch today healthCenterId (Just villageId)
+
+        -- The CHW's Dashboard, with the CHW's village selected.
+        dashboardPage db =
+            Pages.Dashboard.Model.emptyModel (Just villageId)
+                |> Pages.Dashboard.Fetch.fetch today healthCenterId db
+
+        afterCaseManagement =
+            afterFiveMinutesOn caseManagementPage (patientPagesMsgs ++ outsiderPageMsgs) store
+
+        afterDashboard =
+            afterFiveMinutesOn dashboardPage patientPagesMsgs store
+
+        -- The patients each pane lists, built the way the CHW's Case
+        -- Management page builds them.
+        panes db =
+            let
+                limitDate =
+                    Date.add Date.Days 1 today
+
+                residentsFollowUps =
+                    Dict.get healthCenterId db.followUpMeasurements
+                        |> Maybe.andThen RemoteData.toMaybe
+                        |> Maybe.withDefault noFollowUps
+                        |> filterFollowUpsOfResidents (resolveVillageResidents villageId db)
+
+                ( tbSuspectItems, acuteIllnessItems ) =
+                    splitAcuteIllnessFollowUps today db residentsFollowUps
+                        |> Tuple.mapBoth (fillPersonName Tuple.second db) (fillPersonName Tuple.second db)
+
+                prenatalItems =
+                    generatePrenatalFollowUps today db residentsFollowUps
+                        |> fillPersonName Tuple.second db
+
+                nutritionItems =
+                    generateNutritionFollowUps today residentsFollowUps
+                        |> fillPersonName identity db
+
+                immunizationItems =
+                    generateImmunizationFollowUps today residentsFollowUps
+                        |> filterFollowUpsOfChasedChildren today SiteRwanda db
+                        |> fillPersonName identity db
+
+                ( tbExisting, tbNew ) =
+                    generateTuberculosisFollowUps today db residentsFollowUps tbSuspectItems
+            in
+            { acuteIllness = generateAcuteIllnessFollowUpEntries today limitDate acuteIllnessItems db |> List.map .personId
+            , antenatal = generatePrenatalFollowUpEntries limitDate prenatalItems db |> List.map .personId
+            , nutrition = generateNutritionFollowUpEntries limitDate nutritionItems db |> List.map .personId
+            , immunization = generateImmunizationFollowUpEntries limitDate immunizationItems db |> List.map .personId
+            , tuberculosis =
+                (fillPersonName Tuple.second db tbExisting |> Dict.keys |> List.map Tuple.second)
+                    ++ (fillPersonName identity db tbNew |> Dict.keys)
+            , hiv = generateHIVFollowUps today db residentsFollowUps |> fillPersonName Tuple.second db |> Dict.keys |> List.map Tuple.second
+            }
+
+        everyPaneListed =
+            { acuteIllness = [ aiPatient ]
+            , antenatal = [ ancPatient ]
+            , nutrition = [ nutritionChild ]
+            , immunization = [ immunizationChild ]
+            , tuberculosis = [ tbPatient ]
+            , hiv = [ hivPatient ]
+            }
+
+        dashboardCards db =
+            Dict.get healthCenterId db.followUpMeasurements
+                |> Maybe.andThen RemoteData.toMaybe
+                |> Maybe.map (getFollowUpsTotals today today db villageId)
+
+        staysListed paneName pane expected =
+            test ("In Case Management (CHW), a patient with an open follow-up stays listed in every pane however long ago their own page was opened: " ++ paneName) <|
+                \_ ->
+                    pane (panes afterCaseManagement)
+                        |> Expect.equal expected
+
+        residentsInMemory db =
+            List.filter (\id -> Dict.member id db.people) residents
+
+        -- Case Management and every patient page were left more than five
+        -- minutes ago, for a page that uses none of their data.
+        afterLeavingAll leftMsgs =
+            afterFiveMinutesOn (always []) leftMsgs store
+                |> residentsInMemory
+    in
+    describe "after a patient's own page was left more than five minutes ago"
+        [ describe "criteria"
+            [ staysListed "Acute Illness" .acuteIllness [ aiPatient ]
+            , staysListed "Antenatal" .antenatal [ ancPatient ]
+            , staysListed "Nutrition" .nutrition [ nutritionChild ]
+            , staysListed "Immunization" .immunization [ immunizationChild ]
+            , staysListed "Tuberculosis" .tuberculosis [ tbPatient ]
+            , staysListed "HIV" .hiv [ hivPatient ]
+            , test "The CHW Dashboard's Case Management cards keep counting that patient as well" <|
+                \_ ->
+                    dashboardCards afterDashboard
+                        |> Expect.equal (Just ( 1, 1, 1 ))
+            , test "Data that no open page uses is still released after five minutes, as today: the outsider's record, while Case Management is open" <|
+                \_ ->
+                    Dict.get outsider afterCaseManagement.people
+                        |> Expect.equal Nothing
+            , test "Data that no open page uses is still released after five minutes, as today: the patients' records, once Case Management is left too" <|
+                \_ ->
+                    afterLeavingAll (patientPagesMsgs ++ caseManagementPage store)
+                        |> Expect.equal []
+            ]
+        , describe "boundaries"
+            [ test "guard: with every page just shown, each pane lists its patient" <|
+                \_ ->
+                    panes store
+                        |> Expect.equal everyPaneListed
+            , test "guard: with every page just shown, the Dashboard cards count each patient" <|
+                \_ ->
+                    dashboardCards store
+                        |> Expect.equal (Just ( 1, 1, 1 ))
+            , test "boundary: every pane at once keeps its patient after five minutes" <|
+                \_ ->
+                    panes afterCaseManagement
+                        |> Expect.equal everyPaneListed
+            , test "boundary: a resident no longer chased for immunization stays out of the Immunization pane after five minutes" <|
+                \_ ->
+                    let
+                        -- Over two, so the Immunization pane does not chase the child.
+                        olderChild =
+                            let
+                                base =
+                                    testChild (Date.fromCalendarDate 2023 Time.Jan 10)
+                            in
+                            { base | name = "Immunization child", firstName = "Immunization child" }
+
+                        olderStore =
+                            { store
+                                | people = Dict.insert immunizationChild (RemoteData.Success olderChild) store.people
+                                , peopleInVillage = Dict.map (\_ -> RemoteData.map (Dict.insert immunizationChild olderChild)) store.peopleInVillage
+                            }
+                    in
+                    [ (panes olderStore).immunization
+                    , (panes (afterFiveMinutesOn caseManagementPage patientPagesMsgs olderStore)).immunization
+                    ]
+                        |> Expect.equal [ [], [] ]
+            , test "boundary: the patients' records are released once Case Management is left, whichever page the app forgets first" <|
+                \_ ->
+                    afterLeavingAll (caseManagementPage store ++ patientPagesMsgs)
+                        |> Expect.equal []
+            , test "boundary: the outsider's participants are released too, while Case Management is open" <|
+                \_ ->
+                    Dict.get outsider afterCaseManagement.individualParticipantsByPerson
+                        |> Expect.equal Nothing
+            ]
         ]

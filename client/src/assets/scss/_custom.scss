@@ -743,6 +743,7 @@ h3.ui.header {
 
 .icon-item-forms {
   background-image: url(#{$img-path}icon-forms-blue.svg);
+  background-size: contain;
 }
 
 .icon-item-muac {

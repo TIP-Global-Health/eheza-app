@@ -1,4 +1,4 @@
-module Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), Model, Msg(..), emptyModel, medicalDiagnoses, obstetricalDiagnoses)
+module Pages.Prenatal.ProgressReport.Model exposing (CHWAction(..), Model, Msg(..), WeightGainChartData, emptyModel, medicalDiagnoses, obstetricalDiagnoses)
 
 import Backend.Entities exposing (..)
 import Backend.Measurement.Model exposing (LabsResultsValue)
@@ -133,6 +133,16 @@ medicalDiagnoses =
     , DiagnosisPostpartumAbdominalPain
     , DiagnosisPostpartumFever
     ]
+
+
+{-| What the weight gain chart plots: each point is days since LMP and the
+gain from baselineWeight; the expected-gain line starts at 0 kg on lineStartDays.
+-}
+type alias WeightGainChartData =
+    { baselineWeight : Float
+    , lineStartDays : Int
+    , points : List ( Int, Float )
+    }
 
 
 type CHWAction

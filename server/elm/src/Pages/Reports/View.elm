@@ -549,31 +549,19 @@ generateDemographicsReportEncountersData :
         }
 generateDemographicsReportEncountersData language features records =
     let
-        prenatalDataNurseEncounters =
+        prenatalEncountersData =
             List.filterMap
-                (.prenatalData
-                    >> Maybe.map
-                        (List.concatMap .encounters
-                            >> List.filter
-                                (\encounter ->
-                                    List.member encounter.encounterType [ NurseEncounter, NursePostpartumEncounter ]
-                                )
-                        )
-                )
+                (.prenatalData >> Maybe.map (List.concatMap .encounters))
                 records
 
-        prenatalDataChwEncounters =
-            List.filterMap
-                (.prenatalData
-                    >> Maybe.map
-                        (List.concatMap .encounters
-                            >> List.filter
-                                (\encounter ->
-                                    not <| List.member encounter.encounterType [ NurseEncounter, NursePostpartumEncounter ]
-                                )
-                        )
-                )
-                records
+        prenatalDataEncountersTotal =
+            countTotal prenatalEncountersData
+
+        prenatalDataEncountersUnique =
+            countUnique prenatalEncountersData
+
+        ( prenatalDataNurseEncounters, prenatalDataChwEncounters ) =
+            splitEncounters [ NurseEncounter, NursePostpartumEncounter ] prenatalEncountersData
 
         prenatalDataNurseEncountersTotal =
             countTotal prenatalDataNurseEncounters
@@ -587,31 +575,19 @@ generateDemographicsReportEncountersData language features records =
         prenatalDataChwEncountersUnique =
             countUnique prenatalDataChwEncounters
 
-        acuteIllnessDataNurseEncounters =
+        acuteIllnessEncountersData =
             List.filterMap
-                (.acuteIllnessData
-                    >> Maybe.map
-                        (List.concat
-                            >> List.filter
-                                (\encounter ->
-                                    List.member encounter.encounterType [ AcuteIllnessEncounterNurse, AcuteIllnessEncounterNurseSubsequent ]
-                                )
-                        )
-                )
+                (.acuteIllnessData >> Maybe.map List.concat)
                 records
 
-        acuteIllnessDataChwEncounters =
-            List.filterMap
-                (.acuteIllnessData
-                    >> Maybe.map
-                        (List.concat
-                            >> List.filter
-                                (\encounter ->
-                                    not <| List.member encounter.encounterType [ AcuteIllnessEncounterNurse, AcuteIllnessEncounterNurseSubsequent ]
-                                )
-                        )
-                )
-                records
+        acuteIllnessDataEncountersTotal =
+            countTotal acuteIllnessEncountersData
+
+        acuteIllnessDataEncountersUnique =
+            countUnique acuteIllnessEncountersData
+
+        ( acuteIllnessDataNurseEncounters, acuteIllnessDataChwEncounters ) =
+            splitEncounters [ AcuteIllnessEncounterNurse, AcuteIllnessEncounterNurseSubsequent ] acuteIllnessEncountersData
 
         acuteIllnessDataNurseEncountersTotal =
             countTotal acuteIllnessDataNurseEncounters
@@ -792,10 +768,8 @@ generateDemographicsReportEncountersData language features records =
                 + nutritionGroupAchiEncountersUnique
 
         overallTotal =
-            prenatalDataNurseEncountersTotal
-                + prenatalDataChwEncountersTotal
-                + acuteIllnessDataNurseEncountersTotal
-                + acuteIllnessDataChwEncountersTotal
+            prenatalDataEncountersTotal
+                + acuteIllnessDataEncountersTotal
                 + wellChildDataEncountersTotal
                 + homeVisitDataEncountersTotal
                 + childScorecardDataEncountersTotal
@@ -806,10 +780,8 @@ generateDemographicsReportEncountersData language features records =
                 + familyNutritionEncountersTotal
 
         overallUnique =
-            prenatalDataNurseEncountersUnique
-                + prenatalDataChwEncountersUnique
-                + acuteIllnessDataNurseEncountersUnique
-                + acuteIllnessDataChwEncountersUnique
+            prenatalDataEncountersUnique
+                + acuteIllnessDataEncountersUnique
                 + wellChildDataEncountersUnique
                 + homeVisitDataEncountersUnique
                 + childScorecardDataEncountersUnique
@@ -818,6 +790,15 @@ generateDemographicsReportEncountersData language features records =
                 + tuberculosisDataEncountersUnique
                 + overallNutritionUnique
                 + familyNutritionEncountersUnique
+
+        splitEncounters nurseEncounterTypes data =
+            let
+                byNurse encounter =
+                    List.member encounter.encounterType nurseEncounterTypes
+            in
+            ( List.map (List.filter byNurse) data
+            , List.map (List.filter (not << byNurse)) data
+            )
 
         countTotal =
             List.map List.length >> List.sum
@@ -832,14 +813,14 @@ generateDemographicsReportEncountersData language features records =
     , captions = List.map (translate language) [ Translate.EncounterType, Translate.All, Translate.Unique ]
     , rows =
         [ generateRow Translate.ANCTotal
-            (prenatalDataNurseEncountersTotal + prenatalDataChwEncountersTotal)
-            (prenatalDataNurseEncountersUnique + prenatalDataChwEncountersUnique)
+            prenatalDataEncountersTotal
+            prenatalDataEncountersUnique
             False
         , generateRow Translate.HealthCenter prenatalDataNurseEncountersTotal prenatalDataNurseEncountersUnique True
         , generateRow Translate.CHW prenatalDataChwEncountersTotal prenatalDataChwEncountersUnique True
         , generateRow Translate.AcuteIllnessTotal
-            (acuteIllnessDataNurseEncountersTotal + acuteIllnessDataChwEncountersTotal)
-            (acuteIllnessDataNurseEncountersUnique + acuteIllnessDataChwEncountersUnique)
+            acuteIllnessDataEncountersTotal
+            acuteIllnessDataEncountersUnique
             False
         , generateRow Translate.HealthCenter acuteIllnessDataNurseEncountersTotal acuteIllnessDataNurseEncountersUnique True
         , generateRow Translate.CHW acuteIllnessDataChwEncountersTotal acuteIllnessDataChwEncountersUnique True
@@ -2304,6 +2285,9 @@ generatePrenatalContactsReportData language limitDate records =
                             pregnancy.eddDate
                     )
 
+        nonPostpartumEncounters pregnancy =
+            List.filter (isPostpartumEncounter >> not) pregnancy.encounters
+
         countPregnanciesByContacts ( numberOfContacts, egaWeeks ) =
             List.filter
                 (\( lmpDate, pregnancy ) ->
@@ -2313,12 +2297,12 @@ generatePrenatalContactsReportData language limitDate records =
                             Date.add Days (egaWeeks * 7) lmpDate
 
                         encountersBeforeEGAX =
-                            List.filter
-                                (\encounter ->
-                                    -- Encounter was started not after EGA date.
-                                    not <| Date.compare encounter.startDate egaXDate == GT
-                                )
-                                pregnancy.encounters
+                            nonPostpartumEncounters pregnancy
+                                |> List.filter
+                                    (\encounter ->
+                                        -- Encounter was started not after EGA date.
+                                        not <| Date.compare encounter.startDate egaXDate == GT
+                                    )
                     in
                     -- EGA X date is not after the limit date (set in filter).
                     (not <| Date.compare egaXDate limitDate == GT)
@@ -2331,11 +2315,7 @@ generatePrenatalContactsReportData language limitDate records =
             List.filterMap
                 (\( _, pregnancy ) ->
                     if isPregnancyCompleted limitDate pregnancy then
-                        let
-                            nonPostpartumEncounters =
-                                List.filter (isPostpartumEncounter >> not) pregnancy.encounters
-                        in
-                        Just <| List.length nonPostpartumEncounters
+                        Just <| List.length (nonPostpartumEncounters pregnancy)
 
                     else
                         Nothing
@@ -2976,9 +2956,16 @@ generatePostnatalCareReportData language site limitDate scopeRecords records =
                         Maybe.andThen
                             (\wellChildData ->
                                 let
-                                    vaccinationProgressDict =
-                                        List.concat wellChildData
+                                    -- The CHW's Child Scoreboard doses are not asked for again at
+                                    -- Well Child visits, so both make up the child's history.
+                                    childScorecardImmunisations =
+                                        Maybe.map List.concat patientData.childScorecardData
+                                            |> Maybe.withDefault []
                                             |> List.map .immunisationData
+
+                                    vaccinationProgressDict =
+                                        List.map .immunisationData (List.concat wellChildData)
+                                            ++ childScorecardImmunisations
                                             |> Maybe.Extra.values
                                             -- Doses given up to TO, whenever they were recorded.
                                             |> List.map (Dict.map (\_ -> EverySet.filter (\date -> Date.compare date limitDate /= GT)))

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: cea3b84a-2b0d-4b02-b4fa-f45be4798fb9
-  modified: 2026-10-11T11:30:00.000Z
+  modified: 2026-12-28T10:45:47.182Z
 ---
 
 Everything the backend-replacement discovery established, in one place, so a go/no-go and a
@@ -95,7 +95,7 @@ of which reports ≈11k, stats ≈4k, sync class ≈0.6k. Client: ~255k lines El
 | **Django + Postgres** | ✓ recommended | Admin covers staff UI nearly free; lowest bus-factor risk; JSONB envelope natural. Queue: **Procrastinate** (Postgres-only; `queueing_lock` = exact "one queued per id" semantic; periodic tasks; retries) rather than Celery. Django 6.0 `django.tasks` is an interface without a production backend. |
 | **Phoenix/Elixir** | ✓ best runtime, worst team fit | Oban (unique jobs, cron plugin) is the strongest job story of all candidates. Only if the team wants Elixir. |
 | **Laravel + Filament** | ✓ viable if staying PHP is acceptable | Queues + `ShouldBeUnique` + scheduler cover the job layer; Filament covers admin. |
-| **Acadia** (acadia.engineering) | ✗ not now | Evan Czaplicki's Elm-like DB language; alpha 0.3.1 (2026-08-18), closed-source binary, Acadia Engineering ApS (DK). No commercial licence exists (Unregistered/Personal only, data-access-on-lapse clause); SQLite only public; no List/array, Bytes, Date, JSON types; no window functions; no jobs; no admin UI; Elm 0.19.3 (we pin 0.19.2). Revisit when commercial licence + Postgres ship. |
+| **Acadia** (acadia.engineering) | ✗ not now | Evan Czaplicki's Elm-like DB language; alpha 0.3.1 (2026-08-18), closed-source binary, Acadia Engineering ApS (DK). No commercial licence exists (Unregistered/Personal only, data-access-on-lapse clause); SQLite only public; no List/array, Bytes, Date, JSON types; no window functions; no jobs; no admin UI; Elm 0.19.3 (ours too since PR #2323). Revisit when commercial licence + Postgres ship. |
 | **Drupal 10/11** | ✗ (team decision; agreed) | Migration of 219 bundles/2,149 instances is a rewrite anyway, keeps the generated-config weight. |
 | Postgres-centric (PostgREST/Hasura/Supabase) | ✗ | Save-time rules and reports need a real application layer. |
 
@@ -157,6 +157,32 @@ MODE delta|full-seed). This is exactly the vid-cursor export the migration needs
   external `encounters` Postgres for (precursor of the migration? analytics?); hosting target and
   data residency for TIP/Rwanda/Somalia; whether Jenkins stays as the scheduler; rotate the
   secrets committed in `ihp-eheza`.
+
+## 9. Decisions the user made on 2026-12-28
+
+- **Stack: IHP**, not Django. Reason given: Gizra already runs an IHP project,
+  `thepurplepen/tpp-app` (private; IHP pinned just after 1.6.0, app + worker images, NixOS on
+  EC2 + RDS, sops secrets, hspec tests on a temporary Postgres). Use it as the pattern.
+- **No data migration.** The four Drupal sites stay as they are; the new backend is for future
+  sites only. So sections 7's "invisible cut-over" and the `export-delta.php` question are moot,
+  and one Elm client must serve both backends — keep the device contract identical.
+- **Local first.** Reach full parity with Drupal 7 locally before any AWS, S3, backup or deploy
+  work. Parity means matching today's behaviour exactly; contract-changing fixes wait.
+- **Agent setup:** one Fable 5.2 manager that defines and assigns tasks to Opus 5.6 sub-agents.
+- **Repository:** `anvmn/eheza-backend`, private, created 2026-12-28; local clone at
+  `/var/www/html/eheza-backend`. Its live cursor is `.claude/backlog/HANDOFF.md` there — read
+  that for task state, not this file. Its `builder` agent (Opus) is only offered to a session
+  started in that directory.
+- **Storage shape approved:** typed tables for the core entities (devices, nurses, health
+  centers, villages, persons) + one JSONB envelope table for the measurement types, with a field
+  registry generated once from the Features exports.
+- **Admin area approved:** one Elm app in the backend repo. Generic list/view/form screens driven
+  by the field registry; bespoke screens for devices, nurses, geography, consolidate patients,
+  flags; admin saves use the sync save path; IHP does login, shell page and JSON only.
+- **Old PoC `amitaibu/ihp-eheza`:** my assessment, read 2026-12-28 — reuse no code as a base
+  (own URL scheme, table per type, separate sync-log tables). Worth reading as reference only:
+  `Web/Controller/ImageStyle.hs` (resize-and-cache for local dir and S3), the `sync_heart_beats`
+  table idea, and the synthetic-data + load-test scripts.
 
 **How to apply:** when the user returns to this topic, start from this dossier and the decision
 they make, not from re-surveying. Re-verify only the moving targets: D7ES version, IHP release,

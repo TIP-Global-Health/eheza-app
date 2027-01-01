@@ -2,12 +2,14 @@ module Pages.Reports.Test exposing (all)
 
 import App.Types exposing (Language(..), Site(..), SiteFeature(..))
 import AssocList as Dict exposing (Dict)
-import Backend.Components.Model exposing (PersonId)
+import Backend.Components.Model exposing (PersonId, SelectedEntity(..))
+import Backend.Model exposing (emptyModelBackend)
 import Backend.Reports.Model
     exposing
         ( AcuteIllnessDiagnosis(..)
         , AcuteIllnessEncounterData
         , AcuteIllnessEncounterType(..)
+        , ChildScorecardEncounterData
         , Gender(..)
         , NutritionData
         , NutritionEncounterData
@@ -15,6 +17,7 @@ import Backend.Reports.Model
         , NutritionRate
         , PatientData
         , PregnancyOutcome(..)
+        , PrenatalDiagnosis(..)
         , PrenatalEncounterData
         , PrenatalEncounterType(..)
         , PrenatalIndicator(..)
@@ -27,7 +30,8 @@ import EverySet
 import Expect
 import Gizra.NominalDate exposing (NominalDate)
 import List.Extra
-import Pages.Reports.Model exposing (NutritionMetrics, NutritionReportData, PregnancyTrimester(..), emptyNutritionMetrics)
+import Pages.Reports.Model exposing (Msg(..), NutritionMetrics, NutritionReportData, PregnancyTrimester(..), PrenatalContactType(..), ReportType(..), emptyModel, emptyNutritionMetrics)
+import Pages.Reports.Update exposing (update)
 import Pages.Reports.Utils
     exposing
         ( calculateNutritionReportData
@@ -52,9 +56,13 @@ import Pages.Reports.View
         , generatePostnatalCareReportData
         , generatePrenatalContactsReportData
         , generatePrenatalReportData
+        , view
         )
 import Pages.Utils exposing (launchDate)
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector as Selector
 import Time exposing (Month(..))
 import Translate exposing (translate)
 
@@ -780,27 +788,43 @@ courseUntil untilDate =
         >> List.filter (Tuple.second >> List.isEmpty >> not)
 
 
-{-| One well-child visit on each day the course gives a dose, up to and
-including the date given, each recording the doses of its own day.
+{-| Each day the course gives a dose, up to and including the date given,
+with the doses of that day, in date order.
 -}
-visitsGiving : List ( VaccineType, List NominalDate ) -> NominalDate -> List WellChildEncounterData
-visitsGiving course untilDate =
+doseDays : List ( VaccineType, List NominalDate ) -> NominalDate -> List ( NominalDate, List ( VaccineType, List NominalDate ) )
+doseDays course untilDate =
     List.concatMap Tuple.second (courseUntil untilDate course)
         |> List.Extra.uniqueBy Date.toRataDie
         |> List.sortWith Date.compare
         |> List.map
             (\date ->
-                course
-                    |> List.filterMap
-                        (\( vaccine, dates ) ->
-                            if List.member date dates then
-                                Just ( vaccine, [ date ] )
+                ( date
+                , List.filterMap
+                    (\( vaccine, dates ) ->
+                        if List.member date dates then
+                            Just ( vaccine, [ date ] )
 
-                            else
-                                Nothing
-                        )
-                    |> spv date
+                        else
+                            Nothing
+                    )
+                    course
+                )
             )
+
+
+{-| One well-child visit on each dose day, recording the doses of its day.
+-}
+wellChildVisitsOn : List ( NominalDate, List ( VaccineType, List NominalDate ) ) -> List WellChildEncounterData
+wellChildVisitsOn =
+    List.map (\( date, doses ) -> spv date doses)
+
+
+{-| One well-child visit on each day the course gives a dose, up to and
+including the date given, each recording the doses of its own day.
+-}
+visitsGiving : List ( VaccineType, List NominalDate ) -> NominalDate -> List WellChildEncounterData
+visitsGiving course =
+    doseDays course >> wellChildVisitsOn
 
 
 {-| The course with the dose of the vaccine on that date left out.
@@ -1096,6 +1120,301 @@ postnatalCareRangeTest =
         ]
 
 
+{-| A Child Scoreboard visit that gave the vaccines on the dates listed. With
+no vaccines its immunisation data is Nothing, as for a visit stored as its
+date alone.
+-}
+scoreboardVisit : NominalDate -> List ( VaccineType, List NominalDate ) -> ChildScorecardEncounterData
+scoreboardVisit date doses =
+    { startDate = date, immunisationData = (spv date doses).immunisationData }
+
+
+{-| One Child Scoreboard visit on each dose day, recording the doses of its day.
+-}
+scoreboardVisitsOn : List ( NominalDate, List ( VaccineType, List NominalDate ) ) -> List ChildScorecardEncounterData
+scoreboardVisitsOn =
+    List.map (\( date, doses ) -> scoreboardVisit date doses)
+
+
+{-| One Child Scoreboard visit on each day the course gives a dose, up to and
+including the date given.
+-}
+scoreboardVisitsGiving : List ( VaccineType, List NominalDate ) -> NominalDate -> List ChildScorecardEncounterData
+scoreboardVisitsGiving course =
+    doseDays course >> scoreboardVisitsOn
+
+
+{-| A child with the well-child visits given, in one participation, and the
+Child Scoreboard visits given, in another.
+-}
+scoreboardChild : PersonId -> NominalDate -> List WellChildEncounterData -> List ChildScorecardEncounterData -> PatientData
+scoreboardChild id birthDate wellChildVisits scoreboardVisits =
+    let
+        patient =
+            childWithSpvs id birthDate wellChildVisits
+    in
+    { patient | childScorecardData = Just [ scoreboardVisits ] }
+
+
+{-| The 6-week day of the child of the issue: 4 March 2026, inside the range.
+-}
+issueChildSixWeeks : NominalDate
+issueChildSixWeeks =
+    Date.add Weeks 6 issueChildBirthDate
+
+
+postnatalCareChildScoreboardTest : Test
+postnatalCareChildScoreboardTest =
+    describe "generatePostnatalCareReportData with doses recorded at Child Scoreboard visits"
+        [ test "A child whose due doses were all recorded at Child Scoreboard visits counts as up to date in rows 2-6" <|
+            \_ ->
+                -- One child in each of rows 2-6 (7 weeks, 11 weeks, 15 weeks,
+                -- 10 months and 19 months at TO). Every dose was given on
+                -- time at a Child Scoreboard visit; the well-child visit
+                -- inside the range gave no vaccine.
+                (List.map bornDaysBeforeTo [ 49, 77, 105 ]
+                    ++ [ Date.fromCalendarDate 2025 May 31, Date.fromCalendarDate 2024 Aug 31 ]
+                )
+                    |> List.indexedMap
+                        (\index birthDate ->
+                            scoreboardChild index birthDate [ visitInRange ] (scoreboardVisitsGiving (fullCourse birthDate) toDate)
+                        )
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal (List.repeat 5 [ "1" ])
+        , test "a child whose doses were all recorded at Child Scoreboard visits counts whatever FROM is, and whichever participation holds each visit" <|
+            \_ ->
+                let
+                    separateParticipations =
+                        emptyPatient 2 thirtyWeeksBirthDate
+
+                    records =
+                        [ -- The child of the issue: birth doses on 21 January,
+                          -- before FROM, 6-week doses on 4 March, both at Child
+                          -- Scoreboard visits. Up to date, 7-11 weeks.
+                          scoreboardChild 1 issueChildBirthDate [ visitInRange ] (scoreboardVisitsGiving (fullCourse issueChildBirthDate) toDate)
+
+                        -- Every dose before FROM, each Child Scoreboard visit
+                        -- in a participation of its own. Up to date, 15 weeks
+                        -- - 10 months.
+                        , { separateParticipations
+                            | wellChildData = Just [ [ visitInRange ] ]
+                            , childScorecardData = Just (List.map List.singleton (scoreboardVisitsGiving (fullCourse thirtyWeeksBirthDate) toDate))
+                          }
+
+                        -- 36-week doses in November 2025, MR 2 due six months
+                        -- later. Up to date, 10-19 months.
+                        , scoreboardChild 3 (bornDaysBeforeTo 380) [ visitInRange ] (scoreboardVisitsGiving (fullCourse (bornDaysBeforeTo 380)) toDate)
+                        ]
+
+                    expected =
+                        [ [ "1" ], [ "0" ], [ "1" ], [ "1" ], [ "0" ] ]
+                in
+                [ upToDateRowsFrom launchDate records
+                , upToDateRowsFrom fromDate records
+                , upToDateRowsFrom midMonth records
+
+                -- The default range, launch date to today, where today is TO.
+                , postnatalCareOn toDate SiteRwanda launchDate records |> List.drop 1
+                ]
+                    |> Expect.equal (List.repeat 4 expected)
+        , test "A child with some doses recorded at Well Child visits and the rest at Child Scoreboard visits counts as up to date when together they are what is due" <|
+            \_ ->
+                let
+                    ( atBirth, atSixWeeks ) =
+                        dosesTo6Weeks issueChildBirthDate
+
+                    -- Every other dose day of a child 30 weeks old at TO
+                    -- went to each programme: birth, 10 and 36 weeks... at
+                    -- Well Child visits, 6 and 14 weeks at Child Scoreboard.
+                    ( evenDays, oddDays ) =
+                        doseDays (fullCourse thirtyWeeksBirthDate) toDate
+                            |> List.indexedMap Tuple.pair
+                            |> List.partition (\( index, _ ) -> modBy 2 index == 0)
+                            |> Tuple.mapBoth (List.map Tuple.second) (List.map Tuple.second)
+                in
+                [ -- The child of the issue: birth doses (BCG, OPV 0) at the
+                  -- Well Child birth visit, 6-week doses (OPV 1 among them)
+                  -- at a Child Scoreboard visit. OPV is split between the
+                  -- two programmes.
+                  scoreboardChild 1 issueChildBirthDate [ spv issueChildBirthDate atBirth, visitInRange ] [ scoreboardVisit issueChildSixWeeks atSixWeeks ]
+
+                -- The other way round: birth doses at a Child Scoreboard
+                -- visit, 6-week doses at the Well Child visit inside the range.
+                , scoreboardChild 2 issueChildBirthDate [ spv issueChildSixWeeks atSixWeeks ] [ scoreboardVisit issueChildBirthDate atBirth ]
+
+                -- Dose days alternating between the two programmes.
+                , scoreboardChild 3 thirtyWeeksBirthDate (wellChildVisitsOn evenDays ++ [ visitInRange ]) (scoreboardVisitsOn oddDays)
+                ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal [ [ "2" ], [ "0" ], [ "1" ], [ "0" ], [ "0" ] ]
+        , test "Burundi: doses recorded at Child Scoreboard visits count too" <|
+            \_ ->
+                let
+                    ( atBirth, atSixWeeks ) =
+                        dosesTo6Weeks issueChildBirthDate
+                in
+                [ scoreboardChild 1 issueChildBirthDate [ visitInRange ] (scoreboardVisitsGiving (fullCourse issueChildBirthDate) toDate)
+                , scoreboardChild 2 issueChildBirthDate [ spv issueChildBirthDate atBirth, visitInRange ] [ scoreboardVisit issueChildSixWeeks atSixWeeks ]
+                ]
+                    |> postnatalCareOn reportDate SiteBurundi fromDate
+                    |> List.drop 1
+                    |> Expect.equal [ [ "2" ], [ "0" ], [ "0" ], [ "0" ], [ "0" ] ]
+        , test "A child still behind once both programmes are counted stays not up to date" <|
+            \_ ->
+                let
+                    ( atBirth, atSixWeeks ) =
+                        dosesTo6Weeks issueChildBirthDate
+
+                    birthDosesOfThirtyWeeks =
+                        courseUntil thirtyWeeksBirthDate (fullCourse thirtyWeeksBirthDate)
+
+                    records =
+                        [ -- Birth doses at a Child Scoreboard visit; the 6-week
+                          -- doses, due on 4 March, were never given.
+                          scoreboardChild 1 issueChildBirthDate [ visitInRange ] [ scoreboardVisit issueChildBirthDate atBirth ]
+
+                        -- Birth doses at Well Child, the 6-week doses but
+                        -- Rotarix 1 at Child Scoreboard.
+                        , scoreboardChild 2
+                            issueChildBirthDate
+                            [ spv issueChildBirthDate atBirth, visitInRange ]
+                            [ scoreboardVisit issueChildSixWeeks (List.filter (Tuple.first >> (/=) VaccineRotarix) atSixWeeks) ]
+
+                        -- Every dose but Rotarix 2 (due at 10 weeks, before
+                        -- FROM) at Child Scoreboard; the birth doses recorded
+                        -- again at Well Child do not fill the gap.
+                        , scoreboardChild 3
+                            thirtyWeeksBirthDate
+                            [ spv thirtyWeeksBirthDate birthDosesOfThirtyWeeks, visitInRange ]
+                            (scoreboardVisitsGiving (withoutDose VaccineRotarix (Date.add Weeks 10 thirtyWeeksBirthDate) (fullCourse thirtyWeeksBirthDate)) toDate)
+
+                        -- Birth doses at Well Child, and a Child Scoreboard
+                        -- visit on the 6-week day that recorded no dose.
+                        , scoreboardChild 4 issueChildBirthDate [ spv issueChildBirthDate atBirth, visitInRange ] [ scoreboardVisit issueChildSixWeeks [] ]
+                        ]
+                in
+                [ upToDateRowsFrom launchDate records
+                , upToDateRowsFrom fromDate records
+                , upToDateRowsFrom midMonth records
+                ]
+                    |> Expect.equal (List.repeat 3 (List.repeat 5 [ "0" ]))
+        , test "A Child Scoreboard dose given after the report's TO date does not count, as for Well Child doses" <|
+            \_ ->
+                let
+                    -- Born 80 days before TO, on 10 January 2026, so 11 weeks
+                    -- 3 days old at TO. Birth and 6-week doses on time; the
+                    -- 10-week doses are due on 21 March and the next at 14
+                    -- weeks, on 18 April, after TO.
+                    birthDate =
+                        bornDaysBeforeTo 80
+
+                    tenWeeks =
+                        Date.add Weeks 10 birthDate
+
+                    lateDate =
+                        Date.fromCalendarDate 2026 Apr 5
+
+                    tenWeekDosesOn date =
+                        fullCourse birthDate
+                            |> List.filterMap
+                                (\( vaccine, dates ) ->
+                                    if List.member tenWeeks dates then
+                                        Just ( vaccine, [ date ] )
+
+                                    else
+                                        Nothing
+                                )
+
+                    toSixWeeks =
+                        scoreboardVisitsGiving (fullCourse birthDate) (Date.add Weeks 6 birthDate)
+
+                    records =
+                        [ -- The 10-week doses given late, on 5 April, at a
+                          -- Child Scoreboard visit after TO: behind at TO.
+                          scoreboardChild 1 birthDate [ spv (Date.fromCalendarDate 2026 Mar 10) [] ] (toSixWeeks ++ [ scoreboardVisit lateDate (tenWeekDosesOn lateDate) ])
+
+                        -- The same child given the 10-week doses on time, at
+                        -- a Child Scoreboard visit on 21 March: up to date.
+                        , scoreboardChild 2 birthDate [ spv (Date.fromCalendarDate 2026 Mar 10) [] ] (toSixWeeks ++ [ scoreboardVisit tenWeeks (tenWeekDosesOn tenWeeks) ])
+                        ]
+                in
+                [ upToDateRowsFrom launchDate records
+                , upToDateRowsFrom fromDate records
+                ]
+                    |> Expect.equal (List.repeat 2 [ [ "0" ], [ "1" ], [ "0" ], [ "0" ], [ "0" ] ])
+        , test "a Child Scoreboard dose given on TO counts" <|
+            \_ ->
+                -- Born 70 days before TO: the 10-week doses fall due on TO
+                -- and are given that day at a Child Scoreboard visit.
+                [ scoreboardChild 1 (bornDaysBeforeTo 70) [ visitInRange ] (scoreboardVisitsGiving (fullCourse (bornDaysBeforeTo 70)) toDate) ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal [ [ "1" ], [ "0" ], [ "0" ], [ "0" ], [ "0" ] ]
+        , test "doses given by TO but recorded at a Child Scoreboard visit after TO count, as for Well Child doses" <|
+            \_ ->
+                -- The whole history up to TO is entered at one Child
+                -- Scoreboard visit on 5 April.
+                [ scoreboardChild 1
+                    thirtyWeeksBirthDate
+                    [ visitInRange ]
+                    [ scoreboardVisit (Date.fromCalendarDate 2026 Apr 5) (courseUntil toDate (fullCourse thirtyWeeksBirthDate)) ]
+                ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal [ [ "0" ], [ "0" ], [ "1" ], [ "0" ], [ "0" ] ]
+        , test "Which children appear in rows 2-6 does not change: a child needs a Well Child visit in the range, as today" <|
+            \_ ->
+                let
+                    -- Every dose of the course on time at Child Scoreboard
+                    -- visits, and a Child Scoreboard visit inside the range.
+                    scoreboardVisits =
+                        scoreboardVisitsGiving (fullCourse thirtyWeeksBirthDate) toDate ++ [ scoreboardVisit (Date.fromCalendarDate 2026 Mar 20) [] ]
+
+                    withWellChildData id wellChildData =
+                        let
+                            patient =
+                                emptyPatient id thirtyWeeksBirthDate
+                        in
+                        { patient | wellChildData = wellChildData, childScorecardData = Just [ scoreboardVisits ] }
+                in
+                [ -- No well-child data at all, as Nothing, as an empty list
+                  -- of participations, and as a participation with no visits.
+                  withWellChildData 1 Nothing
+                , withWellChildData 2 (Just [])
+                , withWellChildData 3 (Just [ [] ])
+
+                -- A well-child visit before FROM only, and one after TO only.
+                , withWellChildData 4 (Just [ [ spv (Date.fromCalendarDate 2026 Feb 20) [] ] ])
+                , withWellChildData 5 (Just [ [ spv (Date.fromCalendarDate 2026 Apr 5) [] ] ])
+                ]
+                    |> upToDateRowsFrom fromDate
+                    |> Expect.equal (List.repeat 5 [ "0" ])
+        , test "Row 1 (visit within 24 hours of birth) does not change" <|
+            \_ ->
+                let
+                    birthDate =
+                        dayOf2026 Mar 5
+
+                    seenOnBirthDayAtScoreboard id wellChildVisits =
+                        scoreboardChild id birthDate wellChildVisits [ scoreboardVisit birthDate [ ( VaccineBCG, [ birthDate ] ) ] ]
+
+                    noWellChild =
+                        emptyPatient 3 birthDate
+                in
+                [ -- Seen at Child Scoreboard on the day of birth, first
+                  -- Well Child visit five days later: not counted.
+                  seenOnBirthDayAtScoreboard 1 [ spv (dayOf2026 Mar 10) [] ]
+
+                -- Seen at Child Scoreboard on the day of birth, first Well
+                -- Child visit the next day: counted, by that visit.
+                , seenOnBirthDayAtScoreboard 2 [ spv (dayOf2026 Mar 6) [] ]
+
+                -- Seen at Child Scoreboard on the day of birth only.
+                , { noWellChild | childScorecardData = Just [ [ scoreboardVisit birthDate [] ] ] }
+                ]
+                    |> newbornsRowIn SiteRwanda [ march, ( launchDate, dayOf2026 Mar 31 ) ]
+                    |> Expect.equal [ "1", "1" ]
+        ]
+
+
 {-| A FROM date before every patient was created.
 -}
 allTime : NominalDate
@@ -1239,6 +1558,340 @@ demographicsEncountersTest =
                     ( familyNutritionRow (encounterCounts [ FeatureFamilyNutrition ] records)
                     , familyNutritionRow (encounterCounts [] records)
                     )
+        ]
+
+
+{-| The visits of one illness, all on 2026-03-10.
+-}
+illnessVisits : List AcuteIllnessEncounterType -> List AcuteIllnessEncounterData
+illnessVisits =
+    List.map (\encounterType -> { startDate = Date.fromCalendarDate 2026 Mar 10, encounterType = encounterType, diagnosis = Nothing })
+
+
+patientWithIllnesses : PersonId -> List (List AcuteIllnessEncounterType) -> PatientData
+patientWithIllnesses id illnesses =
+    let
+        patient =
+            emptyPatient id (Date.fromCalendarDate 1990 Jan 1)
+    in
+    { patient | acuteIllnessData = Just (List.map illnessVisits illnesses) }
+
+
+{-| A woman with one list of antenatal visits per pregnancy.
+-}
+patientWithPregnancies : PersonId -> List (List PrenatalEncounterType) -> PatientData
+patientWithPregnancies id =
+    List.map (List.map (\encounterType -> prenatalVisit encounterType []) >> pregnancy)
+        >> mother id
+
+
+{-| The (all, unique) counts of three rows: total, Health Center and CHW.
+-}
+type alias ProgrammeCounts =
+    { total : ( String, String )
+    , healthCenter : ( String, String )
+    , chw : ( String, String )
+    }
+
+
+{-| The counts of the programme whose total row has this label. The Health
+Center and CHW rows are the two that follow it.
+-}
+programmeCounts : Translate.TranslationId -> List PatientData -> Maybe ProgrammeCounts
+programmeCounts totalLabel records =
+    let
+        values ( _, total, unique ) =
+            ( total, unique )
+
+        fromTotalRow rows =
+            case rows of
+                total :: healthCenter :: chw :: _ ->
+                    Just { total = values total, healthCenter = values healthCenter, chw = values chw }
+
+                _ ->
+                    Nothing
+    in
+    encounterCounts [] records
+        |> Tuple.first
+        |> List.Extra.dropWhile (\( label, _, _ ) -> label /= translate English totalLabel)
+        |> fromTotalRow
+
+
+ancCounts : List PatientData -> Maybe ProgrammeCounts
+ancCounts =
+    programmeCounts Translate.ANCTotal
+
+
+illnessCounts : List PatientData -> Maybe ProgrammeCounts
+illnessCounts =
+    programmeCounts Translate.AcuteIllnessTotal
+
+
+{-| A woman seen by a nurse and by a CHW, both for a pregnancy and for an
+illness. She has 3 antenatal visits and 2 acute illness visits.
+-}
+seenByBothInBothProgrammes : PatientData
+seenByBothInBothProgrammes =
+    let
+        patient =
+            patientWithPregnancies 1 [ [ NurseEncounter, NurseEncounter, ChwFirstEncounter ] ]
+    in
+    { patient | acuteIllnessData = Just [ illnessVisits [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurse ] ] }
+
+
+{-| A child with one visit in every programme that is not split into Health
+Center and CHW, and in two of the nutrition groups.
+-}
+childInOtherProgrammes : PatientData
+childInOtherProgrammes =
+    let
+        child =
+            emptyPatient 2 (Date.fromCalendarDate 2024 Mar 1)
+
+        day =
+            Date.fromCalendarDate 2026 Mar 10
+    in
+    { child
+        | childScorecardData = Just [ [ { startDate = day, immunisationData = Nothing } ] ]
+        , familyNutritionData = Just [ [ { startDate = day, ahezaAmount = Nothing } ] ]
+        , groupNutritionChwData = Just [ stuntedVisit day ]
+        , groupNutritionFbfData = Just [ stuntedVisit day, stuntedVisit (Date.fromCalendarDate 2026 Mar 17) ]
+        , hivData = Just [ [ day ] ]
+        , homeVisitData = Just [ [ day ] ]
+        , ncdData = Just [ [ day ] ]
+        , tuberculosisData = Just [ [ day ] ]
+        , wellChildData = Just [ [ { startDate = day, nutritionData = Nothing, muacCm = Nothing, hasEdema = False, immunisationData = Nothing } ] ]
+    }
+
+
+{-| The Statistical Queries page of a health center, with the Demographics
+report open for March 2026.
+-}
+demographicsPage : List PatientData -> Query.Single Msg
+demographicsPage =
+    reportPage ReportDemographics fromDate
+
+
+{-| The Statistical Queries page of a health center, with this report open
+from the given date to 31 March 2026.
+-}
+reportPage : ReportType -> NominalDate -> List PatientData -> Query.Single Msg
+reportPage reportType startDate records =
+    let
+        reportsData =
+            { site = SiteRwanda
+            , features = EverySet.empty
+            , entityName = "Nyange"
+            , entityType = EntityHealthCenter
+            , params = { province = Nothing, district = Nothing, sector = Nothing, cell = Nothing, village = Nothing, healthCenter = Nothing }
+            , records = records
+            , nutritionReportData = Nothing
+            , remainingForDownload = Just 0
+            , downloadError = Nothing
+            }
+    in
+    view English
+        reportDate
+        ""
+        { emptyModelBackend | reportsData = Just (Ok reportsData) }
+        { emptyModel | reportType = Just reportType, startDate = Just startDate, limitDate = Just toDate }
+        |> Query.fromHtml
+
+
+{-| The page's encounters table row at this position shows these cells. The
+captions are row 0.
+-}
+expectPageRow : Int -> List String -> Query.Single Msg -> Expect.Expectation
+expectPageRow rowIndex cells page =
+    let
+        row =
+            Query.find [ Selector.classes [ "table", "encounters" ] ] page
+                |> Query.children []
+                |> Query.index rowIndex
+    in
+    Expect.all
+        (List.indexedMap
+            (\index cell -> Query.children [] >> Query.index index >> Query.has [ Selector.exactText cell ])
+            cells
+        )
+        row
+
+
+demographicsEncountersSeenByBothTest : Test
+demographicsEncountersSeenByBothTest =
+    describe "generateDemographicsReportEncountersData, patients seen by a nurse and a CHW"
+        [ describe "\"Unique\" of \"ANC (total)\" is the number of different patients with an antenatal visit, by a nurse, a CHW or both"
+            [ test "one woman seen by a nurse, one by a CHW and one by both are 3 patients" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NurseEncounter ] ]
+                    , patientWithPregnancies 2 [ [ ChwFirstEncounter ] ]
+                    , patientWithPregnancies 3 [ [ NurseEncounter, ChwSecondEncounter ] ]
+                    ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "4", "3" ), healthCenter = ( "2", "2" ), chw = ( "2", "2" ) })
+            , test "a nurse visit in one pregnancy and a CHW visit in another are 1 patient" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NurseEncounter ], [ ChwThirdPlusEncounter ] ] ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "postpartum visits by a nurse and a CHW are 1 patient" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NursePostpartumEncounter, ChwPostpartumEncounter ] ] ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "a woman seen only by nurses and another seen only by CHWs are 2 patients" <|
+                \_ ->
+                    [ patientWithPregnancies 1 [ [ NurseEncounter, NursePostpartumEncounter ] ]
+                    , patientWithPregnancies 2 [ [ ChwFirstEncounter, ChwSecondEncounter ] ]
+                    ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "4", "2" ), healthCenter = ( "2", "1" ), chw = ( "2", "1" ) })
+            , test "patients without an antenatal visit are not counted" <|
+                \_ ->
+                    -- No antenatal data, no pregnancy, a pregnancy with no
+                    -- visit, and a patient with only acute illness visits.
+                    [ emptyPatient 1 (Date.fromCalendarDate 1990 Jan 1)
+                    , patientWithPregnancies 2 []
+                    , patientWithPregnancies 3 [ [] ]
+                    , patientWithIllnesses 4 [ [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurse ] ]
+                    ]
+                        |> ancCounts
+                        |> Expect.equal (Just { total = ( "0", "0" ), healthCenter = ( "0", "0" ), chw = ( "0", "0" ) })
+            ]
+        , describe "\"Unique\" of \"Acute Illness (total)\" is the number of different patients with an acute illness visit, by a nurse, a CHW or both"
+            [ test "one patient seen by a nurse, one by a CHW and one by both are 3 patients" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterNurse ] ]
+                    , patientWithIllnesses 2 [ [ AcuteIllnessEncounterCHW ] ]
+                    , patientWithIllnesses 3 [ [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurse ] ]
+                    ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "4", "3" ), healthCenter = ( "2", "2" ), chw = ( "2", "2" ) })
+            , test "a CHW visit in one illness and a nurse visit in another are 1 patient" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterCHW ], [ AcuteIllnessEncounterNurse ] ] ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "a CHW visit and a nurse's subsequent visit are 1 patient" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterCHW, AcuteIllnessEncounterNurseSubsequent ] ] ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "2", "1" ), healthCenter = ( "1", "1" ), chw = ( "1", "1" ) })
+            , test "a patient seen only by nurses and another seen only by CHWs are 2 patients" <|
+                \_ ->
+                    [ patientWithIllnesses 1 [ [ AcuteIllnessEncounterNurse, AcuteIllnessEncounterNurseSubsequent ] ]
+                    , patientWithIllnesses 2 [ [ AcuteIllnessEncounterCHW ], [ AcuteIllnessEncounterCHW ] ]
+                    ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "4", "2" ), healthCenter = ( "2", "1" ), chw = ( "2", "1" ) })
+            , test "patients without an acute illness visit are not counted" <|
+                \_ ->
+                    -- No acute illness data, no illness, an illness with no
+                    -- visit, and a woman with only antenatal visits.
+                    [ emptyPatient 1 (Date.fromCalendarDate 1990 Jan 1)
+                    , patientWithIllnesses 2 []
+                    , patientWithIllnesses 3 [ [] ]
+                    , patientWithPregnancies 4 [ [ NurseEncounter, ChwFirstEncounter ] ]
+                    ]
+                        |> illnessCounts
+                        |> Expect.equal (Just { total = ( "0", "0" ), healthCenter = ( "0", "0" ), chw = ( "0", "0" ) })
+            ]
+        , test "a patient seen by both counts 1 in Health Center, 1 in CHW, and 1 in the total" <|
+            \_ ->
+                let
+                    uniqueCounts =
+                        Maybe.map (\counts -> List.map Tuple.second [ counts.healthCenter, counts.chw, counts.total ])
+                in
+                ( uniqueCounts (ancCounts [ seenByBothInBothProgrammes ])
+                , uniqueCounts (illnessCounts [ seenByBothInBothProgrammes ])
+                )
+                    |> Expect.equal ( Just [ "1", "1", "1" ], Just [ "1", "1", "1" ] )
+        , test "the \"All\" figures count every visit of a patient seen by both" <|
+            \_ ->
+                let
+                    ( rows, totals ) =
+                        encounterCounts [] [ seenByBothInBothProgrammes ]
+                in
+                ( List.take 6 rows |> List.map (\( _, total, _ ) -> total), Tuple.first totals )
+                    |> Expect.equal ( [ "3", "2", "1", "2", "1", "1" ], "5" )
+        , describe "\"Unique\" of the grand total adds the corrected \"ANC (total)\" and \"Acute Illness (total)\""
+            [ test "a patient seen by both in both programmes adds 1 for each programme" <|
+                \_ ->
+                    encounterCounts [] [ seenByBothInBothProgrammes ]
+                        |> Tuple.second
+                        |> Expect.equal ( "5", "2" )
+            , test "it equals the sum of the programme rows" <|
+                \_ ->
+                    -- The programme rows are those not indented under another.
+                    -- The woman adds 2. The child adds 7 for the other
+                    -- programmes, and 2 for the two nutrition groups.
+                    let
+                        data =
+                            generateDemographicsReportEncountersData English
+                                (EverySet.fromList [ FeatureFamilyNutrition ])
+                                [ seenByBothInBothProgrammes, childInOtherProgrammes ]
+
+                        programmeRowsSum =
+                            List.filter (Tuple.second >> not) data.rows
+                                |> List.filterMap (Tuple.first >> List.drop 2 >> List.head >> Maybe.andThen String.toInt)
+                                |> List.sum
+                    in
+                    ( data.totals.unique, programmeRowsSum )
+                        |> Expect.equal ( "11", 11 )
+            ]
+        , test "\"Nutrition (total)\" still adds the groups, so a child in two groups counts 2" <|
+            \_ ->
+                encounterCounts [] [ childInOtherProgrammes ]
+                    |> Tuple.first
+                    |> List.filter (\( label, _, _ ) -> label == translate English Translate.NutritionTotal)
+                    |> Expect.equal [ ( translate English Translate.NutritionTotal, "3", "2" ) ]
+        , describe "the CSV shows the same figures as the page"
+            [ test "the page shows a patient seen by both once in each total" <|
+                \_ ->
+                    demographicsPage [ seenByBothInBothProgrammes ]
+                        |> Expect.all
+                            [ expectPageRow 1 [ translate English Translate.ANCTotal, "3", "1" ]
+                            , expectPageRow 4 [ translate English Translate.AcuteIllnessTotal, "2", "1" ]
+                            , Query.find [ Selector.class "encounters-totals" ]
+                                >> Query.children []
+                                >> Query.index 2
+                                >> Query.has [ Selector.exactText "2" ]
+                            ]
+            , test "the downloaded CSV shows a patient seen by both once in each total" <|
+                \_ ->
+                    let
+                        encounterLines msg =
+                            case msg of
+                                DownloadCSV _ content ->
+                                    -- The encounters table is the last one of the file.
+                                    String.lines content
+                                        |> List.Extra.dropWhile ((/=) (csvRow [ translate English Translate.Encounters ++ ":" ]))
+                                        |> List.filter (not << String.isEmpty)
+
+                                _ ->
+                                    []
+
+                        rowsAndTotal lines =
+                            ( List.drop 2 lines |> List.take 6, List.Extra.last lines )
+                    in
+                    demographicsPage [ seenByBothInBothProgrammes ]
+                        |> Query.find [ Selector.class "download-csv" ]
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map (encounterLines >> rowsAndTotal)
+                        |> Expect.equal
+                            (Ok
+                                ( [ csvRow [ translate English Translate.ANCTotal, "3", "1" ]
+                                  , csvRow [ translate English Translate.HealthCenter, "2", "1" ]
+                                  , csvRow [ translate English Translate.CHW, "1", "1" ]
+                                  , csvRow [ translate English Translate.AcuteIllnessTotal, "2", "1" ]
+                                  , csvRow [ translate English Translate.HealthCenter, "1", "1" ]
+                                  , csvRow [ translate English Translate.CHW, "1", "1" ]
+                                  ]
+                                , Just (csvRow [ translate English Translate.Total, "5", "2" ])
+                                )
+                            )
+            ]
         ]
 
 
@@ -1491,6 +2144,280 @@ ancContactsTest =
                 ]
                     |> List.map (List.drop 9 >> List.head)
                     |> Expect.equal [ Just "0", Just "1", Just "0" ]
+        ]
+
+
+{-| Nurse visits on these days after the LMP.
+-}
+nurseVisits : List Int -> List ( Int, PrenatalEncounterType )
+nurseVisits =
+    List.map (\day -> ( day, NurseEncounter ))
+
+
+{-| Five ANC visits, the last one in week 32. They reach contacts 1 to 5
+in time: one visit by day 84, two by 140, three by 182, four by 210 and
+five by 238.
+-}
+fiveAncVisits : List ( Int, PrenatalEncounterType )
+fiveAncVisits =
+    nurseVisits [ 50, 100, 150, 200, 230 ]
+
+
+{-| A sixth ANC visit in week 34, after the week of contact 5 (day 238)
+and before the week of contact 6 (day 252).
+-}
+sixAncVisits : List ( Int, PrenatalEncounterType )
+sixAncVisits =
+    fiveAncVisits ++ nurseVisits [ 240 ]
+
+
+{-| The values of the rows of contacts 1 to 8, for one woman whose LMP is
+290 days before TO, so that the week of each contact is reached.
+-}
+contactRows : List ( Int, PrenatalEncounterType ) -> List String
+contactRows visits =
+    ancContacts [ pregnancyFromLmp 290 visits ]
+        |> List.take 8
+
+
+ancContactsPostpartumTest : Test
+ancContactsPostpartumTest =
+    let
+        postpartumTypes =
+            [ NursePostpartumEncounter, ChwPostpartumEncounter ]
+
+        -- The number of visits and the last day of each contact.
+        contacts =
+            [ ( 1, 84 ), ( 2, 140 ), ( 3, 182 ), ( 4, 210 ), ( 5, 238 ), ( 6, 252 ), ( 7, 266 ), ( 8, 280 ) ]
+
+        -- The contact's own row, for a woman with this many ANC visits, and a
+        -- postpartum visit on the last day of the contact.
+        ownRow postpartumType difference ( number, lastDay ) =
+            nurseVisits (List.map ((*) 7) (List.range 1 (number + difference)))
+                ++ [ ( lastDay, postpartumType ) ]
+                |> contactRows
+                |> List.drop (number - 1)
+                |> List.head
+                |> Maybe.withDefault "no row"
+
+        ownRows difference =
+            List.map (\postpartumType -> List.map (ownRow postpartumType difference) contacts) postpartumTypes
+
+        firstTrimesterAndContact1 visits =
+            let
+                rows =
+                    ancContacts [ pregnancyFromLmp 290 visits ]
+            in
+            ( List.head rows, List.drop 8 rows |> List.head )
+    in
+    describe "generatePrenatalContactsReportData, rows of contacts 1 to 8 with postpartum visits"
+        [ describe "the rows of contacts 1 to 8 count only ANC visits, by a nurse or a CHW"
+            [ test "a postpartum visit of a nurse or a CHW does not remove a woman from the row of her ANC visits" <|
+                \_ ->
+                    ownRows 0
+                        |> Expect.equal (List.repeat 2 (List.repeat 8 "1"))
+            , test "a postpartum visit of a nurse or a CHW does not add a woman to a row she is one ANC visit short of" <|
+                \_ ->
+                    ownRows -1
+                        |> Expect.equal (List.repeat 2 (List.repeat 8 "0"))
+            , test "several postpartum visits, by a nurse and a CHW, are all left out" <|
+                \_ ->
+                    contactRows (fiveAncVisits ++ [ ( 245, NursePostpartumEncounter ), ( 247, ChwPostpartumEncounter ), ( 250, ChwPostpartumEncounter ) ])
+                        |> Expect.equal [ "1", "1", "1", "1", "1", "0", "0", "0" ]
+            , test "ANC visits of a nurse and of a CHW, of each type, are counted together" <|
+                \_ ->
+                    contactRows
+                        [ ( 50, ChwFirstEncounter )
+                        , ( 100, NurseEncounter )
+                        , ( 150, ChwSecondEncounter )
+                        , ( 200, ChwThirdPlusEncounter )
+                        , ( 230, ChwThirdPlusEncounter )
+                        , ( 245, ChwPostpartumEncounter )
+                        ]
+                        |> Expect.equal [ "1", "1", "1", "1", "1", "0", "0", "0" ]
+            , test "a pregnancy with only postpartum visits is in no row" <|
+                \_ ->
+                    contactRows [ ( 70, NursePostpartumEncounter ), ( 130, ChwPostpartumEncounter ) ]
+                        |> Expect.equal (List.repeat 8 "0")
+            ]
+        , test "a woman with five ANC visits and one postpartum visit by week 36 is not counted in the 6th contact row" <|
+            \_ ->
+                postpartumTypes
+                    |> List.map (\postpartumType -> contactRows (fiveAncVisits ++ [ ( 247, postpartumType ) ]))
+                    |> Expect.equal (List.repeat 2 [ "1", "1", "1", "1", "1", "0", "0", "0" ])
+        , test "a woman with six ANC visits and one postpartum visit by week 36 is counted in the 6th contact row" <|
+            \_ ->
+                postpartumTypes
+                    |> List.map (\postpartumType -> contactRows (sixAncVisits ++ [ ( 247, postpartumType ) ]))
+                    |> Expect.equal (List.repeat 2 [ "1", "1", "1", "1", "1", "1", "0", "0" ])
+        , describe "a row still counts women with exactly its number of visits by its week, not more"
+            [ test "with seven ANC visits by week 36 she is not in the 6th contact row, but is in the 7th" <|
+                \_ ->
+                    contactRows (sixAncVisits ++ nurseVisits [ 245 ])
+                        |> List.drop 5
+                        |> Expect.equal [ "0", "1", "0" ]
+            , test "with seven ANC visits and a postpartum visit by week 36 she is not in the 6th contact row, but is in the 7th" <|
+                \_ ->
+                    contactRows (sixAncVisits ++ [ ( 245, NurseEncounter ), ( 247, NursePostpartumEncounter ) ])
+                        |> List.drop 5
+                        |> Expect.equal [ "0", "1", "0" ]
+            , test "a sixth ANC visit on the last day of week 36 is counted, one a day later is not" <|
+                \_ ->
+                    [ 252, 253 ]
+                        |> List.map
+                            (\day ->
+                                contactRows (fiveAncVisits ++ [ ( day, NurseEncounter ), ( day, NursePostpartumEncounter ) ])
+                                    |> List.drop 5
+                                    |> List.head
+                            )
+                        |> Expect.equal [ Just "1", Just "0" ]
+            ]
+        , describe "\"Pregnant women who attended ANC contact within 1st trimester\" shows the same number as the first contact row"
+            [ test "one ANC visit and a postpartum visit by week 12 count in both" <|
+                \_ ->
+                    postpartumTypes
+                        |> List.map (\postpartumType -> firstTrimesterAndContact1 [ ( 50, NurseEncounter ), ( 70, postpartumType ) ])
+                        |> Expect.equal (List.repeat 2 ( Just "1", Just "1" ))
+            , test "only a postpartum visit by week 12 counts in neither" <|
+                \_ ->
+                    postpartumTypes
+                        |> List.map (\postpartumType -> firstTrimesterAndContact1 [ ( 70, postpartumType ) ])
+                        |> Expect.equal (List.repeat 2 ( Just "0", Just "0" ))
+            ]
+        , describe "a pregnancy with no postpartum visit is counted as before"
+            [ test "five and six ANC visits, and none" <|
+                \_ ->
+                    [ fiveAncVisits, sixAncVisits, [] ]
+                        |> List.map contactRows
+                        |> Expect.equal
+                            [ [ "1", "1", "1", "1", "1", "0", "0", "0" ]
+                            , [ "1", "1", "1", "1", "1", "1", "0", "0" ]
+                            , List.repeat 8 "0"
+                            ]
+            , test "pregnancies with and without a postpartum visit add up, and one with no EDD is left out" <|
+                \_ ->
+                    let
+                        withPostpartum =
+                            pregnancyFromLmp 290 (sixAncVisits ++ [ ( 247, NursePostpartumEncounter ) ])
+                    in
+                    generatePrenatalContactsReportData English
+                        toDate
+                        [ mother 1 [ pregnancyFromLmp 290 sixAncVisits ]
+                        , mother 2 [ withPostpartum ]
+                        , mother 3 [ { withPostpartum | eddDate = Nothing } ]
+                        , mother 4 []
+                        , emptyPatient 5 (Date.fromCalendarDate 1995 Jan 1)
+                        ]
+                        |> rowValues
+                        |> List.take 8
+                        |> List.concat
+                        |> Expect.equal [ "2", "2", "2", "2", "2", "2", "0", "0" ]
+            ]
+        , describe "the other rows do not change"
+            [ test "at least 4, 6 and 8 visits leave postpartum visits out" <|
+                \_ ->
+                    let
+                        concluded visits =
+                            let
+                                withVisits =
+                                    pregnancyFromLmp 290 visits
+                            in
+                            { withVisits | dateConcluded = Just toDate }
+                    in
+                    [ fiveAncVisits, sixAncVisits ]
+                        |> List.map
+                            (\visits ->
+                                ancContacts [ concluded (visits ++ [ ( 247, NursePostpartumEncounter ) ]) ]
+                                    |> List.drop 9
+                            )
+                        |> Expect.equal [ [ "1", "0", "0" ], [ "1", "1", "0" ] ]
+            , test "what was recorded at a postpartum visit still counts in the indicator rows" <|
+                \_ ->
+                    -- The postpartum visit is in week 14, so that its
+                    -- ultrasound referral is also before week 24.
+                    let
+                        lmpDate =
+                            Date.add Days -290 toDate
+
+                        visit =
+                            prenatalVisit NursePostpartumEncounter
+                                [ IndicatorAdequateGWG
+                                , IndicatorAnemiaTest
+                                , IndicatorPretermBirth
+                                , IndicatorReceivedAspirin
+                                , IndicatorReceivedAzithromycin
+                                , IndicatorReceivedCalcium
+                                , IndicatorReceivedMMS
+                                , IndicatorReferredToUltrasound
+                                ]
+
+                        withVisit =
+                            pregnancy
+                                [ { visit
+                                    | startDate = Date.add Days 100 lmpDate
+                                    , diagnoses = [ DiagnosisModerateAnemia ]
+                                  }
+                                ]
+                    in
+                    generatePrenatalContactsReportData English
+                        toDate
+                        [ mother 1 [ { withVisit | eddDate = Just (Date.add Days 280 lmpDate) } ] ]
+                        |> rowValues
+                        |> List.drop 12
+                        |> Expect.equal (List.repeat 10 [ "1" ])
+            ]
+        , describe "the CSV shows the same figures as the page"
+            (let
+                -- Contacts 5 to 7. The first woman reaches 5 contacts, the
+                -- second 6, and both have a postpartum visit by week 36.
+                page =
+                    reportPage ReportPrenatalContacts
+                        launchDate
+                        [ mother 1 [ pregnancyFromLmp 290 (fiveAncVisits ++ [ ( 247, NursePostpartumEncounter ) ]) ]
+                        , mother 2 [ pregnancyFromLmp 290 (sixAncVisits ++ [ ( 247, ChwPostpartumEncounter ) ]) ]
+                        ]
+
+                expectedRows =
+                    [ ( PrenatalContact5, "2" ), ( PrenatalContact6, "1" ), ( PrenatalContact7, "0" ) ]
+                        |> List.map (\( contact, value ) -> [ translate English (Translate.PrenatalContactType contact), value ])
+             in
+             [ test "the page shows contacts 5 to 7 without postpartum visits" <|
+                \_ ->
+                    let
+                        expectRow index cells =
+                            -- Row 0 has the captions, so contact 5 is row 5.
+                            Query.find [ Selector.class "table" ]
+                                >> Query.children []
+                                >> Query.index (index + 5)
+                                >> Expect.all
+                                    (List.indexedMap
+                                        (\cellIndex cell -> Query.children [] >> Query.index cellIndex >> Query.has [ Selector.exactText cell ])
+                                        cells
+                                    )
+                    in
+                    Expect.all (List.indexedMap expectRow expectedRows) page
+             , test "the downloaded CSV shows contacts 5 to 7 without postpartum visits" <|
+                \_ ->
+                    let
+                        contactLines msg =
+                            case msg of
+                                DownloadCSV _ content ->
+                                    -- The heading and the captions come first.
+                                    String.lines content
+                                        |> List.drop 6
+                                        |> List.take 3
+
+                                _ ->
+                                    []
+                    in
+                    page
+                        |> Query.find [ Selector.class "download-csv" ]
+                        |> Event.simulate Event.click
+                        |> Event.toResult
+                        |> Result.map contactLines
+                        |> Expect.equal (Ok (List.map csvRow expectedRows))
+             ]
+            )
         ]
 
 
@@ -1782,26 +2709,72 @@ postnatalCareFirstVisitTest =
         ]
 
 
+{-| The start date is picked in a calendar that sends every day tapped and stays
+open until Save, which closes it. The end date was chosen as March 31.
+-}
+startDateTest : Test
+startDateTest =
+    let
+        endDate =
+            Date.fromCalendarDate 2026 Mar 31
+
+        endDateAfter msgs =
+            List.foldl (\msg model -> (update allTime emptyModelBackend msg model).model)
+                { emptyModel | startDate = Just (Date.fromCalendarDate 2026 Mar 1), limitDate = Just endDate }
+                msgs
+                |> .limitDate
+
+        saved =
+            SetStartDateSelectorState Nothing
+    in
+    describe "changing the start date of a Statistical Queries report"
+        [ test "a start date after the end date clears the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Apr 1), saved ]
+                    |> Expect.equal Nothing
+        , test "a start date on the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate endDate, saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a start date before the end date keeps the end date" <|
+            \_ ->
+                endDateAfter [ SetStartDate (Date.fromCalendarDate 2026 Feb 1), saved ]
+                    |> Expect.equal (Just endDate)
+        , test "a later day tapped and then corrected before Save keeps the end date" <|
+            \_ ->
+                endDateAfter
+                    [ SetStartDate (Date.fromCalendarDate 2026 Apr 1)
+                    , SetStartDate (Date.fromCalendarDate 2026 Mar 15)
+                    , saved
+                    ]
+                    |> Expect.equal (Just endDate)
+        ]
+
+
 all : Test
 all =
     describe "Pages.Reports"
         [ acuteIllnessTest
         , ancContactsTest
+        , ancContactsPostpartumTest
         , ancReportTest
         , bandsTest
         , calculateNutritionReportDataTest
         , csvRowTest
         , dateRangeFilterTest
+        , demographicsEncountersSeenByBothTest
         , demographicsEncountersTest
         , demographicsPatientsTest
         , incidenceTest
-        , peripartumTest
         , periodWindowsTest
+        , peripartumTest
+        , postnatalCareChildScoreboardTest
         , postnatalCareFirstVisitTest
         , postnatalCareLaterEntryTest
         , postnatalCareRangeTest
         , postnatalCareTest
         , prevalenceTest
+        , startDateTest
         , trimesterTest
         , underSixGateTest
         ]

@@ -10,6 +10,8 @@ metadata:
 
 When a PR that needs post-deploy work merges into develop, add its entry to the open release PR's body (develop→main, "Developments starting …", #2417 as of 2026-11-25) under `### Post deploy instructions:`.
 
+A step that must run BEFORE the deploy (e.g. checking the built bundle) goes under `### Before deploy instructions:`, the body's first section (user 2026-12-18, #2654); the `deploy-release` skill reads and runs it after `gulp publish`.
+
 Format: `#<PR> (on each site …):` then indented `- ` lines with the full `drush scr profiles/hedley/...` path, flags, and why.
 
 **Why:** the user pointed at that list after I only reported #2586's step in chat and HANDOFF (2026-11-25); the release is run from it.

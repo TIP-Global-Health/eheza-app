@@ -421,4 +421,93 @@ assert_same(covid_testing_undefined_variables(initial_encounter_data(symptom_mea
   'negative'
 ), TRUE)), [], 'no Undefined variable notice from the COVID testing rule with a GI symptom and no other symptom', $passed, $failed);
 
+/**
+ * Builds a medication distribution measurement with the given reasons.
+ */
+function medication_not_given(array $reasons) {
+  $medication_distribution = new stdClass();
+  $medication_distribution->field_non_administration_reason[LANGUAGE_NONE] = array_map(function ($reason) {
+    return ['value' => $reason];
+  }, $reasons);
+  return ['medication_distribution' => $medication_distribution];
+}
+
+/**
+ * Tells whether a reason for not giving a medicine sends the patient to HC.
+ */
+function sent_to_hc_by_medicine($diagnosis, array $reasons) {
+  return hedley_reports_acute_illness_send_to_hc_due_to_medication_non_administration([
+    'measurements_by_type' => medication_not_given($reasons),
+  ], $diagnosis);
+}
+
+/**
+ * Tells whether a follow-up that finds malaria expects Send to HC.
+ */
+function follow_up_with_malaria_sent_to_hc($previous_diagnosis, array $reasons) {
+  $encounter_data = [
+    'illness_diagnosis' => $previous_diagnosis,
+    'fever' => FALSE,
+    'age_in_months' => 24,
+    'measurements_by_type' => medication_not_given($reasons),
+  ];
+  $expected = [];
+  hedley_reports_acute_illness_add_send_to_hc_subsequent_encounter($encounter_data, TRUE, FALSE, FALSE, $expected);
+  return in_array('send_to_hc', $expected);
+}
+
+// Only the medicines of the visit's diagnosis send the patient to HC.
+$cases = [
+  [
+    'ri-uncomplicated',
+    ['amoxicillin-lack-of-stock'],
+    TRUE,
+  ],
+  [
+    'malaria-uncomplicated',
+    ['amoxicillin-lack-of-stock'],
+    FALSE,
+  ],
+  [
+    'malaria-uncomplicated',
+    ['amoxicillin-lack-of-stock', 'coartem-patient-declined'],
+    FALSE,
+  ],
+  [
+    'malaria-uncomplicated',
+    ['amoxicillin-patient-declined', 'coartem-known-allergy'],
+    TRUE,
+  ],
+  [
+    'cough-and-cold',
+    ['amoxicillin-known-allergy', 'none'],
+    FALSE,
+  ],
+  [
+    'gi-uncomplicated',
+    ['zinc-known-allergy'],
+    TRUE,
+  ],
+  [
+    'gi-uncomplicated',
+    ['ors-patient-declined'],
+    FALSE,
+  ],
+  [
+    'none',
+    ['amoxicillin-lack-of-stock'],
+    TRUE,
+  ],
+];
+foreach ($cases as $case) {
+  list($diagnosis, $reasons, $sent) = $case;
+  assert_same(sent_to_hc_by_medicine($diagnosis, $reasons), $sent, "Send to HC for $diagnosis: " . implode(', ', $reasons), $passed, $failed);
+}
+
+// A follow-up without a stored diagnosis carries the one of an earlier visit.
+foreach (['cough-and-cold', 'ri-uncomplicated', 'malaria-uncomplicated'] as $previous_diagnosis) {
+  assert_same(follow_up_with_malaria_sent_to_hc($previous_diagnosis, ['coartem-lack-of-stock']), TRUE, "Send to HC when a follow-up after $previous_diagnosis finds malaria and Coartem is out of stock", $passed, $failed);
+  assert_same(follow_up_with_malaria_sent_to_hc($previous_diagnosis, ['coartem-patient-declined']), FALSE, "no Send to HC when a follow-up after $previous_diagnosis finds malaria and Coartem is declined", $passed, $failed);
+}
+
 report_results('Acute Illness completion', $passed, $failed);

@@ -1,6 +1,6 @@
 module Backend.Reports.Test exposing (all)
 
-import AssocList as Dict
+import AssocList as Dict exposing (Dict)
 import Backend.Reports.Decoder
     exposing
         ( acuteIllnessDiagnosisFromMapping
@@ -23,8 +23,9 @@ import Backend.Reports.Model
         )
 import Backend.Scoreboard.Model exposing (VaccineType(..))
 import Date
-import EverySet
+import EverySet exposing (EverySet)
 import Expect
+import Gizra.NominalDate exposing (NominalDate)
 import Json.Decode exposing (decodeString, errorToString)
 import Test exposing (Test, describe, test)
 import Time exposing (Month(..))
@@ -176,6 +177,82 @@ letterTablesTest =
         , letterTableTest "vaccine types" vaccineTypeFromMapping vaccineTypeLetters
         , test "the Acute Illness 'none' letter reads as no diagnosis" <|
             \_ -> Expect.equal Nothing (acuteIllnessDiagnosisFromMapping "z")
+        ]
+
+
+{-| The doses of a visit, vaccine by vaccine in the order of the letters,
+each with its dates in order, so that two visits compare whatever order
+their doses were read in.
+-}
+dosesByVaccine : Dict VaccineType (EverySet NominalDate) -> List ( VaccineType, List NominalDate )
+dosesByVaccine doses =
+    List.filterMap
+        (\( _, vaccine ) ->
+            Dict.get vaccine doses
+                |> Maybe.map (\dates -> ( vaccine, EverySet.toList dates |> List.sortBy Date.toRataDie ))
+        )
+        vaccineTypeLetters
+
+
+{-| Decodes the given Child Scoreboard participations of one patient, and
+reads each visit as its date and its doses.
+-}
+decodeScoreboardVisits : String -> Result String (Maybe (List ( NominalDate, Maybe (List ( VaccineType, List NominalDate )) )))
+decodeScoreboardVisits participations =
+    decodePatient "male" (""", "individual": {"child-scoreboard": """ ++ participations ++ "}")
+        |> Result.map
+            (.childScorecardData
+                >> Maybe.map (List.concat >> List.map (\visit -> ( visit.startDate, Maybe.map dosesByVaccine visit.immunisationData )))
+            )
+
+
+childScoreboardTest : Test
+childScoreboardTest =
+    describe "decodeSyncResponse reads Child Scoreboard visits"
+        [ test "Report data stored before this change still loads: a visit stored as its date alone has no doses" <|
+            \_ ->
+                decodeScoreboardVisits """[["2025-05-10", "2025-06-21"], ["2025-08-02"]]"""
+                    |> Expect.equal
+                        (Ok
+                            (Just
+                                [ ( Date.fromCalendarDate 2025 May 10, Nothing )
+                                , ( Date.fromCalendarDate 2025 Jun 21, Nothing )
+                                , ( Date.fromCalendarDate 2025 Aug 2, Nothing )
+                                ]
+                            )
+                        )
+        , test "a visit with doses: the date, then the doses as letters with dates joined by +" <|
+            \_ ->
+                decodeScoreboardVisits """[["2026-03-04|a:2026-01-21,b:2026-01-21+2026-03-04,f:2026-03-04"]]"""
+                    |> Expect.equal
+                        (Ok
+                            (Just
+                                [ ( Date.fromCalendarDate 2026 Mar 4
+                                  , Just
+                                        [ ( VaccineBCG, [ Date.fromCalendarDate 2026 Jan 21 ] )
+                                        , ( VaccineOPV, [ Date.fromCalendarDate 2026 Jan 21, Date.fromCalendarDate 2026 Mar 4 ] )
+                                        , ( VaccineRotarix, [ Date.fromCalendarDate 2026 Mar 4 ] )
+                                        ]
+                                  )
+                                ]
+                            )
+                        )
+        , test "visits stored as their date alone and visits with doses load together" <|
+            \_ ->
+                decodeScoreboardVisits """[["2026-01-21", "2026-03-04|c:2026-03-04"], ["2026-04-01|"]]"""
+                    |> Expect.equal
+                        (Ok
+                            (Just
+                                [ ( Date.fromCalendarDate 2026 Jan 21, Nothing )
+                                , ( Date.fromCalendarDate 2026 Mar 4, Just [ ( VaccineDTP, [ Date.fromCalendarDate 2026 Mar 4 ] ) ] )
+                                , ( Date.fromCalendarDate 2026 Apr 1, Nothing )
+                                ]
+                            )
+                        )
+        , test "a visit with an empty dose segment has no doses" <|
+            \_ ->
+                decodeScoreboardVisits """[["2026-04-01|"]]"""
+                    |> Expect.equal (Ok (Just [ ( Date.fromCalendarDate 2026 Apr 1, Nothing ) ]))
         ]
 
 
@@ -345,7 +422,8 @@ nutritionReportDataTest =
 all : Test
 all =
     describe "Backend.Reports"
-        [ letterTablesTest
+        [ childScoreboardTest
+        , letterTablesTest
         , nutritionReportDataTest
         , payloadsTest
         ]

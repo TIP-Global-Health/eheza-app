@@ -11,6 +11,7 @@ import Backend.Measurement.Model
         , NutritionMeasurements
         , WeightInKg(..)
         )
+import Backend.Measurement.Utils exposing (nutritionAssessmentToString)
 import Backend.Model exposing (ModelIndexedDb, emptyModelIndexedDb)
 import Backend.NutritionEncounter.Model exposing (NutritionEncounterType(..), emptyNutritionEncounter)
 import Backend.NutritionEncounter.Utils
@@ -30,7 +31,15 @@ import Gizra.NominalDate exposing (NominalDate)
 import RemoteData exposing (RemoteData(..))
 import Restful.Endpoint exposing (fromEntityUuid, toEntityUuid)
 import Test exposing (Test, describe, test)
-import TestFixtures exposing (testChild)
+import TestFixtures
+    exposing
+        ( ChildWeight
+        , WeightPlace(..)
+        , childWeight
+        , dbWithChildWeights
+        , linearWeightForAgeZScores
+        , testChild
+        )
 import Time
 import ZScore.Model
 
@@ -441,4 +450,562 @@ all =
         , generateNutritionAssessmentSignsTest
         , resolveLatestValueTest
         , duplicateParticipantsTest
+        , previousVisitTests
+        , consecutiveWeightLossWeighedTwiceTodayTests
+        , moderateUnderweightTests
+        , earlierDayWithTwoWeightsTests
+        , editedOlderEncounterTests
+        , wellChildAssessedAsTodayTests
+        ]
+
+
+
+-- THE PREVIOUS VISIT
+--
+-- The assessment by weight compares the current visit's weight with the
+-- child's earlier visits: individual Nutrition encounters and group sessions.
+-- A child can be weighed twice on one day (a group session and a Nutrition
+-- encounter, or two of either). Each test below stores the child's weights,
+-- including the current visit's own weight, the way the app stores them, and
+-- passes the current visit's weight and date to generateNutritionAssessment.
+--
+-- With `linearWeightForAgeZScores` the z-score is the weight minus 10:
+-- 7.5 kg is moderate underweight, 8.5 kg normal, 6.5 kg severe underweight.
+-- Consecutive weight loss needs no z-scores, so those tests pass an empty
+-- ZScore model.
+
+
+march1 : NominalDate
+march1 =
+    Date.fromCalendarDate 2020 Time.Mar 1
+
+
+april1 : NominalDate
+april1 =
+    Date.fromCalendarDate 2020 Time.Apr 1
+
+
+may1 : NominalDate
+may1 =
+    Date.fromCalendarDate 2020 Time.May 1
+
+
+{-| Weights taken at Nutrition encounters, group sessions and Well Child
+encounters, named after the visit they belong to.
+-}
+nutritionWeight : String -> NominalDate -> Float -> ChildWeight
+nutritionWeight =
+    childWeight NutritionEncounterWeight
+
+
+groupWeight : String -> NominalDate -> Float -> ChildWeight
+groupWeight =
+    childWeight GroupSessionWeight
+
+
+wellChildWeight : String -> NominalDate -> Float -> ChildWeight
+wellChildWeight =
+    childWeight WellChildEncounterWeight
+
+
+{-| The assessment of a visit dated `visitDate` with weight `kilograms`, by
+a Nutrition encounter or a group session (they compare with earlier
+visits), for a child whose stored weights are `weights`.
+-}
+assessVisit : ZScore.Model.Model -> Person -> NominalDate -> Float -> List ChildWeight -> List NutritionAssessment
+assessVisit zscores child visitDate kilograms weights =
+    generateNutritionAssessment visitDate
+        zscores
+        childId
+        Nothing
+        Nothing
+        (Just kilograms)
+        True
+        (dbWithChildWeights childId child weights)
+
+
+{-| `assessVisit` for a visit of today, `currentDate`.
+-}
+assessToday : ZScore.Model.Model -> Person -> Float -> List ChildWeight -> List NutritionAssessment
+assessToday zscores child =
+    assessVisit zscores child currentDate
+
+
+{-| Whether `assessment` is among `assessments`, naming both when it fails.
+-}
+expectMember : NutritionAssessment -> List NutritionAssessment -> Expect.Expectation
+expectMember =
+    expectMembership True
+
+
+expectNotMember : NutritionAssessment -> List NutritionAssessment -> Expect.Expectation
+expectNotMember =
+    expectMembership False
+
+
+expectMembership : Bool -> NutritionAssessment -> List NutritionAssessment -> Expect.Expectation
+expectMembership expected assessment assessments =
+    List.member assessment assessments
+        |> Expect.equal expected
+        |> Expect.onFail
+            ((if expected then
+                "Expected "
+
+              else
+                "Expected no "
+             )
+                ++ nutritionAssessmentToString assessment
+                ++ " in ["
+                ++ String.join ", " (List.map nutritionAssessmentToString assessments)
+                ++ "]"
+            )
+
+
+previousVisitTests : Test
+previousVisitTests =
+    let
+        child =
+            childAgedMonths 12
+    in
+    describe "The previous visit is the child's last visit on an earlier day"
+        [ -- A group session today, assessing its 7.5 kg. The child was also
+          -- weighed 8.5 kg in a Nutrition encounter today. The last earlier
+          -- day, May 1, was 7.5 kg: two moderate visits in a row.
+          test "The previous visit is the child's last visit on an earlier day, never another weight from the same day" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ nutritionWeight "may-1" may1 7.5
+                    , groupWeight "session-today" currentDate 7.5
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectMember AssesmentUnderweightModerate
+        , -- The other way round: a Nutrition encounter today assessing its
+          -- 7.5 kg, after a 7.5 kg group session the same day. The last
+          -- earlier day, May 1, was a normal 8.5 kg.
+          test "a moderate weight from a group session earlier the same day is not the previous visit of a Nutrition encounter" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ nutritionWeight "may-1" may1 8.5
+                    , groupWeight "session-today" currentDate 7.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , -- Two Nutrition encounters today, both 7.5 kg; May 1 was normal.
+          test "another Nutrition encounter the same day is not the previous visit" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ nutritionWeight "may-1" may1 8.5
+                    , nutritionWeight "encounter-today-1" currentDate 7.5
+                    , nutritionWeight "encounter-today-2" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , -- Only the last earlier day counts: May 1 was normal, April 1
+          -- moderate. Today's second weight is moderate too.
+          test "the previous visit is the last earlier day, not an older one" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ nutritionWeight "april-1" april1 7.5
+                    , nutritionWeight "may-1" may1 8.5
+                    , groupWeight "session-today" currentDate 7.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , -- Weights from Well Child encounters are not compared with: the
+          -- moderate Well Child weight of May 1 is skipped, and the last
+          -- Nutrition visit, April 1, was normal.
+          test "a Well Child weight on an earlier day is not the previous visit" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ nutritionWeight "april-1" april1 8.5
+                    , wellChildWeight "well-child-may-1" may1 7.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        ]
+
+
+consecutiveWeightLossWeighedTwiceTodayTests : Test
+consecutiveWeightLossWeighedTwiceTodayTests =
+    let
+        child =
+            childAgedMonths 12
+
+        -- Three earlier Nutrition visits, each 0.5 kg lighter than the one
+        -- before.
+        threeEarlierVisits =
+            [ nutritionWeight "march-1" march1 10.0
+            , nutritionWeight "april-1" april1 9.5
+            , nutritionWeight "may-1" may1 9.0
+            ]
+
+        assessWithoutZScores =
+            assessToday ZScore.Model.emptyModel
+    in
+    describe "Consecutive weight loss when the child is weighed twice on the current day"
+        [ -- The defect as reported: a group session, then a Nutrition
+          -- encounter, the same day, both 0.5 kg lighter again.
+          test "A child with three consecutive losses of 0.5 kg or more is assessed with consecutive weight loss also when weighed twice on the current day" <|
+            \_ ->
+                assessWithoutZScores child
+                    8.5
+                    (threeEarlierVisits
+                        ++ [ groupWeight "session-today" currentDate 8.5
+                           , nutritionWeight "encounter-today" currentDate 8.5
+                           ]
+                    )
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , test "consecutive weight loss is assessed when weighed at two Nutrition encounters on the current day" <|
+            \_ ->
+                assessWithoutZScores child
+                    8.5
+                    (threeEarlierVisits
+                        ++ [ nutritionWeight "encounter-today-1" currentDate 8.5
+                           , nutritionWeight "encounter-today-2" currentDate 8.5
+                           ]
+                    )
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , test "consecutive weight loss is assessed when weighed at two group sessions on the current day" <|
+            \_ ->
+                assessWithoutZScores child
+                    8.5
+                    (threeEarlierVisits
+                        ++ [ groupWeight "session-today-1" currentDate 8.5
+                           , groupWeight "session-today-2" currentDate 8.5
+                           ]
+                    )
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , test "consecutive weight loss is assessed when weighed once on the current day" <|
+            \_ ->
+                assessWithoutZScores child
+                    8.5
+                    (threeEarlierVisits ++ [ nutritionWeight "encounter-today" currentDate 8.5 ])
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , -- April 1 to May 1 lost only 0.4 kg.
+          test "no consecutive weight loss when one of the three losses is under 0.5 kg" <|
+            \_ ->
+                assessWithoutZScores child
+                    8.5
+                    [ nutritionWeight "march-1" march1 10.0
+                    , nutritionWeight "april-1" april1 9.5
+                    , nutritionWeight "may-1" may1 9.1
+                    , groupWeight "session-today" currentDate 8.5
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectNotMember AssesmentConsecutiveWeightLoss
+        , -- Two earlier visits and two weights today make four weights but
+          -- only three visits: not enough to tell three losses.
+          test "no consecutive weight loss from two earlier visits and two weights on the current day" <|
+            \_ ->
+                assessWithoutZScores child
+                    8.5
+                    [ nutritionWeight "april-1" april1 9.5
+                    , nutritionWeight "may-1" may1 9.0
+                    , groupWeight "session-today" currentDate 8.0
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectNotMember AssesmentConsecutiveWeightLoss
+        , test "no consecutive weight loss for a child under 6 months" <|
+            \_ ->
+                assessWithoutZScores (childAgedMonths 5)
+                    8.5
+                    (threeEarlierVisits
+                        ++ [ groupWeight "session-today" currentDate 8.5
+                           , nutritionWeight "encounter-today" currentDate 8.5
+                           ]
+                    )
+                    |> expectNotMember AssesmentConsecutiveWeightLoss
+        ]
+
+
+moderateUnderweightTests : Test
+moderateUnderweightTests =
+    let
+        child =
+            childAgedMonths 12
+
+        assessWithZScores =
+            assessToday linearWeightForAgeZScores
+    in
+    describe "Moderate underweight for a child of 6 months or more"
+        [ -- A first visit: both of today's weights are moderate, and there is
+          -- no earlier day.
+          test "A moderate underweight assessment needs the current weight and the last earlier day's weight both to be moderate" <|
+            \_ ->
+                assessWithZScores child
+                    7.5
+                    [ groupWeight "session-today" currentDate 7.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , -- The group session is assessed; May 1 was a group session too.
+          test "moderate underweight when the current weight and the last earlier day's weight are both moderate, with a normal second weight today" <|
+            \_ ->
+                assessWithZScores child
+                    7.5
+                    [ groupWeight "session-may-1" may1 7.5
+                    , groupWeight "session-today" currentDate 7.5
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectMember AssesmentUnderweightModerate
+        , test "moderate underweight when the current weight and the last earlier day's weight are both moderate" <|
+            \_ ->
+                assessWithZScores child
+                    7.5
+                    [ nutritionWeight "may-1" may1 7.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectMember AssesmentUnderweightModerate
+        , test "no moderate underweight when only the last earlier day's weight is moderate" <|
+            \_ ->
+                assessWithZScores child
+                    8.5
+                    [ nutritionWeight "may-1" may1 7.5
+                    , groupWeight "session-today" currentDate 7.5
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , test "no moderate underweight when the last earlier day's weight was severe" <|
+            \_ ->
+                assessWithZScores child
+                    7.5
+                    [ nutritionWeight "may-1" may1 6.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , test "a severe current weight is severe underweight whatever the earlier days" <|
+            \_ ->
+                assessWithZScores child
+                    6.5
+                    [ nutritionWeight "may-1" may1 8.5
+                    , groupWeight "session-today" currentDate 6.5
+                    , nutritionWeight "encounter-today" currentDate 6.5
+                    ]
+                    |> expectMember AssesmentUnderweightSevere
+        , -- Under 6 months the current weight alone decides.
+          test "a child under 6 months with a moderate current weight is moderate underweight on a first visit" <|
+            \_ ->
+                assessWithZScores (childAgedMonths 5)
+                    7.5
+                    [ nutritionWeight "encounter-today" currentDate 7.5 ]
+                    |> expectMember AssesmentUnderweightModerate
+        ]
+
+
+earlierDayWithTwoWeightsTests : Test
+earlierDayWithTwoWeightsTests =
+    let
+        child =
+            childAgedMonths 12
+    in
+    describe "An earlier day with two weights"
+        [ -- May 1 had a normal group-session weight and a moderate Nutrition
+          -- encounter weight. Today's Nutrition encounter is moderate.
+          test "When an earlier day has two weights, the Nutrition encounter's weight counts for that day" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ groupWeight "session-may-1" may1 8.5
+                    , nutritionWeight "encounter-may-1" may1 7.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectMember AssesmentUnderweightModerate
+        , -- The other way round: the group session of May 1 was moderate, the
+          -- Nutrition encounter of May 1 normal.
+          test "when an earlier day has two weights, a moderate group-session weight does not count for that day" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ groupWeight "session-may-1" may1 7.5
+                    , nutritionWeight "encounter-may-1" may1 8.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , -- By the Nutrition encounter weights, March 1 to today lost
+          -- 0.5 kg at each visit. May 1's group-session weight, 9.8 kg, would
+          -- make it a loss of only 0.2 kg from April 1.
+          test "when an earlier day has two weights, the Nutrition encounter's weight counts for that day in the consecutive weight loss check" <|
+            \_ ->
+                assessToday ZScore.Model.emptyModel
+                    child
+                    9.0
+                    [ nutritionWeight "march-1" march1 10.5
+                    , nutritionWeight "april-1" april1 10.0
+                    , groupWeight "session-may-1" may1 9.8
+                    , nutritionWeight "encounter-may-1" may1 9.5
+                    , nutritionWeight "encounter-today" currentDate 9.0
+                    ]
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , -- Each visit 0.5 kg lighter; May 1 was weighed twice, 9.0 kg both
+          -- times.
+          test "An earlier day with two weights counts as one visit in the consecutive weight loss check" <|
+            \_ ->
+                assessToday ZScore.Model.emptyModel
+                    child
+                    8.5
+                    [ nutritionWeight "march-1" march1 10.0
+                    , nutritionWeight "april-1" april1 9.5
+                    , groupWeight "session-may-1" may1 9.0
+                    , nutritionWeight "encounter-may-1" may1 9.0
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , -- April 1, May 1 (weighed twice) and today: four weights, three
+          -- visits, so three losses cannot be told.
+          test "an earlier day with two weights does not make up a fourth visit" <|
+            \_ ->
+                assessToday ZScore.Model.emptyModel
+                    child
+                    8.5
+                    [ nutritionWeight "april-1" april1 10.0
+                    , groupWeight "session-may-1" may1 9.0
+                    , nutritionWeight "encounter-may-1" may1 9.5
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectNotMember AssesmentConsecutiveWeightLoss
+        ]
+
+
+editedOlderEncounterTests : Test
+editedOlderEncounterTests =
+    let
+        child =
+            childAgedMonths 12
+
+        -- The April 1 Nutrition encounter's weight, saved again today.
+        editedOnApril1 kilograms =
+            let
+                weight =
+                    nutritionWeight "encounter-april-1" april1 kilograms
+            in
+            { weight | savedOn = currentDate }
+    in
+    describe "A weight edited on an older Nutrition encounter"
+        [ -- March 1 was moderate, May 1 (after the edited encounter) normal.
+          test "A weight edited on an older Nutrition encounter is compared with the visits before that encounter" <|
+            \_ ->
+                assessVisit linearWeightForAgeZScores
+                    child
+                    april1
+                    7.5
+                    [ nutritionWeight "march-1" march1 7.5
+                    , editedOnApril1 7.5
+                    , nutritionWeight "may-1" may1 8.5
+                    ]
+                    |> expectMember AssesmentUnderweightModerate
+        , -- January 1 to April 1 lost 0.5 kg at each visit; May 1, after the
+          -- edited encounter, put weight back on.
+          test "a weight edited on an older Nutrition encounter is checked for consecutive weight loss against the visits before that encounter" <|
+            \_ ->
+                assessVisit ZScore.Model.emptyModel
+                    child
+                    april1
+                    9.0
+                    [ nutritionWeight "january-1" (Date.fromCalendarDate 2020 Time.Jan 1) 10.5
+                    , nutritionWeight "february-1" (Date.fromCalendarDate 2020 Time.Feb 1) 10.0
+                    , nutritionWeight "march-1" march1 9.5
+                    , editedOnApril1 9.0
+                    , nutritionWeight "may-1" may1 9.6
+                    ]
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        , -- The child, born November 1 2019, was 5 months old on April 1 and
+          -- is 7 months old today. Under 6 months the moderate current
+          -- weight alone is moderate underweight.
+          test "A weight edited on an older Nutrition encounter is assessed with the child's age taken on that encounter's day" <|
+            \_ ->
+                assessVisit linearWeightForAgeZScores
+                    (testChild (Date.fromCalendarDate 2019 Time.Nov 1))
+                    april1
+                    7.5
+                    [ editedOnApril1 7.5 ]
+                    |> expectMember AssesmentUnderweightModerate
+        , -- Today's visit: the April 1 weight was edited today, but it belongs
+          -- to April 1. The last earlier day is May 1, normal.
+          test "a weight edited today on an older Nutrition encounter is not a same-day weight of today's visit" <|
+            \_ ->
+                assessToday linearWeightForAgeZScores
+                    child
+                    7.5
+                    [ editedOnApril1 7.5
+                    , nutritionWeight "may-1" may1 8.5
+                    , nutritionWeight "encounter-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , -- February 1 to today lost 0.5 kg at each visit, counting the
+          -- April 1 weight that was edited today on April 1.
+          test "a weight edited today on an older Nutrition encounter counts as that encounter's visit in today's consecutive weight loss check" <|
+            \_ ->
+                assessToday ZScore.Model.emptyModel
+                    child
+                    8.5
+                    [ nutritionWeight "february-1" (Date.fromCalendarDate 2020 Time.Feb 1) 10.5
+                    , nutritionWeight "march-1" march1 10.0
+                    , editedOnApril1 9.5
+                    , nutritionWeight "may-1" may1 9.0
+                    , nutritionWeight "encounter-today" currentDate 8.5
+                    ]
+                    |> expectMember AssesmentConsecutiveWeightLoss
+        ]
+
+
+{-| Well Child encounters do not compare with earlier visits: the `Bool` is
+False.
+-}
+wellChildAssessedAsTodayTests : Test
+wellChildAssessedAsTodayTests =
+    let
+        assessWellChild child kilograms weights =
+            generateNutritionAssessment currentDate
+                linearWeightForAgeZScores
+                childId
+                Nothing
+                Nothing
+                (Just kilograms)
+                False
+                (dbWithChildWeights childId child weights)
+    in
+    describe "Well Child encounters are assessed as today"
+        [ -- A 12-month-old with a moderate weight on May 1 and today.
+          test "Well Child encounters are assessed as today: a moderate weight is not compared with earlier visits" <|
+            \_ ->
+                assessWellChild (childAgedMonths 12)
+                    7.5
+                    [ nutritionWeight "may-1" may1 7.5
+                    , wellChildWeight "well-child-may-1" may1 7.5
+                    , wellChildWeight "well-child-today" currentDate 7.5
+                    ]
+                    |> expectNotMember AssesmentUnderweightModerate
+        , test "a Well Child encounter does not assess consecutive weight loss" <|
+            \_ ->
+                assessWellChild (childAgedMonths 12)
+                    8.5
+                    [ nutritionWeight "march-1" march1 10.0
+                    , nutritionWeight "april-1" april1 9.5
+                    , nutritionWeight "may-1" may1 9.0
+                    , wellChildWeight "well-child-today" currentDate 8.5
+                    ]
+                    |> expectNotMember AssesmentConsecutiveWeightLoss
+        , test "a Well Child encounter assesses severe underweight from the current weight" <|
+            \_ ->
+                assessWellChild (childAgedMonths 12)
+                    6.5
+                    [ wellChildWeight "well-child-today" currentDate 6.5 ]
+                    |> expectMember AssesmentUnderweightSevere
+        , test "a Well Child encounter assesses moderate underweight from the current weight for a child under 6 months" <|
+            \_ ->
+                assessWellChild (childAgedMonths 5)
+                    7.5
+                    [ wellChildWeight "well-child-today" currentDate 7.5 ]
+                    |> expectMember AssesmentUnderweightModerate
         ]

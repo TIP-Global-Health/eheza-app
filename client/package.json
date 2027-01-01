@@ -6,7 +6,7 @@
   "dependencies": {
     "html2canvas": "^1.4.1",
     "include-media": "^1.4.9",
-    "rollbar": "^2.26.2",
+    "rollbar": "^2.26.5",
     "signature_pad": "^4.1.5",
     "workbox-build": "^6.5.4"
   },

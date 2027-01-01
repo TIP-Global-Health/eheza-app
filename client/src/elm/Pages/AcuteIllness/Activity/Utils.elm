@@ -1,4 +1,4 @@
-module Pages.AcuteIllness.Activity.Utils exposing (activityCompleted, acuteFindingsFormInputsAndTasks, acuteFindingsFormWithDefault, allSymptomsGISigns, allSymptomsGeneralSigns, allSymptomsRespiratorySigns, contactsTracingFormWithDefault, coreExamFormInputsAndTasks, coreExamFormWithDefault, coughLessThan2WeeksConstant, covidTestingFormInputsAndTasks, covidTestingFormWithDefault, dangerSignsTasksCompletedFromTotal, expectActivity, expectLaboratoryTask, expectPhysicalExamTask, feverRecorded, followUpFormInputsAndTasks, followUpFormWithDefault, gastrointestinalInfectionDangerSignsPresent, generateVitalsFormConfig, healthEducationFormInputsAndTasks, laboratoryTasks, laboratoryTasksCompletedFromTotal, malariaDangerSignsPresent, malariaTestingFormInputsAndTasks, malariaTestingFormWithDefault, mandatoryActivitiesCompletedSubsequentVisit, medicationDistributionFormInputsAndTasks, medicationDistributionFormWithDefault, mildGastrointestinalInfectionSymptomsPresent, muacRedOnSubsequentVisit, nextStepsTasksCompletedFromTotal, noImprovementOnSubsequentVisit, nonBloodyDiarrheaAtSymptoms, nutritionFormInputsAndTasks, nutritionFormWithDefault, ongoingTreatmentTasksCompletedFromTotal, physicalExamTasks, physicalExamTasksCompletedFromTotal, resolveAcuteIllnessDiagnosis, resolveAcuteIllnessDiagnosisByMalariaRDT, resolveAmoxicillinDosage, resolveCoartemDosage, resolveMedicationsNonAdministrationReasons, resolveNextStep, resolveNextStepsTasks, resolveORSDosage, resolvePreviousValue, resolveZincDosage, respiratoryInfectionDangerSignsPresent, respiratoryRateAbnormalForAge, respiratoryRateElevated, respiratoryRateElevatedByAge, respiratoryRateElevatedByAgeForCovid19, reviewDangerSignsFormInputsAndTasks, reviewDangerSignsFormWithDefault, sendToHCOnSubsequentVisitByNutrition, setCovidTestPositive, subsequentEncounterDiagnosisUpdate, symptomMaxDuration, symptomsGIFormWithDefault, symptomsGeneralFormWithDefault, symptomsReliefFormInputsAndTasks, symptomsRespiratoryFormWithDefault, symptomsTasksCompletedFromTotal, toAcuteFindingsValueWithDefault, toContactsTracingValueWithDefault, toCoreExamValueWithDefault, toCovidTestingValueWithDefault, toFollowUpValueWithDefault, toMalariaTestingValueWithDefault, toMedicationDistributionValueWithDefault, toNutritionValueWithDefault, toReviewDangerSignsValueWithDefault, toSymptomsGIValueWithDefault, toSymptomsGeneralValueWithDefault, toSymptomsRespiratoryValueWithDefault, toTreatmentReviewValueWithDefault, toggleSymptomsSign, treatmentReviewFormInputsAndTasks, treatmentReviewFormWithDefault, treatmentTasksCompletedFromTotal, viewAdministeredMedicationLabel, viewAmoxicillinAdministrationInstructions, viewHCRecommendation, viewOralSolutionPrescription, viewParacetamolAdministrationInstructions, viewTabletsPrescription, vomitingAtSymptoms)
+module Pages.AcuteIllness.Activity.Utils exposing (activityCompleted, acuteFindingsFormInputsAndTasks, acuteFindingsFormWithDefault, allSymptomsGISigns, allSymptomsGeneralSigns, allSymptomsRespiratorySigns, contactsTracingFormWithDefault, coreExamFormInputsAndTasks, coreExamFormWithDefault, coughLessThan2WeeksConstant, covidTestingFormInputsAndTasks, covidTestingFormWithDefault, dangerSignsTasksCompletedFromTotal, expectActivity, expectLaboratoryTask, expectPhysicalExamTask, feverRecorded, followUpFormInputsAndTasks, followUpFormWithDefault, gastrointestinalInfectionDangerSignsPresent, generateVitalsFormConfig, healthEducationFormInputsAndTasks, laboratoryTasks, laboratoryTasksCompletedFromTotal, malariaDangerSignsPresent, malariaTestingFormInputsAndTasks, malariaTestingFormWithDefault, mandatoryActivitiesCompletedSubsequentVisit, medicationDistributionFormInputsAndTasks, medicationDistributionFormWithDefault, medicationOutOfStockOrPatientAlergic, mildGastrointestinalInfectionSymptomsPresent, muacRedOnSubsequentVisit, nextStepsTaskCompleted, nextStepsTasksCompletedFromTotal, noImprovementOnSubsequentVisit, nonBloodyDiarrheaAtSymptoms, nutritionFormInputsAndTasks, nutritionFormWithDefault, ongoingTreatmentTasksCompletedFromTotal, physicalExamTasks, physicalExamTasksCompletedFromTotal, resolveAcuteIllnessDiagnosis, resolveAcuteIllnessDiagnosisByMalariaRDT, resolveAmoxicillinDosage, resolveCoartemDosage, resolveMedicationsNonAdministrationReasons, resolveNextStep, resolveNextStepsTasks, resolveORSDosage, resolvePreviousValue, resolveZincDosage, respiratoryInfectionDangerSignsPresent, respiratoryRateAbnormalForAge, respiratoryRateElevated, respiratoryRateElevatedByAge, respiratoryRateElevatedByAgeForCovid19, reviewDangerSignsFormInputsAndTasks, reviewDangerSignsFormWithDefault, sendToHCOnSubsequentVisitByNutrition, setCovidTestPositive, subsequentEncounterDiagnosisUpdate, symptomMaxDuration, symptomsGIFormWithDefault, symptomsGeneralFormWithDefault, symptomsReliefFormInputsAndTasks, symptomsRespiratoryFormWithDefault, symptomsTasksCompletedFromTotal, toAcuteFindingsValueWithDefault, toContactsTracingValueWithDefault, toCoreExamValueWithDefault, toCovidTestingValueWithDefault, toFollowUpValueWithDefault, toMalariaTestingValueWithDefault, toMedicationDistributionValueWithDefault, toNutritionValueWithDefault, toReviewDangerSignsValueWithDefault, toSymptomsGIValueWithDefault, toSymptomsGeneralValueWithDefault, toSymptomsRespiratoryValueWithDefault, toTreatmentReviewValueWithDefault, toggleSymptomsSign, treatmentReviewFormInputsAndTasks, treatmentReviewFormWithDefault, treatmentTasksCompletedFromTotal, viewAdministeredMedicationLabel, viewAmoxicillinAdministrationInstructions, viewHCRecommendation, viewOralSolutionPrescription, viewParacetamolAdministrationInstructions, viewTabletsPrescription, vomitingAtSymptoms)
 
 import AssocList as Dict exposing (Dict)
 import Backend.AcuteIllnessActivity.Model exposing (AcuteIllnessActivity(..))
@@ -30,7 +30,7 @@ import Measurement.Utils
         , vitalsFormWithDefault
         )
 import Measurement.View exposing (sendToFacilityInputsAndTasks, vitalsFormInputsAndTasks)
-import Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, ContactsTracingForm, CovidTestingForm, DangerSignsData, FollowUpForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TreatmentReviewForm, emptyCovidTestingForm)
+import Pages.AcuteIllness.Activity.Model exposing (AcuteFindingsForm, AcuteIllnessCoreExamForm, AcuteIllnessNutritionForm, ContactsTracingForm, CovidTestingForm, DangerSignsData, FollowUpForm, LaboratoryData, MalariaTestingForm, MedicationDistributionForm, Msg(..), NextStepsData, OngoingTreatmentData, PhysicalExamData, PriorTreatmentData, ReviewDangerSignsForm, SymptomsData, SymptomsGIForm, SymptomsGeneralForm, SymptomsRespiratoryForm, TreatmentReviewForm, emptyCovidTestingForm, emptyMedicationDistributionForm)
 import Pages.AcuteIllness.Activity.Types exposing (AILaboratoryTask(..), DangerSignsTask(..), NextStepsTask(..), OngoingTreatmentTask(..), PhysicalExamTask(..), PriorTreatmentTask(..), SymptomReliefType(..), SymptomsTask(..))
 import Pages.AcuteIllness.Encounter.Model exposing (AssembledData)
 import Pages.Utils
@@ -1690,14 +1690,72 @@ medicationDistributionFormWithDefault form saved =
         |> unwrap
             form
             (\value ->
-                { amoxicillin = or form.amoxicillin (EverySet.member Amoxicillin value.distributionSigns |> Just)
-                , coartem = or form.coartem (EverySet.member Coartem value.distributionSigns |> Just)
-                , ors = or form.ors (EverySet.member ORS value.distributionSigns |> Just)
-                , zinc = or form.zinc (EverySet.member Zinc value.distributionSigns |> Just)
-                , lemonJuiceOrHoney = or form.lemonJuiceOrHoney (EverySet.member LemonJuiceOrHoney value.distributionSigns |> Just)
-                , nonAdministrationSigns = or form.nonAdministrationSigns (Just value.nonAdministrationSigns)
+                { amoxicillin = or form.amoxicillin (savedMedicationAnswer Amoxicillin value)
+                , coartem = or form.coartem (savedMedicationAnswer Coartem value)
+                , ors = or form.ors (savedMedicationAnswer ORS value)
+                , zinc = or form.zinc (savedMedicationAnswer Zinc value)
+                , lemonJuiceOrHoney = or form.lemonJuiceOrHoney (savedMedicationAnswer LemonJuiceOrHoney value)
+                , nonAdministrationSigns = Just <| nonAdministrationSignsWithDefault form value
                 }
             )
+
+
+{-| The reasons picked on the form, with the saved ones of the other medicines,
+unless the form says that the medicine was given.
+-}
+nonAdministrationSignsWithDefault : MedicationDistributionForm -> MedicationDistributionValue -> EverySet MedicationNonAdministrationSign
+nonAdministrationSignsWithDefault form value =
+    let
+        formSigns =
+            Maybe.withDefault EverySet.empty form.nonAdministrationSigns
+
+        formReasons =
+            Measurement.Utils.resolveMedicationsNonAdministrationReasons { nonAdministrationSigns = formSigns }
+
+        givenOnForm =
+            List.filterMap
+                (\( medication, answer ) ->
+                    if answer == Just True then
+                        Just medication
+
+                    else
+                        Nothing
+                )
+                [ ( Amoxicillin, form.amoxicillin )
+                , ( Coartem, form.coartem )
+                , ( ORS, form.ors )
+                , ( Zinc, form.zinc )
+                ]
+    in
+    Measurement.Utils.resolveMedicationsNonAdministrationReasons value
+        |> Dict.filter (\medication _ -> not (Dict.member medication formReasons || List.member medication givenOnForm))
+        |> Dict.toList
+        |> List.map (\( medication, reason ) -> nonAdministrationReasonToSign medication reason)
+        |> EverySet.fromList
+        |> EverySet.union formSigns
+
+
+{-| Nothing when the medicine was not asked about. No is stored as a reason, or,
+for lemon juice or honey, which has none, as the "none" sign in both sets.
+-}
+savedMedicationAnswer : MedicationDistributionSign -> MedicationDistributionValue -> Maybe Bool
+savedMedicationAnswer medication value =
+    if EverySet.member medication value.distributionSigns then
+        Just True
+
+    else if
+        if medication == LemonJuiceOrHoney then
+            EverySet.member NoMedicationDistributionSigns value.distributionSigns
+                && EverySet.member NoMedicationNonAdministrationSigns value.nonAdministrationSigns
+
+        else
+            Measurement.Utils.resolveMedicationsNonAdministrationReasons value
+                |> Dict.member medication
+    then
+        Just False
+
+    else
+        Nothing
 
 
 toMedicationDistributionValueWithDefault : Maybe MedicationDistributionValue -> MedicationDistributionForm -> Maybe MedicationDistributionValue
@@ -1709,6 +1767,13 @@ toMedicationDistributionValueWithDefault saved form =
 toMedicationDistributionValue : MedicationDistributionForm -> Maybe MedicationDistributionValue
 toMedicationDistributionValue form =
     let
+        withNoneSign noneSign signs =
+            if EverySet.isEmpty signs || form.lemonJuiceOrHoney == Just False then
+                EverySet.insert noneSign signs
+
+            else
+                signs
+
         distributionSigns =
             [ ifNullableTrue Amoxicillin form.amoxicillin
             , ifNullableTrue Coartem form.coartem
@@ -1717,12 +1782,12 @@ toMedicationDistributionValue form =
             , ifNullableTrue LemonJuiceOrHoney form.lemonJuiceOrHoney
             ]
                 |> Maybe.Extra.combine
-                |> Maybe.map (List.foldl EverySet.union EverySet.empty >> ifEverySetEmpty NoMedicationDistributionSigns)
+                |> Maybe.map (List.foldl EverySet.union EverySet.empty >> withNoneSign NoMedicationDistributionSigns)
 
         nonAdministrationSigns =
             form.nonAdministrationSigns
                 |> Maybe.withDefault EverySet.empty
-                |> ifEverySetEmpty NoMedicationNonAdministrationSigns
+                |> withNoneSign NoMedicationNonAdministrationSigns
                 |> Just
     in
     Maybe.map MedicationDistributionValue distributionSigns
@@ -2188,7 +2253,7 @@ expectNextStepsTaskFirstEncounter currentDate isChw person diagnosis measurement
                 -- excluding case when medication is given for Covid19 (only when there's
                 -- Covid with Pneumonia).
                 || (medicationPrescribed
-                        && sendToHCDueToMedicationNonAdministration measurements
+                        && sendToHCDueToMedicationNonAdministration diagnosis measurements
                         && (diagnosis /= Just DiagnosisPneuminialCovid19)
                    )
                 || (isChw && diagnosis == Just DiagnosisTuberculosisSuspect)
@@ -2242,7 +2307,7 @@ expectNextStepsTaskSubsequentEncounter currentDate person diagnosis measurements
             if malariaDiagnosedAtCurrentEncounter then
                 sendToHCByMalariaTesting ageMonths0To6 diagnosis
                     || -- Medication was perscribed, but it's out of stock, or patient is alergic.
-                       sendToHCDueToMedicationNonAdministration measurements
+                       sendToHCDueToMedicationNonAdministration diagnosis measurements
 
             else
                 noImprovementOnSubsequentVisit currentDate person measurements
@@ -2272,7 +2337,7 @@ nextStepsTaskCompleted currentDate isChw assembled task =
     in
     case task of
         NextStepsMedicationDistribution ->
-            (not <| taskExpected NextStepsMedicationDistribution) || isJust measurements.medicationDistribution
+            (not <| taskExpected NextStepsMedicationDistribution) || medicationDistributionAnswered currentDate assembled
 
         NextStepsSendToHC ->
             (not <| taskExpected NextStepsSendToHC) || isJust measurements.sendToHC
@@ -2290,19 +2355,64 @@ nextStepsTaskCompleted currentDate isChw assembled task =
             (not <| taskExpected NextStepsSymptomsReliefGuidance) || isJust measurements.healthEducation
 
 
+{-| Whether the saved record answers for each medicine of the current diagnosis.
+-}
+medicationDistributionAnswered : NominalDate -> AssembledData -> Bool
+medicationDistributionAnswered currentDate assembled =
+    getMeasurementValueFunc assembled.measurements.medicationDistribution
+        |> Maybe.map
+            (\value ->
+                medicationDistributionFormWithDefault emptyMedicationDistributionForm (Just value)
+                    |> medicationDistributionFormInputsAndTasks English
+                        currentDate
+                        assembled.person
+                        (Maybe.map Tuple.second assembled.diagnosis)
+                    |> Tuple.second
+                    |> List.all isJust
+            )
+        |> Maybe.withDefault False
+
+
 {-| Send patient to health center if patient is alergic to any of prescribed medications,
 or, if any of prescribed medications is out of stock.
 -}
-sendToHCDueToMedicationNonAdministration : AcuteIllnessMeasurements -> Bool
-sendToHCDueToMedicationNonAdministration measurements =
-    resolveMedicationsNonAdministrationReasons measurements
+sendToHCDueToMedicationNonAdministration : Maybe AcuteIllnessDiagnosis -> AcuteIllnessMeasurements -> Bool
+sendToHCDueToMedicationNonAdministration diagnosis measurements =
+    getMeasurementValueFunc measurements.medicationDistribution
+        |> Maybe.map (.nonAdministrationSigns >> medicationOutOfStockOrPatientAlergic diagnosis)
+        |> Maybe.withDefault False
+
+
+{-| Only the medicines of the diagnosis count, as the record can also hold
+reasons for the medicines of an earlier diagnosis.
+-}
+medicationOutOfStockOrPatientAlergic : Maybe AcuteIllnessDiagnosis -> EverySet MedicationNonAdministrationSign -> Bool
+medicationOutOfStockOrPatientAlergic diagnosis nonAdministrationSigns =
+    let
+        prescribed =
+            case diagnosis of
+                Just DiagnosisGastrointestinalInfectionUncomplicated ->
+                    [ ORS, Zinc ]
+
+                Just DiagnosisMalariaUncomplicated ->
+                    [ Coartem ]
+
+                Just DiagnosisPneuminialCovid19 ->
+                    [ Amoxicillin ]
+
+                Just DiagnosisRespiratoryInfectionUncomplicated ->
+                    [ Amoxicillin ]
+
+                _ ->
+                    []
+    in
+    Measurement.Utils.resolveMedicationsNonAdministrationReasons { nonAdministrationSigns = nonAdministrationSigns }
         |> Dict.toList
-        |> List.filter
-            (\( _, reason ) ->
-                reason == NonAdministrationLackOfStock || reason == NonAdministrationKnownAllergy
+        |> List.any
+            (\( medication, reason ) ->
+                List.member medication prescribed
+                    && List.member reason [ NonAdministrationLackOfStock, NonAdministrationKnownAllergy ]
             )
-        |> List.isEmpty
-        |> not
 
 
 resolveMedicationsNonAdministrationReasons : AcuteIllnessMeasurements -> Dict MedicationDistributionSign AdministrationNote

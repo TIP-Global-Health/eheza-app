@@ -129,6 +129,7 @@ To propagate a new release, you can do the following:
 ```
 ddev start
 ddev auth ssh
+ddev exec 'cd .. && (scripts/www-checksum.sh check || ./scripts/build)'
 ddev gulp publish
 ddev robo deploy:pantheon
 ```

@@ -637,9 +637,12 @@ function hedley_general_file_insert($file) {
  */
 function hedley_general_cron() {
   $threshold = REQUEST_TIME - 30 * 24 * 60 * 60;
-  $deleted = db_delete('cache_field')
-    ->condition('created', $threshold, '<')
-    ->execute();
+  // Delete a limited number per run, since millions of entries can become old
+  // on the same day. db_delete() has no limit, so this is a plain query.
+  // phpcs:ignore
+  $deleted = db_query('DELETE FROM {cache_field} WHERE created < :threshold ORDER BY created LIMIT 20000', [
+    ':threshold' => $threshold,
+  ], ['return' => Database::RETURN_AFFECTED]);
 
   if ($deleted) {
     watchdog('hedley_general', 'Pruned @count old entries from cache_field.', ['@count' => $deleted]);

@@ -54,6 +54,7 @@ import Backend.TraceContact.Model
 import Backend.TuberculosisEncounter.Model exposing (TuberculosisEncounter)
 import Backend.Village.Model exposing (Village)
 import Backend.WellChildEncounter.Model exposing (WellChildEncounter)
+import Gizra.NominalDate exposing (NominalDate)
 import Pages.Dashboard.Model
 import RemoteData exposing (RemoteData(..), WebData)
 import Time
@@ -522,7 +523,7 @@ type MsgIndexedDb
       -- Messages which mutate data
     | PostPerson (Maybe PersonId) Initiator Person -- The first person is a person we ought to offer setting a relationship to.
     | PatchPerson PatchPersonInitator PersonId Person
-    | PostRelationship PersonId MyRelationship (Maybe ClinicId) Initiator
+    | PostRelationship PersonId MyRelationship (Maybe NominalDate) (Maybe ClinicId) Initiator
     | PostPmtctParticipant Initiator PmtctParticipant
     | PostSession Session
     | PostIndividualEncounterParticipant IndividualParticipantExtraData IndividualEncounterParticipant
@@ -539,7 +540,7 @@ type MsgIndexedDb
     | PostFamilyEncounterParticipant FamilyEncounterParticipant
     | PostFamilyNutritionEncounter FamilyNutritionEncounter
       -- Messages which handle responses to mutating data
-    | HandlePostedPerson (Maybe PersonId) Initiator (WebData PersonId)
+    | HandlePostedPerson (Maybe PersonId) Initiator (WebData ( PersonId, Person ))
     | HandlePatchedPerson PatchPersonInitator PersonId (WebData Person)
     | HandlePostedRelationship PersonId Initiator (WebData MyRelationship)
     | HandlePostedPmtctParticipant PersonId Initiator (WebData ( PmtctParticipantId, PmtctParticipant ))

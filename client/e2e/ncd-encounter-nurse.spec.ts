@@ -68,8 +68,13 @@ test.describe('Nurse: NCD First Encounter — Male, Stage 1 Hypertension', () =>
 
     // 5. Laboratory: perform all tests.
     // The blood glucose field is asked for a reading in the wrong unit on
-    // the way, and has to refuse it (#2123).
-    await completeLaboratory(page, { performTests: true, checkGlucoseRange: true });
+    // the way, and has to refuse it (#2123). The HbA1c field is asked for a
+    // blood sugar reading, and has to refuse it too.
+    await completeLaboratory(page, {
+      performTests: true,
+      checkGlucoseRange: true,
+      checkHbA1cRange: true,
+    });
 
     // 6. NextSteps: Stage 1 hypertension (first encounter, no complications)
     //    triggers HealthEducation only (no MedicationDistribution, no Referral).

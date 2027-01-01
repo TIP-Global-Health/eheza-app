@@ -1519,6 +1519,7 @@ decodeIndexDbSaveResult =
         |> required "status" decodeIndexDbSaveStatus
         |> required "timestamp" string
         |> optional "reason" (nullable string) Nothing
+        |> optional "shard" (nullable string) Nothing
 
 
 decodeIndexDbSaveResultTable : Decoder IndexDbSaveResultTable

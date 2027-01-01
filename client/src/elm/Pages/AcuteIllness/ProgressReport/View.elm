@@ -1,4 +1,4 @@
-module Pages.AcuteIllness.ProgressReport.View exposing (view)
+module Pages.AcuteIllness.ProgressReport.View exposing (view, viewPhysicalExamPane)
 
 import AssocList as Dict
 import Backend.AcuteIllnessEncounter.Types exposing (AcuteIllnessDiagnosis(..), AcuteIllnessEncounterType(..), AcuteIllnessProgressReportInitiator(..))
@@ -131,7 +131,7 @@ viewContent language currentDate site features id isChw initiator model assemble
             [ viewPersonInfoPane language currentDate site assembled.person
             , viewAssessmentPane language firstInitialWithSubsequent secondInitialWithSubsequent assembled
             , viewSymptomsPane language firstInitialWithSubsequent secondInitialWithSubsequent
-            , viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondInitialWithSubsequent assembled
+            , viewPhysicalExamPane language assembled.person firstInitialWithSubsequent secondInitialWithSubsequent
             , viewNutritionSignsPane language firstInitialWithSubsequent secondInitialWithSubsequent
             , viewTreatmentPane language firstInitialWithSubsequent secondInitialWithSubsequent assembled
             , viewActionsTakenPane language firstInitialWithSubsequent secondInitialWithSubsequent assembled
@@ -431,18 +431,20 @@ viewTimeLineBottom =
 
 viewPhysicalExamPane :
     Language
-    -> NominalDate
+    -> Person
     -> List AcuteIllnessEncounterData
     -> List AcuteIllnessEncounterData
-    -> AssembledData
     -> Html Msg
-viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondInitialWithSubsequent assembled =
+viewPhysicalExamPane language person firstInitialWithSubsequent secondInitialWithSubsequent =
     let
-        maybeAgeMonths =
-            ageInMonths currentDate assembled.person
+        encountersData =
+            firstInitialWithSubsequent ++ secondInitialWithSubsequent
+
+        under5AtVisit encounterData =
+            isChildUnderAgeOf5 encounterData.startDate person
 
         showMuac =
-            isChildUnderAgeOf5 currentDate assembled.person
+            List.any under5AtVisit encountersData
 
         muacHeader =
             if showMuac then
@@ -461,8 +463,7 @@ viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondIniti
             ]
 
         rows =
-            firstInitialWithSubsequent
-                ++ secondInitialWithSubsequent
+            encountersData
                 |> List.map
                     (\encounterData ->
                         let
@@ -504,7 +505,7 @@ viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondIniti
                             respiratoryRateWarning =
                                 Maybe.andThen
                                     (\respiratoryRate_ ->
-                                        if respiratoryRateAbnormalForAge maybeAgeMonths respiratoryRate_ then
+                                        if respiratoryRateAbnormalForAge (ageInMonths encounterData.startDate person) respiratoryRate_ then
                                             Just "red"
 
                                         else
@@ -515,6 +516,9 @@ viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondIniti
                             muacCell =
                                 if not showMuac then
                                     emptyNode
+
+                                else if not <| under5AtVisit encounterData then
+                                    td [ class "muac" ] []
 
                                 else
                                     let
@@ -532,7 +536,7 @@ viewPhysicalExamPane language currentDate firstInitialWithSubsequent secondIniti
                                             muacWarning =
                                                 Maybe.map
                                                     (\muac_ ->
-                                                        case muacIndicationForPerson currentDate assembled.person (MuacInCm muac_) of
+                                                        case muacIndicationForPerson encounterData.startDate person (MuacInCm muac_) of
                                                             ColorAlertRed ->
                                                                 "red"
 

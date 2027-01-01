@@ -168,6 +168,7 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     $this->checkFeatureFlags();
     $this->checkVillageGeoFieldsRequired($health_center_id);
     $this->checkVillageAddressOnList($health_center_id);
+    $this->checkVillageDuplicateAddress($health_center_id);
   }
 
   /**
@@ -240,7 +241,9 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
       }
     }
 
-    // A village with all five filled still saves and gets its CHW group.
+    // A village with all five filled still saves and gets its CHW group. Its
+    // village name differs from the first village's, so the two addresses are
+    // not the same.
     $values = [
       'type' => 'village',
       'title' => 'Village with every geo field',
@@ -253,6 +256,7 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     foreach ($geo_fields as $field_name) {
       $values[$field_name] = [LANGUAGE_NONE => [['value' => 'Test']]];
     }
+    $values['field_village'] = [LANGUAGE_NONE => [['value' => 'Every geo field']]];
     $village = $this->drupalCreateNode($values);
     $this->assertTrue(!empty($village->nid), 'A village with every geo field is saved.');
 
@@ -285,33 +289,11 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     variable_set('hedley_general_site_name', 'rwanda');
     drupal_static_reset('hedley_general_geo_path_keys');
 
-    $village_values = function ($title, array $address) use ($health_center_id) {
-      $values = [
-        'type' => 'village',
-        'title' => $title,
-        'field_health_center' => [
-          LANGUAGE_NONE => [
-            ['target_id' => $health_center_id],
-          ],
-        ],
-      ];
-      foreach ($address as $field_name => $value) {
-        $values[$field_name] = [LANGUAGE_NONE => [['value' => $value]]];
-      }
-      return $values;
-    };
-
-    $listed = [
-      'field_province' => 'Umujyi wa Kigali',
-      'field_district' => 'Gasabo',
-      'field_sector' => 'Jali',
-      'field_cell' => 'Nyabuliba',
-      'field_village' => 'Kirehe',
-    ];
+    $listed = $this->gasaboAddress('Nyabuliba', 'Kirehe');
 
     // Names match without regard to letter case, and the village gets its CHW
     // group.
-    $village = $this->drupalCreateNode($village_values('Listed village', array_map('strtoupper', $listed)));
+    $village = $this->drupalCreateNode($this->villageValues('Listed village', $health_center_id, array_map('strtoupper', $listed)));
     $this->assertTrue(!empty($village->nid), 'A village on the location list, in capitals, is saved.');
     $groups = db_select('field_data_field_village_ref', 'v')
       ->condition('v.bundle', 'clinic')
@@ -341,7 +323,7 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
       list($changes, $expected) = $case;
       $title = "Village with $label";
       try {
-        $this->drupalCreateNode($village_values($title, $changes + $listed));
+        $this->drupalCreateNode($this->villageValues($title, $health_center_id, $changes + $listed));
         $this->fail("A village with $label was saved.");
       }
       catch (Exception $e) {
@@ -360,7 +342,7 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     // Only unpublishing a published village skips the check, so one created
     // unpublished is still refused.
     try {
-      $this->drupalCreateNode(['status' => NODE_NOT_PUBLISHED] + $village_values('Unpublished village', ['field_sector' => 'Nyagasaga'] + $listed));
+      $this->drupalCreateNode(['status' => NODE_NOT_PUBLISHED] + $this->villageValues('Unpublished village', $health_center_id, ['field_sector' => 'Nyagasaga'] + $listed));
       $this->fail('An unpublished village not on the location list was created.');
     }
     catch (Exception $e) {
@@ -368,7 +350,7 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     }
 
     // The node form shows the message on the level that is not found.
-    $node = (object) $village_values('Village on the form', ['field_sector' => 'Nyagasaga'] + $listed);
+    $node = (object) $this->villageValues('Village on the form', $health_center_id, ['field_sector' => 'Nyagasaga'] + $listed);
     $form_state = [];
     hedley_chw_node_validate($node, [], $form_state);
     $errors = form_get_errors();
@@ -377,10 +359,11 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     drupal_get_messages('error');
 
     // A village saved before the check, with an address not on the list, is
-    // refused when edited until its address is corrected.
+    // refused when edited until its address is corrected. Its village is not
+    // Kirehe, so the corrected address is not the listed village's.
     variable_set('hedley_general_site_name', '');
     drupal_static_reset('hedley_general_geo_path_keys');
-    $old = $this->drupalCreateNode($village_values('Village saved before the check', ['field_sector' => 'Nyagasaga'] + $listed));
+    $old = $this->drupalCreateNode($this->villageValues('Village saved before the check', $health_center_id, $this->gasaboAddress('Nyabuliba', 'Mataba', 'Nyagasaga')));
     variable_set('hedley_general_site_name', 'rwanda');
     drupal_static_reset('hedley_general_geo_path_keys');
 
@@ -414,6 +397,587 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
   }
 
   /**
+   * Village duplicate-address block, called from testStockUpdateWithVillageRef.
+   *
+   * A resident joins the CHW group of the village matched by the five address
+   * names, letter case ignored. Two published villages at one address split
+   * the residents between their groups, so a second one is refused by the
+   * admin form, by a save made in code and by the village import. Every
+   * address used here is on the Rwanda location list, under Umujyi wa Kigali,
+   * Gasabo, so only the duplicate check can refuse them.
+   *
+   * @param int $health_center_id
+   *   The health center node ID.
+   */
+  protected function checkVillageDuplicateAddress($health_center_id) {
+    variable_set('hedley_general_site_name', 'rwanda');
+    drupal_static_reset('hedley_general_geo_path_keys');
+
+    $other_health_center = $this->drupalCreateNode(['type' => 'health_center']);
+
+    // The published village every duplicate below collides with.
+    $nyaburira = $this->gasaboAddress('Nyabuliba', 'Nyaburira');
+    $existing = $this->assertVillageCreated($this->villageValues('Existing village', $health_center_id, $nyaburira), 'A village whose address is new is created: the first village at an address.');
+    if (!$existing) {
+      return;
+    }
+    $existing = node_load($existing->nid, NULL, TRUE);
+
+    $this->checkDuplicateAddressRefused($health_center_id, $existing, $nyaburira);
+    $this->checkDuplicateAddressUnderOtherHealthCenterRefused($other_health_center->nid, $existing, $nyaburira);
+    $this->checkVillageImportSkipsDuplicateAddress($health_center_id, $other_health_center->nid, $nyaburira);
+    $this->checkNewVillageAddressCreated($health_center_id);
+    $pair = $this->checkVillageEditWithoutAddressChangeSaves($health_center_id, $other_health_center->nid);
+    $this->checkVillageAddressChangeToDuplicateRefused($health_center_id, $existing, $nyaburira);
+    $this->checkVillageUnpublishingNeverRefused($pair);
+
+    variable_del('hedley_general_site_name');
+    drupal_static_reset('hedley_general_geo_path_keys');
+  }
+
+  /**
+   * A village at an address with a published village is refused.
+   *
+   * The refusal names the existing village, and letter case is ignored, as
+   * when residents are matched to a village.
+   *
+   * @param int $health_center_id
+   *   The health center of the existing village.
+   * @param object $existing
+   *   The published village at the address.
+   * @param array $address
+   *   Its address, keyed by geo field.
+   */
+  protected function checkDuplicateAddressRefused($health_center_id, $existing, array $address) {
+    $criterion = 'Creating a village at an address that already has a published village is refused';
+
+    // A save made in code, with the address in capitals.
+    $this->assertVillageCreateRefused($this->villageValues('Village at an existing address, in capitals', $health_center_id, array_map('strtoupper', $address)), $existing, $address, "$criterion, with the address in capitals");
+
+    // The same on a site with no location list, where addresses are not
+    // checked against one.
+    variable_set('hedley_general_site_name', '');
+    drupal_static_reset('hedley_general_geo_path_keys');
+    $this->assertVillageCreateRefused($this->villageValues('Village at an existing address, no location list', $health_center_id, $address), $existing, $address, "$criterion, on a site with no location list");
+    variable_set('hedley_general_site_name', 'rwanda');
+    drupal_static_reset('hedley_general_geo_path_keys');
+
+    // The function the form and the save both ask.
+    $error = hedley_chw_village_duplicate_error((object) (['status' => NODE_PUBLISHED] + $this->villageValues('Village at an existing address', $health_center_id, array_map('strtolower', $address))));
+    $this->assertTrue(is_array($error) && !empty($error['field']) && !empty($error['message']), "$criterion: hedley_chw_village_duplicate_error reports a field and a message.");
+
+    // The admin form, with the address in lower case.
+    $errors = $this->villageFormErrors((object) (['status' => NODE_PUBLISHED] + $this->villageValues('Village at an existing address, on the form', $health_center_id, array_map('strtolower', $address))));
+    $this->assertFormErrorNamesVillage($errors, $existing, "$criterion on the admin form, with the address in lower case");
+  }
+
+  /**
+   * The same address under a different health center is refused too.
+   *
+   * @param int $other_health_center_id
+   *   A health center the existing village does not belong to.
+   * @param object $existing
+   *   The published village at the address.
+   * @param array $address
+   *   Its address, keyed by geo field.
+   */
+  protected function checkDuplicateAddressUnderOtherHealthCenterRefused($other_health_center_id, $existing, array $address) {
+    $criterion = 'The same address under a different health center is refused too';
+
+    $this->assertVillageCreateRefused($this->villageValues('Village at an existing address, other health center', $other_health_center_id, $address), $existing, $address, $criterion);
+
+    $errors = $this->villageFormErrors((object) (['status' => NODE_PUBLISHED] + $this->villageValues('Village at an existing address, other health center, on the form', $other_health_center_id, $address)));
+    $this->assertFormErrorNamesVillage($errors, $existing, "$criterion, on the admin form");
+  }
+
+  /**
+   * The village import skips a row whose address already has a village.
+   *
+   * It prints why and goes on with the next row, so running the same file
+   * twice creates nothing the second time. The file's rows are, in order: a
+   * new address, the existing village's address in capitals under the other
+   * health center, another new address, and the first row's address again in
+   * lower case, which the first row has just given a village.
+   *
+   * @param int $health_center_id
+   *   The health center of the existing village.
+   * @param int $other_health_center_id
+   *   Another health center.
+   * @param array $existing_address
+   *   The existing village's address, keyed by geo field.
+   */
+  protected function checkVillageImportSkipsDuplicateAddress($health_center_id, $other_health_center_id, array $existing_address) {
+    $criterion = 'The village import skips a row whose address already has a village';
+    $health_center = node_load($health_center_id);
+    $other_health_center = node_load($other_health_center_id);
+
+    $rubona = $this->gasaboAddress('Nyabuliba', 'Rubona');
+    $byimana = $this->gasaboAddress('Nyabuliba', 'Byimana');
+    $rows = [
+      array_merge(array_values($rubona), [$health_center->title]),
+      array_merge(array_values(array_map('strtoupper', $existing_address)), [$other_health_center->title]),
+      array_merge(array_values($byimana), [$health_center->title]),
+      array_merge(array_values(array_map('strtolower', $rubona)), [$health_center->title]),
+    ];
+
+    $before = $this->countVillages();
+    $output = $this->runVillageImport($rows);
+
+    $this->assertEqual($this->countVillagesAt($existing_address), 1, "$criterion: no second village at an address that had one.");
+    $this->assertSkipPrinted($output, 'NYABURIRA', "$criterion, and prints why");
+    $this->assertTrue(in_array('Byimana village created', $output), "$criterion, and goes on with the next row, which is created.");
+    $this->assertEqual($this->countVillagesAt($byimana), 1, "$criterion, and goes on with the next row: one village at its address.");
+    $this->assertEqual($this->countVillagesAt($rubona), 1, "$criterion: a row whose address an earlier row of the same file created is skipped.");
+    $this->assertSkipPrinted($output, 'rubona', "$criterion: a row whose address an earlier row of the same file created is skipped, and prints why");
+    $this->assertTrue(in_array('Rubona village created', $output), 'A village whose address is new is created by the import.');
+    $this->assertEqual($this->countVillages(), $before + 2, "$criterion: the first run creates the two villages whose address is new.");
+
+    $after_first_run = $this->countVillages();
+    $output = $this->runVillageImport($rows);
+    $this->assertEqual($this->countVillages(), $after_first_run, 'Running the same village import file twice creates nothing the second time.');
+    foreach (['Rubona', 'NYABURIRA', 'Byimana', 'rubona'] as $village_name) {
+      $this->assertSkipPrinted($output, $village_name, "Running the same village import file twice skips the $village_name row the second time, and prints why");
+    }
+  }
+
+  /**
+   * A village whose address is new is created, by form or in code, as today.
+   *
+   * @param int $health_center_id
+   *   The health center node ID.
+   */
+  protected function checkNewVillageAddressCreated($health_center_id) {
+    $criterion = 'A village whose address is new is created';
+
+    // Byimana is also a village of cell Nyabuliba, imported above. Under cell
+    // Agateko it is a different address.
+    $village = $this->assertVillageCreated($this->villageValues('Byimana under another cell', $health_center_id, $this->gasaboAddress('Agateko', 'Byimana')), "$criterion: a village name another cell already has.");
+    if ($village) {
+      $groups = db_select('field_data_field_village_ref', 'v')
+        ->condition('v.bundle', 'clinic')
+        ->condition('v.field_village_ref_target_id', $village->nid)
+        ->countQuery()
+        ->execute()
+        ->fetchField();
+      $this->assertEqual($groups, 1, "$criterion, and gets its CHW group.");
+    }
+
+    // An address that only an unpublished village has is free.
+    $gatare = $this->gasaboAddress('Buhiza', 'Gatare');
+    $this->assertVillageCreated(['status' => NODE_NOT_PUBLISHED] + $this->villageValues('Unpublished village at Gatare', $health_center_id, $gatare), 'An unpublished village is created.');
+    $this->assertVillageCreated($this->villageValues('Published village at Gatare', $health_center_id, $gatare), "$criterion: an address only an unpublished village has.");
+
+    $errors = $this->villageFormErrors((object) (['status' => NODE_PUBLISHED] + $this->villageValues('Village with a new address, on the form', $health_center_id, $this->gasaboAddress('Nkusi', 'Agatwa'))));
+    $this->assertEqual($errors, [], "$criterion: the admin form shows no error.");
+  }
+
+  /**
+   * Editing a village without changing its address saves as today.
+   *
+   * That includes the villages of the existing Rwanda pairs, two published
+   * villages at one address, some differing only in letter case, like
+   * "KITYAZO" and "kityazo". The second of the pair here is saved at another
+   * address and moved in storage, as no save can make a pair any more.
+   *
+   * @param int $health_center_id
+   *   The health center node ID.
+   * @param int $other_health_center_id
+   *   Another health center.
+   *
+   * @return int[]
+   *   The node IDs of the pair.
+   */
+  protected function checkVillageEditWithoutAddressChangeSaves($health_center_id, $other_health_center_id) {
+    $criterion = 'Editing an existing village without changing its address saves as today';
+
+    $first = $this->assertVillageCreated($this->villageValues('First of a pair', $health_center_id, $this->gasaboAddress('Nyabuliba', 'NYARUREMBO')), 'The first village of a pair is created.');
+    $second = $this->assertVillageCreated($this->villageValues('Second of a pair', $health_center_id, $this->gasaboAddress('Nkusi', 'Kabagina')), 'The second village of a pair is created.');
+    if (!$first || !$second) {
+      return [];
+    }
+    $this->moveVillageInStorage($second->nid, [
+      'field_cell' => 'Nyabuliba',
+      'field_village' => 'nyarurembo',
+    ]);
+    $second = node_load($second->nid, NULL, TRUE);
+    $this->assertEqual($second->field_village[LANGUAGE_NONE][0]['value'], 'nyarurembo', 'The second village of the pair is at the address of the first.');
+
+    // The admin form shows no error on either.
+    $this->assertEqual($this->villageFormErrors(node_load($first->nid, NULL, TRUE)), [], "$criterion: the first of a pair, on the admin form.");
+    $this->assertEqual($this->villageFormErrors(node_load($second->nid, NULL, TRUE)), [], "$criterion: the second of a pair, on the admin form.");
+
+    // Saves of either, without touching the address, go through.
+    $first = node_load($first->nid, NULL, TRUE);
+    $first->title = 'First of a pair, edited';
+    $this->assertVillageSaved($first, "$criterion: the first of a pair, with a new title.");
+
+    $second->field_health_center[LANGUAGE_NONE][0]['target_id'] = $other_health_center_id;
+    $this->assertVillageSaved($second, "$criterion: the second of a pair, moved to another health center.");
+    $second = node_load($second->nid, NULL, TRUE);
+    $this->assertEqual($second->field_health_center[LANGUAGE_NONE][0]['target_id'], $other_health_center_id, "$criterion: the second of a pair keeps its new health center.");
+
+    return [$first->nid, $second->nid];
+  }
+
+  /**
+   * Moving a village to another published village's address is refused.
+   *
+   * @param int $health_center_id
+   *   The health center node ID.
+   * @param object $existing
+   *   The published village at the address.
+   * @param array $address
+   *   Its address, keyed by geo field.
+   */
+  protected function checkVillageAddressChangeToDuplicateRefused($health_center_id, $existing, array $address) {
+    $criterion = "Changing a village's address to one another published village already has is refused";
+
+    $moving = $this->assertVillageCreated($this->villageValues('Village that moves', $health_center_id, $this->gasaboAddress('Nyakabungo', 'Bwocya')), 'A village to move is created.');
+    if (!$moving) {
+      return;
+    }
+
+    // The existing village's cell and village names, in lower case.
+    $node = node_load($moving->nid, NULL, TRUE);
+    $node->field_cell[LANGUAGE_NONE][0]['value'] = drupal_strtolower($address['field_cell']);
+    $node->field_village[LANGUAGE_NONE][0]['value'] = drupal_strtolower($address['field_village']);
+
+    $this->assertFormErrorNamesVillage($this->villageFormErrors($node), $existing, "$criterion, on the admin form");
+
+    try {
+      node_save($node);
+      $this->fail("$criterion: the village was saved at the address.");
+    }
+    catch (Exception $e) {
+      $this->assertMessageNamesVillage($e->getMessage(), $existing, $criterion);
+    }
+
+    $stored = node_load($moving->nid, NULL, TRUE);
+    $this->assertEqual($stored->field_village[LANGUAGE_NONE][0]['value'], 'Bwocya', "$criterion: the village keeps its address.");
+    $this->assertEqual($this->countVillagesAt($address), 1, "$criterion: the address still has one village.");
+
+    // A move to a new address saves.
+    $stored->field_village[LANGUAGE_NONE][0]['value'] = 'Gitaba';
+    $this->assertVillageSaved($stored, "Changing a village's address to a new one saves.");
+  }
+
+  /**
+   * Unpublishing a village is never refused.
+   *
+   * Here, one of a pair of published villages at one address.
+   *
+   * @param int[] $pair
+   *   The node IDs of the pair.
+   */
+  protected function checkVillageUnpublishingNeverRefused(array $pair) {
+    $criterion = 'Unpublishing a village is never refused';
+    if (empty($pair)) {
+      $this->fail("$criterion: there is no pair to unpublish one of.");
+      return;
+    }
+
+    variable_set('hedley_super_user_mode', 1);
+
+    $village = node_load($pair[1], NULL, TRUE);
+    $village->status = NODE_NOT_PUBLISHED;
+    $this->assertEqual($this->villageFormErrors($village), [], "$criterion: one of a pair at one address, on the admin form.");
+    $this->assertVillageSaved($village, "$criterion: one of a pair at one address.");
+    $village = node_load($pair[1], NULL, TRUE);
+    $this->assertEqual($village->status, NODE_NOT_PUBLISHED, "$criterion: one of a pair at one address is stored unpublished.");
+
+    variable_del('hedley_super_user_mode');
+  }
+
+  /**
+   * An address under Umujyi wa Kigali, Gasabo, keyed by geo field.
+   *
+   * @param string $cell
+   *   The cell.
+   * @param string $village
+   *   The village.
+   * @param string $sector
+   *   The sector.
+   *
+   * @return array
+   *   The five names, from province down to village.
+   */
+  protected function gasaboAddress($cell, $village, $sector = 'Jali') {
+    return [
+      'field_province' => 'Umujyi wa Kigali',
+      'field_district' => 'Gasabo',
+      'field_sector' => $sector,
+      'field_cell' => $cell,
+      'field_village' => $village,
+    ];
+  }
+
+  /**
+   * The values of a village node, for drupalCreateNode().
+   *
+   * @param string $title
+   *   The title.
+   * @param int $health_center_id
+   *   The health center node ID.
+   * @param array $address
+   *   Geo field values, keyed by field name.
+   *
+   * @return array
+   *   The node values.
+   */
+  protected function villageValues($title, $health_center_id, array $address) {
+    $values = [
+      'type' => 'village',
+      'title' => $title,
+      'field_health_center' => [
+        LANGUAGE_NONE => [
+          ['target_id' => $health_center_id],
+        ],
+      ],
+    ];
+    foreach ($address as $field_name => $value) {
+      $values[$field_name] = [LANGUAGE_NONE => [['value' => $value]]];
+    }
+    return $values;
+  }
+
+  /**
+   * Creates a village, recording a failure rather than stopping when refused.
+   *
+   * @param array $values
+   *   The node values.
+   * @param string $message
+   *   The assertion message.
+   *
+   * @return object|null
+   *   The village, or NULL when it was refused.
+   */
+  protected function assertVillageCreated(array $values, $message) {
+    try {
+      $village = $this->drupalCreateNode($values);
+      $this->pass($message);
+      return $village;
+    }
+    catch (Exception $e) {
+      $this->fail("$message Refused: " . $e->getMessage());
+      return NULL;
+    }
+  }
+
+  /**
+   * Saves a village, recording a failure rather than stopping when refused.
+   *
+   * @param object $village
+   *   The village node.
+   * @param string $message
+   *   The assertion message.
+   */
+  protected function assertVillageSaved($village, $message) {
+    try {
+      node_save($village);
+      $this->pass($message);
+    }
+    catch (Exception $e) {
+      $this->fail("$message Refused: " . $e->getMessage());
+    }
+  }
+
+  /**
+   * Asserts a village is refused, naming the existing one, and not stored.
+   *
+   * @param array $values
+   *   The node values.
+   * @param object $existing
+   *   The published village at the address.
+   * @param array $address
+   *   Its address, keyed by geo field.
+   * @param string $message
+   *   The assertion message.
+   */
+  protected function assertVillageCreateRefused(array $values, $existing, array $address, $message) {
+    $before = $this->countVillagesAt($address);
+    try {
+      $this->drupalCreateNode($values);
+      $this->fail("$message: the village was saved.");
+    }
+    catch (Exception $e) {
+      $this->assertMessageNamesVillage($e->getMessage(), $existing, $message);
+    }
+    $this->assertEqual($this->countVillagesAt($address), $before, "$message: no village is added at the address.");
+  }
+
+  /**
+   * Asserts a refusal message names the existing village by its title.
+   *
+   * @param string $text
+   *   The message.
+   * @param object $existing
+   *   The existing village.
+   * @param string $message
+   *   The assertion message.
+   */
+  protected function assertMessageNamesVillage($text, $existing, $message) {
+    $this->assertTrue(strpos($text, $existing->title) !== FALSE, "$message, naming \"{$existing->title}\". The message is: $text");
+  }
+
+  /**
+   * Asserts a form error names the existing village by its title.
+   *
+   * @param array $errors
+   *   The form errors, keyed by field.
+   * @param object $existing
+   *   The existing village.
+   * @param string $message
+   *   The assertion message.
+   */
+  protected function assertFormErrorNamesVillage(array $errors, $existing, $message) {
+    $named = FALSE;
+    foreach ($errors as $error) {
+      if (strpos($error, check_plain($existing->title)) !== FALSE) {
+        $named = TRUE;
+      }
+    }
+    $this->assertTrue($named, "$message, naming \"{$existing->title}\". The errors are: " . implode(' | ', $errors));
+  }
+
+  /**
+   * Asserts the import printed why it skipped a village's row.
+   *
+   * @param string[] $output
+   *   The lines the import printed.
+   * @param string $village_name
+   *   The village column of the row.
+   * @param string $message
+   *   The assertion message.
+   */
+  protected function assertSkipPrinted(array $output, $village_name, $message) {
+    $prefix = "Skipping creation of $village_name village: ";
+    $printed = FALSE;
+    foreach ($output as $line) {
+      if (strpos($line, $prefix) === 0 && strlen($line) > strlen($prefix)) {
+        $printed = TRUE;
+      }
+    }
+    $this->assertTrue($printed, "$message. The import printed: " . implode(' | ', $output));
+  }
+
+  /**
+   * The village node form's validation errors, cleared once read.
+   *
+   * @param object $node
+   *   The village node as the form submits it.
+   *
+   * @return array
+   *   The errors, keyed by field; empty when there are none.
+   */
+  protected function villageFormErrors($node) {
+    $form_state = [];
+    hedley_chw_node_validate($node, [], $form_state);
+    $errors = form_get_errors();
+    form_clear_error();
+    drupal_get_messages('error');
+    return empty($errors) ? [] : $errors;
+  }
+
+  /**
+   * Changes geo fields in storage, bypassing every save hook.
+   *
+   * @param int $nid
+   *   The village node ID.
+   * @param array $changes
+   *   New values, keyed by geo field.
+   */
+  protected function moveVillageInStorage($nid, array $changes) {
+    foreach ($changes as $field_name => $value) {
+      foreach (['field_data_', 'field_revision_'] as $table_prefix) {
+        db_update($table_prefix . $field_name)
+          ->fields([$field_name . '_value' => $value])
+          ->condition('entity_type', 'node')
+          ->condition('entity_id', $nid)
+          ->execute();
+      }
+    }
+    cache_clear_all('field:node:' . $nid, 'cache_field');
+  }
+
+  /**
+   * The number of village nodes, published or not.
+   *
+   * @return int
+   *   The count.
+   */
+  protected function countVillages() {
+    return (int) db_select('node', 'n')
+      ->condition('n.type', 'village')
+      ->countQuery()
+      ->execute()
+      ->fetchField();
+  }
+
+  /**
+   * The number of village nodes at an address, letter case ignored.
+   *
+   * @param array $address
+   *   Geo field values, keyed by field name.
+   *
+   * @return int
+   *   The count, published or not.
+   */
+  protected function countVillagesAt(array $address) {
+    $query = db_select('node', 'n')
+      ->condition('n.type', 'village');
+    foreach ($address as $field_name => $value) {
+      $alias = $query->join("field_data_$field_name", NULL, "%alias.entity_type = 'node' AND %alias.entity_id = n.nid");
+      $query->where("LOWER($alias.{$field_name}_value) = :$field_name", [":$field_name" => drupal_strtolower($value)]);
+    }
+    return (int) $query->countQuery()->execute()->fetchField();
+  }
+
+  /**
+   * Runs the village import script on a file of the given rows.
+   *
+   * The script runs under drush, which a test does not load, so the two drush
+   * functions it calls are stood in for at the end of this file: the option
+   * gives the file, and what it prints is collected and returned.
+   *
+   * @param array $rows
+   *   The rows: province, district, sector, cell, village, health center.
+   *
+   * @return string[]
+   *   The lines the import printed.
+   */
+  protected function runVillageImport(array $rows) {
+    $module_path = DRUPAL_ROOT . '/' . drupal_get_path('module', 'hedley_migrate');
+    $csv_name = 'test-villages-' . $this->randomName() . '.csv';
+    $csv_path = "$module_path/csv/import/$csv_name";
+    $csv_handle = fopen($csv_path, 'w');
+    foreach ($rows as $row) {
+      fputcsv($csv_handle, $row);
+    }
+    fclose($csv_handle);
+
+    // The script runs only from the command line. The test runner sets
+    // SERVER_SOFTWARE, which makes drupal_is_cli() say otherwise, so it is
+    // cleared while the script runs.
+    $server_software = isset($_SERVER['SERVER_SOFTWARE']) ? $_SERVER['SERVER_SOFTWARE'] : NULL;
+    unset($_SERVER['SERVER_SOFTWARE']);
+    $this->assertTrue(drupal_is_cli(), 'The village import runs from the command line, as on a server.');
+
+    $GLOBALS['hedley_test_drush_options'] = ['file' => $csv_name];
+    $GLOBALS['hedley_test_drush_output'] = [];
+    try {
+      include "$module_path/scripts/migrate-villages.php";
+    }
+    finally {
+      unlink($csv_path);
+      if ($server_software !== NULL) {
+        $_SERVER['SERVER_SOFTWARE'] = $server_software;
+      }
+    }
+
+    return $GLOBALS['hedley_test_drush_output'];
+  }
+
+  /**
    * Feature-flag block, called from testStockUpdateWithVillageRef.
    */
   protected function checkFeatureFlags() {
@@ -443,6 +1007,28 @@ class HedleyStockManagementEndpoints extends HedleyWebTestBase {
     $features = explode(' ', $result['features']);
     $this->assertTrue(in_array('stock_management_hc', $features), 'stock_management_hc still reported after village disabled.');
     $this->assertFalse(in_array('stock_management_village', $features), 'stock_management_village not reported when disabled.');
+  }
+
+}
+
+if (!function_exists('drush_get_option')) {
+
+  /**
+   * Stands in for drush_get_option() while the village import runs in a test.
+   */
+  function drush_get_option($option, $default = NULL) {
+    return isset($GLOBALS['hedley_test_drush_options'][$option]) ? $GLOBALS['hedley_test_drush_options'][$option] : $default;
+  }
+
+}
+
+if (!function_exists('drush_print')) {
+
+  /**
+   * Stands in for drush_print() while the village import runs in a test.
+   */
+  function drush_print($message = '') {
+    $GLOBALS['hedley_test_drush_output'][] = $message;
   }
 
 }

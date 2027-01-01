@@ -1,4 +1,4 @@
-module Backend.Person.Form exposing (ContactForm, PersonForm, applyDefaultValuesForPerson, birthDate, birthDateEstimated, cell, district, educationLevel, emptyContactForm, emptyCreateForm, emptyEditForm, expectedAgeByForm, firstName, gender, healthCenter, hivStatus, hmisNumber, maritalStatus, modeOfDelivery, nationalIdNumber, nextOfKinName, nextOfKinPhoneNumber, phoneNumber, photo, province, saveGPSLocation, secondName, sector, spouseName, spousePhoneNumber, ubudehe, validateContact, validatePerson, village)
+module Backend.Person.Form exposing (ContactForm, PersonForm, applyDefaultValuesForPerson, birthDate, birthDateEstimated, cell, district, educationLevel, emptyContactForm, emptyCreateForm, emptyEditForm, expectedAgeByForm, firstName, gender, healthCenter, hivStatus, hmisNumber, maritalStatus, modeOfDelivery, nationalIdIsFreeText, nationalIdNumber, nextOfKinName, nextOfKinPhoneNumber, phoneNumber, photo, province, saveGPSLocation, secondName, sector, spouseName, spousePhoneNumber, ubudehe, validateContact, validatePerson, village)
 
 import AssocList as Dict
 import Backend.Entities exposing (HealthCenterId)
@@ -441,21 +441,14 @@ validatePerson site maybeRelated operation maybeCurrentDate =
                                                 ExpectAdultOrChild
                                    )
 
-                -- Burundi and Somalia take any text as the ID. It is saved without
-                -- the spaces around it, since the ID search matches from its start.
-                freeTextNationalId =
-                    nullable trimmedString
-
+                -- A free-text ID is saved without the spaces around it, since the
+                -- ID search matches from its start.
                 nationalIdNumberValidator =
-                    case site of
-                        SiteBurundi ->
-                            freeTextNationalId
+                    if nationalIdIsFreeText site then
+                        nullable trimmedString
 
-                        SiteSomalia ->
-                            freeTextNationalId
-
-                        _ ->
-                            validateNationalIdNumber
+                    else
+                        validateNationalIdNumber
             in
             succeed Person
                 |> andMap (succeed (generateFullName firstNameValue secondNameValue))
@@ -545,6 +538,21 @@ empty string, so use it under `nullable`, which turns that into no value.
 trimmedString : Validation e String
 trimmedString =
     Form.Validate.map String.trim string
+
+
+{-| Burundi and Somalia take any text as the national ID; Rwanda takes 16 digits.
+-}
+nationalIdIsFreeText : Site -> Bool
+nationalIdIsFreeText site =
+    case site of
+        SiteBurundi ->
+            True
+
+        SiteSomalia ->
+            True
+
+        _ ->
+            False
 
 
 validateNationalIdNumber : Validation ValidationError (Maybe String)

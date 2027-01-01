@@ -159,6 +159,7 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['filters']['title']['table'] = 'node';
   $handler->display->display_options['filters']['title']['field'] = 'title';
   $handler->display->display_options['filters']['title']['ui_name'] = 'Child name';
+  $handler->display->display_options['filters']['title']['operator'] = 'word';
   $handler->display->display_options['filters']['title']['exposed'] = TRUE;
   $handler->display->display_options['filters']['title']['expose']['operator_id'] = 'title_op';
   $handler->display->display_options['filters']['title']['expose']['label'] = 'Child name';
@@ -176,6 +177,7 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['filters']['title_1']['field'] = 'title';
   $handler->display->display_options['filters']['title_1']['relationship'] = 'field_person_target_id';
   $handler->display->display_options['filters']['title_1']['ui_name'] = 'Mother name';
+  $handler->display->display_options['filters']['title_1']['operator'] = 'word';
   $handler->display->display_options['filters']['title_1']['exposed'] = TRUE;
   $handler->display->display_options['filters']['title_1']['expose']['operator_id'] = 'title_1_op';
   $handler->display->display_options['filters']['title_1']['expose']['label'] = 'Mother name';
@@ -398,22 +400,13 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['fields']['nid']['relationship'] = 'field_adult_target_id';
   $handler->display->display_options['fields']['nid']['group_type'] = 'count';
   $handler->display->display_options['fields']['nid']['label'] = 'Mothers/Caregivers assigned';
-  /* Field: MAX(Content: Scheduled Date) */
+  /* Field: MAX(Content: Scheduled date (column)) */
   $handler->display->display_options['fields']['field_scheduled_date']['id'] = 'field_scheduled_date';
   $handler->display->display_options['fields']['field_scheduled_date']['table'] = 'field_data_field_scheduled_date';
-  $handler->display->display_options['fields']['field_scheduled_date']['field'] = 'field_scheduled_date';
+  $handler->display->display_options['fields']['field_scheduled_date']['field'] = 'scheduled_date_column';
   $handler->display->display_options['fields']['field_scheduled_date']['relationship'] = 'reverse_field_clinic_node';
   $handler->display->display_options['fields']['field_scheduled_date']['group_type'] = 'max';
   $handler->display->display_options['fields']['field_scheduled_date']['label'] = 'Latest session';
-  $handler->display->display_options['fields']['field_scheduled_date']['settings'] = array(
-    'format_type' => 'custom',
-    'custom_date_format' => 'Y M d',
-    'fromto' => 'value',
-    'multiple_number' => '',
-    'multiple_from' => '',
-    'multiple_to' => '',
-    'show_remaining_days' => 0,
-  );
   /* Field: User: Name */
   $handler->display->display_options['fields']['name']['id'] = 'name';
   $handler->display->display_options['fields']['name']['table'] = 'users';
@@ -616,12 +609,12 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['fields']['title']['label'] = 'Name';
   $handler->display->display_options['fields']['title']['alter']['word_boundary'] = FALSE;
   $handler->display->display_options['fields']['title']['alter']['ellipsis'] = FALSE;
-  /* Field: COUNT(Content: Nid) */
+  /* Field: COUNT DISTINCT(Content: Nid) */
   $handler->display->display_options['fields']['nid']['id'] = 'nid';
   $handler->display->display_options['fields']['nid']['table'] = 'node';
   $handler->display->display_options['fields']['nid']['field'] = 'nid';
   $handler->display->display_options['fields']['nid']['relationship'] = 'field_related_to_target_id';
-  $handler->display->display_options['fields']['nid']['group_type'] = 'count';
+  $handler->display->display_options['fields']['nid']['group_type'] = 'count_distinct';
   $handler->display->display_options['fields']['nid']['label'] = 'Children';
   /* Field: MAX(Content: Group) */
   $handler->display->display_options['fields']['field_clinic']['id'] = 'field_clinic';
@@ -1157,12 +1150,12 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['fields']['title']['field'] = 'title';
   $handler->display->display_options['fields']['title']['label'] = 'Name';
   $handler->display->display_options['fields']['title']['link_to_node'] = FALSE;
-  /* Field: COUNT(Content: Nid) */
+  /* Field: COUNT DISTINCT(Content: Nid) */
   $handler->display->display_options['fields']['nid']['id'] = 'nid';
   $handler->display->display_options['fields']['nid']['table'] = 'node';
   $handler->display->display_options['fields']['nid']['field'] = 'nid';
   $handler->display->display_options['fields']['nid']['relationship'] = 'field_related_to_target_id';
-  $handler->display->display_options['fields']['nid']['group_type'] = 'count';
+  $handler->display->display_options['fields']['nid']['group_type'] = 'count_distinct';
   $handler->display->display_options['fields']['nid']['label'] = 'Children';
   /* Field: MAX(Content: Group) */
   $handler->display->display_options['fields']['field_clinic']['id'] = 'field_clinic';
@@ -1203,6 +1196,7 @@ function hedley_admin_views_default_views() {
   $handler->display->display_options['filters']['title']['table'] = 'node';
   $handler->display->display_options['filters']['title']['field'] = 'title';
   $handler->display->display_options['filters']['title']['ui_name'] = 'Mother name';
+  $handler->display->display_options['filters']['title']['operator'] = 'word';
   $handler->display->display_options['filters']['title']['exposed'] = TRUE;
   $handler->display->display_options['filters']['title']['expose']['operator_id'] = 'title_op';
   $handler->display->display_options['filters']['title']['expose']['label'] = 'Mother name';
@@ -2707,15 +2701,6 @@ function hedley_admin_views_default_views() {
     'person' => 'person',
   );
   /* Contextual filter: Content: Person (field_person) */
-  $handler->display->display_options['arguments']['field_person_target_id']['id'] = 'field_person_target_id';
-  $handler->display->display_options['arguments']['field_person_target_id']['table'] = 'field_data_field_person';
-  $handler->display->display_options['arguments']['field_person_target_id']['field'] = 'field_person_target_id';
-  $handler->display->display_options['arguments']['field_person_target_id']['relationship'] = 'reverse_field_session_node_1';
-  $handler->display->display_options['arguments']['field_person_target_id']['default_argument_type'] = 'fixed';
-  $handler->display->display_options['arguments']['field_person_target_id']['summary']['number_of_records'] = '0';
-  $handler->display->display_options['arguments']['field_person_target_id']['summary']['format'] = 'default_summary';
-  $handler->display->display_options['arguments']['field_person_target_id']['summary_options']['items_per_page'] = '25';
-  /* Contextual filter: Content: Person (field_person) */
   $handler->display->display_options['arguments']['field_person_target_id_1']['id'] = 'field_person_target_id_1';
   $handler->display->display_options['arguments']['field_person_target_id_1']['table'] = 'field_data_field_person';
   $handler->display->display_options['arguments']['field_person_target_id_1']['field'] = 'field_person_target_id';
@@ -2748,24 +2733,6 @@ function hedley_admin_views_default_views() {
     'weight' => 'weight',
   );
   $handler->display->display_options['filters']['type_1']['group'] = 1;
-  /* Filter criterion: Content: Type */
-  $handler->display->display_options['filters']['type_2']['id'] = 'type_2';
-  $handler->display->display_options['filters']['type_2']['table'] = 'node';
-  $handler->display->display_options['filters']['type_2']['field'] = 'type';
-  $handler->display->display_options['filters']['type_2']['relationship'] = 'reverse_field_session_node_1';
-  $handler->display->display_options['filters']['type_2']['value'] = array(
-    'height' => 'height',
-  );
-  $handler->display->display_options['filters']['type_2']['group'] = 1;
-  /* Filter criterion: Content: Type */
-  $handler->display->display_options['filters']['type_3']['id'] = 'type_3';
-  $handler->display->display_options['filters']['type_3']['table'] = 'node';
-  $handler->display->display_options['filters']['type_3']['field'] = 'type';
-  $handler->display->display_options['filters']['type_3']['relationship'] = 'reverse_field_session_node_2';
-  $handler->display->display_options['filters']['type_3']['value'] = array(
-    'muac' => 'muac',
-  );
-  $handler->display->display_options['filters']['type_3']['group'] = 1;
   /* Filter criterion: Content: Scheduled Date -  start date (field_scheduled_date) */
   $handler->display->display_options['filters']['field_scheduled_date_value']['id'] = 'field_scheduled_date_value';
   $handler->display->display_options['filters']['field_scheduled_date_value']['table'] = 'field_data_field_scheduled_date';

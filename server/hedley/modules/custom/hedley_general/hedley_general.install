@@ -1,0 +1,38 @@
+<?php
+
+/**
+ * @file
+ * Install and update functions.
+ */
+
+/**
+ * Implements hook_install().
+ */
+function hedley_general_install() {
+  hedley_general_add_cache_field_created_index();
+}
+
+/**
+ * Implements hook_schema_alter().
+ */
+function hedley_general_schema_alter(&$schema) {
+  if (isset($schema['cache_field'])) {
+    $schema['cache_field']['indexes']['created'] = ['created'];
+  }
+}
+
+/**
+ * Index the creation date of field cache entries, which cron filters by.
+ */
+function hedley_general_update_7001() {
+  hedley_general_add_cache_field_created_index();
+}
+
+/**
+ * Adds an index on the creation date of field cache entries.
+ */
+function hedley_general_add_cache_field_created_index() {
+  if (!db_index_exists('cache_field', 'created')) {
+    db_add_index('cache_field', 'created', ['created']);
+  }
+}

@@ -228,7 +228,7 @@ viewActivity language currentDate zscores site activity isChw assembled db model
             viewMuacContent language currentDate site assembled model.muacData previousValuesSet.muac
 
         Nutrition ->
-            viewNutritionContent language currentDate zscores assembled db model.nutritionData
+            viewNutritionContent language zscores assembled db model.nutritionData
 
         Photo ->
             viewPhotoContent language ( assembled.participant.person, assembled.measurements ) model.photoData
@@ -303,8 +303,8 @@ viewMuacContent language currentDate site assembled data previousValue =
     ]
 
 
-viewNutritionContent : Language -> NominalDate -> ZScore.Model.Model -> AssembledData -> ModelIndexedDb -> NutritionData -> List (Html Msg)
-viewNutritionContent language currentDate zscores assembled db data =
+viewNutritionContent : Language -> ZScore.Model.Model -> AssembledData -> ModelIndexedDb -> NutritionData -> List (Html Msg)
+viewNutritionContent language zscores assembled db data =
     let
         form =
             getMeasurementValueFunc assembled.measurements.nutrition
@@ -317,7 +317,7 @@ viewNutritionContent language currentDate zscores assembled db data =
             taskCompleted form.signs
 
         assessment =
-            generateNutritionAssessment currentDate zscores db assembled
+            generateNutritionAssessment zscores db assembled
                 |> nutritionAssessmentForBackend
     in
     [ viewTasksCount language tasksCompleted totalTasks
@@ -628,7 +628,7 @@ viewNextStepsContent language currentDate zscores assembled db data =
                                 NextStepFollowUp ->
                                     let
                                         assesment =
-                                            generateNutritionAssessment currentDate zscores db assembled
+                                            generateNutritionAssessment zscores db assembled
                                                 |> nutritionAssessmentForBackend
                                     in
                                     SaveFollowUp personId measurements.followUp assesment nextTask

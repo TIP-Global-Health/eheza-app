@@ -15,10 +15,24 @@
 set -u
 cd "${CLAUDE_PROJECT_DIR:-/var/www/html/ihangane}" 2>/dev/null || exit 0
 
-PATHS=(.claude/backlog .claude/memory .claude/skills .claude/scripts .claude/agents .claude/settings.json)
+PATHS=(.claude/backlog .claude/memory .claude/skills .claude/agents)
+
+# These run code on every machine that pulls them, so they are never committed
+# automatically - only reported.
+MANUAL_PATHS=(.claude/scripts .claude/settings.json)
+
+manual=$(git status --porcelain -- "${MANUAL_PATHS[@]}" 2>/dev/null | cut -c4- | paste -sd ' ')
+
+# Prints the hook's one message, with the files left for a manual commit added.
+emit () {
+  local message="$1"
+  [ -n "$manual" ] && message="${message:+$message }⚠ Not committed automatically, review and commit by hand: $manual"
+  [ -z "$message" ] && return
+  python3 -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$message"
+}
 
 dirty=$(git status --porcelain -- "${PATHS[@]}" 2>/dev/null)
-[ -z "$dirty" ] && exit 0
+[ -z "$dirty" ] && { emit ""; exit 0; }
 
 # Serialize against the other sessions' hooks. Without the lock two of them
 # stage each other's half-written edits and race on the index.
@@ -30,8 +44,6 @@ fi
 
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
 count=$(printf '%s\n' "$dirty" | grep -c .)
-
-emit () { python3 -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$1"; }
 
 if [ "$branch" != "develop" ]; then
   emit "⚠ $count bookkeeping file(s) under .claude/ are uncommitted, and this tree is on '$branch'. Backlog records belong on develop - commit them there before switching away."
@@ -57,9 +69,10 @@ items=$(printf '%s\n' "$dirty" | sed -n 's#.* \.claude/backlog/items/\([A-Za-z0-
 git add -- "${PATHS[@]}" 2>/dev/null || { emit "⚠ Could not stage bookkeeping files."; exit 0; }
 
 # Nothing staged after add (e.g. only ignored paths matched).
-git diff --cached --quiet -- "${PATHS[@]}" && exit 0
+git diff --cached --quiet -- "${PATHS[@]}" && { emit ""; exit 0; }
 
-if ! git commit -q -m "$subject" -m "Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>" -m "[ci skip]" 2>/dev/null; then
+# The paths limit the commit to bookkeeping, whatever else is staged.
+if ! git commit -q -m "$subject" -m "Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>" -m "[ci skip]" -- "${PATHS[@]}" 2>/dev/null; then
   emit "⚠ Bookkeeping files are staged but the commit failed."
   exit 0
 fi

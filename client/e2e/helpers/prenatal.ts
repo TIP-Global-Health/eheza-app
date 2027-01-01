@@ -2385,6 +2385,67 @@ export function queryPregnancyNewborn(
   return last;
 }
 
+/**
+ * Birth date and village group enrolments (`pmtct_participant`) of a child,
+ * found by name. Dates are YYYY-MM-DD, null when not set. Retries until an
+ * enrolment appears, to tolerate sync eventual-consistency.
+ */
+export function queryChildGroupEnrolments(childName: string): {
+  birthDate: string | null;
+  enrolments: { start: string | null; end: string | null }[];
+} {
+  const { drushCmd, cwd } = drushEnv();
+  const childB64 = Buffer.from(childName, 'utf8').toString('base64');
+
+  const php = `
+    \\$q = new EntityFieldQuery();
+    \\$r = \\$q->entityCondition('entity_type', 'node')
+      ->propertyCondition('type', 'person')
+      ->propertyCondition('title', base64_decode('${childB64}'))
+      ->execute();
+    if (empty(\\$r['node'])) { echo json_encode(['error' => 'Child not found']); return; }
+    \\$nid = key(\\$r['node']);
+    \\$birth = strtotime(node_load(\\$nid)->field_birth_date[LANGUAGE_NONE][0]['value']);
+
+    \\$pq = new EntityFieldQuery();
+    \\$pr = \\$pq->entityCondition('entity_type', 'node')
+      ->propertyCondition('type', 'pmtct_participant')
+      ->fieldCondition('field_person', 'target_id', \\$nid)
+      ->execute();
+    \\$day = function (\\$value) { return empty(\\$value) ? NULL : substr(\\$value, 0, 10); };
+    \\$enrolments = [];
+    foreach (array_keys(isset(\\$pr['node']) ? \\$pr['node'] : []) as \\$id) {
+      \\$expected = node_load(\\$id)->field_expected[LANGUAGE_NONE][0];
+      \\$enrolments[] = ['start' => \\$day(\\$expected['value']), 'end' => \\$day(\\$expected['value2'])];
+    }
+    echo json_encode([
+      'birthDate' => date('Y-m-d', \\$birth),
+      'enrolments' => \\$enrolments,
+    ]);
+  `;
+
+  let last: ReturnType<typeof queryChildGroupEnrolments> = {
+    birthDate: null, enrolments: [],
+  };
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      const output = execSync(`${drushCmd} eval "${php}"`, {
+        cwd, timeout: 30000, encoding: 'utf-8', stdio: 'pipe',
+      }).trim();
+      const parsed = JSON.parse(output);
+      if (!parsed.error) {
+        last = parsed;
+        if (last.enrolments.length > 0) return last;
+      }
+      console.log(`queryChildGroupEnrolments attempt ${attempt + 1}: ${parsed.error || 'no enrolment yet'}`);
+    } catch (err) {
+      console.log(`queryChildGroupEnrolments attempt ${attempt + 1}: error`, err);
+    }
+    if (attempt < 9) execSync('sleep 5');
+  }
+  return last;
+}
+
 export function queryPrenatalNodes(
   personName: string,
   expectedTypes?: string[],

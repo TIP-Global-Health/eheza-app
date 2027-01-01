@@ -40,6 +40,11 @@ function hedley_chw_node_presave($node) {
   if ($error) {
     throw new Exception($error['message']);
   }
+
+  $error = hedley_chw_village_duplicate_error($node);
+  if ($error) {
+    throw new Exception($error['message']);
+  }
 }
 
 /**
@@ -54,6 +59,12 @@ function hedley_chw_node_validate($node, $form, &$form_state) {
   }
 
   $error = hedley_chw_village_address_error($node);
+  if ($error) {
+    form_set_error($error['field'], check_plain($error['message']));
+    return;
+  }
+
+  $error = hedley_chw_village_duplicate_error($node);
   if ($error) {
     form_set_error($error['field'], check_plain($error['message']));
   }
@@ -156,6 +167,77 @@ function hedley_chw_village_address_error($node) {
   }
 
   return NULL;
+}
+
+/**
+ * Another published village at the same address as this one.
+ *
+ * @param object $node
+ *   The village node.
+ *
+ * @return array|null
+ *   The 'field' to show it on and a plain-text 'message', or NULL when there
+ *   is none to report.
+ */
+function hedley_chw_village_duplicate_error($node) {
+  if (hedley_chw_village_unpublishing($node)) {
+    return NULL;
+  }
+
+  $address = [];
+  foreach (hedley_chw_village_geo_fields() as $field_name) {
+    $value = hedley_chw_village_geo_value($node, $field_name);
+    if ($value === NULL) {
+      return NULL;
+    }
+    $address[$field_name] = $value;
+  }
+
+  // Villages at this address, compared as residents are matched to a
+  // village: the five names, by the database's rules (case is ignored).
+  $find = function ($nid, $operator, $published_only) use ($address) {
+    $query = new EntityFieldQuery();
+    $query
+      ->entityCondition('entity_type', 'node')
+      ->entityCondition('bundle', 'village')
+      ->range(0, 1);
+    if ($published_only) {
+      $query->propertyCondition('status', NODE_PUBLISHED);
+    }
+    if ($nid) {
+      $query->entityCondition('entity_id', $nid, $operator);
+    }
+    foreach ($address as $field_name => $value) {
+      $query->fieldCondition($field_name, 'value', $value);
+    }
+    $result = $query->execute();
+
+    return empty($result['node']) ? NULL : key($result['node']);
+  };
+
+  // An edit that keeps the stored address and does not publish the village is
+  // never refused, so existing twins stay editable.
+  if (!empty($node->nid)) {
+    $original = !empty($node->original) ? $node->original : entity_load_unchanged('node', $node->nid);
+    $publishing = $original && $original->status == NODE_NOT_PUBLISHED && !empty($node->status);
+    if (!$publishing && $find($node->nid, '=', FALSE)) {
+      return NULL;
+    }
+  }
+
+  // A new draft is refused too: every new village, published or not, gets a
+  // CHW group of its residents.
+  $existing_id = $find(empty($node->nid) ? NULL : $node->nid, '<>', TRUE);
+  if (!$existing_id) {
+    return NULL;
+  }
+
+  $existing = node_load($existing_id);
+
+  return [
+    'field' => 'field_village',
+    'message' => "Village \"{$existing->title}\" already has this address.",
+  ];
 }
 
 /**

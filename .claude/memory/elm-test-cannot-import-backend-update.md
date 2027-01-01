@@ -24,3 +24,5 @@ into a pure function in the owning `Pages/<program>/…/Utils.elm` (the seam), h
 `subsequentEncounterDiagnosisUpdate` in `Pages/AcuteIllness/Activity/Utils.elm`, tested in
 `Pages/AcuteIllness/Activity/Test.elm` via `testAssembled`. Related: [[verify-by-running-not-reasoning]],
 [[elm-review-before-every-push]].
+
+**2026-12-24:** the same death hit #2765 twice with no new modules: develop itself peaked at 8 GB on the 8 GB machine. #2769 added `-c` to the job's `GHCRTS` (5.5 to 5.8 GB, compile nearly twice as slow). `-M6g` alone was unreliable (up to 7.3 GB). Repeat a memory measurement before quoting it.

@@ -311,8 +311,61 @@ monthsSinceMonthOfTest =
         ]
 
 
+{-| The months, as "2024-04", in which a child with this EDD counts, out of
+the columns from January 2022 to December 2025.
+
+The scoreboard is looked at on 10 December 2025, so each column but the last is
+measured at the last day of its month. None of the EDDs used is near December
+2025, so that last column is never one that should count.
+
+-}
+monthsCounted : NominalDate -> List String
+monthsCounted eddDate =
+    List.range 0 47
+        |> List.reverse
+        |> List.map (\gap -> resolveTargetDateForMonth gap (Date.fromCalendarDate 2025 Dec 10))
+        |> List.filter (isPregnancyMonth eddDate)
+        |> List.map (Date.format "yyyy-MM")
+
+
+{-| The EDDs, out of those given, for which the months that count are not
+exactly the expected ones.
+-}
+eddsNotCountingIn : List String -> List NominalDate -> List String
+eddsNotCountingIn expectedMonths eddDates =
+    eddDates
+        |> List.filter (\eddDate -> monthsCounted eddDate /= expectedMonths)
+        |> List.map Date.toIsoString
+
+
+{-| Whether a child with this EDD counts in the current month's column, when
+the scoreboard is looked at on the given day.
+-}
+countsInCurrentMonth : NominalDate -> NominalDate -> Bool
+countsInCurrentMonth eddDate currentDate =
+    isPregnancyMonth eddDate (resolveTargetDateForMonth 0 currentDate)
+
+
+{-| Every day of the month the given date falls in.
+-}
+daysOfMonth : NominalDate -> List NominalDate
+daysOfMonth date =
+    let
+        firstDay =
+            Date.floor Date.Month date
+    in
+    Date.range Date.Day 1 firstDay (Date.add Months 1 firstDay)
+
+
 pregnancyMonthTest : Test
 pregnancyMonthTest =
+    let
+        edd =
+            Date.fromCalendarDate 2024 May 15
+
+        nineMonthsBeforeMay2024 =
+            [ "2023-08", "2023-09", "2023-10", "2023-11", "2023-12", "2024-01", "2024-02", "2024-03", "2024-04" ]
+    in
     describe "isPregnancyMonth"
         [ test "a month in the middle of the pregnancy counts" <|
             \_ -> Expect.equal True (isPregnancyMonth (Date.fromCalendarDate 2024 May 15) (Date.fromCalendarDate 2024 Jan 31))
@@ -320,6 +373,79 @@ pregnancyMonthTest =
             \_ -> Expect.equal False (isPregnancyMonth (Date.fromCalendarDate 2024 May 15) (Date.fromCalendarDate 2024 Jun 30))
         , test "a month a year before the EDD does not" <|
             \_ -> Expect.equal False (isPregnancyMonth (Date.fromCalendarDate 2024 May 15) (Date.fromCalendarDate 2023 May 31))
+        , test "EDD of 15 May 2024: the child counts in each month from August 2023 to April 2024" <|
+            \_ ->
+                monthsCounted edd
+                    |> List.filter (\month -> month >= "2023-08" && month <= "2024-04")
+                    |> Expect.equal nineMonthsBeforeMay2024
+        , test "EDD of 15 May 2024: the child does not count in July 2023 or earlier" <|
+            \_ ->
+                monthsCounted edd
+                    |> List.filter (\month -> month <= "2023-07")
+                    |> Expect.equal []
+        , test "EDD of 15 May 2024: the child does not count in May 2024, the EDD month, or later" <|
+            \_ ->
+                monthsCounted edd
+                    |> List.filter (\month -> month >= "2024-05")
+                    |> Expect.equal []
+        , test "the same nine months count whatever day of the month the EDD falls on" <|
+            \_ ->
+                daysOfMonth edd
+                    |> eddsNotCountingIn nineMonthsBeforeMay2024
+                    |> Expect.equal []
+        , test "the same nine months count for every day of a leap February" <|
+            -- The column before the EDD month ends on 31 January, a day that
+            -- February does not have.
+            \_ ->
+                daysOfMonth (Date.fromCalendarDate 2024 Feb 1)
+                    |> eddsNotCountingIn [ "2023-05", "2023-06", "2023-07", "2023-08", "2023-09", "2023-10", "2023-11", "2023-12", "2024-01" ]
+                    |> Expect.equal []
+        , test "the same nine months count for every day of a March that follows a 28 day February" <|
+            -- The column before the EDD month ends on 28 February, so EDDs of
+            -- the 29th to the 31st are on a later day of the month than it.
+            \_ ->
+                daysOfMonth (Date.fromCalendarDate 2023 Mar 1)
+                    |> eddsNotCountingIn [ "2022-06", "2022-07", "2022-08", "2022-09", "2022-10", "2022-11", "2022-12", "2023-01", "2023-02" ]
+                    |> Expect.equal []
+        , test "the nine months before a January EDD are April to December of the year before" <|
+            \_ ->
+                daysOfMonth (Date.fromCalendarDate 2024 Jan 1)
+                    |> eddsNotCountingIn [ "2023-04", "2023-05", "2023-06", "2023-07", "2023-08", "2023-09", "2023-10", "2023-11", "2023-12" ]
+                    |> Expect.equal []
+        , test "in the current month's column, a child whose EDD is next month counts" <|
+            -- This month's column is measured at today, so both the day the
+            -- scoreboard is looked at and the day of the EDD vary here.
+            \_ ->
+                daysOfMonth (Date.fromCalendarDate 2024 Apr 1)
+                    |> List.concatMap (\currentDate -> List.map (\eddDate -> ( eddDate, currentDate )) (daysOfMonth edd))
+                    |> List.filter (\( eddDate, currentDate ) -> not (countsInCurrentMonth eddDate currentDate))
+                    |> List.map (Tuple.mapBoth Date.toIsoString Date.toIsoString)
+                    |> Expect.equal []
+        , test "in the current month's column, a child whose EDD is this month does not count, be it past, today or ahead" <|
+            \_ ->
+                daysOfMonth edd
+                    |> List.filter (countsInCurrentMonth edd)
+                    |> List.map Date.toIsoString
+                    |> Expect.equal []
+        , test "in the current month's column, a child whose EDD is nine months ahead counts on any day" <|
+            \_ ->
+                daysOfMonth (Date.fromCalendarDate 2023 Aug 1)
+                    |> List.filter (countsInCurrentMonth edd >> not)
+                    |> List.map Date.toIsoString
+                    |> Expect.equal []
+        , test "in the current month's column, a child whose EDD is ten months ahead does not count on any day" <|
+            \_ ->
+                daysOfMonth (Date.fromCalendarDate 2023 Jul 1)
+                    |> List.filter (countsInCurrentMonth edd)
+                    |> List.map Date.toIsoString
+                    |> Expect.equal []
+        , test "all other rows stay as they are: regular checkups still count in the month of the visit" <|
+            -- The other row of the same pane. It looks at the visit dates, so a
+            -- visit counts in its own month, the EDD month included.
+            \_ ->
+                [ Date.fromCalendarDate 2024 Mar 31, Date.fromCalendarDate 2024 Apr 30, Date.fromCalendarDate 2024 May 31 ]
+                    |> List.map (\targetDate -> datesForMonth targetDate [ Date.fromCalendarDate 2024 Apr 1, Date.fromCalendarDate 2024 May 15 ])
+                    |> Expect.equal [ [], [ Date.fromCalendarDate 2024 Apr 1 ], [ Date.fromCalendarDate 2024 May 15 ] ]
         ]
 
 

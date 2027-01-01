@@ -67,6 +67,10 @@ not monitoring any more and nobody else will notice. Give counts, not a recital
 of 200 entries. Say plainly if a tier is empty — that is a real answer and it has ended rounds
 before.
 
+**Weekly release content check.** When its date on the handoff's "Monitoring due" line has come, run
+`.claude/scripts/release-content.py`. Tell the user what it added or removed, then move the date
+a week ahead.
+
 ### 2. Present
 The user names one. Lay out, from the entry **and from the code as it stands today**:
 
@@ -176,6 +180,8 @@ number, tier line, and any side-findings noticed while building appended as new 
   deliberate — is answered by the issue, not by reasoning from the code. The trail:
   `gh api repos/TIP-Global-Health/eheza-app/commits/<sha>/pulls` → the PR → its body's issue link
   → `gh issue view <n>`. Feature work here carries a written spec in the issue, often step by step;
+  ⛔ the spec includes every Figma link in the issue's body and comments — open each one (in the
+  user's Chrome) before saying the code matches or breaks the design;
   ⛔ do not present a fix direction, and do not build one, while that spec is unread.
   ⚠ Read it before deciding the fix is a revert, too: the code before the offending commit can be
   wrong at a boundary the spec defines, so a revert can ship a second, quieter defect.

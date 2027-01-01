@@ -1,6 +1,6 @@
 ---
 name: read-the-issue-for-requirements
-description: When the intended behaviour is in doubt, trace commit → PR → linked issue and read the spec there — do not reason it out from the code
+description: When the intended behaviour is in doubt, trace commit → PR → linked issue and read the spec there, INCLUDING any Figma it links — do not reason it out from the code
 metadata:
   type: feedback
 ---
@@ -21,3 +21,14 @@ a fix is "revert the bad commit" — #1604 said adequate is *"equal to or greate
 while the pre-flip code used strict `>`, so the revert would have shipped a second defect at the
 boundary. Pin the boundary the spec names in a test. Related: [[verify-by-running-not-reasoning]],
 [[pr-first-review-workflow]].
+
+**The spec includes its Figma (user 2026-12-14).** Many issues carry their requirement as a Figma
+link in the body or a comment, not as text. Grep the body AND comments for `figma.com` and open
+every link (in the user's Chrome) before saying "the spec says" or "matches the design".
+
+**Why:** on B-624 (Coartem dosage) I read #257's text and presented the item without its Figma;
+the user had to paste the link. The design held the answer, and it contradicted itself (7 vs 3
+days), which only the Figma showed.
+
+**How to apply:** `gh issue view N --json body,comments --jq '[.body,(.comments[].body)]|join("\n")' | grep -oiE 'https?://[^ )"]*figma[^ )"]*'`.
+No link found → say so when citing the spec.

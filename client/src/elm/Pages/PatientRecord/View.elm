@@ -24,6 +24,7 @@ import Maybe.Extra
 import Pages.AcuteIllness.Participant.Utils exposing (isAcuteIllnessActive)
 import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.PatientRecord.Model exposing (Model, Msg(..), PatientRecordFilter(..), PatientType(..), ViewMode(..))
+import Pages.PatientRecord.Utils exposing (familyPlanningEntries)
 import Pages.Prenatal.Encounter.Utils exposing (getPrenatalEncountersForParticipantDesc)
 import Pages.Prenatal.Participant.Utils exposing (isPregnancyActive)
 import Pages.Report.Model exposing (PaneEntryStatus(..))
@@ -599,36 +600,8 @@ viewFamilyPlanningPane language personId prenatalParticipantsIds db =
                 ]
 
         entries =
-            groupFamilyPlannings
-                ++ prenatalFamilyPlannings
-                |> List.sortWith sortTuplesByDateDesc
+            familyPlanningEntries personId prenatalParticipantsIds db
                 |> List.map (viewFamilyPlanningEntry language)
-
-        groupFamilyPlannings =
-            Dict.get personId db.motherMeasurements
-                |> Maybe.andThen RemoteData.toMaybe
-                |> Maybe.map (.familyPlannings >> Dict.values)
-                |> Maybe.withDefault []
-                |> List.map prepareEntryData
-
-        prenatalFamilyPlannings =
-            List.map
-                (\encounterId ->
-                    Dict.get encounterId db.prenatalMeasurements
-                        |> Maybe.andThen RemoteData.toMaybe
-                        |> Maybe.map .familyPlanning
-                )
-                prenatalEncountersIds
-                |> Maybe.Extra.values
-                |> Maybe.Extra.values
-                |> List.map (Tuple.second >> prepareEntryData)
-
-        prepareEntryData familyPlanning =
-            ( familyPlanning.dateMeasured, familyPlanning.value )
-
-        prenatalEncountersIds =
-            List.concatMap (getPrenatalEncountersForParticipantDesc db >> List.map Tuple.first)
-                prenatalParticipantsIds
     in
     div [ class "pane family-planning" ]
         [ viewPaneHeading language <| Translate.PatientRecordFilter FilterFamilyPlanning

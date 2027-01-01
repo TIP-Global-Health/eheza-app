@@ -5,7 +5,7 @@ import Backend.Entities exposing (..)
 import Backend.IndividualEncounterParticipant.Model exposing (IndividualEncounterType(..))
 import Backend.Model exposing (ModelIndexedDb, MsgIndexedDb(..))
 import Backend.NutritionEncounter.Fetch
-import Backend.NutritionEncounter.Utils exposing (getPrenatalEncountersForParticipant)
+import Backend.NutritionEncounter.Utils exposing (getNCDEncountersForParticipant, getPrenatalEncountersForParticipant)
 import Backend.Person.Utils exposing (isPersonAnAdult)
 import Backend.Relationship.Model exposing (MyRelatedBy(..))
 import Backend.Utils exposing (resolveIndividualParticipantsForPerson)
@@ -60,6 +60,13 @@ fetchForAdult personId db =
             resolveIndividualParticipantsForPerson personId AcuteIllnessEncounter db
                 |> FetchAcuteIllnessEncountersForParticipants
 
+        ncdParticipantsIds =
+            resolveIndividualParticipantsForPerson personId NCDEncounter db
+
+        fetchNCDMeasurementsMsgs =
+            List.concatMap (getNCDEncountersForParticipant db >> List.map (Tuple.first >> FetchNCDMeasurements))
+                ncdParticipantsIds
+
         fetchChildrenMsgs =
             Dict.get personId db.relationshipsByPerson
                 |> Maybe.andThen RemoteData.toMaybe
@@ -74,6 +81,8 @@ fetchForAdult personId db =
     , FetchMotherMeasurements personId
     , fetchPrenatalEncountersMsg
     , fetchAcuteIllnessEncountersMsg
+    , FetchNCDEncountersForParticipants ncdParticipantsIds
     ]
         ++ fetchPrenatalMeasurementsMsgs
+        ++ fetchNCDMeasurementsMsgs
         ++ fetchChildrenMsgs

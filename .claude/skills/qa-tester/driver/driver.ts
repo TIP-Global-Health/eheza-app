@@ -5,7 +5,7 @@
  * Each command is the body of an async function `(page, h, qa) => ...`:
  *   page  the Playwright page showing the app
  *   h     every e2e helper module, e.g. h.prenatal.completeDangerSigns(page)
- *   qa    the extras below: state, shot, log, click, fill, form, check, signIn, freshDevice
+ *   qa    the extras below: state, shot, log, click, fill, form, check, mark, signIn, freshDevice
  * The reply is JSON: the command's return value, its error if any, how long it
  * took, and a short summary of the screen it left behind.
  *
@@ -132,6 +132,7 @@ class Recorder {
   private frames: { file: string; at: number }[] = [];
   private dir = '';
   private output = '';
+  private moments: { at: number; label: string }[] = [];
 
   private startedAt = 0;
 
@@ -144,6 +145,11 @@ class Recorder {
     return Math.round((Date.now() - this.startedAt) / 100) / 10;
   }
 
+  /** Notes what the video shows at this second, for whoever reviews it later. */
+  mark(label: string) {
+    if (this.session) this.moments.push({ at: this.elapsed, label });
+  }
+
   async start(page: Page, output: string) {
     if (this.session) throw new Error(`already recording ${this.output}`);
     this.output = output;
@@ -151,6 +157,7 @@ class Recorder {
     fs.rmSync(this.dir, { recursive: true, force: true });
     fs.mkdirSync(this.dir, { recursive: true });
     this.frames = [];
+    this.moments = [];
 
     const session = await page.context().newCDPSession(page);
     session.on('Page.screencastFrame', (frame) => {
@@ -202,7 +209,12 @@ class Recorder {
     const seconds = execFileSync('ffprobe', [
       '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', this.output,
     ]).toString().trim();
-    return { video: this.output, seconds: Number(seconds) };
+    // Beside the video: the second of each check, so a reviewer finds the frame that proves it.
+    fs.writeFileSync(
+      this.output.replace(/\.mp4$/, '.json'),
+      JSON.stringify({ video: path.basename(this.output), seconds: Number(seconds), moments: this.moments }, null, 1),
+    );
+    return { video: this.output, seconds: Number(seconds), moments: this.moments.length };
   }
 }
 
@@ -282,6 +294,8 @@ test('qa driver', async () => {
     log: (...parts: unknown[]) => {
       logs.push(parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' '));
     },
+    /** Notes what the recording shows right now, where no check says it: "the warning dialog is open". */
+    mark: (label: string) => recorder.mark(label),
     /**
      * Pairs a new device, signs in and syncs the health centre. Not titled "E2E...",
      * so the next e2e run's cleanup leaves it alone.
@@ -358,6 +372,7 @@ test('qa driver', async () => {
     check: (label: string, actual: unknown, expected: unknown) => {
       const ok = JSON.stringify(actual) === JSON.stringify(expected);
       checks.push({ label, ok, actual, expected });
+      recorder.mark(ok ? label : `FAILED: ${label}`);
       if (!ok) {
         throw new Error(`check failed: ${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
       }

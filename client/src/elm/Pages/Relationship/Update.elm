@@ -45,6 +45,7 @@ update id1 id2 msg model =
                                 { relatedBy = relatedBy
                                 , relatedTo = id2
                                 }
+                                Nothing
                                 assignToGroup
                                 initiator
                                 |> App.Model.MsgIndexedDb

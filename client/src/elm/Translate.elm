@@ -10406,7 +10406,7 @@ translationSet trans =
 
         LaboratoryLiverFunctionAstResult ->
             { english = "AST Result"
-            , kinyarwanda = Just "Ibisubizo by'ibizamini by'umwijima"
+            , kinyarwanda = Just "Ibisubizo by'ibizamini by'umwijima (AST)"
             , kirundi = Nothing
             , somali = Nothing
             }
@@ -12299,6 +12299,13 @@ translationSet trans =
 
                 Measurement.Model.MeasurementFundalHeight ->
                     { english = "Fundal height is recorded in centimetres."
+                    , kinyarwanda = Nothing
+                    , kirundi = Nothing
+                    , somali = Nothing
+                    }
+
+                Measurement.Model.MeasurementHbA1c ->
+                    { english = "HBA1C is recorded in percent. It is not a blood sugar reading."
                     , kinyarwanda = Nothing
                     , kirundi = Nothing
                     , somali = Nothing
@@ -19329,8 +19336,8 @@ translationSet trans =
                     }
 
                 OutsideCareMedicationCoartem ->
-                    { english = "4 tablets by mouth 2x a day for 7 days"
-                    , kinyarwanda = Just "Kunywa ibinini 4 inshuro 2 ku munsi mu minsi 7"
+                    { english = "4 tablets by mouth 2x a day for 3 days"
+                    , kinyarwanda = Just "Kunywa ibinini 4 inshuro 2 ku munsi mu minsi 3"
                     , kirundi = Nothing
                     , somali = Nothing
                     }
@@ -22163,7 +22170,7 @@ translationSet trans =
             }
 
         ResilienceGuideSection3Bullet3 ->
-            { english = "Choose \"Favourite\" to mark the message, and it will"
+            { english = "Choose \"Favourite\" to mark the message, and it will move to the Favourites section."
             , kinyarwanda = Just "Hitamo \"Ishimire Ubutumwa\" (burahita bujya mu gice cy’ubutumwa wishimiye)."
             , kirundi = Nothing
             , somali = Nothing
@@ -27457,7 +27464,7 @@ translationSet trans =
         VaccineDoseAdministeredPreviouslyWellChildQuestion vaccineType ->
             { english = "Did the child receive any " ++ vaccineType ++ " immunizations prior to today that are not recorded above"
             , kinyarwanda = Just <| "Umwana yaba yarabonye " ++ vaccineType ++ " bakaba batarabyanditse"
-            , kirundi = Just <| "Mbega umwana yararonse " ++ vaccineType
+            , kirundi = Just <| "Mbega umwana yararonse " ++ vaccineType ++ " rutanditswe aho hejuru"
             , somali = Just <| "Canuga ma qaatay wax tallaalo ah " ++ vaccineType ++ " wixi maanta ka horreeyay oo kor aan ku qorneyn"
             }
 
@@ -28476,7 +28483,7 @@ translationSet trans =
                         SiteBurundi ->
                             { english = "Pentavalent"
                             , kinyarwanda = Nothing
-                            , kirundi = Just "Urucanco rw'ibigoga, rudadaza,inkorora y'akanira,igitigu na mugiga rutanditswe aho hejuru"
+                            , kirundi = Just "Urucanco rw'ibigoga, rudadaza,inkorora y'akanira,igitigu na mugiga"
                             , somali = Nothing
                             }
 
@@ -28496,35 +28503,35 @@ translationSet trans =
                 VaccineIPV ->
                     { english = "IPV"
                     , kinyarwanda = Just "Urukingo rw'imbasa rutangwa mu rushinge"
-                    , kirundi = Just "Urucanco rw'ubukangwe (Urushinge) rutanditswe aho hejuru"
+                    , kirundi = Just "Urucanco rw'ubukangwe (Urushinge)"
                     , somali = Nothing
                     }
 
                 VaccineMR ->
                     { english = "Measles-Rubella"
                     , kinyarwanda = Just "Urukingo rw'Iseru na Rubeyole"
-                    , kirundi = Just "Urucanco rw'agasama na Rubeole rutanditswe aho hejuru"
+                    , kirundi = Just "Urucanco rw'agasama na Rubeole"
                     , somali = Nothing
                     }
 
                 VaccineOPV ->
                     { english = "OPV"
                     , kinyarwanda = Just "Urukingo rw'imbasa"
-                    , kirundi = Just "Urucanco rw'ubukangwe (amama) rutanditswe aho hejuru"
+                    , kirundi = Just "Urucanco rw'ubukangwe (amama)"
                     , somali = Nothing
                     }
 
                 VaccinePCV13 ->
                     { english = "PCV 13"
                     , kinyarwanda = Just "Urukingo rw'umusonga"
-                    , kirundi = Just "Urucanco rw'umusonga rutanditswe aho hejuru"
+                    , kirundi = Just "Urucanco rw'umusonga"
                     , somali = Nothing
                     }
 
                 VaccineRotarix ->
                     { english = "Rotarix"
                     , kinyarwanda = Just "Urukingo rw'impiswi"
-                    , kirundi = Just "Urucanco rwo gucibwamo rutanditswe aho hejuru"
+                    , kirundi = Just "Urucanco rwo gucibwamo"
                     , somali = Nothing
                     }
 

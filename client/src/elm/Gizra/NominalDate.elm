@@ -5,7 +5,7 @@ module Gizra.NominalDate exposing
     , fromLocalDateTime
     , diffDays, diffCalendarMonthsAndDays
     , NominalDateRange, decodeDrupalRange, encodeDrupalRange
-    , allMonths, daysInMonth, diffCalendarMonths, diffCalendarYearsAndMonths, diffMonths, diffWeeks, diffYears, formatDDMMYY, formatDDMMYYYY, isDiffTruthy, isLeapYear, toLastDayOfMonth, yearYYNumber
+    , allMonths, daysInMonth, diffCalendarMonths, diffCalendarYearsAndMonths, diffMonths, diffWeeks, diffYears, formatDDMMYY, formatDDMMYYYY, isLeapYear, toLastDayOfMonth, yearYYNumber
     )
 
 {-| Some utilities for dealing with "pure" dates that have no time or
@@ -289,14 +289,6 @@ diffCalendarYearsAndMonths low high =
     { years = fullYears
     , months = months - 12 * fullYears
     }
-
-
-{-| Indicate of diff of nominal is a Truth value.
--}
-isDiffTruthy : NominalDate -> NominalDate -> ({ months : Int, days : Int } -> Bool) -> Bool
-isDiffTruthy low high func =
-    diffCalendarMonthsAndDays low high
-        |> func
 
 
 daysInMonth : Int -> Month -> Int

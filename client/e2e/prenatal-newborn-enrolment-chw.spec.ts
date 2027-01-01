@@ -7,12 +7,25 @@ import {
   completeChwPostpartumVisit,
   createAdultFemaleAndStartEncounter,
   endPrenatalEncounter,
+  queryChildGroupEnrolments,
   queryPregnancyNewborn,
 } from './helpers/prenatal';
 
 // The app drops data no page has asked for in five minutes. Leave the form
 // open a little longer than that, so at least one check runs past the mark.
 const FORM_OPEN_MS = 6 * 60 * 1000;
+
+/**
+ * The YYYY-MM-DD date some months later, as the app counts it: past the end of
+ * a shorter month, it is that month's last day.
+ */
+function addMonths(date: string, months: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
+}
 
 /**
  * Reload the app on the newborn registration form and get back to it. A
@@ -111,5 +124,45 @@ test.describe('CHW: Postpartum visit, Enrol newborn', () => {
     const linked = queryPregnancyNewborn(motherName, newbornName!);
     expect(linked.newborn, 'the pregnancy links the baby as its newborn').toBe(newbornName);
     expect(linked.peopleNamedAsNewborn, 'the baby is registered once').toBe(1);
+  });
+});
+
+test.describe('CHW: Postpartum visit, village group enrolment of the newborn', () => {
+  test.describe.configure({ timeout: 300000 });
+
+  if (process.env.RECORD) {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(installCursorScript());
+    });
+  }
+
+  // Login as CHW Jojo (PIN 2345), select Akanduga village.
+  test.beforeEach(async ({ page }) => {
+    resetDevice();
+    await setupDevice(page, '2345', 'Akanduga');
+  });
+
+  // Scenario: on a tablet that was just paired, and without a reload, a CHW
+  // postpartum visit after a live birth. The baby is registered with Enrol
+  // newborn, which also adds it to the village group.
+  // Checks: after sync, the baby has one group enrolment, which starts on the
+  // birth date and ends 26 months later. The pregnancy still links the baby.
+  test('A newborn joins the village group from the birth date, and graduates 26 months later', async ({ page }) => {
+    const { fullName: motherName } = await createAdultFemaleAndStartEncounter(page, {
+      isChw: true,
+      encounterType: 'postpartum',
+    });
+
+    const newbornName = await completeChwPostpartumVisit(page);
+    expect(newbornName).not.toBeNull();
+    await endPrenatalEncounter(page);
+    await syncAndWait(page);
+
+    const { birthDate, enrolments } = queryChildGroupEnrolments(newbornName!);
+    expect(birthDate).not.toBeNull();
+    expect(enrolments).toEqual([{ start: birthDate, end: addMonths(birthDate!, 26) }]);
+
+    const linked = queryPregnancyNewborn(motherName, newbornName!);
+    expect(linked.newborn, 'the pregnancy links the baby as its newborn').toBe(newbornName);
   });
 });

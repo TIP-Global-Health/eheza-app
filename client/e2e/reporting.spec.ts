@@ -1321,7 +1321,13 @@ test.describe('Admin Reports', () => {
 
     await step('Backdate nutrition encounters to previous month', async () => {
       const lastMonth = new Date();
-      lastMonth.setMonth(lastMonth.getMonth() - 1);
+      const currentMonth = lastMonth.getMonth();
+      lastMonth.setMonth(currentMonth - 1);
+      // On 31 December this gives "31 November", which JavaScript reads as
+      // 1 December. Take the last day of the previous month instead.
+      if (lastMonth.getMonth() === currentMonth) {
+        lastMonth.setDate(0);
+      }
       backdateNutritionEncounter(nutrChildName, lastMonth);
       backdateNutritionEncounter(hvChildName, lastMonth);
       // Family-nutrition: backdate the encounter and child MUAC measurement

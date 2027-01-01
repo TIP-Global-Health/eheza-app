@@ -49,6 +49,7 @@ import Measurement.Utils
         , hivTestUniversalFormWithDefault
         , outsideCareFormWithDefault
         , partnerHIVTestFormWithDefault
+        , setOutsideCareDiagnosis
         , syphilisTestFormWithDefault
         , testResultUpdateHIVTest
         , testResultUpdatePartnerHIVTest
@@ -75,7 +76,7 @@ import Pages.Page exposing (Page(..), UserPage(..))
 import Pages.Prenatal.Activity.Model exposing (Model, Msg(..), emptyPregnancyDatingForm)
 import Pages.Prenatal.Activity.Types exposing (ImmunisationTask(..), ObstetricHistoryStep(..), SymptomReviewStep(..), WarningPopupType(..))
 import Pages.Prenatal.Activity.Utils exposing (birthPlanFormWithDefault, breastExamFormWithDefault, dangerSignsFormWithDefault, getFormByVaccineTypeFunc, getMeasurementByVaccineTypeFunc, guExamFormWithDefault, medicalHistoryFormWithDefault, mentalHealthFormWithDefault, obstetricHistoryStep2FormWithDefault, obstetricalExamFormWithDefault, prenatalNutritionFormWithDefault, setUltrasoundEDDDays, setUltrasoundEDDWeeks, setUltrasoundExecutionDate, setUltrasoundExecutionDateSelectorState, symptomReviewFormWithDefault, toAppointmentConfirmationValueWithDefault, toBirthPlanValueWithDefault, toBreastExamValueWithDefault, toBreastfeedingValueWithDefault, toDangerSignsValueWithDefault, toFollowUpValueWithDefault, toGUExamValueWithDefault, toHealthEducationValueWithDefault, toLastMenstrualPeriodValueWithDefault, toMedicalHistoryValueWithDefault, toMedicationValueWithDefault, toObstetricHistoryStep2ValueWithDefault, toObstetricHistoryValueWithDefault, toObstetricalExamValueWithDefault, toPregnancyTestValueWithDefault, toPrenatalMentalHealthValueWithDefault, toPrenatalNutritionValueWithDefault, toSocialHistoryValueWithDefault, toSpecialityCareValueWithDefault, toSymptomReviewValueWithDefault, toUltrasoundValueWithDefault, updateSymptomReviewFormWithSymptoms, updateVaccinationFormByVaccineType)
-import Pages.Prenatal.Utils exposing (medicationDistributionFormWithDefaultInitialPhase, referralFormWithDefaultInitialPhase, toMalariaPreventionValueWithDefault, toMedicationDistributionValueWithDefaultInitialPhase, toPrenatalReferralValueWithDefaultInitialPhase)
+import Pages.Prenatal.Utils exposing (medicationDistributionFormWithDefaultInitialPhase, outsideCareDiagnosesWithMedication, referralFormWithDefaultInitialPhase, toMalariaPreventionValueWithDefault, toMedicationDistributionValueWithDefaultInitialPhase, toPrenatalReferralValueWithDefaultInitialPhase)
 import Pages.Utils exposing (insertIntoSet, nonAdministrationReasonToSign, saveMeasurementMsgs, setMuacValueForSite, setMultiSelectInputValue, tasksBarId)
 import RemoteData exposing (RemoteData(..))
 import SyncManager.Model exposing (Site)
@@ -789,11 +790,7 @@ update currentDate site id db msg model =
         SetOutsideCareDiagnosis diagnosis ->
             let
                 updatedForm =
-                    setMultiSelectInputValue .diagnoses
-                        (\value -> { outsideCareForm | diagnoses = value })
-                        DiagnosisOther
-                        diagnosis
-                        outsideCareForm
+                    setOutsideCareDiagnosis outsideCareDiagnosesWithMedication DiagnosisOther diagnosis outsideCareForm
 
                 updatedData =
                     model.historyData
@@ -808,7 +805,7 @@ update currentDate site id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .malariaMedications
-                        (\medication -> { outsideCareForm | malariaMedications = medication })
+                        (\medication -> { outsideCareForm | malariaMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForMalaria
                         value
                         outsideCareForm
@@ -826,7 +823,7 @@ update currentDate site id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .hypertensionMedications
-                        (\medication -> { outsideCareForm | hypertensionMedications = medication })
+                        (\medication -> { outsideCareForm | hypertensionMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForHypertension
                         value
                         outsideCareForm
@@ -844,7 +841,7 @@ update currentDate site id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .syphilisMedications
-                        (\medication -> { outsideCareForm | syphilisMedications = medication })
+                        (\medication -> { outsideCareForm | syphilisMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForSyphilis
                         value
                         outsideCareForm
@@ -862,7 +859,7 @@ update currentDate site id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .anemiaMedications
-                        (\medication -> { outsideCareForm | anemiaMedications = medication })
+                        (\medication -> { outsideCareForm | anemiaMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForAnemia
                         value
                         outsideCareForm
@@ -880,7 +877,7 @@ update currentDate site id db msg model =
             let
                 updatedForm =
                     setMultiSelectInputValue .hivMedications
-                        (\medication -> { outsideCareForm | hivMedications = medication })
+                        (\medication -> { outsideCareForm | hivMedications = medication, medicationsDirty = True })
                         NoOutsideCareMedicationForHIV
                         value
                         outsideCareForm
